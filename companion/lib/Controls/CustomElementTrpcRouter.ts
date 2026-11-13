@@ -16,7 +16,7 @@ import type {
 } from '@companion-app/shared/Model/CustomElementModel.js'
 import { publicProcedure, router, throttleIterator, toIterable } from '../UI/TRPC.js'
 import type { ControlChangeEvents, ControlCommonEvents } from './ControlDependencies.js'
-import { moveControlInCollection } from './ControlOrder.js'
+import { moveControlInCollection, sortOrderAtEnd } from './ControlOrder.js'
 import type { ControlStore } from './ControlStore.js'
 import { ControlCustomElement } from './ControlTypes/CustomElement.js'
 import type { CustomElementCollections } from './CustomElementCollections.js'
@@ -141,14 +141,10 @@ export function createCustomElementTrpcRouter(
 			controlStore.controls.set(controlId, newControl)
 
 			// Add to the end of the list
-			const allCustomElements: ControlCustomElement[] = []
-			for (const control of controlStore.controls.values()) {
-				if (control instanceof ControlCustomElement) {
-					allCustomElements.push(control)
-				}
-			}
-			const maxRank = Math.max(0, ...allCustomElements.map((control) => control.options.sortOrder))
-			newControl.optionsSetField({ key: 'sortOrder', value: maxRank + 1 }, true)
+			const sortOrder = sortOrderAtEnd(
+				controlStore.controls.values().filter((control) => control instanceof ControlCustomElement)
+			)
+			newControl.optionsSetField({ key: 'sortOrder', value: sortOrder }, true)
 
 			newControl.optionsSetField({ key: 'name', value: input.name })
 

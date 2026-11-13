@@ -14,7 +14,7 @@ import type {
 import { publicProcedure, router, throttleIterator, toIterable } from '../UI/TRPC.js'
 import { getBuildingBlockUses } from './BuildingBlocks/BuildingBlockCallers.js'
 import type { ControlChangeEvents } from './ControlDependencies.js'
-import { moveControlInCollection } from './ControlOrder.js'
+import { moveControlInCollection, sortOrderAtEnd } from './ControlOrder.js'
 import type { ControlStore } from './ControlStore.js'
 import { ControlCustomFeedback } from './ControlTypes/CustomFeedback.js'
 import type { CustomFeedbackCollections } from './CustomFeedbackCollections.js'
@@ -80,14 +80,10 @@ export function createCustomFeedbackTrpcRouter(
 			controlStore.controls.set(controlId, newControl)
 
 			// Add to the end of the list
-			const allCustomFeedbacks: ControlCustomFeedback[] = []
-			for (const control of controlStore.controls.values()) {
-				if (control instanceof ControlCustomFeedback) {
-					allCustomFeedbacks.push(control)
-				}
-			}
-			const maxRank = Math.max(0, ...allCustomFeedbacks.map((control) => control.options.sortOrder))
-			newControl.optionsSetField({ key: 'sortOrder', value: maxRank + 1 }, true)
+			const sortOrder = sortOrderAtEnd(
+				controlStore.controls.values().filter((control) => control instanceof ControlCustomFeedback)
+			)
+			newControl.optionsSetField({ key: 'sortOrder', value: sortOrder }, true)
 
 			newControl.optionsSetField({ key: 'name', value: input.name })
 
