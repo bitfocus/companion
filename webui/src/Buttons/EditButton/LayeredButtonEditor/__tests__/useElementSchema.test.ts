@@ -108,7 +108,9 @@ describe('getElementSchemaSections', () => {
 		const definitions = new CompositeElementDefinitionsStore()
 		definitions.updateStore({
 			type: 'init',
-			definitions: { conn1: { shape: { name: 'Shape', sortKey: null, description: undefined, options: OPTIONS } } },
+			definitions: {
+				conn1: { shape: { name: 'Shape', sortKey: null, description: undefined, options: OPTIONS, warning: null } },
+			},
 		})
 
 		const sections = getElementSchemaSections(composite({ 'opt:shape': 'rect' }), definitions)
