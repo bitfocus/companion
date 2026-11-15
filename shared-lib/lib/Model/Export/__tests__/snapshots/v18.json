@@ -349,6 +349,81 @@
 						}
 					}
 				},
+				"customElements": {
+					"type": "object",
+					"properties": {
+						"items": {
+							"default": {},
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "custom-element"
+									},
+									"options": {
+										"default": {
+											"name": "New custom element",
+											"description": "",
+											"sortOrder": 0,
+											"notes": ""
+										},
+										"type": "object",
+										"properties": {
+											"name": {
+												"default": "New custom element",
+												"type": "string"
+											},
+											"description": {
+												"default": "",
+												"type": "string"
+											},
+											"sortOrder": {
+												"default": 0,
+												"type": "number"
+											},
+											"collectionId": {
+												"type": "string"
+											},
+											"notes": {
+												"default": "",
+												"type": "string"
+											}
+										}
+									},
+									"inputs": {
+										"default": [],
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/AuthorableInputField"
+										}
+									},
+									"elements": {
+										"default": [],
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/ButtonGraphicsElement"
+										}
+									}
+								},
+								"required": [
+									"type"
+								]
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EmptyCollection"
+							}
+						}
+					}
+				},
 				"connections": {
 					"type": "object",
 					"properties": {
@@ -3579,6 +3654,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -3601,6 +3677,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -3762,6 +3839,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -3787,6 +3865,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -3957,6 +4036,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -3985,6 +4065,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -4167,6 +4248,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -4192,6 +4274,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -4360,6 +4443,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -4382,6 +4466,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -4521,6 +4606,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]
@@ -4546,6 +4632,7 @@
 									"expression-variable",
 									"custom-action",
 									"custom-feedback",
+									"custom-element",
 									"page",
 									"preset"
 								]

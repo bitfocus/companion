@@ -140,6 +140,20 @@ export interface EditableEntityListPool extends ControlEntityListPoolBase {
 
 	/** Remove a style override from a feedback */
 	entityRemoveStyleOverride(listId: SomeSocketEntityLocation, entityId: string, overrideId: string): boolean
+
+	/**
+	 * Rename or remove the property of some elements which the style overrides of the feedbacks target, after the
+	 * property has been renamed or removed from those elements (eg an input of the custom element they use)
+	 * @param elementIds The elements whose property it is
+	 * @param fromProperty The old name of the property
+	 * @param toProperty The new name of the property, or null if it was removed
+	 * @returns Whether any style override was changed
+	 */
+	styleOverridesRenameProperty(
+		elementIds: ReadonlySet<string>,
+		fromProperty: string,
+		toProperty: string | null
+	): boolean
 }
 
 /**
@@ -530,6 +544,31 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 			}
 
 			return false
+		}
+
+		styleOverridesRenameProperty(
+			elementIds: ReadonlySet<string>,
+			fromProperty: string,
+			toProperty: string | null
+		): boolean {
+			const changedElementIds = new Set<string>()
+			for (const entity of this.getAllEntities()) {
+				for (const override of [...(entity.styleOverrides ?? [])]) {
+					if (override.elementProperty !== fromProperty || !elementIds.has(override.elementId)) continue
+
+					if (toProperty === null) {
+						entity.removeStyleOverride(override.overrideId)
+					} else {
+						entity.replaceStyleOverride({ ...override, elementProperty: toProperty })
+					}
+					changedElementIds.add(override.elementId)
+				}
+			}
+
+			if (changedElementIds.size === 0) return false
+
+			this.reportChange({ redraw: true, changedElementIds })
+			return true
 		}
 	}
 
