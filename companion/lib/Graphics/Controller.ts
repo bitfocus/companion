@@ -19,7 +19,7 @@ import debounceFn from 'debounce-fn'
 import type Express from 'express'
 import QuickLRU from 'quick-lru'
 import workerPool from 'workerpool'
-import { isLocationOnGrid, ParseControlId, xyToOldBankIndex } from '@companion-app/shared/ControlId.js'
+import { formatLocation, isLocationOnGrid, ParseControlId, xyToOldBankIndex } from '@companion-app/shared/ControlId.js'
 import {
 	resolveButtonStyleProperties,
 	type ResolveButtonStylePropertiesConfig,
@@ -48,6 +48,12 @@ import { ImageLibrary } from './ImageLibrary.js'
 import { getImageResultStats, ImageResult, setDrawNativeRenderObserver } from './ImageResult.js'
 import { GraphicsLayeredProcessedStyleGenerator } from './LayeredProcessedStyleGenerator.js'
 import { computeOversampling, GraphicsRenderer } from './Renderer.js'
+import {
+	execWithStallTimeout,
+	RENDER_TASK_TIMEOUT_MS,
+	RenderTaskStalledError,
+	stringifyDrawStyleForLog,
+} from './RenderTaskTimeout.js'
 import { GraphicsThreadMethods } from './ThreadMethods.js'
 
 const CRASHED_WORKER_RETRY_COUNT = 10
@@ -132,6 +138,9 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 	// Cumulative count of worker terminations since startup, exposed as a metrics counter
 	#workerTerminationsTotal = 0
 
+	// Cumulative count of render tasks which stalled since startup, exposed as a metrics counter
+	#renderTaskStallsTotal = 0
+
 	// High-water marks of the worker pool's own queue since the last metrics scrape. The pool backlog is
 	// bursty (buttons render in floods) and Prometheus scrapes slowly, so a scrape-time read alone would
 	// almost always catch it at ~0; a fast sampler (#poolStatsSampler) tracks the peak between scrapes.
@@ -149,7 +158,18 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 			return (GraphicsThreadMethods[key] as any)(...args)
 		}
 
-		return pool.exec(key, args).catch(async (e) => {
+		return execWithStallTimeout<ReturnType<(typeof GraphicsThreadMethods)[TKey]>>(
+			pool,
+			key,
+			args,
+			RENDER_TASK_TIMEOUT_MS[key]
+		).catch(async (e) => {
+			if (e instanceof RenderTaskStalledError) {
+				// Not retried, as it would most likely stall again
+				this.#renderTaskStallsTotal++
+				throw e
+			}
+
 			const isTermination = e instanceof workerPool.TerminateError || e?.message?.includes('Worker is terminated')
 			if (!isTermination) throw e
 
@@ -316,7 +336,7 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 									location: undefined, // Presets don't have a location, and it isn't needed for rendering
 								}
 
-								render = this.#generateImageResult(cacheKey, renderStyle)
+								render = this.#generateImageResult(cacheKey, renderStyle, `preset ${args.controlId}`)
 								this.#renderLRUCache.set(cacheKey, render)
 							}
 						} else {
@@ -382,6 +402,7 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 							render = this.#generateImageResult(
 								cacheKey,
 								renderStyle,
+								`button ${formatLocation(location)}`,
 								buttonStyle.elements,
 								buttonStyle.referencedLocations
 							)
@@ -572,7 +593,7 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 		}
 
 		// One-off preview: never cached or emitted, so it has no content key (never deduped).
-		return this.#generateImageResult(undefined, drawStyle)
+		return this.#generateImageResult(undefined, drawStyle, 'preview')
 	}
 
 	/**
@@ -854,11 +875,17 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 		metrics.counter('companion_render_worker_terminations_total', 'Render worker terminations since startup', () => {
 			return this.#workerTerminationsTotal
 		})
+
+		// Render tasks which stalled and had their worker terminated, since startup
+		metrics.counter('companion_render_task_stalls_total', 'Render tasks which stalled since startup', () => {
+			return this.#renderTaskStallsTotal
+		})
 	}
 
 	#generateImageResult(
 		cacheKey: string | undefined,
 		drawStyle: RendererButtonStyle,
+		description: string,
 		drawElements: readonly SomeButtonGraphicsDrawElement[] | null = null,
 		referencedLocations: ReadonlySet<string> | undefined = undefined
 	): ImageResult {
@@ -874,7 +901,15 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 					rotation,
 					format,
 					CRASHED_WORKER_RETRY_COUNT
-				),
+				).catch((e: unknown) => {
+					if (e instanceof RenderTaskStalledError) {
+						// Dump what was being drawn, so that whatever locks up the renderer can be found and reproduced
+						this.#logger.error(
+							`Drawing ${description} at ${width}x${height} (rotation ${rotation ?? 0}) stalled, so its render thread is being replaced. Text: ${JSON.stringify(processedStyle?.text?.text ?? '')}. Draw style: ${stringifyDrawStyleForLog(drawStyle)}`
+						)
+					}
+					throw e
+				}),
 			drawElements,
 			referencedLocations ?? new Set()
 		)
