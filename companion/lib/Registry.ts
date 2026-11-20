@@ -167,8 +167,9 @@ export class Registry {
 	/**
 	 * Terminate the process once a requested exit has completed. Supplied by the parent scope
 	 * (main.ts), so the Registry itself never calls process.exit
+	 * @param renderThreadsMayBeStuck A render task stalled this run, so a render thread may never stop
 	 */
-	readonly #requestProcessExit: (restart: boolean) => void
+	readonly #requestProcessExit: (restart: boolean, renderThreadsMayBeStuck: boolean) => void
 
 	#isReady = false
 
@@ -183,7 +184,7 @@ export class Registry {
 			AppInfo,
 			'configDir' | 'logsDir' | 'modulesDirs' | 'builtinModuleDirs' | 'udevRulesDir' | 'machineId' | 'options'
 		>,
-		requestProcessExit: (restart: boolean) => void
+		requestProcessExit: (restart: boolean, renderThreadsMayBeStuck: boolean) => void
 	) {
 		if (!baseAppInfo.configDir) throw new Error(`Missing configDir`)
 		if (!baseAppInfo.machineId) throw new Error(`Missing machineId`)
@@ -519,7 +520,8 @@ export class Registry {
 			this.controls.triggerEvents.emit('startup')
 
 			if (process.env.COMPANION_IPC_PARENT) {
-				process.on('disconnect', () => process.exit())
+				// The launcher has gone (eg it was force quit), so there is nothing to shut down gracefully for
+				process.on('disconnect', () => this.#requestProcessExit(false, this.graphics.hasStalledRenderTasks))
 
 				process.on('message', (msg: any): void => {
 					try {
@@ -623,7 +625,7 @@ export class Registry {
 			}
 
 			setImmediate(() => {
-				this.#requestProcessExit(restart)
+				this.#requestProcessExit(restart, this.graphics.hasStalledRenderTasks)
 			})
 		})
 	}
