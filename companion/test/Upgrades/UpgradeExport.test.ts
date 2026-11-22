@@ -96,8 +96,14 @@ describe('upgradeImport', () => {
 	})
 
 	test('keeps a minimal instance minimal, and a full one full', () => {
-		const minimal = { moduleId: 'bmd-atem', label: 'atem', lastUpgradeIndex: 3, sortOrder: 1 }
-		const full = { ...minimal, config: { host: '1.2.3.4' }, secrets: { password: 'x' }, enabled: false }
+		const minimal = { exported: 'reference', moduleId: 'bmd-atem', label: 'atem', lastUpgradeIndex: 3, sortOrder: 1 }
+		const full = {
+			...minimal,
+			exported: 'complete',
+			config: { host: '1.2.3.4' },
+			secrets: { password: 'x' },
+			enabled: false,
+		}
 
 		const page: any = upgradeImport(
 			{ type: 'page', version: EXPORT_VERSION, page: {}, connections: { items: { a: minimal } } },
@@ -113,7 +119,13 @@ describe('upgradeImport', () => {
 	})
 
 	test('gives an instance whose config is not a JSON object the module default', () => {
-		const instance = { moduleId: 'bmd-atem', label: 'atem', config: 'host=1.2.3.4', secrets: { password: 'x' } }
+		const instance = {
+			exported: 'complete',
+			moduleId: 'bmd-atem',
+			label: 'atem',
+			config: 'host=1.2.3.4',
+			secrets: { password: 'x' },
+		}
 
 		const result: any = upgradeImport(
 			{ type: 'full', version: EXPORT_VERSION, connections: { items: { a: instance } } },
@@ -357,7 +369,12 @@ describe('upgradeImport', () => {
 					type: 'full',
 					version: EXPORT_VERSION,
 					customVariables: { items: { counter: { description: 'Counts', sortOrder: 'first' } } },
-					connections: { items: { good: { moduleId: 'bmd-atem', label: 'atem' }, bad: { label: 'no module' } } },
+					connections: {
+						items: {
+							good: { exported: 'reference', moduleId: 'bmd-atem', label: 'atem' },
+							bad: { exported: 'reference', label: 'no module' },
+						},
+					},
 					surfaceInstances: 'not a record',
 					imageLibrary: { items: 'not a list', collections: [] },
 				},

@@ -10,7 +10,7 @@ import {
 	ExportV17EmptyCollectionsSchema,
 	ExportV17EnabledCollectionsSchema,
 	ExportV17ImageLibrarySchema,
-	ExportV17InstancesSchema,
+	ExportV17InstanceSchema,
 	ExportV17PageContentSchema,
 	ExportV17RemoteSurfaceSchema,
 	ExportV17SurfaceGroupConfigSchema,
@@ -26,6 +26,8 @@ import {
 // - Each section with collections holds its items and its collections together, as `{ items, collections }`
 // - The sections are named consistently: `connections` (was `instances`), `customVariables` (was `custom_variables`)
 //   and `remoteSurfaces` (was `surfacesRemote`)
+// - Each connection and surface instance says what it holds, in `exported`, where v17 left the import to tell from
+//   which fields are present
 
 export const EXPORT_V18 = 18 as const
 
@@ -37,12 +39,34 @@ function exportV18Section<TItems extends z.ZodType, TCollections extends z.ZodTy
 	return z.object({ items, collections })
 }
 
+/**
+ * A connection or surface instance, by what it holds:
+ * - `reference`: only what is needed to create it again, for a part of the export which uses it
+ * - `withoutSecrets`: its config, but not its secrets, which were left out of the export. Only an instance which had
+ *   any secrets is exported this way, so it is the one whose secrets need entering again
+ * - `complete`: its config and its secrets
+ */
+export const ExportV18InstanceSchema = z.discriminatedUnion('exported', [
+	ExportV17InstanceSchema.pick({
+		moduleId: true,
+		label: true,
+		lastUpgradeIndex: true,
+		moduleVersionId: true,
+		updatePolicy: true,
+		sortOrder: true,
+		collectionId: true,
+	}).extend({ exported: z.literal('reference') }),
+	ExportV17InstanceSchema.omit({ secrets: true }).extend({ exported: z.literal('withoutSecrets') }),
+	ExportV17InstanceSchema.extend({ exported: z.literal('complete') }),
+])
+const ExportV18InstancesSchema = z.record(z.string(), ExportV18InstanceSchema)
+
 const ExportV18TriggersSchema = exportV18Section(
 	z.record(z.string(), ExportV17TriggerContentSchema).default(() => ({})),
 	ExportV17EnabledCollectionsSchema.default(() => [])
 )
 const ExportV18ConnectionsSchema = exportV18Section(
-	ExportV17InstancesSchema.default(() => ({})),
+	ExportV18InstancesSchema.default(() => ({})),
 	ExportV17EnabledCollectionsSchema.default(() => [])
 )
 const ExportV18ImageLibrarySchema = exportV18Section(
@@ -92,7 +116,7 @@ export const ExportV18FullSchema = z.object({
 	surfaceGroups: z.record(z.string(), ExportV17SurfaceGroupConfigSchema).optional(),
 	remoteSurfaces: z.record(z.string(), ExportV17RemoteSurfaceSchema).optional(),
 	surfaceInstances: exportV18Section(
-		ExportV17InstancesSchema.default(() => ({})),
+		ExportV18InstancesSchema.default(() => ({})),
 		ExportV17EnabledCollectionsSchema.default(() => [])
 	).optional(),
 	imageLibrary: ExportV18ImageLibrarySchema.optional(),
@@ -203,10 +227,44 @@ function convertV17Section<TItems, TCollection>(
 	return items === undefined ? undefined : { items, collections: collections ?? [] }
 }
 
+type ExportV17Instance = z.output<typeof ExportV17InstanceSchema>
+type ExportV18Instance = z.output<typeof ExportV18InstanceSchema>
+
+/**
+ * Say what an instance of a v17 export holds, from which of its fields are present. Its secrets were left out when it
+ * has none, but not whether it had any to leave out, so it is taken to have had some
+ */
+function convertV17Instance(instance: ExportV17Instance): ExportV18Instance {
+	if (instance.secrets !== undefined) return { ...instance, exported: 'complete' }
+
+	const { secrets: _secrets, ...withoutSecrets } = instance
+	if (instance.config !== undefined || instance.enabled !== undefined) {
+		return { ...withoutSecrets, exported: 'withoutSecrets' }
+	}
+
+	return {
+		exported: 'reference',
+		moduleId: instance.moduleId,
+		label: instance.label,
+		lastUpgradeIndex: instance.lastUpgradeIndex,
+		moduleVersionId: instance.moduleVersionId,
+		updatePolicy: instance.updatePolicy,
+		sortOrder: instance.sortOrder,
+		collectionId: instance.collectionId,
+	}
+}
+
+function convertV17Instances(
+	instances: Record<string, ExportV17Instance> | undefined
+): Record<string, ExportV18Instance> | undefined {
+	if (!instances) return undefined
+	return Object.fromEntries(Object.entries(instances).map(([id, instance]) => [id, convertV17Instance(instance)]))
+}
+
 /** Migrate a v17 export to v18 */
 export function convertExportV17ToV18(obj: SomeExportV17): SomeExportV18 {
 	const base = { version: EXPORT_V18, companionBuild: obj.companionBuild, notes: obj.notes }
-	const connections = convertV17Section(obj.instances, obj.connectionCollections)
+	const connections = convertV17Section(convertV17Instances(obj.instances), obj.connectionCollections)
 	const imageLibrary = convertV17Section(obj.imageLibrary, obj.imageLibraryCollections)
 
 	switch (obj.type) {
@@ -230,7 +288,7 @@ export function convertExportV17ToV18(obj: SomeExportV17): SomeExportV18 {
 				surfaces: obj.surfaces,
 				surfaceGroups: obj.surfaceGroups,
 				remoteSurfaces: obj.surfacesRemote,
-				surfaceInstances: convertV17Section(obj.surfaceInstances, obj.surfaceInstanceCollections),
+				surfaceInstances: convertV17Section(convertV17Instances(obj.surfaceInstances), obj.surfaceInstanceCollections),
 				imageLibrary,
 			}
 		}

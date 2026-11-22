@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid'
 import type z from 'zod'
 import { isLabelValid, makeLabelSafe } from '@companion-app/shared/Label.js'
 import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
+import type { ExportInstance } from '@companion-app/shared/Model/Export/Latest.js'
 import {
 	InstanceConfigSchema,
 	ModuleInstanceType,
@@ -12,6 +13,7 @@ import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataDatabase } from '../Data/Database.js'
 import type { DataStoreSchemaTableView } from '../Data/Tables/SchemaTableView.js'
 import LogController from '../Log/Controller.js'
+import { exportInstanceConfig } from './ExportInstance.js'
 
 export interface AddInstanceProps {
 	versionId: string | null
@@ -221,31 +223,24 @@ export class InstanceConfigStore {
 		this.commitChanges([id], true)
 	}
 
-	exportAllConnections(includeSecrets: boolean): Record<string, InstanceConfig> {
-		const result: Record<string, InstanceConfig> = {}
+	exportAllConnections(includeSecrets: boolean): Record<string, ExportInstance> {
+		const result: Record<string, ExportInstance> = {}
 
 		for (const [id, config] of this.#store) {
 			if (config.moduleInstanceType === ModuleInstanceType.Connection) {
-				if (includeSecrets) {
-					result[id] = config
-				} else {
-					const newConfig = structuredClone(config)
-					// Left out of the export, rather than exported as empty
-					delete (newConfig as Partial<InstanceConfig>).secrets
-					result[id] = newConfig
-				}
+				result[id] = structuredClone(exportInstanceConfig(config, includeSecrets))
 			}
 		}
 
 		return result
 	}
 
-	exportAllSurfaceInstances(): Record<string, InstanceConfig> {
-		const result: Record<string, InstanceConfig> = {}
+	exportAllSurfaceInstances(): Record<string, ExportInstance> {
+		const result: Record<string, ExportInstance> = {}
 
 		for (const [id, config] of this.#store) {
 			if (config.moduleInstanceType === ModuleInstanceType.Surface) {
-				result[id] = config
+				result[id] = structuredClone(exportInstanceConfig(config, true))
 			}
 		}
 

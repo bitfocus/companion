@@ -89,6 +89,7 @@ describe('export v17 to v18', () => {
 		const enabledCollection = { ...collection, metaData: { enabled: true } }
 		const connection = { moduleId: 'bmd-atem', label: 'atem' }
 		const remote = { id: 'r1', type: 'plugin', moduleId: 'satellite', instanceId: 'i1' }
+		const reference = { ...connection, exported: 'reference' }
 
 		const result = SomeExportSchema.parse({
 			type: 'full',
@@ -124,7 +125,7 @@ describe('export v17 to v18', () => {
 			expressionVariables: { items: {}, collections: [] },
 			customActions: { items: {}, collections: [collection] },
 			customFeedbacks: { items: {}, collections: [] },
-			connections: { items: { a: connection }, collections: [enabledCollection] },
+			connections: { items: { a: reference }, collections: [enabledCollection] },
 			surfaces: { s1: { name: 'Deck' } },
 			surfaceGroups: { g1: { name: 'Group' } },
 			remoteSurfaces: { r1: remote },
@@ -140,6 +141,44 @@ describe('export v17 to v18', () => {
 		expect(result.type === 'full' && result.customActions).toBeUndefined()
 	})
 
+	test.each([
+		['its secrets, as complete', { config: { host: '1.2.3.4' }, secrets: {} }, 'complete'],
+		['its config without secrets, as without its secrets', { config: { host: '1.2.3.4' } }, 'withoutSecrets'],
+		['only that it is enabled, as without its secrets', { enabled: false }, 'withoutSecrets'],
+		['neither config nor secrets, as a reference', {}, 'reference'],
+	])('says a connection or surface instance with %s', (_name, fields, exported) => {
+		const instance = { moduleId: 'bmd-atem', label: 'atem', ...fields }
+		const result = SomeExportSchema.parse({
+			type: 'full',
+			version: 17,
+			instances: { a: instance },
+			surfaceInstances: { s: instance },
+		})
+
+		expect(result.type === 'full' && result.connections?.items.a).toMatchObject({ ...fields, exported })
+		expect(result.type === 'full' && result.surfaceInstances?.items.s).toMatchObject({ exported })
+	})
+
+	test('a reference keeps only what is needed to create the connection again', () => {
+		const result = SomeExportSchema.parse({
+			type: 'page',
+			version: 17,
+			page: {},
+			instances: { a: { moduleId: 'bmd-atem', label: 'atem', moduleInstanceType: 'connection', isFirstInit: true } },
+		})
+
+		expect(result.type === 'page' && result.connections?.items.a).toEqual({
+			exported: 'reference',
+			moduleId: 'bmd-atem',
+			label: 'atem',
+			lastUpgradeIndex: -1,
+			moduleVersionId: undefined,
+			updatePolicy: 'stable',
+			sortOrder: undefined,
+			collectionId: undefined,
+		})
+	})
+
 	test('puts the connections and images of a page export in their sections', () => {
 		const connection = { moduleId: 'bmd-atem', label: 'atem' }
 		const result = SomeExportSchema.parse({
@@ -153,7 +192,7 @@ describe('export v17 to v18', () => {
 
 		expect(result).toMatchObject({
 			type: 'page',
-			connections: { items: { a: connection }, collections: [] },
+			connections: { items: { a: { ...connection, exported: 'reference' } }, collections: [] },
 			oldPageNumber: 3,
 			imageLibrary: { items: [], collections: [] },
 		})
