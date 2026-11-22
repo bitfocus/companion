@@ -1,5 +1,6 @@
 import type z from 'zod'
 import type { BankControlId } from '@companion-app/shared/ControlId.js'
+import { createEmptyActionSets } from '@companion-app/shared/Model/ActionModel.js'
 import {
 	ButtonReferenceButtonOptionsSchema,
 	LayeredButtonOptionsSchema,
@@ -218,8 +219,8 @@ export class ControlButtonReference
 			feedbacks: [],
 			steps: {
 				'0': {
-					action_sets: { down: [], up: undefined, rotate_left: undefined, rotate_right: undefined },
-					options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+					action_sets: createEmptyActionSets(),
+					options: {},
 				},
 			},
 			localVariables: [],

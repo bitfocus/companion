@@ -14,7 +14,7 @@ const layeredButton = LayeredButtonModelSchema.parse({
 	type: 'button-layered',
 	options: { stepProgression: 'auto', rotaryActions: false, canModifyStyleInApis: false },
 	feedbacks: [],
-	steps: { '0': { action_sets: { down: [], up: [] }, options: { runWhileHeld: [] } } },
+	steps: { '0': { action_sets: { down: { type: 'press' }, up: { type: 'release' } }, options: {} } },
 	localVariables: [],
 	style: {
 		layers: [
@@ -31,6 +31,12 @@ const layeredButton = LayeredButtonModelSchema.parse({
 		],
 	},
 })
+
+/** The same button as a v17 export has it, with the actions of each set in a list */
+const layeredButtonV17 = {
+	...layeredButton,
+	steps: { '0': { action_sets: { down: [], up: [] }, options: { runWhileHeld: [], controlEventsDisabledSets: [] } } },
+}
 
 describe('upgradeImport', () => {
 	test('the db and export versions continue separately from the legacy steps', () => {
@@ -63,11 +69,15 @@ describe('upgradeImport', () => {
 	// Exports were stamped with a fixed version of 12 while the format moved on, so their content is newer than their
 	// version claims. The legacy steps leave content that is already upgraded alone
 	test('an export stamped with the old fixed version keeps its newer content', () => {
-		const page = { type: 'page', version: 12, page: { name: 'P', controls: { 0: { 0: layeredButton } }, gridSize } }
+		const page = { type: 'page', version: 12, page: { name: 'P', controls: { 0: { 0: layeredButtonV17 } }, gridSize } }
 
 		const result = upgradeImport(structuredClone(page), userConfig)
 
-		expect(result).toEqual({ ...page, version: EXPORT_VERSION })
+		expect(result).toEqual({
+			...page,
+			version: EXPORT_VERSION,
+			page: { ...page.page, controls: { 0: { 0: layeredButton } } },
+		})
 	})
 
 	test('fills in what an envelope may leave out', () => {
@@ -224,6 +234,30 @@ describe('upgradeImport', () => {
 			expect(feedbacks[0]).toMatchObject({ id: 'f1', definitionId: 'state' })
 			expect(feedbacks[1]).toMatchObject({ id: 'f2', ...placeholder })
 			expect(result.page.controls[0][1]).toEqual({ type: 'pageup' })
+		})
+
+		test.each([
+			[
+				'a v17 export, where a set is its list of actions',
+				17,
+				{ down: [action, { ...action, id: 'a2', options: 'none' }] },
+			],
+			[
+				'the current version',
+				EXPORT_VERSION,
+				{ down: { type: 'press', actions: [action, { ...action, id: 'a2', options: 'none' }] } },
+			],
+		])('replaces an invalid action in a step of %s', (_name, version, actionSets) => {
+			const button = { ...layeredButton, steps: { '0': { action_sets: actionSets } } }
+			const result: any = upgradeImport(
+				{ type: 'page', version, page: { name: 'P', controls: { 0: { 0: button } }, gridSize } },
+				userConfig
+			)
+
+			const down = result.page.controls[0][0].steps['0'].action_sets.down
+			expect(down.type).toBe('press')
+			expect(down.actions[0]).toMatchObject({ id: 'a1', definitionId: 'send' })
+			expect(down.actions[1]).toMatchObject({ id: 'a2', ...placeholder })
 		})
 
 		test('skips a control that cannot be repaired, keeping the others', () => {

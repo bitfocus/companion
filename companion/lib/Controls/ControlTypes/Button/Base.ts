@@ -322,7 +322,7 @@ export abstract class ButtonControlRuntimeBase<
 				}
 
 				const runActionSet = (setId: ActionSetId): void => {
-					const actions = step.sets.get(setId)
+					const actions = step.sets.get(setId)?.actions
 					if (!actions) return
 
 					this.logger.silly(`found ${actions.length} actions`)
@@ -353,11 +353,16 @@ export abstract class ButtonControlRuntimeBase<
 					}
 				}
 
+				const isRunWhileHeld = (setId: ActionSetId): boolean => {
+					const properties = step.sets.get(setId)?.properties
+					return properties?.type === 'duration' && properties.runWhileHeld
+				}
+
 				if (pressed && holdState && holdState.timers.length === 0) {
 					// queue any 'runWhileHeld' timers
-					const times = [...step.options.runWhileHeld].sort()
+					for (const time of step.sets.keys()) {
+						if (typeof time !== 'number' || !isRunWhileHeld(time)) continue
 
-					for (const time of times) {
 						holdState.timers.push(
 							setTimeout(() => {
 								try {
@@ -371,7 +376,7 @@ export abstract class ButtonControlRuntimeBase<
 				}
 
 				// Run the actions if it wasn't already run from being held
-				if (typeof actionSetId !== 'number' || !step.options.runWhileHeld.includes(actionSetId)) {
+				if (!isRunWhileHeld(actionSetId)) {
 					runActionSet(actionSetId)
 				}
 			}
