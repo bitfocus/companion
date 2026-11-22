@@ -80,7 +80,82 @@ describe('export v17 to v18', () => {
 		expect(SomeExportSchema.parse({ type: 'trigger_list', version: 17 })).toEqual({
 			type: 'trigger_list',
 			version: EXPORT_V18,
+			triggers: { items: {}, collections: [] },
+		})
+	})
+
+	test('puts the items and the collections of each section together, under its new name', () => {
+		const collection = { id: 'c', label: 'C', sortOrder: 0, metaData: null, children: [] }
+		const enabledCollection = { ...collection, metaData: { enabled: true } }
+		const connection = { moduleId: 'bmd-atem', label: 'atem' }
+		const remote = { id: 'r1', type: 'plugin', moduleId: 'satellite', instanceId: 'i1' }
+
+		const result = SomeExportSchema.parse({
+			type: 'full',
+			version: 17,
+			companionBuild: 'build',
+			notes: 'Notes',
 			triggers: {},
+			triggerCollections: [enabledCollection],
+			custom_variables: { v: { defaultValue: 1 } },
+			customVariablesCollections: [collection],
+			expressionVariables: {},
+			customActions: {},
+			customActionCollections: [collection],
+			customFeedbacks: {},
+			instances: { a: connection },
+			connectionCollections: [enabledCollection],
+			surfaces: { s1: { name: 'Deck' } },
+			surfaceGroups: { g1: { name: 'Group' } },
+			surfacesRemote: { r1: remote },
+			surfaceInstances: {},
+			imageLibrary: [],
+			imageLibraryCollections: [collection],
+		})
+
+		expect(result).toMatchObject({
+			type: 'full',
+			version: EXPORT_V18,
+			companionBuild: 'build',
+			notes: 'Notes',
+			triggers: { items: {}, collections: [enabledCollection] },
+			customVariables: { items: { v: { defaultValue: 1 } }, collections: [collection] },
+			// An older export without the collections of a section had none to keep
+			expressionVariables: { items: {}, collections: [] },
+			customActions: { items: {}, collections: [collection] },
+			customFeedbacks: { items: {}, collections: [] },
+			connections: { items: { a: connection }, collections: [enabledCollection] },
+			surfaces: { s1: { name: 'Deck' } },
+			surfaceGroups: { g1: { name: 'Group' } },
+			remoteSurfaces: { r1: remote },
+			surfaceInstances: { items: {}, collections: [] },
+			imageLibrary: { items: [], collections: [collection] },
+		})
+		expect(result).not.toHaveProperty('custom_variables')
+	})
+
+	test('leaves out a section which a v17 export left out, even if it has its collections', () => {
+		const result = SomeExportSchema.parse({ type: 'full', version: 17, customActionCollections: [] })
+
+		expect(result.type === 'full' && result.customActions).toBeUndefined()
+	})
+
+	test('puts the connections and images of a page export in their sections', () => {
+		const connection = { moduleId: 'bmd-atem', label: 'atem' }
+		const result = SomeExportSchema.parse({
+			type: 'page',
+			version: 17,
+			page: {},
+			instances: { a: connection },
+			oldPageNumber: 3,
+			imageLibrary: [],
+		})
+
+		expect(result).toMatchObject({
+			type: 'page',
+			connections: { items: { a: connection }, collections: [] },
+			oldPageNumber: 3,
+			imageLibrary: { items: [], collections: [] },
 		})
 	})
 

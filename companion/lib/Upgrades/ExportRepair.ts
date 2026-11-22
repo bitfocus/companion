@@ -1,4 +1,6 @@
 import type z from 'zod'
+import { EXPORT_V17 } from '@companion-app/shared/Model/Export/ExportV17.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import { repairControl } from '../Controls/ControlRepair.js'
 
 export interface ExportRepairResult {
@@ -31,22 +33,55 @@ interface RepairTarget {
 	issues: z.core.$ZodIssue[]
 }
 
-/** The lists of an export, whose entries are repaired or dropped on their own */
-const ENTRY_LISTS = new Set([
-	'instances',
-	'surfaceInstances',
-	'custom_variables',
-	'surfaces',
-	'surfaceGroups',
-	'surfacesRemote',
-	'imageLibrary',
-])
+/** How the items of a section of an export are repaired */
+type SectionLayout =
+	/** A record or array of items */
+	| { kind: 'list'; items: 'control' | 'entry' }
+	/** Its items and the collections they are sorted into, as `{ items, collections }` */
+	| { kind: 'section'; items: 'control' | 'entry' }
+	/** A list of collections, of the section of another property */
+	| { kind: 'collections' }
+
+/** The sections of an export, by name */
+const SECTIONS: Record<string, SectionLayout> = {
+	triggers: { kind: 'section', items: 'control' },
+	customVariables: { kind: 'section', items: 'entry' },
+	expressionVariables: { kind: 'section', items: 'control' },
+	customActions: { kind: 'section', items: 'control' },
+	customFeedbacks: { kind: 'section', items: 'control' },
+	connections: { kind: 'section', items: 'entry' },
+	surfaces: { kind: 'list', items: 'entry' },
+	surfaceGroups: { kind: 'list', items: 'entry' },
+	remoteSurfaces: { kind: 'list', items: 'entry' },
+	surfaceInstances: { kind: 'section', items: 'entry' },
+	imageLibrary: { kind: 'section', items: 'entry' },
+}
+
+/** The sections of a v17 export, which kept the collections of each section in a separate property */
+const V17_SECTIONS: Record<string, SectionLayout> = {
+	triggers: { kind: 'list', items: 'control' },
+	triggerCollections: { kind: 'collections' },
+	custom_variables: { kind: 'list', items: 'entry' },
+	customVariablesCollections: { kind: 'collections' },
+	expressionVariables: { kind: 'list', items: 'control' },
+	expressionVariablesCollections: { kind: 'collections' },
+	customActions: { kind: 'list', items: 'control' },
+	customActionCollections: { kind: 'collections' },
+	customFeedbacks: { kind: 'list', items: 'control' },
+	customFeedbackCollections: { kind: 'collections' },
+	instances: { kind: 'list', items: 'entry' },
+	connectionCollections: { kind: 'collections' },
+	surfaces: { kind: 'list', items: 'entry' },
+	surfaceGroups: { kind: 'list', items: 'entry' },
+	surfacesRemote: { kind: 'list', items: 'entry' },
+	surfaceInstances: { kind: 'list', items: 'entry' },
+	surfaceInstanceCollections: { kind: 'collections' },
+	imageLibrary: { kind: 'list', items: 'entry' },
+	imageLibraryCollections: { kind: 'collections' },
+}
 
 /** The parts of an export that can't be dropped */
 const ENVELOPE = new Set(['type', 'version', 'page'])
-
-/** The lists of controls of an export, which are repaired like a stored control */
-const CONTROL_LISTS = new Set(['triggers', 'expressionVariables', 'customActions', 'customFeedbacks'])
 
 /**
  * Repair an export that failed to parse, so that one invalid part doesn't fail the whole import: an entity or style
@@ -209,14 +244,29 @@ function findTarget(obj: unknown, path: readonly PropertyKey[]): Omit<RepairTarg
 		return at(pageLength, 'entry', section === 'pages')
 	}
 
-	if (CONTROL_LISTS.has(section)) return at(2, 'control', true)
-	if (ENTRY_LISTS.has(section)) return at(2, 'entry', true)
-
-	if (section.endsWith('Collections')) {
-		// The deepest collection the issue is in, through the children of each
-		let length = 2
+	// The deepest collection the issue is in, through the children of each, from the index of one in its list
+	const collectionAt = (indexLength: number) => {
+		let length = indexLength
 		while (path[length] === 'children' && typeof path[length + 1] === 'number') length += 2
 		return at(length, 'collection', true)
+	}
+
+	const layout = (isRecord(obj) && obj.version === EXPORT_V17 ? V17_SECTIONS : SECTIONS)[section]
+	switch (layout?.kind) {
+		case 'list':
+			return at(2, layout.items, true)
+		case 'section':
+			if (path[1] === 'items' && path.length > 2) return at(3, layout.items, true)
+			if (path[1] === 'collections' && path.length > 2) return collectionAt(3)
+			// Either is given its default when dropped
+			return at(2, 'entry', true)
+		case 'collections':
+			return collectionAt(2)
+		case undefined:
+			break
+		default:
+			assertNever(layout)
+			break
 	}
 
 	return null

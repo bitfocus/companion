@@ -100,21 +100,27 @@ describe('upgradeImport', () => {
 		const full = { ...minimal, config: { host: '1.2.3.4' }, secrets: { password: 'x' }, enabled: false }
 
 		const page: any = upgradeImport(
-			{ type: 'page', version: EXPORT_VERSION, page: {}, instances: { a: minimal } },
+			{ type: 'page', version: EXPORT_VERSION, page: {}, connections: { items: { a: minimal } } },
 			userConfig
 		)
-		expect(page.instances.a).toEqual({ ...minimal, updatePolicy: 'stable' })
+		expect(page.connections.items.a).toEqual({ ...minimal, updatePolicy: 'stable' })
 
-		const fullExport: any = upgradeImport({ type: 'full', version: EXPORT_VERSION, instances: { a: full } }, userConfig)
-		expect(fullExport.instances.a).toEqual({ ...full, updatePolicy: 'stable' })
+		const fullExport: any = upgradeImport(
+			{ type: 'full', version: EXPORT_VERSION, connections: { items: { a: full } } },
+			userConfig
+		)
+		expect(fullExport.connections.items.a).toEqual({ ...full, updatePolicy: 'stable' })
 	})
 
 	test('gives an instance whose config is not a JSON object the module default', () => {
 		const instance = { moduleId: 'bmd-atem', label: 'atem', config: 'host=1.2.3.4', secrets: { password: 'x' } }
 
-		const result: any = upgradeImport({ type: 'full', version: EXPORT_VERSION, instances: { a: instance } }, userConfig)
-		expect(result.instances.a).not.toHaveProperty('config')
-		expect(result.instances.a).toMatchObject({ secrets: { password: 'x' } })
+		const result: any = upgradeImport(
+			{ type: 'full', version: EXPORT_VERSION, connections: { items: { a: instance } } },
+			userConfig
+		)
+		expect(result.connections.items.a).not.toHaveProperty('config')
+		expect(result.connections.items.a).toMatchObject({ secrets: { password: 'x' } })
 	})
 
 	test('keeps nested collections, enabling those from before they could be disabled', () => {
@@ -122,15 +128,17 @@ describe('upgradeImport', () => {
 			{
 				type: 'full',
 				version: EXPORT_VERSION,
-				connectionCollections: [
-					{ id: 'a', label: 'A', sortOrder: 0, metaData: {}, children: [{ id: 'b', label: 'B', sortOrder: 0 }] },
-				],
-				customVariablesCollections: [{ id: 'c', label: 'C', sortOrder: 1, metaData: null, children: [] }],
+				connections: {
+					collections: [
+						{ id: 'a', label: 'A', sortOrder: 0, metaData: {}, children: [{ id: 'b', label: 'B', sortOrder: 0 }] },
+					],
+				},
+				customVariables: { collections: [{ id: 'c', label: 'C', sortOrder: 1, metaData: null, children: [] }] },
 			},
 			userConfig
 		)
 
-		expect(result.connectionCollections).toEqual([
+		expect(result.connections.collections).toEqual([
 			{
 				id: 'a',
 				label: 'A',
@@ -139,7 +147,7 @@ describe('upgradeImport', () => {
 				children: [{ id: 'b', label: 'B', sortOrder: 0, metaData: { enabled: true }, children: [] }],
 			},
 		])
-		expect(result.customVariablesCollections).toEqual([
+		expect(result.customVariables.collections).toEqual([
 			{ id: 'c', label: 'C', sortOrder: 1, metaData: null, children: [] },
 		])
 	})
@@ -156,20 +164,22 @@ describe('upgradeImport', () => {
 			{
 				type: 'full',
 				version: EXPORT_VERSION,
-				custom_variables: { counter: { description: 'Counts', defaultValue: 5 } },
-				expressionVariables: { e1: { type: 'expression-variable', options: { variableName: 'sum' }, entity } },
+				customVariables: { items: { counter: { description: 'Counts', defaultValue: 5 } } },
+				expressionVariables: {
+					items: { e1: { type: 'expression-variable', options: { variableName: 'sum' }, entity } },
+				},
 			},
 			userConfig
 		)
 
-		expect(result.custom_variables.counter).toEqual({
+		expect(result.customVariables.items.counter).toEqual({
 			description: 'Counts',
 			notes: '',
 			defaultValue: 5,
 			persistCurrentValue: false,
 			sortOrder: 0,
 		})
-		expect(result.expressionVariables.e1).toMatchObject({
+		expect(result.expressionVariables.items.e1).toMatchObject({
 			options: { variableName: 'sum' },
 			entity,
 			localVariables: [],
@@ -196,22 +206,24 @@ describe('upgradeImport', () => {
 	test('skips a remote surface that is invalid, keeping the others', () => {
 		const remote = { id: 'r1', type: 'plugin', moduleId: 'satellite', instanceId: 'i1' }
 		const result: any = upgradeImport(
-			{ type: 'full', version: EXPORT_VERSION, surfacesRemote: { r1: remote, r2: { id: 'r2', type: 'other' } } },
+			{ type: 'full', version: EXPORT_VERSION, remoteSurfaces: { r1: remote, r2: { id: 'r2', type: 'other' } } },
 			userConfig
 		)
 
-		expect(result.surfacesRemote.r1).toMatchObject(remote)
-		expect(result.surfacesRemote.r2).toBeUndefined()
+		expect(result.remoteSurfaces.r1).toMatchObject(remote)
+		expect(result.remoteSurfaces.r2).toBeUndefined()
 	})
 
 	test('skips an image that is invalid, keeping the others', () => {
 		const image = { info: { name: 'logo' }, originalImage: 'data:image/png;base64,AA', previewImage: 'data:,' }
 		const result: any = upgradeImport(
-			{ type: 'full', version: EXPORT_VERSION, imageLibrary: [image, { info: {} }] },
+			{ type: 'full', version: EXPORT_VERSION, imageLibrary: { items: [image, { info: {} }] } },
 			userConfig
 		)
 
-		expect(result.imageLibrary).toEqual([{ ...image, info: expect.objectContaining({ name: 'logo', sortOrder: 0 }) }])
+		expect(result.imageLibrary.items).toEqual([
+			{ ...image, info: expect.objectContaining({ name: 'logo', sortOrder: 0 }) },
+		])
 	})
 
 	describe('repairs', () => {
@@ -280,17 +292,19 @@ describe('upgradeImport', () => {
 					type: 'trigger_list',
 					version: EXPORT_VERSION,
 					triggers: {
-						t1: { ...trigger, actions: [{ ...action, options: 'none' }] },
-						t2: { ...trigger, options: { enabled: 'sometimes' } },
-						t3: trigger,
+						items: {
+							t1: { ...trigger, actions: [{ ...action, options: 'none' }] },
+							t2: { ...trigger, options: { enabled: 'sometimes' } },
+							t3: trigger,
+						},
 					},
 				},
 				userConfig
 			)
 
-			expect(result.triggers.t1.actions[0]).toMatchObject({ id: 'a1', ...placeholder })
-			expect(result.triggers.t2).toBeUndefined()
-			expect(result.triggers.t3.actions[0]).toMatchObject({ id: 'a1', definitionId: 'send' })
+			expect(result.triggers.items.t1.actions[0]).toMatchObject({ id: 'a1', ...placeholder })
+			expect(result.triggers.items.t2).toBeUndefined()
+			expect(result.triggers.items.t3.actions[0]).toMatchObject({ id: 'a1', definitionId: 'send' })
 		})
 
 		test('replaces an invalid entity of an expression variable, or a page variable', () => {
@@ -298,13 +312,15 @@ describe('upgradeImport', () => {
 				{
 					type: 'full',
 					version: EXPORT_VERSION,
-					expressionVariables: { e1: { type: 'expression-variable', entity: { ...feedback, options: [] } } },
+					expressionVariables: {
+						items: { e1: { type: 'expression-variable', entity: { ...feedback, options: [] } } },
+					},
 					pages: { 1: { name: 'P', pageVariables: [feedback, { ...feedback, id: 'f2', definitionId: 3 }] } },
 				},
 				userConfig
 			)
 
-			expect(result.expressionVariables.e1.entity).toMatchObject({ id: 'f1', ...placeholder })
+			expect(result.expressionVariables.items.e1.entity).toMatchObject({ id: 'f1', ...placeholder })
 			expect(result.pages[1].pageVariables[0]).toMatchObject({ id: 'f1', definitionId: 'state' })
 			expect(result.pages[1].pageVariables[1]).toMatchObject({ id: 'f2', ...placeholder })
 		})
@@ -317,19 +333,22 @@ describe('upgradeImport', () => {
 					type: 'full',
 					version: EXPORT_VERSION,
 					customActions: {
-						c1: { ...customAction, actions: [{ ...action, options: 'none' }] },
-						c2: { ...customAction, inputs: [{ ...input, type: 'secret-text' }] },
-						c3: { ...customAction, options: { sortOrder: 'first' } },
-						c4: customAction,
+						items: {
+							c1: { ...customAction, actions: [{ ...action, options: 'none' }] },
+							c2: { ...customAction, inputs: [{ ...input, type: 'secret-text' }] },
+							c3: { ...customAction, options: { sortOrder: 'first' } },
+							c4: customAction,
+						},
 					},
 				},
 				userConfig
 			)
 
-			expect(result.customActions.c1.actions[0]).toMatchObject({ id: 'a1', ...placeholder })
-			expect(result.customActions.c2.inputs[0]).toMatchObject({ type: 'static-text', id: 'n' })
-			expect(result.customActions.c3).toBeUndefined()
-			expect(result.customActions.c4).toMatchObject({ inputs: [input], actions: [action] })
+			const customActions = result.customActions.items
+			expect(customActions.c1.actions[0]).toMatchObject({ id: 'a1', ...placeholder })
+			expect(customActions.c2.inputs[0]).toMatchObject({ type: 'static-text', id: 'n' })
+			expect(customActions.c3).toBeUndefined()
+			expect(customActions.c4).toMatchObject({ inputs: [input], actions: [action] })
 		})
 
 		test('resets an invalid property of an entry to its default, or drops an entry that is still invalid', () => {
@@ -337,16 +356,19 @@ describe('upgradeImport', () => {
 				{
 					type: 'full',
 					version: EXPORT_VERSION,
-					custom_variables: { counter: { description: 'Counts', sortOrder: 'first' } },
-					instances: { good: { moduleId: 'bmd-atem', label: 'atem' }, bad: { label: 'no module' } },
+					customVariables: { items: { counter: { description: 'Counts', sortOrder: 'first' } } },
+					connections: { items: { good: { moduleId: 'bmd-atem', label: 'atem' }, bad: { label: 'no module' } } },
 					surfaceInstances: 'not a record',
+					imageLibrary: { items: 'not a list', collections: [] },
 				},
 				userConfig
 			)
 
-			expect(result.custom_variables.counter).toMatchObject({ description: 'Counts', sortOrder: 0 })
-			expect(Object.keys(result.instances)).toEqual(['good'])
+			expect(result.customVariables.items.counter).toMatchObject({ description: 'Counts', sortOrder: 0 })
+			expect(Object.keys(result.connections.items)).toEqual(['good'])
 			expect(result).not.toHaveProperty('surfaceInstances')
+			// A section whose items are invalid as a whole is left empty
+			expect(result.imageLibrary).toEqual({ items: [], collections: [] })
 		})
 
 		test('leaves out an invalid field of a surface or group, as the import applies them field by field', () => {
@@ -370,18 +392,40 @@ describe('upgradeImport', () => {
 				{
 					type: 'full',
 					version: EXPORT_VERSION,
-					connectionCollections: [
-						{ label: 'No id', children: [child] },
-						{ id: 'other', label: 5, children: [] },
-					],
+					connections: {
+						collections: [
+							{ label: 'No id', children: [child] },
+							{ id: 'other', label: 5, children: [] },
+						],
+					},
 				},
 				userConfig
 			)
 
-			expect(result.connectionCollections).toEqual([
+			expect(result.connections.collections).toEqual([
 				child,
 				{ id: 'other', label: '', sortOrder: 0, metaData: { enabled: true }, children: [] },
 			])
+		})
+
+		test('repairs the sections of a v17 export, which kept the collections of each separately', () => {
+			const trigger = { type: 'trigger', options: { name: 'T' }, actions: [action] }
+			const child = { id: 'child', label: 'Child', sortOrder: 0, metaData: { enabled: true }, children: [] }
+			const result: any = upgradeImport(
+				{
+					type: 'full',
+					version: 17,
+					triggers: { t1: { ...trigger, actions: [{ ...action, options: 'none' }] }, t2: trigger },
+					triggerCollections: [{ label: 'No id', children: [child] }],
+					instances: { good: { moduleId: 'bmd-atem', label: 'atem' }, bad: { label: 'no module' } },
+				},
+				userConfig
+			)
+
+			expect(result.triggers.items.t1.actions[0]).toMatchObject({ id: 'a1', ...placeholder })
+			expect(result.triggers.items.t2.actions[0]).toMatchObject({ id: 'a1', definitionId: 'send' })
+			expect(result.triggers.collections).toEqual([child])
+			expect(Object.keys(result.connections.items)).toEqual(['good'])
 		})
 
 		test('repairs the fields of a page, rather than failing a page export', () => {
