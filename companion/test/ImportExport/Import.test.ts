@@ -282,55 +282,54 @@ describe('importFull config gating', () => {
 		return {
 			type: 'full',
 			version: 12,
-			instances: oneConnection,
-			connectionCollections: [],
+			connections: { items: oneConnection, collections: [] },
 			pages: { 1: pageControls({ 0: { 0: { type: 'pagenum' } } }) },
-			triggers: { t1: { type: 'trigger', options: { name: 'T' } } },
-			triggerCollections: [],
-			custom_variables: { v: { defaultValue: '1' } },
-			customVariablesCollections: [],
-			expressionVariables: {},
-			expressionVariablesCollections: [],
+			triggers: { items: { t1: { type: 'trigger', options: { name: 'T' } } }, collections: [] },
+			customVariables: { items: { v: { defaultValue: '1' } }, collections: [] },
+			expressionVariables: { items: {}, collections: [] },
 			customActions: {
-				ca1: {
-					type: 'custom-action',
-					options: { name: 'CA', description: '', sortOrder: 0 },
-					inputs: [{ type: 'checkbox', id: 'flag', label: 'Flag', default: false }],
-					actions: [
-						{
-							type: 'action',
-							id: 'a1',
-							connectionId: 'internal',
-							definitionId: 'wait',
-							options: {},
-							upgradeIndex: undefined,
-						},
-					],
-					localVariables: [],
+				items: {
+					ca1: {
+						type: 'custom-action',
+						options: { name: 'CA', description: '', sortOrder: 0 },
+						inputs: [{ type: 'checkbox', id: 'flag', label: 'Flag', default: false }],
+						actions: [
+							{
+								type: 'action',
+								id: 'a1',
+								connectionId: 'internal',
+								definitionId: 'wait',
+								options: {},
+								upgradeIndex: undefined,
+							},
+						],
+						localVariables: [],
+					},
 				},
+				collections: [{ id: 'col', label: 'Col', sortOrder: 0, children: [], metaData: null }],
 			},
-			customActionCollections: [{ id: 'col', label: 'Col', sortOrder: 0, children: [], metaData: null }],
 			customFeedbacks: {
-				cf1: {
-					type: 'custom-feedback',
-					options: { name: 'CF', description: '', sortOrder: 0 },
-					inputs: [{ type: 'checkbox', id: 'flag', label: 'Flag', default: false }],
-					feedbacks: [
-						{
-							type: 'feedback',
-							id: 'f1',
-							connectionId: 'internal',
-							definitionId: 'check_expression',
-							options: {},
-							upgradeIndex: undefined,
-						},
-					],
-					localVariables: [],
+				items: {
+					cf1: {
+						type: 'custom-feedback',
+						options: { name: 'CF', description: '', sortOrder: 0 },
+						inputs: [{ type: 'checkbox', id: 'flag', label: 'Flag', default: false }],
+						feedbacks: [
+							{
+								type: 'feedback',
+								id: 'f1',
+								connectionId: 'internal',
+								definitionId: 'check_expression',
+								options: {},
+								upgradeIndex: undefined,
+							},
+						],
+						localVariables: [],
+					},
 				},
+				collections: [{ id: 'fcol', label: 'FCol', sortOrder: 0, children: [], metaData: null }],
 			},
-			customFeedbackCollections: [{ id: 'fcol', label: 'FCol', sortOrder: 0, children: [], metaData: null }],
-			imageLibrary: [{ info: { name: 'i' } }],
-			imageLibraryCollections: [],
+			imageLibrary: { items: [{ info: { name: 'i' } }], collections: [] },
 		}
 	}
 
@@ -372,7 +371,7 @@ describe('importFull config gating', () => {
 		const { controller, controls } = createImportController()
 
 		const data = baseData()
-		data.triggers.t1.actions = [
+		data.triggers.items.t1.actions = [
 			{
 				type: 'action',
 				id: 'call',
@@ -396,7 +395,7 @@ describe('importFull config gating', () => {
 		const { controller, controls } = createImportController()
 
 		const data = baseData()
-		data.triggers.t1.condition = [
+		data.triggers.items.t1.condition = [
 			{
 				type: 'feedback',
 				id: 'use',
@@ -420,12 +419,12 @@ describe('importFull config gating', () => {
 		const { controller, controls } = createImportController()
 
 		const data = baseData()
-		data.customActions.ca2 = {
-			...data.customActions.ca1,
+		data.customActions.items.ca2 = {
+			...data.customActions.items.ca1,
 			actions: [{ type: 'action', id: 'call', connectionId: CUSTOM_CONNECTION_ID, definitionId: 'ca1', options: {} }],
 		}
-		data.customFeedbacks.cf2 = {
-			...data.customFeedbacks.cf1,
+		data.customFeedbacks.items.cf2 = {
+			...data.customFeedbacks.items.cf1,
 			feedbacks: [
 				{ type: 'feedback', id: 'use', connectionId: CUSTOM_CONNECTION_ID, definitionId: 'cf1', options: {} },
 			],
@@ -521,7 +520,7 @@ describe('importFull config gating', () => {
 			sortOrder: 0,
 		})
 		const data = baseData()
-		data.surfacesRemote = { bad: remote('bad', 'Bad'), good: remote('good', 'Good') }
+		data.remoteSurfaces = { bad: remote('bad', 'Bad'), good: remote('good', 'Good') }
 
 		await controller.importFull(
 			data,

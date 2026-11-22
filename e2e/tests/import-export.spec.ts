@@ -29,7 +29,7 @@ test('a config export can be imported back through the ui', async ({ page }) => 
 	await download.saveAs(exportFile)
 
 	const exported = JSON.parse(fs.readFileSync(exportFile, 'utf8'))
-	expect(JSON.stringify(exported.custom_variables ?? exported)).toContain('exported_var')
+	expect(Object.keys(exported.customVariables.items)).toContain('exported_var')
 
 	// Delete the variable, then restore it by importing the export
 	await gotoApp(page, '/variables/custom')

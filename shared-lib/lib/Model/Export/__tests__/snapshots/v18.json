@@ -359,307 +359,345 @@
 				},
 				"triggers": {
 					"type": "object",
-					"propertyNames": {
-						"type": "string"
-					},
-					"additionalProperties": {
-						"$ref": "#/$defs/ExportV17Trigger"
-					}
-				},
-				"triggerCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EnabledCollection"
-					}
-				},
-				"custom_variables": {
-					"type": "object",
-					"propertyNames": {
-						"type": "string"
-					},
-					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"description": {
-								"default": "",
+					"properties": {
+						"items": {
+							"type": "object",
+							"propertyNames": {
 								"type": "string"
 							},
-							"notes": {
-								"default": "",
-								"type": "string"
-							},
-							"defaultValue": {
-								"$ref": "#/$defs/JsonValue"
-							},
-							"persistCurrentValue": {
-								"default": false,
-								"type": "boolean"
-							},
-							"sortOrder": {
-								"default": 0,
-								"type": "number"
-							},
-							"collectionId": {
-								"type": "string"
+							"additionalProperties": {
+								"$ref": "#/$defs/ExportV17Trigger"
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EnabledCollection"
 							}
 						}
 					}
 				},
-				"customVariablesCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EmptyCollection"
+				"customVariables": {
+					"type": "object",
+					"properties": {
+						"items": {
+							"default": {},
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"type": "object",
+								"properties": {
+									"description": {
+										"default": "",
+										"type": "string"
+									},
+									"notes": {
+										"default": "",
+										"type": "string"
+									},
+									"defaultValue": {
+										"$ref": "#/$defs/JsonValue"
+									},
+									"persistCurrentValue": {
+										"default": false,
+										"type": "boolean"
+									},
+									"sortOrder": {
+										"default": 0,
+										"type": "number"
+									},
+									"collectionId": {
+										"type": "string"
+									}
+								}
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EmptyCollection"
+							}
+						}
 					}
 				},
 				"expressionVariables": {
 					"type": "object",
-					"propertyNames": {
-						"type": "string"
-					},
-					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"const": "expression-variable"
+					"properties": {
+						"items": {
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
 							},
-							"options": {
-								"default": {
-									"variableName": "",
-									"description": "An expression variable",
-									"sortOrder": 0,
-									"notes": ""
-								},
+							"additionalProperties": {
 								"type": "object",
 								"properties": {
-									"variableName": {
-										"default": "",
-										"type": "string"
+									"type": {
+										"type": "string",
+										"const": "expression-variable"
 									},
-									"description": {
-										"default": "An expression variable",
-										"type": "string"
+									"options": {
+										"default": {
+											"variableName": "",
+											"description": "An expression variable",
+											"sortOrder": 0,
+											"notes": ""
+										},
+										"type": "object",
+										"properties": {
+											"variableName": {
+												"default": "",
+												"type": "string"
+											},
+											"description": {
+												"default": "An expression variable",
+												"type": "string"
+											},
+											"sortOrder": {
+												"default": 0,
+												"type": "number"
+											},
+											"collectionId": {
+												"type": "string"
+											},
+											"notes": {
+												"default": "",
+												"type": "string"
+											}
+										}
 									},
-									"sortOrder": {
-										"default": 0,
-										"type": "number"
+									"entity": {
+										"anyOf": [
+											{
+												"$ref": "#/$defs/EntityModel"
+											},
+											{
+												"type": "null"
+											}
+										]
 									},
-									"collectionId": {
-										"type": "string"
-									},
-									"notes": {
-										"default": "",
-										"type": "string"
+									"localVariables": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/EntityModel"
+										}
 									}
-								}
-							},
-							"entity": {
-								"anyOf": [
-									{
-										"$ref": "#/$defs/EntityModel"
-									},
-									{
-										"type": "null"
-									}
+								},
+								"required": [
+									"type"
 								]
-							},
-							"localVariables": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
 							}
 						},
-						"required": [
-							"type"
-						]
-					}
-				},
-				"expressionVariablesCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EmptyCollection"
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EmptyCollection"
+							}
+						}
 					}
 				},
 				"customActions": {
 					"type": "object",
-					"propertyNames": {
-						"type": "string"
-					},
-					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"const": "custom-action"
+					"properties": {
+						"items": {
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
 							},
-							"options": {
-								"default": {
-									"name": "New custom action",
-									"description": "",
-									"sortOrder": 0,
-									"notes": ""
-								},
+							"additionalProperties": {
 								"type": "object",
 								"properties": {
-									"name": {
-										"default": "New custom action",
-										"type": "string"
+									"type": {
+										"type": "string",
+										"const": "custom-action"
 									},
-									"description": {
-										"default": "",
-										"type": "string"
-									},
-									"sortOrder": {
-										"default": 0,
-										"type": "number"
-									},
-									"collectionId": {
-										"type": "string"
-									},
-									"notes": {
-										"default": "",
-										"type": "string"
-									}
-								}
-							},
-							"inputs": {
-								"default": [],
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/AuthorableInputField"
-								}
-							},
-							"actions": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							},
-							"localVariables": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							},
-							"outputs": {
-								"default": [],
-								"type": "array",
-								"items": {
-									"type": "object",
-									"properties": {
-										"variableName": {
-											"type": "string",
-											"pattern": "^[\\w-]+$"
+									"options": {
+										"default": {
+											"name": "New custom action",
+											"description": "",
+											"sortOrder": 0,
+											"notes": ""
 										},
-										"label": {
-											"type": "string"
+										"type": "object",
+										"properties": {
+											"name": {
+												"default": "New custom action",
+												"type": "string"
+											},
+											"description": {
+												"default": "",
+												"type": "string"
+											},
+											"sortOrder": {
+												"default": 0,
+												"type": "number"
+											},
+											"collectionId": {
+												"type": "string"
+											},
+											"notes": {
+												"default": "",
+												"type": "string"
+											}
 										}
 									},
-									"required": [
-										"variableName",
-										"label"
-									]
-								}
+									"inputs": {
+										"default": [],
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/AuthorableInputField"
+										}
+									},
+									"actions": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/EntityModel"
+										}
+									},
+									"localVariables": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/EntityModel"
+										}
+									},
+									"outputs": {
+										"default": [],
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"variableName": {
+													"type": "string",
+													"pattern": "^[\\w-]+$"
+												},
+												"label": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"variableName",
+												"label"
+											]
+										}
+									}
+								},
+								"required": [
+									"type"
+								]
 							}
 						},
-						"required": [
-							"type"
-						]
-					}
-				},
-				"customActionCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EmptyCollection"
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EmptyCollection"
+							}
+						}
 					}
 				},
 				"customFeedbacks": {
 					"type": "object",
-					"propertyNames": {
-						"type": "string"
-					},
-					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"const": "custom-feedback"
+					"properties": {
+						"items": {
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
 							},
-							"options": {
-								"default": {
-									"name": "New custom feedback",
-									"description": "",
-									"sortOrder": 0,
-									"notes": ""
-								},
+							"additionalProperties": {
 								"type": "object",
 								"properties": {
-									"name": {
-										"default": "New custom feedback",
-										"type": "string"
+									"type": {
+										"type": "string",
+										"const": "custom-feedback"
 									},
-									"description": {
-										"default": "",
-										"type": "string"
+									"options": {
+										"default": {
+											"name": "New custom feedback",
+											"description": "",
+											"sortOrder": 0,
+											"notes": ""
+										},
+										"type": "object",
+										"properties": {
+											"name": {
+												"default": "New custom feedback",
+												"type": "string"
+											},
+											"description": {
+												"default": "",
+												"type": "string"
+											},
+											"sortOrder": {
+												"default": 0,
+												"type": "number"
+											},
+											"collectionId": {
+												"type": "string"
+											},
+											"notes": {
+												"default": "",
+												"type": "string"
+											}
+										}
 									},
-									"sortOrder": {
-										"default": 0,
-										"type": "number"
+									"inputs": {
+										"default": [],
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/AuthorableInputField"
+										}
 									},
-									"collectionId": {
-										"type": "string"
+									"feedbacks": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/EntityModel"
+										}
 									},
-									"notes": {
-										"default": "",
-										"type": "string"
+									"localVariables": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/EntityModel"
+										}
 									}
-								}
-							},
-							"inputs": {
-								"default": [],
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/AuthorableInputField"
-								}
-							},
-							"feedbacks": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							},
-							"localVariables": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
+								},
+								"required": [
+									"type"
+								]
 							}
 						},
-						"required": [
-							"type"
-						]
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EmptyCollection"
+							}
+						}
 					}
 				},
-				"customFeedbackCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EmptyCollection"
-					}
-				},
-				"instances": {
+				"connections": {
 					"type": "object",
-					"propertyNames": {
-						"type": "string"
-					},
-					"additionalProperties": {
-						"$ref": "#/$defs/ExportV17Instance"
-					}
-				},
-				"connectionCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EnabledCollection"
+					"properties": {
+						"items": {
+							"default": {},
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"$ref": "#/$defs/ExportV17Instance"
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EnabledCollection"
+							}
+						}
 					}
 				},
 				"surfaces": {
@@ -773,7 +811,7 @@
 						"$ref": "#/$defs/ExportV17SurfaceGroupConfig"
 					}
 				},
-				"surfacesRemote": {
+				"remoteSurfaces": {
 					"type": "object",
 					"propertyNames": {
 						"type": "string"
@@ -832,29 +870,43 @@
 				},
 				"surfaceInstances": {
 					"type": "object",
-					"propertyNames": {
-						"type": "string"
-					},
-					"additionalProperties": {
-						"$ref": "#/$defs/ExportV17Instance"
-					}
-				},
-				"surfaceInstanceCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EnabledCollection"
+					"properties": {
+						"items": {
+							"default": {},
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"$ref": "#/$defs/ExportV17Instance"
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EnabledCollection"
+							}
+						}
 					}
 				},
 				"imageLibrary": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/ExportV17Image"
-					}
-				},
-				"imageLibraryCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EmptyCollection"
+					"type": "object",
+					"properties": {
+						"items": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ExportV17Image"
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EmptyCollection"
+							}
+						}
 					}
 				}
 			},
@@ -1212,34 +1264,48 @@
 						}
 					}
 				},
-				"instances": {
+				"connections": {
 					"type": "object",
-					"propertyNames": {
-						"type": "string"
-					},
-					"additionalProperties": {
-						"$ref": "#/$defs/ExportV17Instance"
-					}
-				},
-				"connectionCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EnabledCollection"
+					"properties": {
+						"items": {
+							"default": {},
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"$ref": "#/$defs/ExportV17Instance"
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EnabledCollection"
+							}
+						}
 					}
 				},
 				"oldPageNumber": {
 					"type": "number"
 				},
 				"imageLibrary": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/ExportV17Image"
-					}
-				},
-				"imageLibraryCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EmptyCollection"
+					"type": "object",
+					"properties": {
+						"items": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ExportV17Image"
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EmptyCollection"
+							}
+						}
 					}
 				}
 			},
@@ -1268,44 +1334,64 @@
 				},
 				"triggers": {
 					"type": "object",
-					"propertyNames": {
-						"type": "string"
-					},
-					"additionalProperties": {
-						"$ref": "#/$defs/ExportV17Trigger"
+					"properties": {
+						"items": {
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"$ref": "#/$defs/ExportV17Trigger"
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EnabledCollection"
+							}
+						}
 					}
 				},
-				"triggerCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EnabledCollection"
-					}
-				},
-				"instances": {
+				"connections": {
 					"type": "object",
-					"propertyNames": {
-						"type": "string"
-					},
-					"additionalProperties": {
-						"$ref": "#/$defs/ExportV17Instance"
-					}
-				},
-				"connectionCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EnabledCollection"
+					"properties": {
+						"items": {
+							"default": {},
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"$ref": "#/$defs/ExportV17Instance"
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EnabledCollection"
+							}
+						}
 					}
 				},
 				"imageLibrary": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/ExportV17Image"
-					}
-				},
-				"imageLibraryCollections": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/EmptyCollection"
+					"type": "object",
+					"properties": {
+						"items": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ExportV17Image"
+							}
+						},
+						"collections": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EmptyCollection"
+							}
+						}
 					}
 				}
 			},
