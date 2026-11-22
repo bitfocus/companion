@@ -30,7 +30,6 @@ import type {
 	ClientSurfaceInstancesUpdate,
 } from '@companion-app/shared/Model/SurfaceInstance.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
-import type { Complete } from '@companion-module/base'
 import type { IControlStore } from '../Controls/IControlStore.js'
 import type { RenderClock } from '../Controls/RenderClock.js'
 import type { DataCache } from '../Data/Cache.js'
@@ -48,6 +47,7 @@ import { ConnectionsCollections } from './Connection/Collections.js'
 import { InstanceSharedUdpManager } from './Connection/SharedUdpManager.js'
 import { createConnectionsTrpcRouter } from './Connection/TrpcRouter.js'
 import { InstanceDefinitions } from './Definitions.js'
+import { exportInstanceConfig, exportInstanceReference } from './ExportInstance.js'
 import { InstanceInstalledModulesManager } from './InstalledModulesManager.js'
 import { InstanceModules } from './Modules.js'
 import { ModuleStoreService } from './ModuleStore.js'
@@ -1347,33 +1347,16 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		const rawObj = this.#configStore.getConfigOfTypeForId(connectionId, ModuleInstanceType.Connection)
 		if (!rawObj) return undefined
 
-		const obj = minimal
-			? ({
-					moduleId: rawObj.moduleId,
-					label: rawObj.label,
-					lastUpgradeIndex: rawObj.lastUpgradeIndex,
-					moduleVersionId: rawObj.moduleVersionId ?? undefined,
-					updatePolicy: rawObj.updatePolicy,
-					sortOrder: rawObj.sortOrder,
-					collectionId: rawObj.collectionId,
-				} satisfies Complete<
-					Omit<ExportInstance, 'moduleInstanceType' | 'config' | 'secrets' | 'isFirstInit' | 'enabled'>
-				>)
-			: ({
-					...rawObj,
-					moduleId: rawObj.moduleId, // Rename for export
-					moduleVersionId: rawObj.moduleVersionId ?? undefined,
-					secrets: includeSecrets ? rawObj.secrets : undefined,
-				} satisfies ExportInstance)
+		const obj = minimal ? exportInstanceReference(rawObj) : exportInstanceConfig(rawObj, includeSecrets)
 
 		return clone ? structuredClone(obj) : obj
 	}
 
-	exportAllConnections(includeSecrets: boolean): Record<string, InstanceConfig> {
+	exportAllConnections(includeSecrets: boolean): Record<string, ExportInstance> {
 		return this.#configStore.exportAllConnections(includeSecrets)
 	}
 
-	exportAllSurfaceInstances(): Record<string, InstanceConfig> {
+	exportAllSurfaceInstances(): Record<string, ExportInstance> {
 		return this.#configStore.exportAllSurfaceInstances()
 	}
 

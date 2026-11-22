@@ -111,7 +111,7 @@ function createImportController() {
 }
 
 const oneConnection: ExportInstances = {
-	'old-conn': { label: 'my-connection', moduleId: 'demo-module', sortOrder: 0 },
+	'old-conn': { exported: 'reference', label: 'my-connection', moduleId: 'demo-module', sortOrder: 0 },
 } as any
 
 // ── importSinglePage ────────────────────────────────────────────────────────
@@ -142,6 +142,31 @@ describe('importSinglePage', () => {
 		// Both controls were imported at their locations
 		expect(controls.importControl).toHaveBeenCalledWith({ pageNumber: 3, row: 0, column: 0 }, { type: 'pagenum' })
 		expect(controls.importControl).toHaveBeenCalledWith({ pageNumber: 3, row: 1, column: 2 }, { type: 'pageup' })
+	})
+
+	test.each([
+		[
+			'a reference, the defaults of its module',
+			{ exported: 'reference' },
+			{ enabled: true, config: null, secrets: null },
+		],
+		[
+			'one without its secrets, its config',
+			{ exported: 'withoutSecrets', config: { host: '1.2.3.4' }, enabled: false },
+			{ enabled: false, config: { host: '1.2.3.4' }, secrets: null },
+		],
+		[
+			'a complete one, its config and secrets',
+			{ exported: 'complete', config: { host: '1.2.3.4' }, secrets: { password: 'x' } },
+			{ enabled: true, config: { host: '1.2.3.4' }, secrets: { password: 'x' } },
+		],
+	])('gives a new connection from %s', async (_name, exported, expected) => {
+		const { controller, instance } = createImportController()
+
+		const connections: any = { 'old-conn': { label: 'my-connection', moduleId: 'demo-module', ...exported } }
+		await controller.importSinglePage(connections, {}, pageControls({}), 3)
+
+		expect(instance.setConnectionLabelAndConfig).toHaveBeenCalledWith('new-conn-1', expect.objectContaining(expected))
 	})
 
 	test('reuses an existing connection when the remapping points at a live connection', async () => {
