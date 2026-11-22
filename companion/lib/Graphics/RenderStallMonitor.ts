@@ -153,20 +153,29 @@ export class RenderStallMonitor {
 				const cutoff = Date.now() - RESTART_LOOP_WINDOW_MS
 				const recentRestarts = this.#restartHistory.load().filter((time) => time >= cutoff)
 				if (!this.#restartHistory.save([...recentRestarts, Date.now()])) {
-					this.#logger.error(`Couldn't record the restart, so it is left to the user`)
-					this.#setRestart({ type: 'manual' })
-					this.#emitStatus()
+					this.#leaveRestartToUser(`Couldn't record the restart`)
 					return
 				}
 
 				if (!this.#requestRestart()) {
-					this.#restartHistory.save(recentRestarts)
+					// Else each retry would add another, until it looks like a restart loop
+					if (!this.#restartHistory.save(recentRestarts)) {
+						this.#leaveRestartToUser(`Couldn't remove the restart which didn't happen from the history`)
+						return
+					}
+
 					this.#logger.warn(`Couldn't restart yet, so trying again in ${RESTART_RETRY_MS / 1000}s`)
 					this.#setRestart({ type: 'scheduled', at: Date.now() + RESTART_RETRY_MS })
 					this.#emitStatus()
 				}
 			}, restart.at - Date.now())
 		}
+	}
+
+	#leaveRestartToUser(reason: string): void {
+		this.#logger.error(`${reason}, so it is left to the user`)
+		this.#setRestart({ type: 'manual' })
+		this.#emitStatus()
 	}
 
 	/** Put off a scheduled restart */

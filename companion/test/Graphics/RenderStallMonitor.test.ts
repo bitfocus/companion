@@ -120,6 +120,22 @@ describe('RenderStallMonitor', () => {
 		expect(requestRestart).toHaveBeenCalledTimes(1)
 	})
 
+	test("leaves the restart to the user when one which didn't happen can't be removed from the history", () => {
+		const history = makeHistory([])
+		const monitor = makeMonitor(history)
+		requestRestart.mockImplementationOnce(() => {
+			history.writable = false
+			return false
+		})
+
+		lostThreads.set(4)
+		vi.advanceTimersByTime(RESTART_DELAY_MS)
+
+		expect(monitor.status.restart).toEqual({ type: 'manual' })
+		vi.advanceTimersByTime(RESTART_RETRY_MS)
+		expect(requestRestart).toHaveBeenCalledTimes(1)
+	})
+
 	test("doesn't restart if the stuck threads stop after all", () => {
 		const monitor = makeMonitor(makeHistory([]))
 
