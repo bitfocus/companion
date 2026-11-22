@@ -9,7 +9,13 @@ import {
 	type CustomActionControlId,
 	type CustomFeedbackControlId,
 } from '../ControlId.js'
-import { ActionSetsModelSchema } from '../Model/ActionModel.js'
+import {
+	ActionSetsModelSchema,
+	createEmptyActionSet,
+	createEmptyActionSets,
+	setActionSet,
+	type ActionSetId,
+} from '../Model/ActionModel.js'
 import {
 	ButtonReferenceButtonModelSchema,
 	LayeredButtonModelSchema,
@@ -26,8 +32,13 @@ import { TriggerModelSchema } from '../Model/TriggerModel.js'
 
 const action = { type: 'action', id: 'a1', definitionId: 'send', connectionId: 'conn1', options: {} }
 const emptyStep = {
-	action_sets: { down: [], up: [], rotate_left: undefined, rotate_right: undefined },
-	options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+	action_sets: {
+		down: { type: 'press', controlEvents: true, actions: [] },
+		up: { type: 'release', controlEvents: true, actions: [] },
+		rotate_left: undefined,
+		rotate_right: undefined,
+	},
+	options: {},
 }
 
 describe('LayeredButtonModelSchema', () => {
@@ -75,12 +86,12 @@ describe('LayeredButtonModelSchema', () => {
 			type: 'button-layered',
 			feedbacks: [{ ...action, type: 'feedback', id: 'f1' }],
 			localVariables: [{ ...action, type: 'feedback', id: 'v1', variableName: 'count' }],
-			steps: { '0': { action_sets: { down: [action] } } },
+			steps: { '0': { action_sets: { down: { type: 'press', actions: [action] } } } },
 		})
 
 		expect(button.feedbacks[0]).toMatchObject({ type: 'feedback', id: 'f1' })
 		expect(button.localVariables[0]).toMatchObject({ variableName: 'count' })
-		expect(button.steps['0'].action_sets.down).toEqual([{ ...action, upgradeIndex: undefined }])
+		expect(button.steps['0'].action_sets.down.actions).toEqual([{ ...action, upgradeIndex: undefined }])
 	})
 
 	test('parses its style elements', () => {
@@ -114,27 +125,75 @@ describe('LayeredButtonModelSchema', () => {
 })
 
 describe('ActionSetsModelSchema', () => {
-	test('keeps the rotation and hold duration sets', () => {
+	const parsedAction = { ...action, upgradeIndex: undefined }
+
+	test('keeps the rotation and hold duration sets, giving each its defaults', () => {
 		const sets = ActionSetsModelSchema.parse({
-			down: [],
-			up: [action],
-			rotate_left: [action],
-			'500': [action],
-			'1000': [],
+			down: { type: 'press' },
+			up: { type: 'release', controlEvents: false, actions: [action] },
+			rotate_left: { type: 'rotate', actions: [action] },
+			'500': { type: 'duration', runWhileHeld: true, actions: [action] },
+			'1000': { type: 'duration' },
 		})
 
 		expect(sets).toEqual({
-			down: [],
-			up: [{ ...action, upgradeIndex: undefined }],
-			rotate_left: [{ ...action, upgradeIndex: undefined }],
+			down: { type: 'press', controlEvents: true, actions: [] },
+			up: { type: 'release', controlEvents: false, actions: [parsedAction] },
+			rotate_left: { type: 'rotate', actions: [parsedAction] },
 			rotate_right: undefined,
-			'500': [{ ...action, upgradeIndex: undefined }],
-			'1000': [],
+			'500': { type: 'duration', runWhileHeld: true, controlEvents: true, actions: [parsedAction] },
+			'1000': { type: 'duration', runWhileHeld: false, controlEvents: true, actions: [] },
+		})
+	})
+
+	test('gives a step without its press and release sets empty ones', () => {
+		expect(ActionSetsModelSchema.parse({})).toEqual({
+			down: { type: 'press', controlEvents: true, actions: [] },
+			up: { type: 'release', controlEvents: true, actions: [] },
+			rotate_left: undefined,
+			rotate_right: undefined,
 		})
 	})
 
 	test('rejects an invalid entity in any set', () => {
-		expect(ActionSetsModelSchema.safeParse({ down: [], up: [], '500': [{ ...action, id: 5 }] }).success).toBe(false)
+		expect(
+			ActionSetsModelSchema.safeParse({ '500': { type: 'duration', actions: [{ ...action, id: 5 }] } }).success
+		).toBe(false)
+	})
+
+	test.each([
+		['press', { down: { type: 'release' } }],
+		['release', { up: { type: 'duration' } }],
+		['rotate', { rotate_left: { type: 'press' } }],
+		['hold duration', { '500': { type: 'rotate' } }],
+	])('rejects a %s set of another type', (_name, sets) => {
+		expect(ActionSetsModelSchema.safeParse(sets).success).toBe(false)
+	})
+
+	test('rejects a set in the shape of v17, a list of its actions', () => {
+		expect(ActionSetsModelSchema.safeParse({ down: [action] }).success).toBe(false)
+	})
+})
+
+describe('setActionSet', () => {
+	test.each<ActionSetId>(['down', 'up', 'rotate_left', 'rotate_right', 500])('puts a set at %s', (setId) => {
+		const sets = createEmptyActionSets()
+		const set = createEmptyActionSet(setId)
+
+		expect(setActionSet(sets, setId, set)).toBe(true)
+		expect(sets[setId]).toBe(set)
+	})
+
+	test.each<[ActionSetId, ActionSetId]>([
+		['down', 'up'],
+		['up', 500],
+		['rotate_left', 'down'],
+		[500, 'rotate_right'],
+	])('does not put a set at %s of the type for %s', (setId, otherId) => {
+		const sets = createEmptyActionSets()
+
+		expect(setActionSet(sets, setId, createEmptyActionSet(otherId))).toBe(false)
+		expect(sets).toEqual(createEmptyActionSets())
 	})
 })
 
@@ -203,7 +262,11 @@ describe('SomeButtonModelSchema', () => {
 	test('parsing a parsed button changes nothing', () => {
 		const once = SomeButtonModelSchema.parse({
 			type: 'button-layered',
-			steps: { '0': { action_sets: { down: [action], '500': [action] } } },
+			steps: {
+				'0': {
+					action_sets: { down: { type: 'press', actions: [action] }, '500': { type: 'duration', actions: [action] } },
+				},
+			},
 			style: { layers: [{ type: 'canvas', id: 'canvas' }] },
 		})
 

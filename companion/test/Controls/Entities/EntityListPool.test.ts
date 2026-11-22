@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
-import type { ButtonModelBase } from '@companion-app/shared/Model/ButtonModel.js'
+import type { ButtonModelBase, NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { EntityModelType, FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
 import type { ControlEntityListChangeProps } from '../../../lib/Controls/Entities/EntityListPoolBase.js'
@@ -670,12 +670,22 @@ describe('EntityListPool - storage round-trip (button)', () => {
 				localVariables: [feedbackModel(), feedbackModel()],
 				steps: {
 					'0': {
-						action_sets: { down: [actionModel()], up: [], rotate_left: undefined, rotate_right: undefined },
-						options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [actionModel()] },
+							up: { type: 'release', controlEvents: true, actions: [] },
+							rotate_left: undefined,
+							rotate_right: undefined,
+						},
+						options: {},
 					},
 					'1': {
-						action_sets: { down: [], up: [actionModel()], rotate_left: undefined, rotate_right: undefined },
-						options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [] },
+							up: { type: 'release', controlEvents: true, actions: [actionModel()] },
+							rotate_left: undefined,
+							rotate_right: undefined,
+						},
+						options: {},
 					},
 				},
 			}),
@@ -696,8 +706,13 @@ describe('EntityListPool - storage round-trip (button)', () => {
 			buttonStorage({
 				steps: {
 					'0': {
-						action_sets: { down: [action], up: [], rotate_left: undefined, rotate_right: undefined },
-						options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [action] },
+							up: { type: 'release', controlEvents: true, actions: [] },
+							rotate_left: undefined,
+							rotate_right: undefined,
+						},
+						options: {},
 					},
 				},
 			}),
@@ -706,17 +721,22 @@ describe('EntityListPool - storage round-trip (button)', () => {
 
 		const steps = pool.asNormalButtonSteps()
 		expect(Object.keys(steps)).toEqual(['0'])
-		expect(steps['0'].action_sets.down).toHaveLength(1)
-		expect(steps['0'].action_sets.down?.[0].definitionId).toBe('round-trip-action')
+		expect(steps['0'].action_sets.down.actions).toHaveLength(1)
+		expect(steps['0'].action_sets.down.actions[0].definitionId).toBe('round-trip-action')
 	})
 
 	test('loadStorage cleans up the actions it replaces', () => {
 		const { pool, processManager } = createPool()
 		const oldAction = actionModel()
-		const steps = (action: ReturnType<typeof actionModel>) => ({
+		const steps = (action: ReturnType<typeof actionModel>): NormalButtonSteps => ({
 			'0': {
-				action_sets: { down: [action], up: [], rotate_left: undefined, rotate_right: undefined },
-				options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+				action_sets: {
+					down: { type: 'press', controlEvents: true, actions: [action] },
+					up: { type: 'release', controlEvents: true, actions: [] },
+					rotate_left: undefined,
+					rotate_right: undefined,
+				},
+				options: {},
 			},
 		})
 
@@ -745,8 +765,13 @@ describe('EntityListPool - storage round-trip (button)', () => {
 				feedbacks: [feedback],
 				steps: {
 					'0': {
-						action_sets: { down: [action], up: [], rotate_left: undefined, rotate_right: undefined },
-						options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [action] },
+							up: { type: 'release', controlEvents: true, actions: [] },
+							rotate_left: undefined,
+							rotate_right: undefined,
+						},
+						options: {},
 					},
 				},
 			}),

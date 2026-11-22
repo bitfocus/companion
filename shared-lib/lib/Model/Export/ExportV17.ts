@@ -1,5 +1,14 @@
 import z from 'zod'
-import { SomeButtonModelSchema } from '../ButtonModel.js'
+import { ControlEventsActionSetIdSchema } from '../ActionModel.js'
+import {
+	ButtonReferenceButtonModelSchema,
+	LayeredButtonModelSchema,
+	LinkButtonModelSchema,
+	PageDownButtonModelSchema,
+	PageNumberButtonModelSchema,
+	PageUpButtonModelSchema,
+	PresetReferenceButtonModelSchema,
+} from '../ButtonModel.js'
 import { EmptyCollectionSchema, EnabledCollectionSchema } from '../Collections.js'
 import { CustomActionModelSchema } from '../CustomActionModel.js'
 import { CustomFeedbackModelSchema } from '../CustomFeedbackModel.js'
@@ -26,8 +35,51 @@ import { withoutDefaults } from './WithoutDefaults.js'
 
 export const EXPORT_V17 = 17
 
+const exportV17ActionSetEntitiesSchema = z.array(SomeEntityModelSchema)
+
+/** The actions of a step, by set. Frozen, as v18 wraps each in an object of its properties */
+const ExportV17ActionSetsSchema = z
+	.object({
+		down: exportV17ActionSetEntitiesSchema.default(() => []),
+		up: exportV17ActionSetEntitiesSchema.default(() => []),
+		rotate_left: exportV17ActionSetEntitiesSchema.optional().transform((set) => set),
+		rotate_right: exportV17ActionSetEntitiesSchema.optional().transform((set) => set),
+	})
+	.catchall(exportV17ActionSetEntitiesSchema.optional())
+
+/** A step of a button. Frozen, as v18 moves the properties of its sets into the sets */
+export const ExportV17ButtonStepSchema = z.object({
+	action_sets: ExportV17ActionSetsSchema.default(() => ({
+		down: [],
+		up: [],
+		rotate_left: undefined,
+		rotate_right: undefined,
+	})),
+	options: z
+		.object({
+			runWhileHeld: z.array(z.number()).default(() => []),
+			// Action sets whose control events are turned off
+			controlEventsDisabledSets: z.array(ControlEventsActionSetIdSchema).default(() => []),
+			name: z.string().optional(),
+		})
+		.default(() => ({ runWhileHeld: [], controlEventsDisabledSets: [] })),
+})
+export type ExportV17ButtonStep = z.output<typeof ExportV17ButtonStepSchema>
+
+const ExportV17ButtonStepsSchema = z
+	.record(z.string(), ExportV17ButtonStepSchema)
+	.default(() => ({ '0': ExportV17ButtonStepSchema.parse({}) }))
+
 /** A control on a page */
-const ExportV17ControlSchema = SomeButtonModelSchema
+const ExportV17ControlSchema = z.discriminatedUnion('type', [
+	PageNumberButtonModelSchema,
+	PageUpButtonModelSchema,
+	PageDownButtonModelSchema,
+	LayeredButtonModelSchema.extend({ steps: ExportV17ButtonStepsSchema }),
+	PresetReferenceButtonModelSchema.extend({ steps: ExportV17ButtonStepsSchema }),
+	ButtonReferenceButtonModelSchema,
+	LinkButtonModelSchema,
+])
 /** A trigger */
 const ExportV17TriggerContentSchema = TriggerModelSchema.meta({ id: 'ExportV17Trigger' })
 /**

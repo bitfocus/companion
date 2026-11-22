@@ -1,3 +1,5 @@
+import { convertV17ButtonStep } from '@companion-app/shared/Model/Export/ExportV18.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataStoreBase } from '../../Data/StoreBase.js'
 import type { Logger } from '../../Log/Controller.js'
 import type { DataUpgradeStep } from '../UpgradeData.js'
@@ -75,9 +77,59 @@ function migrateCloudUuid(db: DataStoreBase<any>): void {
 	db.store.prepare(`UPDATE cloud SET value = ? WHERE id = 'uuid'`).run(JSON.stringify(String(row.value)))
 }
 
+/**
+ * Drop a list of set properties from the step options which isn't a list, so that the set gets the default instead
+ */
+function withValidSetLists(step: any): any {
+	const options = step?.options
+	if (!options || typeof options !== 'object') return step ?? {}
+
+	const { runWhileHeld, controlEventsDisabledSets, ...rest } = options
+	return {
+		...step,
+		options: {
+			...rest,
+			...(Array.isArray(runWhileHeld) ? { runWhileHeld } : {}),
+			...(Array.isArray(controlEventsDisabledSets) ? { controlEventsDisabledSets } : {}),
+		},
+	}
+}
+
+/**
+ * Wrap the actions of each button action set in an object, with the properties of the set that were kept in lists on
+ * the step options
+ */
+function migrateButtonActionSets(db: DataStoreBase<any>, logger: Logger): void {
+	const controls = db.getTableView('controls')
+	for (const [controlId, control] of Object.entries<any>(controls.all())) {
+		if (!control?.steps || typeof control.steps !== 'object') continue
+
+		try {
+			let changed = false
+			const steps: Record<string, any> = {}
+			for (const [stepId, step] of Object.entries<any>(control.steps)) {
+				// A step already converted has an object for its press set
+				const pressSet = step?.action_sets?.down
+				if (pressSet && typeof pressSet === 'object' && !Array.isArray(pressSet)) {
+					steps[stepId] = step
+				} else {
+					steps[stepId] = convertV17ButtonStep(withValidSetLists(step))
+					changed = true
+				}
+			}
+
+			if (changed) controls.set(controlId, { ...control, steps })
+		} catch (e) {
+			// Left as it is, for the control store to repair when it is loaded
+			logger.warn(`Unable to upgrade the action sets of control ${controlId}: ${stringifyError(e)}`)
+		}
+	}
+}
+
 export const convertDatabaseToV18: DataUpgradeStep = (logger, db): void => {
 	if (!db.store) return
 
 	migrateUserConfig(db, logger)
 	migrateCloudUuid(db)
+	migrateButtonActionSets(db, logger)
 }

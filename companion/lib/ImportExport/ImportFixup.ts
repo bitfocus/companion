@@ -1,6 +1,10 @@
 import { isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
 import { validateActionSetId } from '@companion-app/shared/ControlId.js'
-import type { ActionSetsModel } from '@companion-app/shared/Model/ActionModel.js'
+import {
+	createEmptyActionSets,
+	setActionSet,
+	type SomeActionSetModel,
+} from '@companion-app/shared/Model/ActionModel.js'
 import {
 	parseLinkButtonOptions,
 	type ButtonModelBase,
@@ -298,27 +302,26 @@ function fixupButtonControlBase(
 	const allEntities: SomeEntityModel[] = [...result.feedbacks, ...result.localVariables]
 	if (control.steps) {
 		for (const [stepId, step] of Object.entries<any>(control.steps)) {
-			const newStepSets: ActionSetsModel = {
-				down: [],
-				up: [],
-				rotate_left: undefined,
-				rotate_right: undefined,
-			}
+			const newStepSets = createEmptyActionSets()
 			result.steps[stepId] = {
 				action_sets: newStepSets,
 				options: structuredClone(step.options),
 			}
 
-			for (const [setId, action_set] of Object.entries<any>(step.action_sets)) {
+			for (const [setId, actionSet] of Object.entries<SomeActionSetModel | undefined>(step.action_sets)) {
 				const setIdSafe = validateActionSetId(setId as any)
 				if (setIdSafe === undefined) {
 					logger.warn(`Invalid set id: ${setId}`)
 					continue
 				}
+				if (!actionSet) continue
 
-				const newActions = fixupEntitiesRecursive(referencesUpdater.instanceIdMap, structuredClone(action_set))
+				const newActions = fixupEntitiesRecursive(referencesUpdater.instanceIdMap, structuredClone(actionSet.actions))
 
-				newStepSets[setIdSafe] = newActions
+				if (!setActionSet(newStepSets, setIdSafe, { ...structuredClone(actionSet), actions: newActions })) {
+					logger.warn(`Invalid set type "${actionSet.type}" for set id: ${setId}`)
+					continue
+				}
 				allEntities.push(...newActions)
 			}
 		}
