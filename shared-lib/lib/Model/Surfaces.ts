@@ -177,14 +177,15 @@ export const SurfaceGroupConfigSchema = z.object({
 
 export type SurfaceGroupConfig = z.output<typeof SurfaceGroupConfigSchema>
 
-/** A surface group's config as it is stored and exported, which can have the page numbers older versions used */
+/**
+ * A surface group's config as it is stored. Before 3.5.0 a group kept its pages by number; a group saved then can
+ * still have them, until it is next loaded
+ */
 export const SurfaceGroupConfigStoredSchema = SurfaceGroupConfigSchema.extend({
-	/** @deprecated. replaced by last_page_id but still used for export */
+	/** @deprecated Saved before 3.5.0. Converted to `last_page_id` when the group loads, and not saved again */
 	last_page: z.number().optional(),
-	/** @deprecated. replaced by startup_page_id but still used for export */
+	/** @deprecated Saved before 3.5.0. Converted to `startup_page_id` when the group loads, and not saved again */
 	startup_page: z.number().optional(),
-	/** @deprecated.  used for export */
-	allowed_pages: z.array(z.number()).optional(),
 })
 
 export type SurfaceGroupConfigStored = z.output<typeof SurfaceGroupConfigStoredSchema>

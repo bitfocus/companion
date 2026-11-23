@@ -12,7 +12,7 @@ import { JsonObjectSchema } from '../Options.js'
 import {
 	OutboundSurfaceInfoSchema,
 	SurfaceConfigSchema,
-	SurfaceGroupConfigStoredSchema,
+	SurfaceGroupConfigSchema,
 	SurfacePanelConfigSchema,
 } from '../Surfaces.js'
 import { TriggerModelSchema } from '../TriggerModel.js'
@@ -65,8 +65,15 @@ const ExportV17ImageSchema = z.object({
 })
 const ExportV17ImageLibrarySchema = z.array(ExportV17ImageSchema)
 
-/** The config of a surface group. The import applies it field by field, over any existing group */
-const ExportV17SurfaceGroupConfigSchema = withoutDefaults(SurfaceGroupConfigStoredSchema)
+/**
+ * The config of a surface group. The import applies it field by field, over any existing group. Its pages are by
+ * number as well as by id, so that they can be matched to the pages of the import
+ */
+const ExportV17SurfaceGroupConfigSchema = withoutDefaults(SurfaceGroupConfigSchema).extend({
+	last_page: z.number().optional(),
+	startup_page: z.number().optional(),
+	allowed_pages: z.array(z.number()).optional(),
+})
 
 /** A surface. Its group config is only used when it is in its own automatic group */
 const ExportV17SurfaceSchema = withoutDefaults(SurfaceConfigSchema.out).extend({

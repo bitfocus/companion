@@ -1717,11 +1717,11 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 		}
 	}
 
-	exportAll(): Record<number, SurfaceConfig> {
+	exportAll(): Record<string, SurfaceConfig> {
 		return this.#dbTableSurfaces.all()
 	}
 
-	exportAllGroups(): Record<number, SurfaceGroupConfigStored> {
+	exportAllGroups(): Record<string, SurfaceGroupConfigStored> {
 		return this.#dbTableGroups.all()
 	}
 

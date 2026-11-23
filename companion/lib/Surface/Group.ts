@@ -124,8 +124,8 @@ export class SurfaceGroup {
 				this.#dbTable.get(this.groupId) ?? this.#dbTable.set(this.groupId, structuredClone(SurfaceGroup.DefaultOptions))
 		}
 
-		// Live fixup the page numbers older versions stored
-		const { last_page, startup_page, allowed_pages: _allowedPages, ...groupConfig } = storedConfig
+		// Live fixup the page numbers versions before 3.5.0 stored
+		const { last_page, startup_page, ...groupConfig } = storedConfig
 		if (last_page) {
 			groupConfig.last_page_id = this.#pageStore.getPageInfo(last_page)?.id ?? groupConfig.last_page_id
 		}

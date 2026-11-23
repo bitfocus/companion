@@ -18,6 +18,7 @@ import {
 	type ClientExportSelection,
 	type ClientExportTarget,
 } from '@companion-app/shared/Model/ImportExport.js'
+import { SurfaceConfigSchema, SurfaceGroupConfigStoredSchema } from '@companion-app/shared/Model/Surfaces.js'
 import type { ControlsController } from '../../lib/Controls/Controller.js'
 import type { ControlTrigger } from '../../lib/Controls/ControlTypes/Triggers/Trigger.js'
 import type { DataUserConfig } from '../../lib/Data/UserConfig.js'
@@ -587,6 +588,28 @@ describe('ExportController', () => {
 				expect(res.body[0]).toBe(0x1f)
 				expect(res.body[1]).toBe(0x8b)
 			}
+		})
+
+		test('gives the pages of each surface group by number too, without changing the stored config', async () => {
+			const { app, pageStore, surfaces } = createController()
+			const pageNumbers: Record<string, number> = { p1: 1, p2: 2 }
+			pageStore.getPageNumber.mockImplementation((id) => pageNumbers[id] ?? null)
+			const groupConfig = SurfaceGroupConfigStoredSchema.parse({
+				last_page_id: 'p2',
+				startup_page_id: 'p1',
+				allowed_page_ids: ['p1', 'gone'],
+			})
+			const surface = SurfaceConfigSchema.parse({ groupConfig: { ...groupConfig, last_page_id: 'gone' } })
+			surfaces.exportAll.mockReturnValue({ s1: surface })
+			surfaces.exportAllGroups.mockReturnValue({ g1: groupConfig })
+
+			const exp = decodeExport((await get(app, '/int/api/export/full?format=json')).body, 'json')
+
+			// A page that is gone is the first
+			expect(exp.surfaceGroups.g1).toEqual({ ...groupConfig, last_page: 2, startup_page: 1, allowed_pages: [1, 1] })
+			expect(exp.surfaces.s1.groupConfig).toMatchObject({ last_page: 1, startup_page: 1 })
+			expect(groupConfig).not.toHaveProperty('last_page')
+			expect(surface.groupConfig).not.toHaveProperty('last_page')
 		})
 
 		test('uses the default export filename with a full_config suffix', async () => {

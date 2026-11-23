@@ -27,6 +27,7 @@ import {
 	type ExportInstances,
 	type ExportPageContent,
 	type ExportPageModel,
+	type ExportSurfaceGroupConfig,
 	type ExportTriggerContent,
 	type ExportTriggersList,
 	type SomeExport,
@@ -712,27 +713,23 @@ export class ExportController {
 			const surfaces = this.#surfacesController.exportAll()
 			const surfaceGroups = this.#surfacesController.exportAllGroups()
 			const findPage = (id: string) => this.#pagesStore.getPageNumber(id)
-			// Convert internal page refs to page numbers.
-			// Note that `page`, which is a holdover from previous times, is already recorded as a number...
-			const setExportPageId = (groupConfig: SurfaceGroupConfigStored) => {
-				if (!groupConfig) return // Shouldn't happen but does
+			// The pages are exported by number too, which the import matches to its pages
+			const withPageNumbers = (groupConfig: SurfaceGroupConfigStored): ExportSurfaceGroupConfig => ({
+				...groupConfig,
+				last_page: findPage(groupConfig.last_page_id) ?? 1,
+				startup_page: findPage(groupConfig.startup_page_id) ?? 1,
+				allowed_pages: groupConfig.allowed_page_ids?.map((id) => findPage(id) ?? 1),
+			})
 
-				groupConfig.last_page = findPage(groupConfig.last_page_id) ?? 1
-				groupConfig.startup_page = findPage(groupConfig.startup_page_id) ?? 1
-				if (groupConfig.allowed_page_ids !== undefined) {
-					groupConfig.allowed_pages = groupConfig.allowed_page_ids.map((id) => findPage(id) ?? 1)
-				}
-			}
-
-			for (const surface of Object.values(surfaces)) {
-				setExportPageId(surface.groupConfig)
-			}
-			for (const groupConfig of Object.values(surfaceGroups)) {
-				setExportPageId(groupConfig)
-			}
-
-			exp.surfaces = surfaces
-			exp.surfaceGroups = surfaceGroups
+			exp.surfaces = Object.fromEntries(
+				Object.entries(surfaces).map(([id, surface]) => [
+					id,
+					{ ...surface, groupConfig: withPageNumbers(surface.groupConfig) },
+				])
+			)
+			exp.surfaceGroups = Object.fromEntries(
+				Object.entries(surfaceGroups).map(([id, groupConfig]) => [id, withPageNumbers(groupConfig)])
+			)
 		}
 		if (!config || config.surfaces?.remote) {
 			exp.surfacesRemote = this.#surfacesController.exportAllRemote()
