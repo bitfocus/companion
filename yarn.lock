@@ -11001,7 +11001,7 @@ __metadata:
     usb: "npm:^3.3.0"
     uuid: "npm:^14.0.3"
     workerpool: "npm:^10.0.3"
-    ws: "npm:^8.22.2"
+    ws: "npm:^8.23.0"
     yaml: "npm:^2.9.1"
     yazl: "npm:^3.3.1"
     zod: "npm:^4.6.7"
@@ -24051,7 +24051,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:^8.18.0, ws@npm:^8.18.3, ws@npm:^8.19.0, ws@npm:^8.20.0, ws@npm:^8.21.0, ws@npm:^8.21.1, ws@npm:^8.22.2":
+"ws@npm:^8.18.0, ws@npm:^8.18.3, ws@npm:^8.19.0, ws@npm:^8.20.0, ws@npm:^8.21.0, ws@npm:^8.21.1":
   version: 8.22.2
   resolution: "ws@npm:8.22.2"
   peerDependencies:
@@ -24063,6 +24063,21 @@ __metadata:
     utf-8-validate:
       optional: true
   checksum: 10c0/77e7f9b2a4b790419bbc799b519a74e856ad0adb46ba0b22445f96d493ca6d4c8758643dc07f1de1f0609ed318bc329571d09a3e6b5327677b5ec31aca730a45
+  languageName: node
+  linkType: hard
+
+"ws@npm:^8.23.0":
+  version: 8.23.0
+  resolution: "ws@npm:8.23.0"
+  peerDependencies:
+    bufferutil: ^4.0.1
+    utf-8-validate: ">=5.0.2"
+  peerDependenciesMeta:
+    bufferutil:
+      optional: true
+    utf-8-validate:
+      optional: true
+  checksum: 10c0/1de9b70701c03cdb1b22abd17a1488dc6d22b4dc36a8c32b173d955356ea3634e78aea8ec734a78201dbb34f5a402d9603df32ef267bd477228cd54ae158e2f8
   languageName: node
   linkType: hard
 
