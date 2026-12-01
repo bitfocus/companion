@@ -3,7 +3,8 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { useForm } from '@tanstack/react-form'
 import { useNavigate } from '@tanstack/react-router'
 import { observer } from 'mobx-react-lite'
-import React, { useCallback, useContext, useId, useState } from 'react'
+import type React from 'react'
+import { useCallback, useContext, useId, useState } from 'react'
 import type { JsonValue } from 'type-fest'
 import type {
 	ClientLinkTransportType,

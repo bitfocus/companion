@@ -1,4 +1,5 @@
-import React, { createContext } from 'react'
+import type React from 'react'
+import { createContext } from 'react'
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { LocalVariablesStore } from '~/Controls/LocalVariablesStore.js'
 

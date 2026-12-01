@@ -1,5 +1,6 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react'
-import React, { useState } from 'react'
+import type React from 'react'
+import { useState } from 'react'
 import { useArgs } from 'storybook/preview-api'
 import { withMockStore } from '../../.storybook/mockRootAppStore'
 import { MenuPortalContext } from './MenuPortalContext'

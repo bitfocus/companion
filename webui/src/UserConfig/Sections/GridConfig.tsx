@@ -1,5 +1,6 @@
 import { observer } from 'mobx-react-lite'
-import React, { useCallback, useContext, useId, useRef, useState } from 'react'
+import type React from 'react'
+import { useCallback, useContext, useId, useRef, useState } from 'react'
 import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
 import { StaticAlert } from '~/Components/Alert.js'
 import { Button } from '~/Components/Button.js'

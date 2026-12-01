@@ -1,4 +1,5 @@
-import React, { useId } from 'react'
+import type React from 'react'
+import { useId } from 'react'
 import { isLabelValid } from '@companion-app/shared/Label.js'
 import { StaticAlert } from '~/Components/Alert'
 import { FormLabel } from '~/Components/Form.js'
