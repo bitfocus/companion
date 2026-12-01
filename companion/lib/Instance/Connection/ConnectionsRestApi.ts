@@ -210,7 +210,10 @@ export const ConnectionMoveBodySchema = z
 
 /** Schema for a dropdown choice */
 const DropdownChoiceSchema = z.object({
-	id: z.union([z.string(), z.number()]).describe('Choice value sent in connection config.').meta({ example: 'auto' }),
+	id: z
+		.union([z.string(), z.number(), z.boolean()]) // Some modules use booleans, which are stored as-is in the config
+		.describe('Choice value sent in connection config.')
+		.meta({ example: 'auto' }),
 	label: z.string().describe('Display label for the choice.').meta({ example: 'Auto' }),
 })
 
@@ -262,7 +265,7 @@ export const ConfigFieldResponseSchema = z.discriminatedUnion('type', [
 	}),
 	ConfigFieldBaseResponseSchema.extend({
 		type: z.literal('number').describe('Numeric input field.'),
-		default: z.number().optional().describe('Default numeric value.').meta({ example: 10 }),
+		default: z.number().nullable().optional().describe('Default numeric value.').meta({ example: 10 }),
 		min: z.number().optional().describe('Minimum numeric value allowed.'),
 		max: z.number().optional().describe('Maximum numeric value allowed.'),
 		step: z.number().optional().describe('Numeric step size.'),
@@ -271,7 +274,7 @@ export const ConfigFieldResponseSchema = z.discriminatedUnion('type', [
 	ConfigFieldBaseResponseSchema.extend({
 		type: z.literal('dropdown').describe('Single-select dropdown field.'),
 		default: z
-			.union([z.string(), z.number()])
+			.union([z.string(), z.number(), z.boolean()])
 			.optional()
 			.describe('Default selected choice id.')
 			.meta({ example: 'auto' }),
@@ -282,7 +285,7 @@ export const ConfigFieldResponseSchema = z.discriminatedUnion('type', [
 	ConfigFieldBaseResponseSchema.extend({
 		type: z.literal('multidropdown').describe('Multi-select dropdown field.'),
 		default: z
-			.array(z.union([z.string(), z.number()]))
+			.array(z.union([z.string(), z.number(), z.boolean()]))
 			.optional()
 			.describe('Default selected choice ids.'),
 		choices: z.array(DropdownChoiceSchema).describe('Allowed choices for the dropdown.'),

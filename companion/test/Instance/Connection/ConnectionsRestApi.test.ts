@@ -9,7 +9,9 @@ import {
 	type InstanceConfig,
 } from '../../../../shared-lib/lib/Model/Instance.js'
 import type { InstanceConfigStore } from '../../../lib/Instance/ConfigStore.js'
+import { translateConnectionConfigFields as translateLegacyConnectionConfigFields } from '../../../lib/Instance/Connection/ConfigFieldsLegacy.js'
 import { ConnectionCreateBodySchema } from '../../../lib/Instance/Connection/ConnectionsRestApi.js'
+import { translateConnectionConfigFields } from '../../../lib/Instance/Connection/Thread/ConfigFields.js'
 import type { InstanceController } from '../../../lib/Instance/Controller.js'
 import { createInstanceRestApiRouter } from '../../../lib/Instance/RestApi.js'
 import { REST_API_BASE_PATH } from '../../../lib/Service/RestApi/constants.js'
@@ -1523,6 +1525,80 @@ describe('REST API v1 — Connections', () => {
 				label: 'Info',
 				value: 'Some info text',
 			})
+		})
+
+		test.each([
+			['legacy', translateLegacyConnectionConfigFields],
+			['current', translateConnectionConfigFields],
+		])('sanitises loosely typed fields from %s modules', async (_name, translate) => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			// Shapes seen in generic-http and generic-tcp-udp
+			const rawFields: any[] = [
+				{ id: 'warning', type: 'static-text', value: 'Use at your own risk' },
+				{ id: 'port', type: 'textinput', label: 'Target Port', default: 7000 },
+				{
+					id: 'rejectUnauthorized',
+					type: 'dropdown',
+					label: 'Unauthorized Certificates',
+					default: true,
+					choices: [
+						{ id: true, label: 'Reject' },
+						{ id: false, label: 'Accept' },
+					],
+				},
+			]
+			const mockInstance = {
+				requestConfigFields: async () => translate(rawFields),
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject([
+				{ id: 'warning', type: 'static-text', label: '', value: 'Use at your own risk' },
+				{ id: 'port', type: 'textinput', label: 'Target Port', default: '7000' },
+				{
+					id: 'rejectUnauthorized',
+					type: 'dropdown',
+					label: 'Unauthorized Certificates',
+					// Stored as-is in the config, so must be reported as-is
+					default: true,
+					choices: [
+						{ id: true, label: 'Reject' },
+						{ id: false, label: 'Accept' },
+					],
+				},
+			])
+		})
+
+		test('returns a null number default', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const mockInstance = {
+				requestConfigFields: async () => [
+					{ id: 'fps', type: 'number', label: 'FPS', default: null, min: 1, max: 60, allowNull: true },
+				],
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toEqual([
+				{ id: 'fps', type: 'number', label: 'FPS', default: null, min: 1, max: 60, allowNull: true },
+			])
 		})
 
 		test('returns 409 when connection is not running', async () => {
