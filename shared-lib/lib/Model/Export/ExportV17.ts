@@ -1,5 +1,14 @@
 import z from 'zod'
-import { SomeButtonModelSchema } from '../ButtonModel.js'
+import { ControlEventsActionSetIdSchema } from '../ActionModel.js'
+import {
+	ButtonReferenceButtonModelSchema,
+	LayeredButtonModelSchema,
+	LinkButtonModelSchema,
+	PageDownButtonModelSchema,
+	PageNumberButtonModelSchema,
+	PageUpButtonModelSchema,
+	PresetReferenceButtonModelSchema,
+} from '../ButtonModel.js'
 import { EmptyCollectionSchema, EnabledCollectionSchema } from '../Collections.js'
 import { CustomActionModelSchema } from '../CustomActionModel.js'
 import { CustomFeedbackModelSchema } from '../CustomFeedbackModel.js'
@@ -26,10 +35,55 @@ import { withoutDefaults } from './WithoutDefaults.js'
 
 export const EXPORT_V17 = 17
 
+const exportV17ActionSetEntitiesSchema = z.array(SomeEntityModelSchema)
+
+/** The actions of a step, by set. Frozen, as v18 wraps each in an object of its properties */
+const ExportV17ActionSetsSchema = z
+	.object({
+		down: exportV17ActionSetEntitiesSchema.default(() => []),
+		up: exportV17ActionSetEntitiesSchema.default(() => []),
+		rotate_left: exportV17ActionSetEntitiesSchema.optional().transform((set) => set),
+		rotate_right: exportV17ActionSetEntitiesSchema.optional().transform((set) => set),
+	})
+	.catchall(exportV17ActionSetEntitiesSchema.optional())
+
+/** A step of a button. Frozen, as v18 moves the properties of its sets into the sets */
+export const ExportV17ButtonStepSchema = z
+	.object({
+		action_sets: ExportV17ActionSetsSchema.default(() => ({
+			down: [],
+			up: [],
+			rotate_left: undefined,
+			rotate_right: undefined,
+		})),
+		options: z
+			.object({
+				runWhileHeld: z.array(z.number()).default(() => []),
+				// Action sets whose control events are turned off
+				controlEventsDisabledSets: z.array(ControlEventsActionSetIdSchema).default(() => []),
+				name: z.string().optional(),
+			})
+			.default(() => ({ runWhileHeld: [], controlEventsDisabledSets: [] })),
+	})
+	.meta({ id: 'ExportV17ButtonStep' })
+export type ExportV17ButtonStep = z.output<typeof ExportV17ButtonStepSchema>
+
+const ExportV17ButtonStepsSchema = z
+	.record(z.string(), ExportV17ButtonStepSchema)
+	.default(() => ({ '0': ExportV17ButtonStepSchema.parse({}) }))
+
 /** A control on a page */
-const ExportV17ControlSchema = SomeButtonModelSchema
+const ExportV17ControlSchema = z.discriminatedUnion('type', [
+	PageNumberButtonModelSchema,
+	PageUpButtonModelSchema,
+	PageDownButtonModelSchema,
+	LayeredButtonModelSchema.extend({ steps: ExportV17ButtonStepsSchema }),
+	PresetReferenceButtonModelSchema.extend({ steps: ExportV17ButtonStepsSchema }),
+	ButtonReferenceButtonModelSchema,
+	LinkButtonModelSchema,
+])
 /** A trigger */
-const ExportV17TriggerContentSchema = TriggerModelSchema.meta({ id: 'ExportV17Trigger' })
+export const ExportV17TriggerContentSchema = TriggerModelSchema.meta({ id: 'ExportV17Trigger' })
 /**
  * A connection or surface instance. A page or trigger export has only the minimal fields, without the config, which
  * the import tells apart by whether `config` is present, so the full fields have no defaults
@@ -54,9 +108,9 @@ export const ExportV17InstanceSchema = z
 		enabled: z.boolean().optional(),
 	})
 	.meta({ id: 'ExportV17Instance' })
-const ExportV17InstancesSchema = z.record(z.string(), ExportV17InstanceSchema)
-const ExportV17EnabledCollectionsSchema = z.array(EnabledCollectionSchema)
-const ExportV17EmptyCollectionsSchema = z.array(EmptyCollectionSchema)
+export const ExportV17InstancesSchema = z.record(z.string(), ExportV17InstanceSchema)
+export const ExportV17EnabledCollectionsSchema = z.array(EnabledCollectionSchema)
+export const ExportV17EmptyCollectionsSchema = z.array(EmptyCollectionSchema)
 /** An image of the library */
 const ExportV17ImageSchema = z
 	.object({
@@ -67,13 +121,13 @@ const ExportV17ImageSchema = z
 		previewImage: z.string(),
 	})
 	.meta({ id: 'ExportV17Image' })
-const ExportV17ImageLibrarySchema = z.array(ExportV17ImageSchema)
+export const ExportV17ImageLibrarySchema = z.array(ExportV17ImageSchema)
 
 /**
  * The config of a surface group. The import applies it field by field, over any existing group. Its pages are by
  * number as well as by id, so that they can be matched to the pages of the import
  */
-const ExportV17SurfaceGroupConfigSchema = withoutDefaults(SurfaceGroupConfigSchema)
+export const ExportV17SurfaceGroupConfigSchema = withoutDefaults(SurfaceGroupConfigSchema)
 	.extend({
 		last_page: z.number().optional(),
 		startup_page: z.number().optional(),
@@ -82,13 +136,13 @@ const ExportV17SurfaceGroupConfigSchema = withoutDefaults(SurfaceGroupConfigSche
 	.meta({ id: 'ExportV17SurfaceGroupConfig' })
 
 /** A surface. Its group config is only used when it is in its own automatic group */
-const ExportV17SurfaceSchema = withoutDefaults(SurfaceConfigSchema.out).extend({
+export const ExportV17SurfaceSchema = withoutDefaults(SurfaceConfigSchema.out).extend({
 	config: withoutDefaults(SurfacePanelConfigSchema).catchall(z.any()).optional(),
 	groupConfig: ExportV17SurfaceGroupConfigSchema.optional(),
 })
 
 /** A remote surface */
-const ExportV17RemoteSurfaceSchema = OutboundSurfaceInfoSchema
+export const ExportV17RemoteSurfaceSchema = OutboundSurfaceInfoSchema
 
 const ExportV17GridSizeSchema = z.object({
 	minColumn: z.number(),

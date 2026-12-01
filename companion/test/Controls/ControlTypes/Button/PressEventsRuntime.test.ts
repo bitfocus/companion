@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
+import type { DurationActionSetModel } from '@companion-app/shared/Model/ActionModel.js'
 import type { LayeredButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
 import { EntityModelType, type ActionEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import { ButtonPressEvents } from '../../../../lib/Controls/ButtonPressEvents.js'
@@ -31,6 +32,19 @@ function storage(options: {
 	runWhileHeld?: number[]
 	controlEventsDisabledSets?: Array<'down' | 'up' | number>
 }): LayeredButtonModel {
+	const controlEvents = (setId: 'down' | 'up' | number) => !options.controlEventsDisabledSets?.includes(setId)
+
+	const durations: Record<number, DurationActionSetModel> = {}
+	for (const [setId, actions] of Object.entries(options.durations ?? {})) {
+		const durationMs = Number(setId)
+		durations[durationMs] = {
+			type: 'duration',
+			runWhileHeld: !!options.runWhileHeld?.includes(durationMs),
+			controlEvents: controlEvents(durationMs),
+			actions,
+		}
+	}
+
 	return {
 		type: 'button-layered',
 		options: {
@@ -45,16 +59,13 @@ function storage(options: {
 		localVariables: [],
 		steps: {
 			'0': {
-				options: {
-					runWhileHeld: options.runWhileHeld ?? [],
-					controlEventsDisabledSets: options.controlEventsDisabledSets ?? [],
-				},
+				options: {},
 				action_sets: {
-					down: options.down ?? [],
-					up: options.up ?? [],
+					down: { type: 'press', controlEvents: controlEvents('down'), actions: options.down ?? [] },
+					up: { type: 'release', controlEvents: controlEvents('up'), actions: options.up ?? [] },
 					rotate_left: undefined,
 					rotate_right: undefined,
-					...options.durations,
+					...durations,
 				},
 			},
 		},

@@ -1,6 +1,6 @@
 import fs from 'fs-extra'
 import { describe, expect, test } from 'vitest'
-import { SomeExportSchema } from '@companion-app/shared/Model/Export/Latest.js'
+import { ExportSchemaByVersion, SomeExportSchema } from '@companion-app/shared/Model/Export/Latest.js'
 import { UserConfigModelSchema } from '@companion-app/shared/Model/UserConfigModel.js'
 import LogController from '../../lib/Log/Controller.js'
 import { LEGACY_VERSION, legacyUpgrades } from '../../lib/Upgrades/LegacyUpgrades.js'
@@ -61,9 +61,10 @@ describe('old exports', () => {
 		expect(() => upgradeImport(structuredClone(raw), userConfig)).not.toThrow()
 	})
 
-	// Compared with the same output of the legacy steps, as they generate new ids
+	// Compared with the same output of the legacy steps, as they generate new ids. Parsed with the schema of the version
+	// the legacy steps make, as the later versions migrate it
 	test.each(fixtures)('parsing $fixture loses nothing', ({ legacy }) => {
-		const parsed = SomeExportSchema.parse(structuredClone(legacy))
+		const parsed = ExportSchemaByVersion[LEGACY_VERSION].parse(structuredClone(legacy))
 		// As JSON, which can't hold an undefined property
 		expect(parsed).toMatchObject(JSON.parse(JSON.stringify(withoutPaths(legacy, droppedPaths))))
 	})

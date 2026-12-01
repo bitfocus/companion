@@ -1,5 +1,12 @@
 import { validateActionSetId } from '@companion-app/shared/ControlId.js'
-import type { ActionStepOptions } from '@companion-app/shared/Model/ActionModel.js'
+import {
+	createEmptyActionSet,
+	createEmptyActionSets,
+	type ActionSetId,
+	type ActionSetsModel,
+	type ActionStepOptions,
+	type SomeActionSetModel,
+} from '@companion-app/shared/Model/ActionModel.js'
 import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import { EntityModelType, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import { exprVal, optionsObjectToExpressionOptions } from '@companion-app/shared/Model/Options.js'
@@ -32,8 +39,6 @@ import { ConvertLayeredPresetFeedbacksToEntities, ConvertLayerPresetElements } f
 import { convertPresetFeedbacksToEntities, ConvertPresetStyleToDrawStyle } from './PresetUtils.js'
 
 const DefaultStepOptions: Complete<ActionStepOptions> = {
-	runWhileHeld: [],
-	controlEventsDisabledSets: [],
 	name: undefined,
 }
 
@@ -444,13 +449,9 @@ function ConvertStepsForPreset(
 
 	if (rawSteps) {
 		for (let i = 0; i < rawSteps.length; i++) {
+			const actionSets: Record<ActionSetId, SomeActionSetModel | undefined> = createEmptyActionSets()
 			const newStep: NormalButtonSteps[0] = {
-				action_sets: {
-					down: [],
-					up: [],
-					rotate_left: undefined,
-					rotate_right: undefined,
-				},
+				action_sets: actionSets as ActionSetsModel,
 				options: structuredClone(DefaultStepOptions),
 			}
 			steps[i] = newStep
@@ -475,10 +476,12 @@ function ConvertStepsForPreset(
 				}
 
 				const setActions: SomePresetActionEntry[] = Array.isArray(set) ? set : set.actions
-				if (!isNaN(Number(setId)) && set.options?.runWhileHeld) newStep.options.runWhileHeld.push(Number(setId))
 
 				if (setActions) {
-					newStep.action_sets[setIdSafe] = convertPresetActionEntries(setActions, ctx)
+					const actionSet = { ...createEmptyActionSet(setIdSafe), actions: convertPresetActionEntries(setActions, ctx) }
+					if (actionSet.type === 'duration') actionSet.runWhileHeld = !!set.options?.runWhileHeld
+
+					actionSets[setIdSafe] = actionSet
 				}
 			}
 		}
@@ -487,7 +490,7 @@ function ConvertStepsForPreset(
 	// Ensure that there is at least one step
 	if (Object.keys(steps).length === 0) {
 		steps[0] = {
-			action_sets: { down: [], up: [], rotate_left: undefined, rotate_right: undefined },
+			action_sets: createEmptyActionSets(),
 			options: structuredClone(DefaultStepOptions),
 		}
 	}

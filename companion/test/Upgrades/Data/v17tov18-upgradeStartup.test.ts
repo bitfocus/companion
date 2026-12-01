@@ -115,4 +115,108 @@ describe('v17tov18 upgradeStartup', () => {
 			expect(cloud.all()).toEqual({})
 		})
 	})
+
+	describe('button action sets', () => {
+		const action = { type: 'action', id: 'a1', definitionId: 'send', connectionId: 'conn1', options: {} }
+
+		/** Upgrade the controls, checking that running the upgrade again changes nothing */
+		function upgradeControls(rows: Record<string, unknown>) {
+			const db = new DataDatabase()
+			const controls = db.getTableView('controls')
+			for (const [id, row] of Object.entries(rows)) controls.set(id, row)
+
+			convertDatabaseToV18(logger, db)
+			const upgraded = controls.all()
+
+			convertDatabaseToV18(logger, db)
+			expect(controls.all()).toEqual(upgraded)
+
+			return upgraded
+		}
+
+		it('moves the properties of each set from the step options into the set', () => {
+			const upgraded = upgradeControls({
+				'bank:a': {
+					type: 'button-layered',
+					options: { rotaryActions: true },
+					steps: {
+						'0': {
+							action_sets: {
+								down: [action],
+								up: [],
+								rotate_left: [action],
+								rotate_right: [],
+								500: [action],
+								1000: [],
+							},
+							options: { name: 'Intro', runWhileHeld: [500], controlEventsDisabledSets: ['up', 1000] },
+						},
+						'1': { action_sets: { down: [], up: [action] }, options: { runWhileHeld: [] } },
+					},
+				},
+			})
+
+			expect(upgraded['bank:a']).toEqual({
+				type: 'button-layered',
+				options: { rotaryActions: true },
+				steps: {
+					'0': {
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [action] },
+							up: { type: 'release', controlEvents: false, actions: [] },
+							rotate_left: { type: 'rotate', actions: [action] },
+							rotate_right: { type: 'rotate', actions: [] },
+							500: { type: 'duration', runWhileHeld: true, controlEvents: true, actions: [action] },
+							1000: { type: 'duration', runWhileHeld: false, controlEvents: false, actions: [] },
+						},
+						options: { name: 'Intro' },
+					},
+					'1': {
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [] },
+							up: { type: 'release', controlEvents: true, actions: [action] },
+						},
+						options: {},
+					},
+				},
+			})
+		})
+
+		it('converts the cached steps of a preset reference', () => {
+			const upgraded = upgradeControls({
+				'bank:b': {
+					type: 'preset-reference',
+					steps: { '0': { action_sets: { down: [action], up: [] }, options: { runWhileHeld: [] } } },
+				},
+			})
+
+			expect(upgraded['bank:b'].steps['0'].action_sets.down).toEqual({
+				type: 'press',
+				controlEvents: true,
+				actions: [action],
+			})
+		})
+
+		it('gives a step without any sets empty press and release sets', () => {
+			const upgraded = upgradeControls({ 'bank:c': { type: 'button-layered', steps: { '0': {} } } })
+
+			expect(upgraded['bank:c'].steps['0']).toEqual({
+				action_sets: {
+					down: { type: 'press', controlEvents: true, actions: [] },
+					up: { type: 'release', controlEvents: true, actions: [] },
+				},
+				options: {},
+			})
+		})
+
+		it('leaves the controls without steps alone', () => {
+			const trigger = { type: 'trigger', options: { name: 'T' }, actions: [action] }
+			const pageUp = { type: 'pageup' }
+
+			expect(upgradeControls({ 'trigger:t': trigger, 'bank:d': pageUp })).toEqual({
+				'trigger:t': trigger,
+				'bank:d': pageUp,
+			})
+		})
+	})
 })

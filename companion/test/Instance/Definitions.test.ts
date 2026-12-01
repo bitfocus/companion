@@ -137,10 +137,10 @@ function makeButtonPresetModel(overrides: Partial<LayeredButtonModel> = {}): Lay
 		feedbacks: [],
 		steps: {
 			step1: {
-				options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+				options: {},
 				action_sets: {
-					down: [],
-					up: [],
+					down: { type: 'press', controlEvents: true, actions: [] },
+					up: { type: 'release', controlEvents: true, actions: [] },
 					rotate_left: undefined,
 					rotate_right: undefined,
 				},
@@ -1009,8 +1009,8 @@ describe('InstanceDefinitions', () => {
 			expect(result!.type).toBe('preset:button')
 			// Steps should have empty action_sets
 			for (const step of Object.values(result!.steps)) {
-				expect(step.action_sets.down).toEqual([])
-				expect(step.action_sets.up).toEqual([])
+				expect(step.action_sets.down.actions).toEqual([])
+				expect(step.action_sets.up.actions).toEqual([])
 			}
 		})
 
@@ -1108,10 +1108,10 @@ describe('InstanceDefinitions', () => {
 						model: makeButtonPresetModel({
 							steps: {
 								step1: {
-									options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+									options: {},
 									action_sets: {
-										down: [actionEntity],
-										up: [actionEntity],
+										down: { type: 'press', controlEvents: true, actions: [actionEntity] },
+										up: { type: 'release', controlEvents: true, actions: [actionEntity] },
 										rotate_left: undefined,
 										rotate_right: undefined,
 									},
@@ -1127,8 +1127,8 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToPreviewControlModel('conn1', 'p1')
 
 			expect(result).not.toBeNull()
-			expect(result!.steps['step1'].action_sets.down).toEqual([])
-			expect(result!.steps['step1'].action_sets.up).toEqual([])
+			expect(result!.steps['step1'].action_sets.down.actions).toEqual([])
+			expect(result!.steps['step1'].action_sets.up.actions).toEqual([])
 		})
 
 		it('converts all steps in multi-step presets', () => {
@@ -1149,19 +1149,19 @@ describe('InstanceDefinitions', () => {
 						model: makeButtonPresetModel({
 							steps: {
 								stepA: {
-									options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+									options: {},
 									action_sets: {
-										down: [actionEntity],
-										up: [],
+										down: { type: 'press', controlEvents: true, actions: [actionEntity] },
+										up: { type: 'release', controlEvents: true, actions: [] },
 										rotate_left: undefined,
 										rotate_right: undefined,
 									},
 								},
 								stepB: {
-									options: { runWhileHeld: [500], controlEventsDisabledSets: [] },
+									options: { name: 'Second' },
 									action_sets: {
-										down: [actionEntity],
-										up: [actionEntity],
+										down: { type: 'press', controlEvents: true, actions: [actionEntity] },
+										up: { type: 'release', controlEvents: true, actions: [actionEntity] },
 										rotate_left: undefined,
 										rotate_right: undefined,
 									},
@@ -1179,11 +1179,11 @@ describe('InstanceDefinitions', () => {
 			expect(result).not.toBeNull()
 			expect(Object.keys(result!.steps)).toEqual(['stepA', 'stepB'])
 			for (const step of Object.values(result!.steps)) {
-				expect(step.action_sets.down).toEqual([])
-				expect(step.action_sets.up).toEqual([])
+				expect(step.action_sets.down.actions).toEqual([])
+				expect(step.action_sets.up.actions).toEqual([])
 			}
 			// Step options are preserved
-			expect(result!.steps['stepB'].options.runWhileHeld).toEqual([500])
+			expect(result!.steps['stepB'].options).toEqual({ name: 'Second' })
 		})
 
 		it('preserves model feedbacks when presetExtraFeedbacks is empty', () => {
@@ -1923,21 +1923,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('Hello $(label:variable)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('Hello $(label:variable)'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -1951,7 +1955,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprVal('Hello $(conn1:variable)'))
 		})
 
@@ -2200,21 +2204,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											expr: exprVal('$(label:count) + 10'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												expr: exprVal('$(label:count) + 10'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2228,7 +2236,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.expr).toEqual(exprVal('$(conn1:count) + 10'))
 		})
 
@@ -2254,21 +2262,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprExpr('$(label:var1) + " text"'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprExpr('$(label:var1) + " text"'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2282,7 +2294,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprExpr('$(conn1:var1) + " text"'))
 		})
 
@@ -2308,21 +2320,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('$(label:var1)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('$(label:var1)'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2336,7 +2352,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			// Should NOT replace because isExpression is false (literal dropdown value case)
 			expect(action.options.text).toEqual(exprVal('$(label:var1)'))
 		})
@@ -2363,21 +2379,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('$(label:var) should not change'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('$(label:var) should not change'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2391,7 +2411,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprVal('$(label:var) should not change'))
 		})
 
@@ -2437,21 +2457,25 @@ describe('InstanceDefinitions', () => {
 					style: { layers: [makeTextLayer('l1', 'Page $(this:page) of $(label:total)')] },
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('$(this:page) / $(label:count) / $(local:foo)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('$(this:page) / $(label:count) / $(local:foo)'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2467,7 +2491,7 @@ describe('InstanceDefinitions', () => {
 
 			// $(this:) and $(local:) are self/button references and must survive untouched;
 			// only the module variable ($(label:...)) is rewritten to the connection label
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprVal('$(this:page) / $(conn1:count) / $(local:foo)'))
 			expect((result!.style.layers[0] as any).text.value).toBe('Page $(this:page) of $(conn1:total)')
 		})
@@ -2536,21 +2560,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('$(label:var1) and $(label:var2) and $(label:var3)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('$(label:var1) and $(label:var2) and $(label:var3)'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2564,7 +2592,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprVal('$(conn1:var1) and $(conn1:var2) and $(conn1:var3)'))
 		})
 
@@ -2591,21 +2619,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: { value: '$(label:var)', isExpression: true },
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: { value: '$(label:var)', isExpression: true },
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2619,7 +2651,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual({ value: '$(conn1:var)', isExpression: true })
 		})
 
@@ -2631,21 +2663,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'nonexistent',
-										options: {
-											text: exprVal('$(label:var)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'nonexistent',
+											options: {
+												text: exprVal('$(label:var)'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2660,7 +2696,7 @@ describe('InstanceDefinitions', () => {
 			expect(result).not.toBeNull()
 
 			// Variable replacement should not happen for missing definitions
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprVal('$(label:var)'))
 		})
 
@@ -2815,33 +2851,37 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'grp1',
-										connectionId: 'internal',
-										definitionId: 'action_group',
-										options: {},
-										children: {
-											default: [
-												{
-													type: EntityModelType.Action,
-													id: 'child1',
-													connectionId: 'conn1',
-													definitionId: 'act1',
-													options: {
-														text: exprVal('Hi $(label:name)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'grp1',
+											connectionId: 'internal',
+											definitionId: 'action_group',
+											options: {},
+											children: {
+												default: [
+													{
+														type: EntityModelType.Action,
+														id: 'child1',
+														connectionId: 'conn1',
+														definitionId: 'act1',
+														options: {
+															text: exprVal('Hi $(label:name)'),
+														},
+														upgradeIndex: undefined,
 													},
-													upgradeIndex: undefined,
-												},
-											],
+												],
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2855,7 +2895,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const group = result!.steps.step1.action_sets.down![0]
+			const group = result!.steps.step1.action_sets.down.actions[0]
 			const child = group.children!.default![0]
 			expect(child.options.text).toEqual(exprVal('Hi $(conn1:name)'))
 		})
@@ -2889,22 +2929,26 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											number: exprVal(42),
-											checkbox: exprVal(true),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												number: exprVal(42),
+												checkbox: exprVal(true),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2918,7 +2962,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.number).toEqual(exprVal(42))
 			expect(action.options.checkbox).toEqual(exprVal(true))
 		})
@@ -2971,21 +3015,25 @@ describe('InstanceDefinitions', () => {
 					],
 					steps: {
 						step1: {
-							options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('test'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('test'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},

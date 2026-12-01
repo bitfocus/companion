@@ -1,5 +1,6 @@
 import z from 'zod'
-import { SomeEntityModelSchema, type SomeEntityModel } from './EntityModel.js'
+import { assertNever } from '../Util.js'
+import { SomeEntityModelSchema } from './EntityModel.js'
 
 /**
  * The action sets that can send control events: press, release, and the hold durations
@@ -12,18 +13,68 @@ export function isControlEventsActionSetId(setId: ActionSetId): setId is Control
 }
 
 export const ActionStepOptionsSchema = z.object({
-	runWhileHeld: z.array(z.number()).default(() => []),
-	// Action sets whose control events are turned off
-	controlEventsDisabledSets: z.array(ControlEventsActionSetIdSchema).default(() => []),
 	name: z.string().optional(),
 })
 
 export type ActionStepOptions = z.output<typeof ActionStepOptionsSchema>
 
 export type ActionSetId = 'down' | 'up' | 'rotate_left' | 'rotate_right' | number
-export type ActionSetsModel = Record<ActionSetId, SomeEntityModel[] | undefined>
 
-const actionSetEntitiesSchema = z.array(SomeEntityModelSchema)
+const actionSetEntitiesSchema = z.array(SomeEntityModelSchema).default(() => [])
+/** Whether a press on a surface which runs the set sends it a control event */
+const actionSetControlEventsSchema = z.boolean().default(true)
+
+/** The actions run when the button is pressed */
+export const PressActionSetModelSchema = z.object({
+	type: z.literal('press'),
+	controlEvents: actionSetControlEventsSchema,
+	actions: actionSetEntitiesSchema,
+})
+export type PressActionSetModel = z.output<typeof PressActionSetModelSchema>
+
+/** The actions run when the button is released, before any hold duration was reached */
+export const ReleaseActionSetModelSchema = z.object({
+	type: z.literal('release'),
+	controlEvents: actionSetControlEventsSchema,
+	actions: actionSetEntitiesSchema,
+})
+export type ReleaseActionSetModel = z.output<typeof ReleaseActionSetModelSchema>
+
+/** The actions run when the button has been held for a duration, keyed by its milliseconds */
+export const DurationActionSetModelSchema = z.object({
+	type: z.literal('duration'),
+	/** Run once the duration is reached while still held, rather than on release */
+	runWhileHeld: z.boolean().default(false),
+	controlEvents: actionSetControlEventsSchema,
+	actions: actionSetEntitiesSchema,
+})
+export type DurationActionSetModel = z.output<typeof DurationActionSetModelSchema>
+
+/** The actions run when the encoder is rotated in one direction */
+export const RotateActionSetModelSchema = z.object({
+	type: z.literal('rotate'),
+	actions: actionSetEntitiesSchema,
+})
+export type RotateActionSetModel = z.output<typeof RotateActionSetModelSchema>
+
+export type SomeActionSetModel =
+	PressActionSetModel | ReleaseActionSetModel | DurationActionSetModel | RotateActionSetModel
+
+/** The properties of an action set, without its actions */
+export type SomeActionSetProperties = SomeActionSetModel extends infer T
+	? T extends SomeActionSetModel
+		? Omit<T, 'actions'>
+		: never
+	: never
+
+// A type, not an interface, so that it can be read as a record of its sets
+export type ActionSetsModel = {
+	down: PressActionSetModel
+	up: ReleaseActionSetModel
+	rotate_left: RotateActionSetModel | undefined
+	rotate_right: RotateActionSetModel | undefined
+	[durationMs: number]: DurationActionSetModel | undefined
+}
 
 /**
  * The press and release sets, those of rotation if it is enabled, and one for each hold duration, keyed by its
@@ -31,10 +82,56 @@ const actionSetEntitiesSchema = z.array(SomeEntityModelSchema)
  */
 export const ActionSetsModelSchema: z.ZodType<ActionSetsModel> = z
 	.object({
-		down: actionSetEntitiesSchema.default(() => []),
-		up: actionSetEntitiesSchema.default(() => []),
+		down: PressActionSetModelSchema.default(() => PressActionSetModelSchema.parse({ type: 'press' })),
+		up: ReleaseActionSetModelSchema.default(() => ReleaseActionSetModelSchema.parse({ type: 'release' })),
 		// Stored without them when rotation is disabled; the transform makes the keys present, as the type requires
-		rotate_left: actionSetEntitiesSchema.optional().transform((set) => set),
-		rotate_right: actionSetEntitiesSchema.optional().transform((set) => set),
+		rotate_left: RotateActionSetModelSchema.optional().transform((set) => set),
+		rotate_right: RotateActionSetModelSchema.optional().transform((set) => set),
 	})
-	.catchall(actionSetEntitiesSchema.optional())
+	.catchall(DurationActionSetModelSchema.optional())
+
+/** The type of action set which belongs at an id */
+export function getActionSetTypeForId(setId: ActionSetId): SomeActionSetModel['type'] {
+	if (typeof setId === 'number') return 'duration'
+
+	switch (setId) {
+		case 'down':
+			return 'press'
+		case 'up':
+			return 'release'
+		case 'rotate_left':
+		case 'rotate_right':
+			return 'rotate'
+		default:
+			assertNever(setId)
+			throw new Error(`Unknown action set: ${String(setId)}`)
+	}
+}
+
+/** A new empty action set, of the type which belongs at an id */
+export function createEmptyActionSet(setId: ActionSetId): SomeActionSetModel {
+	const type = getActionSetTypeForId(setId)
+	switch (type) {
+		case 'press':
+			return PressActionSetModelSchema.parse({ type })
+		case 'release':
+			return ReleaseActionSetModelSchema.parse({ type })
+		case 'duration':
+			return DurationActionSetModelSchema.parse({ type })
+		case 'rotate':
+			return RotateActionSetModelSchema.parse({ type })
+		default:
+			assertNever(type)
+			throw new Error(`Unknown action set type: ${String(type)}`)
+	}
+}
+
+/** The empty sets of a new step */
+export function createEmptyActionSets(): ActionSetsModel {
+	return {
+		down: PressActionSetModelSchema.parse({ type: 'press' }),
+		up: ReleaseActionSetModelSchema.parse({ type: 'release' }),
+		rotate_left: undefined,
+		rotate_right: undefined,
+	}
+}

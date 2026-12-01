@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
 import type { ButtonModelBase } from '@companion-app/shared/Model/ButtonModel.js'
+import type { ExportV17ButtonStep } from '@companion-app/shared/Model/Export/ExportV17.js'
+import { convertV17ButtonStep } from '@companion-app/shared/Model/Export/ExportV18.js'
 import { ControlEntityListPoolButton } from '../../../lib/Controls/Entities/EntityListPoolButton.js'
 import { actionModel, createPool, createPoolDeps, downSet } from './EntityListPoolTestHelpers.js'
 
@@ -28,18 +30,27 @@ describe('button action-set surface cue preferences', () => {
 			feedbacks: [],
 			localVariables: [],
 			steps: {
-				'0': { action_sets: { down: [actionModel()], 1000: [actionModel()] }, options: { runWhileHeld: [1000] } },
+				'0': convertV17ButtonStep({
+					action_sets: {
+						down: [actionModel()],
+						up: [],
+						rotate_left: undefined,
+						rotate_right: undefined,
+						1000: [actionModel()],
+					},
+					options: { runWhileHeld: [1000] },
+				} as unknown as ExportV17ButtonStep),
 			},
-		} as unknown as ButtonModelBase
+		} satisfies ButtonModelBase
 
 		pool.loadStorage(exported, true)
 
 		expect(pool.isActionSetControlEventsEnabled('0', 'down')).toBe(true)
 		expect(pool.isActionSetControlEventsEnabled('0', 1000)).toBe(true)
-		expect(pool.getStepActions('0')?.options.runWhileHeld).toEqual([1000])
+		expect(pool.getStepActions('0')?.sets.get(1000)?.properties).toMatchObject({ runWhileHeld: true })
 	})
 
-	test('enabling a cue clears every stored opt-out for that group', () => {
+	test('enabling a cue changes only that group', () => {
 		const { pool } = createPool()
 		pool.loadStorage(
 			{
@@ -47,8 +58,13 @@ describe('button action-set surface cue preferences', () => {
 				localVariables: [],
 				steps: {
 					'0': {
-						action_sets: { down: [], up: [], rotate_left: undefined, rotate_right: undefined },
-						options: { runWhileHeld: [], controlEventsDisabledSets: ['down', 'up', 'down'] },
+						action_sets: {
+							down: { type: 'press', controlEvents: false, actions: [] },
+							up: { type: 'release', controlEvents: false, actions: [] },
+							rotate_left: undefined,
+							rotate_right: undefined,
+						},
+						options: {},
 					},
 				},
 			},
@@ -89,9 +105,9 @@ describe('button action-set surface cue preferences', () => {
 		expect(pool.actionSetControlEvents('missing', 'down', false)).toBe(false)
 
 		expect(pool.actionSetControlEvents('0', 'down', false)).toBe(true)
-		expect(pool.getStepActions('0')?.options.controlEventsDisabledSets).toEqual(['down'])
+		expect(pool.asNormalButtonSteps()['0'].action_sets.down.controlEvents).toBe(false)
 		expect(pool.actionSetControlEvents('0', 'down', true)).toBe(true)
-		expect(pool.getStepActions('0')?.options.controlEventsDisabledSets).toEqual([])
+		expect(pool.asNormalButtonSteps()['0'].action_sets.down.controlEvents).toBe(true)
 	})
 
 	test('does not report a change when the requested preference already matches', () => {
@@ -123,16 +139,17 @@ describe('button action-set surface cue preferences', () => {
 		pool.actionSetControlEvents('0', 1000, false)
 
 		expect(pool.actionSetRename('0', 1000, 1250)).toBe(true)
-		expect(pool.getStepActions('0')?.options.runWhileHeld).toEqual([1250])
-		expect(pool.getStepActions('0')?.options.controlEventsDisabledSets).toEqual([1250])
+		expect(pool.asNormalButtonSteps()['0'].action_sets[1250]).toMatchObject({
+			runWhileHeld: true,
+			controlEvents: false,
+		})
 		expect(pool.isActionSetControlEventsEnabled('0', 1250)).toBe(false)
 
 		expect(pool.actionSetRemove('0', 1250)).toBe(true)
-		expect(pool.getStepActions('0')?.options.runWhileHeld).toEqual([])
-		expect(pool.getStepActions('0')?.options.controlEventsDisabledSets).toEqual([])
+		expect(pool.asNormalButtonSteps()['0'].action_sets[1250]).toBeUndefined()
 	})
 
-	test('a new duration group does not inherit duplicate opt-outs left by a rename', () => {
+	test('a new duration group does not inherit the opt-out of a renamed and removed one', () => {
 		const { pool } = createPool()
 		pool.loadStorage(
 			{
@@ -140,8 +157,14 @@ describe('button action-set surface cue preferences', () => {
 				localVariables: [],
 				steps: {
 					'0': {
-						action_sets: { down: [], up: [], rotate_left: undefined, rotate_right: undefined, 1000: [] },
-						options: { runWhileHeld: [], controlEventsDisabledSets: [1000, 'up', 1000] },
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [] },
+							up: { type: 'release', controlEvents: false, actions: [] },
+							rotate_left: undefined,
+							rotate_right: undefined,
+							1000: { type: 'duration', runWhileHeld: false, controlEvents: false, actions: [] },
+						},
+						options: {},
 					},
 				},
 			},

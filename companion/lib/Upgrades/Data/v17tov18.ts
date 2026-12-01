@@ -1,3 +1,4 @@
+import { convertV17ButtonStep } from '@companion-app/shared/Model/Export/ExportV18.js'
 import type { DataStoreBase } from '../../Data/StoreBase.js'
 import type { Logger } from '../../Log/Controller.js'
 import type { DataUpgradeStep } from '../UpgradeData.js'
@@ -75,9 +76,36 @@ function migrateCloudUuid(db: DataStoreBase<any>): void {
 	db.store.prepare(`UPDATE cloud SET value = ? WHERE id = 'uuid'`).run(JSON.stringify(String(row.value)))
 }
 
+/**
+ * Wrap the actions of each button action set in an object, with the properties of the set that were kept in lists on
+ * the step options
+ */
+function migrateButtonActionSets(db: DataStoreBase<any>): void {
+	const controls = db.getTableView('controls')
+	for (const [controlId, control] of Object.entries<any>(controls.all())) {
+		if (!control?.steps || typeof control.steps !== 'object') continue
+
+		let changed = false
+		const steps: Record<string, any> = {}
+		for (const [stepId, step] of Object.entries<any>(control.steps)) {
+			// A step already converted has an object for its press set
+			const pressSet = step?.action_sets?.down
+			if (pressSet && typeof pressSet === 'object' && !Array.isArray(pressSet)) {
+				steps[stepId] = step
+			} else {
+				steps[stepId] = convertV17ButtonStep(step ?? {})
+				changed = true
+			}
+		}
+
+		if (changed) controls.set(controlId, { ...control, steps })
+	}
+}
+
 export const convertDatabaseToV18: DataUpgradeStep = (logger, db): void => {
 	if (!db.store) return
 
 	migrateUserConfig(db, logger)
 	migrateCloudUuid(db)
+	migrateButtonActionSets(db)
 }
