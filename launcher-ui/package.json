@@ -18,7 +18,7 @@
     "react-error-boundary": "^6.1.6",
     "tailwind-merge": "^3.7.0",
     "tailwindcss": "^4.3.5",
-    "terser": "^5.51.2",
+    "terser": "^5.51.3",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-7": "npm:typescript@^7.0.2",
     "usehooks-ts": "^3.1.1",
