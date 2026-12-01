@@ -24,6 +24,49 @@ import { CloudRegion, RegionInfo } from './Region.js'
 const CLOUD_URL = 'https://api.bitfocus.io/v1'
 const CLOUD_TABLE: string = 'cloud'
 
+interface CloudResponse {
+	status: number
+	ok: boolean
+	body: any
+}
+
+/**
+ * Make a request to the cloud api. The body is parsed as JSON when possible, so that a non-JSON error page (eg a 404)
+ * does not get reported as a parse error.
+ * Throws only when the server could not be reached
+ */
+async function cloudFetch(url: string | URL, init: RequestInit): Promise<CloudResponse> {
+	const response = await fetch(url, {
+		...init,
+		headers: {
+			accept: 'application/json',
+			'content-type': 'application/json',
+			...init.headers,
+		},
+	})
+
+	let body: any
+	try {
+		body = await response.json()
+	} catch (_e) {
+		body = undefined
+	}
+
+	return { status: response.status, ok: response.ok, body }
+}
+
+/**
+ * Whether a response means the endpoint no longer exists, which is how the service may look once shut down
+ */
+function isGoneResponse(response: CloudResponse): boolean {
+	return response.status === 404 || response.status === 410
+}
+
+function getResponseMessage(response: CloudResponse): string | undefined {
+	const message = response.body?.message
+	return typeof message === 'string' && message ? message : undefined
+}
+
 function generateMachineId() {
 	try {
 		return nodeMachineId.machineIdSync(true)
@@ -122,6 +165,7 @@ export class CloudController {
 		error: null,
 		cloudActive: false,
 		canActivate: false,
+		discontinued: false,
 	}
 
 	readonly #uiEvents = new EventEmitter<CloudUIEvents>()
@@ -397,83 +441,121 @@ export class CloudController {
 			const url = new URL(CLOUD_URL + '/infrastructure/cloud/regions')
 			if (process.env.NODE_ENV !== 'production') url.searchParams.append('testing', 'true')
 
-			const responseBody = await fetch(url, {
-				method: 'GET',
-				headers: {
-					accept: 'application/json',
-					'content-type': 'application/json',
-				},
-			}).then(async (response) => response.json())
-
-			const result: any = responseBody
-			this.#logger.silly('Cloud setup: ', result)
-
-			if (result.regions) {
-				const regions = result.regions
-
-				this.#cacheTable.set('cloud_servers', regions)
-
-				CloudController.availableRegions = {}
-
-				for (const region of regions) {
-					if (region.id && region.label && region.hostname) {
-						CloudController.availableRegions[region.id] = { host: region.hostname, name: region.label }
-					}
-				}
-
-				// Find any substitutions
-				const legacySubstitution = result.regionLegacySubstitution
-
-				if (legacySubstitution !== undefined) {
-					for (const oldId in legacySubstitution) {
-						if (this.#regionInstances[oldId]) {
-							this.#regionInstances[legacySubstitution[oldId]] = this.#regionInstances[oldId]
-							delete this.#regionInstances[oldId]
-						}
-
-						if (this.data.connections[oldId]) {
-							this.data.connections[legacySubstitution[oldId]] = this.data.connections[oldId]
-							delete this.data.connections[oldId]
-						}
-					}
-				}
-
-				// Delete removed regions
-				for (const id in this.#regionInstances) {
-					if (CloudController.availableRegions[id] === undefined) {
-						this.#regionInstances[id].destroy()
-						delete this.#regionInstances[id]
-					}
-				}
-
-				// Create new and update existing regions
-				let newRegions = []
-				try {
-					if (CloudController.availableRegions) {
-						for (const id in CloudController.availableRegions) {
-							newRegions.push(id)
-							if (this.#regionInstances[id] !== undefined) {
-								this.#regionInstances[id].updateSetup(CloudController.availableRegions[id])
-							} else {
-								this.#regionInstances[id] = new CloudRegion(
-									this,
-									this.#uiEvents,
-									id,
-									CloudController.availableRegions[id]
-								)
-							}
-						}
-					}
-				} catch (e) {
-					this.#logger.silly(stringifyError(e))
-				}
-
-				this.#setState({ regions: newRegions })
-				this.#readConnections(this.data.connections)
+			let response: CloudResponse
+			try {
+				response = await cloudFetch(url, { method: 'GET' })
+			} catch (e) {
+				this.#logger.warn(`Unable to reach cloud infrastructure api: ${stringifyError(e)}`)
+				return
 			}
+
+			const result: any = response.body
+			this.#logger.silly('Cloud setup: ', response.status, result)
+
+			if (isGoneResponse(response)) {
+				this.#logger.warn(`Cloud infrastructure api returned ${response.status}, the service looks to be shut down`)
+				this.#markDiscontinued()
+				return
+			}
+
+			if (!response.ok || !Array.isArray(result?.regions)) {
+				this.#logger.warn(`Cloud infrastructure api returned an unexpected response (${response.status})`)
+				return
+			}
+
+			const regions: any[] = result.regions
+
+			const newAvailableRegions: { [region: string]: RegionInfo } = {}
+			for (const region of regions) {
+				if (region?.id && region.label && region.hostname) {
+					newAvailableRegions[region.id] = { host: region.hostname, name: region.label }
+				}
+			}
+
+			if (Object.keys(newAvailableRegions).length === 0) {
+				this.#logger.warn('Cloud infrastructure api reported no regions, the service looks to be shut down')
+				this.#markDiscontinued()
+				return
+			}
+
+			this.#cacheTable.set('cloud_servers', result.regions)
+			this.#setState({ discontinued: false })
+
+			CloudController.availableRegions = newAvailableRegions
+
+			// Find any substitutions
+			const legacySubstitution = result.regionLegacySubstitution
+
+			if (legacySubstitution !== undefined) {
+				for (const oldId in legacySubstitution) {
+					if (this.#regionInstances[oldId]) {
+						this.#regionInstances[legacySubstitution[oldId]] = this.#regionInstances[oldId]
+						delete this.#regionInstances[oldId]
+					}
+
+					if (this.data.connections[oldId]) {
+						this.data.connections[legacySubstitution[oldId]] = this.data.connections[oldId]
+						delete this.data.connections[oldId]
+					}
+				}
+			}
+
+			// Delete removed regions
+			for (const id in this.#regionInstances) {
+				if (CloudController.availableRegions[id] === undefined) {
+					this.#regionInstances[id].destroy()
+					delete this.#regionInstances[id]
+				}
+			}
+
+			// Create new and update existing regions
+			let newRegions = []
+			try {
+				if (CloudController.availableRegions) {
+					for (const id in CloudController.availableRegions) {
+						newRegions.push(id)
+						if (this.#regionInstances[id] !== undefined) {
+							this.#regionInstances[id].updateSetup(CloudController.availableRegions[id])
+						} else {
+							this.#regionInstances[id] = new CloudRegion(
+								this,
+								this.#uiEvents,
+								id,
+								CloudController.availableRegions[id]
+							)
+						}
+					}
+				}
+			} catch (e) {
+				this.#logger.silly(stringifyError(e))
+			}
+
+			this.#setState({ regions: newRegions })
+			this.#readConnections(this.data.connections)
 		} catch (e) {
 			this.#logger.silly('Cloud infrastructure error: ', e)
 		}
+	}
+
+	/**
+	 * The cloud service looks to have been shut down. Forget the known regions, so that we stop trying to connect to them
+	 */
+	#markDiscontinued(): void {
+		this.#cacheTable.set('cloud_servers', {})
+
+		CloudController.availableRegions = {}
+
+		for (const id in this.#regionInstances) {
+			this.#regionInstances[id].destroy()
+			delete this.#regionInstances[id]
+		}
+
+		this.#setState({
+			discontinued: true,
+			regions: [],
+			canActivate: false,
+			authenticating: false,
+		})
 	}
 
 	/**
@@ -508,53 +590,50 @@ export class CloudController {
 	 * @param password - the login password
 	 */
 	async #handleCloudLogin(email: string, password: string): Promise<void> {
-		let responseObject: any
-
 		this.#setState({ error: null, authenticating: true })
+
+		let response: CloudResponse
 		try {
-			responseObject = await fetch(CLOUD_URL + '/auth/login', {
+			response = await cloudFetch(CLOUD_URL + '/auth/login', {
 				method: 'POST',
-				headers: {
-					accept: 'application/json',
-					'content-type': 'application/json',
-				},
 				body: JSON.stringify({ email, password }),
-			}).then(async (response) => response.json())
-		} catch (e: any) {
-			if (e.response?.statusCode >= 400 && e.response?.statusCode < 500) {
-				this.#setState({
-					authenticated: false,
-					authenticating: false,
-					error: e.response?.body?.message || 'Invalid email or password',
-				})
-			} else {
-				this.#setState({
-					authenticated: false,
-					authenticating: false,
-					error: 'Could not connect to the cloud',
-				})
-			}
+			})
+		} catch (e) {
+			this.#logger.warn(`Unable to reach cloud login api: ${stringifyError(e)}`)
+			this.#setState({
+				authenticated: false,
+				authenticating: false,
+				error: 'Could not connect to Bitfocus Cloud',
+			})
 			this.destroy()
 			return
 		}
 
-		try {
-			this.#logger.silly('Cloud result: ', responseObject)
-			if (responseObject.token !== undefined) {
-				this.data.token = responseObject.token
-				this.data.user = email
-				this.#dbTable.set('auth', this.data)
-				this.#setState({ authenticated: true, authenticating: false, authenticatedAs: email, error: null })
-				this.#readConnections(this.data.connections)
-			} else {
-				this.#setState({ authenticated: false, authenticating: false, error: responseObject.message })
-				this.destroy()
-			}
-		} catch (e) {
-			this.#logger.error(`Cloud error: ${stringifyError(e)}`)
-			this.#setState({ authenticated: false, authenticating: false, error: JSON.stringify(e) })
-			this.destroy()
+		this.#logger.silly('Cloud result: ', response.status, response.body)
+
+		if (response.ok && typeof response.body?.token === 'string') {
+			this.data.token = response.body.token
+			this.data.user = email
+			this.#dbTable.set('auth', this.data)
+			this.#setState({ authenticated: true, authenticating: false, authenticatedAs: email, error: null })
+			this.#readConnections(this.data.connections)
+			return
 		}
+
+		let error: string
+		if (isGoneResponse(response)) {
+			error = getResponseMessage(response) ?? 'Unable to log in, the Bitfocus Cloud login service could not be found'
+
+			// The service may have been shut down, check the infrastructure to find out
+			this.#handleCloudInfrastructureRefresh().catch(() => null)
+		} else if (response.status >= 500) {
+			error = `Bitfocus Cloud is currently unavailable (HTTP ${response.status}), please try again later`
+		} else {
+			error = getResponseMessage(response) ?? 'Invalid email or password'
+		}
+
+		this.#setState({ authenticated: false, authenticating: false, error })
+		this.destroy()
 	}
 
 	/**
@@ -588,38 +667,16 @@ export class CloudController {
 	async #handleCloudRefresh(token: string): Promise<void> {
 		// For transparency, show the user that we're refreshing
 		this.#setState({ authenticating: true })
+
+		let response: CloudResponse
 		try {
-			const result: any = await fetch(CLOUD_URL + '/refresh', {
+			response = await cloudFetch(CLOUD_URL + '/refresh', {
 				method: 'POST',
 				headers: {
-					accept: 'application/json',
-					'content-type': 'application/json',
 					authorization: `Bearer ${token}`,
 				},
-
 				body: '{}',
-			}).then(async (response) => response.json())
-
-			this.#logger.silly('Cloud result: ', result)
-
-			if (result.token) {
-				this.data.token = result.token
-				this.#dbTable.set('auth', this.data)
-				this.#setState({
-					authenticated: true,
-					authenticatedAs: result.customer?.email,
-					authenticating: false,
-					error: null,
-					cloudActive: this.data.cloudActive,
-				})
-				this.#readConnections(this.data.connections)
-			} else {
-				this.#setState({
-					authenticated: false,
-					authenticating: false,
-					error: 'Cannot refresh login token, please login again.',
-				})
-			}
+			})
 		} catch (e) {
 			this.#logger.error(`Cloud refresh error: ${stringifyError(e)}`)
 			this.#setState({
@@ -630,6 +687,38 @@ export class CloudController {
 			this.destroy()
 			return
 		}
+
+		const result: any = response.body
+		this.#logger.silly('Cloud result: ', response.status, result)
+
+		if (response.ok && typeof result?.token === 'string') {
+			this.data.token = result.token
+			this.#dbTable.set('auth', this.data)
+			this.#setState({
+				authenticated: true,
+				authenticatedAs: result.customer?.email,
+				authenticating: false,
+				error: null,
+				cloudActive: this.data.cloudActive,
+			})
+			this.#readConnections(this.data.connections)
+			return
+		}
+
+		let error: string
+		if (isGoneResponse(response)) {
+			error = 'Cannot refresh login token, the Bitfocus Cloud authentication service could not be found'
+		} else if (response.status >= 500) {
+			error = `Cannot refresh login token, Bitfocus Cloud is currently unavailable (HTTP ${response.status})`
+		} else {
+			error = 'Cannot refresh login token, please login again.'
+		}
+
+		this.#setState({
+			authenticated: false,
+			authenticating: false,
+			error,
+		})
 	}
 
 	/**
@@ -782,4 +871,5 @@ export interface CloudControllerState {
 	error: null | string
 	cloudActive: boolean
 	canActivate: boolean
+	discontinued: boolean
 }

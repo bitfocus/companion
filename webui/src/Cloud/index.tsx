@@ -16,6 +16,16 @@ import { CloudUserPass } from './UserPass.js'
 export function CloudPage(): React.JSX.Element {
 	const cloudState = useCloudState()
 
+	if (cloudState?.discontinued) {
+		return (
+			<div className="cloud-region-panel">
+				<h4>Companion Cloud</h4>
+
+				<CloudDiscontinued />
+			</div>
+		)
+	}
+
 	return (
 		<div className="cloud-region-panel">
 			<h4>Companion Cloud</h4>
@@ -45,6 +55,23 @@ export function CloudPage(): React.JSX.Element {
 				<LoadingRetryOrError dataReady={false} design="pulse" />
 			)}
 		</div>
+	)
+}
+
+function CloudDiscontinued() {
+	return (
+		<StaticAlert color="warning">
+			<p>
+				<b>The Companion Cloud service is no longer available.</b>
+			</p>
+			<p>
+				Bitfocus Cloud no longer offers any regions for Companion to connect to, so Companion Cloud can no longer be
+				used.
+			</p>
+			<p className="mb-0">
+				To control Companion remotely, you can use the <i>companion-satellite</i> module over a local network or vpn.
+			</p>
+		</StaticAlert>
 	)
 }
 
@@ -166,11 +193,18 @@ function RegionsList({ regionIds, cloudActive, canActivate }: RegionsListProps) 
 					</div>
 				)}
 
-				<div className="cloud-region-list">
-					{regionIds.map((regionId) => (
-						<CloudRegionPanel key={regionId} hideDisabled={cloudActive} regionId={regionId} />
-					))}
-				</div>
+				{regionIds.length === 0 ? (
+					<Callout color="warning">
+						The list of cloud regions could not be loaded. Check that Companion has an internet connection, and restart
+						Companion to try again.
+					</Callout>
+				) : (
+					<div className="cloud-region-list">
+						{regionIds.map((regionId) => (
+							<CloudRegionPanel key={regionId} hideDisabled={cloudActive} regionId={regionId} />
+						))}
+					</div>
+				)}
 
 				<div>
 					{cloudActive && (
