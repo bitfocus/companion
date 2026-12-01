@@ -1,7 +1,6 @@
 import z from 'zod'
 import { EXPORT_V17, SomeExportV17Schema } from './ExportV17.js'
 import {
-	convertExportV17ToV18,
 	EXPORT_V18,
 	SomeExportV18Schema,
 	type ExportV18FullSchema,
@@ -9,6 +8,7 @@ import {
 	type ExportV18PageModelSchema,
 	type ExportV18TriggersListSchema,
 } from './ExportV18.js'
+import { convertExportV17ToV18 } from './Upgrade/v17tov18.js'
 
 // The latest version of the export format. A new version repoints these, and SomeExportSchema becomes a
 // discriminated union on `version` of the new version's schema and the previous one with a transform migrating it

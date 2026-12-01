@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { EXPORT_V18 } from '../ExportV18.js'
-import { SomeExportSchema } from '../Latest.js'
+import { EXPORT_V18 } from '../../ExportV18.js'
+import { SomeExportSchema } from '../../Latest.js'
 
 const action = { type: 'action', id: 'a1', definitionId: 'send', connectionId: 'conn1', options: {} }
 
@@ -135,8 +135,21 @@ describe('export v17 to v18', () => {
 		expect(result).not.toHaveProperty('custom_variables')
 	})
 
-	test('leaves out a section which a v17 export left out, even if it has its collections', () => {
-		const result = SomeExportSchema.parse({ type: 'full', version: 17, customActionCollections: [] })
+	test('keeps a section which has only its collections, with no items', () => {
+		const collection = { id: 'c1', label: 'Group', sortOrder: 0, children: [], metaData: null }
+		const result = SomeExportSchema.parse({
+			type: 'full',
+			version: 17,
+			customActionCollections: [collection],
+			imageLibraryCollections: [collection],
+		})
+
+		expect(result.type === 'full' && result.customActions).toEqual({ items: {}, collections: [collection] })
+		expect(result.type === 'full' && result.imageLibrary).toEqual({ items: [], collections: [collection] })
+	})
+
+	test('leaves out a section with neither its items nor its collections', () => {
+		const result = SomeExportSchema.parse({ type: 'full', version: 17 })
 
 		expect(result.type === 'full' && result.customActions).toBeUndefined()
 	})

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createTables } from '../../../lib/Data/Schema/v1.js'
 import { DataStoreBase } from '../../../lib/Data/StoreBase.js'
 import LogController from '../../../lib/Log/Controller.js'
@@ -209,7 +209,7 @@ describe('v17tov18 upgradeStartup', () => {
 			})
 		})
 
-		it('gives the sets their defaults where a list of their properties is malformed', () => {
+		it('drops a malformed property of the step options, keeping the step', () => {
 			const upgraded = upgradeControls({
 				'bank:e': {
 					type: 'button-layered',
@@ -219,6 +219,10 @@ describe('v17tov18 upgradeStartup', () => {
 							options: { name: 'Bad', runWhileHeld: null, controlEventsDisabledSets: null },
 						},
 					},
+				},
+				'bank:i': {
+					type: 'button-layered',
+					steps: { '0': { action_sets: { down: [action], up: [] }, options: { name: null } } },
 				},
 				'bank:f': {
 					type: 'button-layered',
@@ -239,6 +243,13 @@ describe('v17tov18 upgradeStartup', () => {
 				},
 				options: { name: 'Bad' },
 			})
+			expect(upgraded['bank:i'].steps['0']).toEqual({
+				action_sets: {
+					down: { type: 'press', controlEvents: true, actions: [action] },
+					up: { type: 'release', controlEvents: true, actions: [] },
+				},
+				options: {},
+			})
 			expect(upgraded['bank:f'].steps['0']).toEqual({
 				action_sets: {
 					down: { type: 'press', controlEvents: false, actions: [] },
@@ -246,6 +257,54 @@ describe('v17tov18 upgradeStartup', () => {
 					500: { type: 'duration', runWhileHeld: true, controlEvents: true, actions: [action] },
 				},
 				options: {},
+			})
+		})
+
+		it('keeps an action it does not recognise, for the control store to repair', () => {
+			const brokenAction = { type: 'action', id: 'a2' }
+			const upgraded = upgradeControls({
+				'bank:g': { type: 'button-layered', steps: { '0': { action_sets: { down: [brokenAction] } } } },
+			})
+
+			expect(upgraded['bank:g'].steps['0'].action_sets.down).toEqual({
+				type: 'press',
+				controlEvents: true,
+				actions: [brokenAction],
+			})
+		})
+
+		it('empties a step in neither shape, keeping the other steps', () => {
+			const secretAction = { ...action, options: { password: 'hunter2' } }
+			const warn = vi.spyOn(logger, 'warn')
+			const upgraded = upgradeControls({
+				'bank:h': {
+					type: 'button-layered',
+					steps: {
+						'0': { action_sets: { down: [action], up: [] } },
+						'1': { action_sets: { down: { type: 'press', controlEvents: true, actions: [] }, up: [secretAction] } },
+					},
+				},
+			})
+
+			// The warning says what was wrong, without the stored actions
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('Emptied step 1 of control bank:h'))
+			expect(warn.mock.calls.join()).not.toContain('hunter2')
+
+			expect(upgraded['bank:h'].steps).toEqual({
+				'0': {
+					action_sets: {
+						down: { type: 'press', controlEvents: true, actions: [action] },
+						up: { type: 'release', controlEvents: true, actions: [] },
+					},
+					options: {},
+				},
+				'1': {
+					action_sets: {
+						down: { type: 'press', controlEvents: true, actions: [] },
+						up: { type: 'release', controlEvents: true, actions: [] },
+					},
+					options: {},
+				},
 			})
 		})
 

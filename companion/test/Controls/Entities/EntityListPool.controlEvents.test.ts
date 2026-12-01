@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
 import type { ButtonModelBase } from '@companion-app/shared/Model/ButtonModel.js'
-import type { ExportV17ButtonStep } from '@companion-app/shared/Model/Export/ExportV17.js'
-import { convertV17ButtonStep } from '@companion-app/shared/Model/Export/ExportV18.js'
+import { ExportV17ButtonStepSchema } from '@companion-app/shared/Model/Export/ExportV17.js'
+import { convertV17ButtonStep } from '@companion-app/shared/Model/Export/Upgrade/v17tov18.js'
 import { ControlEntityListPoolButton } from '../../../lib/Controls/Entities/EntityListPoolButton.js'
 import { actionModel, createPool, createPoolDeps, downSet } from './EntityListPoolTestHelpers.js'
 
@@ -30,16 +30,18 @@ describe('button action-set surface cue preferences', () => {
 			feedbacks: [],
 			localVariables: [],
 			steps: {
-				'0': convertV17ButtonStep({
-					action_sets: {
-						down: [actionModel()],
-						up: [],
-						rotate_left: undefined,
-						rotate_right: undefined,
-						1000: [actionModel()],
-					},
-					options: { runWhileHeld: [1000] },
-				} as unknown as ExportV17ButtonStep),
+				'0': convertV17ButtonStep(
+					ExportV17ButtonStepSchema.parse({
+						action_sets: {
+							down: [actionModel()],
+							up: [],
+							rotate_left: undefined,
+							rotate_right: undefined,
+							1000: [actionModel()],
+						},
+						options: { runWhileHeld: [1000] },
+					})
+				),
 			},
 		} satisfies ButtonModelBase
 
