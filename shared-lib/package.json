@@ -17,12 +17,12 @@
     "node": ">=22.20"
   },
   "dependencies": {
-    "@companion-app/expressions": "^1.1.1",
+    "@companion-app/expressions": "^1.1.2",
     "@companion-surface/base": "1.4.1",
-    "colord": "^2.12.0",
-    "quick-lru": "^7.3.0",
+    "colord": "^2.14.1",
+    "quick-lru": "^8.0.0",
     "semver": "^7.8.6",
-    "type-fest": "^5.10.0",
+    "type-fest": "^6.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
