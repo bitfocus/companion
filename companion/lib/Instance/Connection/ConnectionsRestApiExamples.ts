@@ -17,7 +17,7 @@ export const ConnectionResponseExample = {
 	moduleVersionId: '1.2.0',
 	updatePolicy: InstanceVersionUpdatePolicy.Stable,
 	enabled: true,
-	status: { category: 'ok', level: 'info', message: 'Connected' },
+	status: { category: 'good', level: 'ok', message: 'Connected' },
 	config: AtemConfigExample,
 	secrets: {},
 }

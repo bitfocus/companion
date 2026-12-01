@@ -48,15 +48,15 @@ export const ConnectionStatusSchema = z
 			.string()
 			.nullable()
 			.describe('Status category reported by the connection module.')
-			.meta({ example: 'ok' }),
-		level: z.string().nullable().describe('Severity level of the current connection status.').meta({ example: 'info' }),
+			.meta({ example: 'good' }),
+		level: z.string().nullable().describe('Severity level of the current connection status.').meta({ example: 'ok' }),
 		message: z
 			.string()
 			.nullable()
 			.describe('Human-readable status message from the connection module.')
 			.meta({ example: 'Connected' }),
 	})
-	.meta({ example: { category: 'ok', level: 'info', message: 'Connected' } })
+	.meta({ example: { category: 'good', level: 'ok', message: 'Connected' } })
 
 const VersionIdSchema = z.string().min(1, 'versionId cannot be empty')
 
