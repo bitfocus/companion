@@ -46,19 +46,21 @@ function exportV18Section<TItems extends z.ZodType, TCollections extends z.ZodTy
  *   any secrets is exported this way, so it is the one whose secrets need entering again
  * - `complete`: its config and its secrets
  */
-export const ExportV18InstanceSchema = z.discriminatedUnion('exported', [
-	ExportV17InstanceSchema.pick({
-		moduleId: true,
-		label: true,
-		lastUpgradeIndex: true,
-		moduleVersionId: true,
-		updatePolicy: true,
-		sortOrder: true,
-		collectionId: true,
-	}).extend({ exported: z.literal('reference') }),
-	ExportV17InstanceSchema.omit({ secrets: true }).extend({ exported: z.literal('withoutSecrets') }),
-	ExportV17InstanceSchema.extend({ exported: z.literal('complete') }),
-])
+export const ExportV18InstanceSchema = z
+	.discriminatedUnion('exported', [
+		ExportV17InstanceSchema.pick({
+			moduleId: true,
+			label: true,
+			lastUpgradeIndex: true,
+			moduleVersionId: true,
+			updatePolicy: true,
+			sortOrder: true,
+			collectionId: true,
+		}).extend({ exported: z.literal('reference') }),
+		ExportV17InstanceSchema.omit({ secrets: true }).extend({ exported: z.literal('withoutSecrets') }),
+		ExportV17InstanceSchema.extend({ exported: z.literal('complete') }),
+	])
+	.meta({ id: 'ExportV18Instance' })
 const ExportV18InstancesSchema = z.record(z.string(), ExportV18InstanceSchema)
 
 const ExportV18TriggersSchema = exportV18Section(
@@ -80,7 +82,7 @@ const ExportV18ControlSchema = SomeButtonModelSchema
 export const ExportV18PageContentSchema = ExportV17PageContentSchema.extend({
 	/** The controls of the page, by row then column */
 	controls: z.record(z.number(), z.record(z.number(), ExportV18ControlSchema)).default(() => ({})),
-})
+}).meta({ id: 'ExportV18PageContent' })
 
 const exportV18Base = {
 	version: z.literal(EXPORT_V18),

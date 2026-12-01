@@ -48,22 +48,24 @@ const ExportV17ActionSetsSchema = z
 	.catchall(exportV17ActionSetEntitiesSchema.optional())
 
 /** A step of a button. Frozen, as v18 moves the properties of its sets into the sets */
-export const ExportV17ButtonStepSchema = z.object({
-	action_sets: ExportV17ActionSetsSchema.default(() => ({
-		down: [],
-		up: [],
-		rotate_left: undefined,
-		rotate_right: undefined,
-	})),
-	options: z
-		.object({
-			runWhileHeld: z.array(z.number()).default(() => []),
-			// Action sets whose control events are turned off
-			controlEventsDisabledSets: z.array(ControlEventsActionSetIdSchema).default(() => []),
-			name: z.string().optional(),
-		})
-		.default(() => ({ runWhileHeld: [], controlEventsDisabledSets: [] })),
-})
+export const ExportV17ButtonStepSchema = z
+	.object({
+		action_sets: ExportV17ActionSetsSchema.default(() => ({
+			down: [],
+			up: [],
+			rotate_left: undefined,
+			rotate_right: undefined,
+		})),
+		options: z
+			.object({
+				runWhileHeld: z.array(z.number()).default(() => []),
+				// Action sets whose control events are turned off
+				controlEventsDisabledSets: z.array(ControlEventsActionSetIdSchema).default(() => []),
+				name: z.string().optional(),
+			})
+			.default(() => ({ runWhileHeld: [], controlEventsDisabledSets: [] })),
+	})
+	.meta({ id: 'ExportV17ButtonStep' })
 export type ExportV17ButtonStep = z.output<typeof ExportV17ButtonStepSchema>
 
 const ExportV17ButtonStepsSchema = z

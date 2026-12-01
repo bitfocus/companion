@@ -737,82 +737,7 @@
 												"type": "string"
 											},
 											"additionalProperties": {
-												"type": "object",
-												"properties": {
-													"action_sets": {
-														"type": "object",
-														"properties": {
-															"down": {
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/EntityModel"
-																}
-															},
-															"up": {
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/EntityModel"
-																}
-															},
-															"rotate_left": {
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/EntityModel"
-																}
-															},
-															"rotate_right": {
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/EntityModel"
-																}
-															}
-														},
-														"additionalProperties": {
-															"type": "array",
-															"items": {
-																"$ref": "#/$defs/EntityModel"
-															}
-														}
-													},
-													"options": {
-														"default": {
-															"runWhileHeld": [],
-															"controlEventsDisabledSets": []
-														},
-														"type": "object",
-														"properties": {
-															"runWhileHeld": {
-																"default": [],
-																"type": "array",
-																"items": {
-																	"type": "number"
-																}
-															},
-															"controlEventsDisabledSets": {
-																"default": [],
-																"type": "array",
-																"items": {
-																	"anyOf": [
-																		{
-																			"type": "string",
-																			"const": "down"
-																		},
-																		{
-																			"type": "string",
-																			"const": "up"
-																		},
-																		{
-																			"type": "number"
-																		}
-																	]
-																}
-															},
-															"name": {
-																"type": "string"
-															}
-														}
-													}
-												}
+												"$ref": "#/$defs/ExportV17ButtonStep"
 											}
 										},
 										"localVariables": {
@@ -870,82 +795,7 @@
 												"type": "string"
 											},
 											"additionalProperties": {
-												"type": "object",
-												"properties": {
-													"action_sets": {
-														"type": "object",
-														"properties": {
-															"down": {
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/EntityModel"
-																}
-															},
-															"up": {
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/EntityModel"
-																}
-															},
-															"rotate_left": {
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/EntityModel"
-																}
-															},
-															"rotate_right": {
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/EntityModel"
-																}
-															}
-														},
-														"additionalProperties": {
-															"type": "array",
-															"items": {
-																"$ref": "#/$defs/EntityModel"
-															}
-														}
-													},
-													"options": {
-														"default": {
-															"runWhileHeld": [],
-															"controlEventsDisabledSets": []
-														},
-														"type": "object",
-														"properties": {
-															"runWhileHeld": {
-																"default": [],
-																"type": "array",
-																"items": {
-																	"type": "number"
-																}
-															},
-															"controlEventsDisabledSets": {
-																"default": [],
-																"type": "array",
-																"items": {
-																	"anyOf": [
-																		{
-																			"type": "string",
-																			"const": "down"
-																		},
-																		{
-																			"type": "string",
-																			"const": "up"
-																		},
-																		{
-																			"type": "number"
-																		}
-																	]
-																}
-															},
-															"name": {
-																"type": "string"
-															}
-														}
-													}
-												}
+												"$ref": "#/$defs/ExportV17ButtonStep"
 											}
 										},
 										"localVariables": {
@@ -1476,6 +1326,84 @@
 					"$ref": "#/$defs/Expression"
 				}
 			]
+		},
+		"ExportV17ButtonStep": {
+			"type": "object",
+			"properties": {
+				"action_sets": {
+					"type": "object",
+					"properties": {
+						"down": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EntityModel"
+							}
+						},
+						"up": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EntityModel"
+							}
+						},
+						"rotate_left": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EntityModel"
+							}
+						},
+						"rotate_right": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EntityModel"
+							}
+						}
+					},
+					"additionalProperties": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/EntityModel"
+						}
+					}
+				},
+				"options": {
+					"default": {
+						"runWhileHeld": [],
+						"controlEventsDisabledSets": []
+					},
+					"type": "object",
+					"properties": {
+						"runWhileHeld": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"type": "number"
+							}
+						},
+						"controlEventsDisabledSets": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "down"
+									},
+									{
+										"type": "string",
+										"const": "up"
+									},
+									{
+										"type": "number"
+									}
+								]
+							}
+						},
+						"name": {
+							"type": "string"
+						}
+					}
+				}
+			}
 		},
 		"LayeredButtonOptions": {
 			"type": "object",

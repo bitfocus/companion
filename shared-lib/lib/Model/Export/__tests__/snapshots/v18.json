@@ -25,336 +25,7 @@
 						"pattern": "^-?\\d+(?:\\.\\d+)?$"
 					},
 					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"id": {
-								"type": "string"
-							},
-							"name": {
-								"default": "",
-								"type": "string"
-							},
-							"controls": {
-								"type": "object",
-								"propertyNames": {
-									"type": "string",
-									"pattern": "^-?\\d+(?:\\.\\d+)?$"
-								},
-								"additionalProperties": {
-									"type": "object",
-									"propertyNames": {
-										"type": "string",
-										"pattern": "^-?\\d+(?:\\.\\d+)?$"
-									},
-									"additionalProperties": {
-										"oneOf": [
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "pagenum"
-													}
-												},
-												"required": [
-													"type"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "pageup"
-													}
-												},
-												"required": [
-													"type"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "pagedown"
-													}
-												},
-												"required": [
-													"type"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "button-layered"
-													},
-													"feedbacks": {
-														"type": "array",
-														"items": {
-															"$ref": "#/$defs/EntityModel"
-														}
-													},
-													"steps": {
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/ButtonStep"
-														}
-													},
-													"localVariables": {
-														"type": "array",
-														"items": {
-															"$ref": "#/$defs/EntityModel"
-														}
-													},
-													"options": {
-														"default": {
-															"stepProgression": "auto",
-															"stepExpression": "",
-															"rotaryActions": false,
-															"canModifyStyleInApis": false,
-															"notes": ""
-														},
-														"$ref": "#/$defs/LayeredButtonOptions"
-													},
-													"style": {
-														"default": {
-															"layers": []
-														},
-														"type": "object",
-														"properties": {
-															"layers": {
-																"default": [],
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/ButtonGraphicsElement"
-																}
-															}
-														}
-													}
-												},
-												"required": [
-													"type"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "preset-reference"
-													},
-													"feedbacks": {
-														"type": "array",
-														"items": {
-															"$ref": "#/$defs/EntityModel"
-														}
-													},
-													"steps": {
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/ButtonStep"
-														}
-													},
-													"localVariables": {
-														"type": "array",
-														"items": {
-															"$ref": "#/$defs/EntityModel"
-														}
-													},
-													"options": {
-														"default": {
-															"stepProgression": "auto",
-															"stepExpression": "",
-															"rotaryActions": false,
-															"canModifyStyleInApis": false,
-															"notes": ""
-														},
-														"$ref": "#/$defs/LayeredButtonOptions"
-													},
-													"style": {
-														"default": {
-															"layers": []
-														},
-														"type": "object",
-														"properties": {
-															"layers": {
-																"default": [],
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/ButtonGraphicsElement"
-																}
-															}
-														}
-													},
-													"presetRef": {
-														"type": "object",
-														"properties": {
-															"connectionId": {
-																"type": "string"
-															},
-															"moduleId": {
-																"type": "string"
-															},
-															"presetId": {
-																"type": "string"
-															},
-															"variableValues": {
-																"default": null,
-																"anyOf": [
-																	{
-																		"type": "object",
-																		"propertyNames": {
-																			"type": "string"
-																		},
-																		"additionalProperties": {
-																			"$ref": "#/$defs/JsonValue"
-																		}
-																	},
-																	{
-																		"type": "null"
-																	}
-																]
-															}
-														},
-														"required": [
-															"connectionId",
-															"moduleId",
-															"presetId"
-														]
-													},
-													"checksum": {
-														"type": "string"
-													}
-												},
-												"required": [
-													"type",
-													"presetRef"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "button-reference"
-													},
-													"options": {
-														"type": "object",
-														"properties": {
-															"location": {
-																"default": {
-																	"value": "",
-																	"isExpression": false
-																},
-																"$ref": "#/$defs/ExpressionOrString"
-															},
-															"notes": {
-																"default": "",
-																"type": "string"
-															}
-														}
-													}
-												},
-												"required": [
-													"type",
-													"options"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "link-button"
-													},
-													"options": {
-														"type": "object",
-														"properties": {
-															"peerId": {
-																"default": "",
-																"type": "string"
-															},
-															"location": {
-																"default": {
-																	"value": "",
-																	"isExpression": false
-																},
-																"$ref": "#/$defs/ExpressionOrString"
-															},
-															"notes": {
-																"default": "",
-																"type": "string"
-															},
-															"decoration": {
-																"default": "default",
-																"type": "string",
-																"enum": [
-																	"default",
-																	"topbar",
-																	"border",
-																	"none"
-																]
-															},
-															"showStatusIcons": {
-																"default": "default",
-																"type": "string",
-																"enum": [
-																	"default",
-																	"all",
-																	"none"
-																]
-															}
-														}
-													}
-												},
-												"required": [
-													"type",
-													"options"
-												]
-											}
-										]
-									}
-								}
-							},
-							"pageVariables": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							},
-							"gridSize": {
-								"type": "object",
-								"properties": {
-									"minColumn": {
-										"type": "number"
-									},
-									"maxColumn": {
-										"type": "number"
-									},
-									"minRow": {
-										"type": "number"
-									},
-									"maxRow": {
-										"type": "number"
-									}
-								},
-								"required": [
-									"minColumn",
-									"maxColumn",
-									"minRow",
-									"maxRow"
-								]
-							}
-						}
+						"$ref": "#/$defs/ExportV18PageContent"
 					}
 				},
 				"triggers": {
@@ -688,217 +359,7 @@
 								"type": "string"
 							},
 							"additionalProperties": {
-								"oneOf": [
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"exported": {
-												"type": "string",
-												"const": "reference"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"moduleInstanceType": {
-												"type": "string",
-												"enum": [
-													"connection",
-													"surface"
-												]
-											},
-											"config": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"isFirstInit": {
-												"type": "boolean"
-											},
-											"enabled": {
-												"type": "boolean"
-											},
-											"exported": {
-												"type": "string",
-												"const": "withoutSecrets"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"moduleInstanceType": {
-												"type": "string",
-												"enum": [
-													"connection",
-													"surface"
-												]
-											},
-											"config": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"secrets": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"isFirstInit": {
-												"type": "boolean"
-											},
-											"enabled": {
-												"type": "boolean"
-											},
-											"exported": {
-												"type": "string",
-												"const": "complete"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									}
-								]
+								"$ref": "#/$defs/ExportV18Instance"
 							}
 						},
 						"collections": {
@@ -1088,217 +549,7 @@
 								"type": "string"
 							},
 							"additionalProperties": {
-								"oneOf": [
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"exported": {
-												"type": "string",
-												"const": "reference"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"moduleInstanceType": {
-												"type": "string",
-												"enum": [
-													"connection",
-													"surface"
-												]
-											},
-											"config": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"isFirstInit": {
-												"type": "boolean"
-											},
-											"enabled": {
-												"type": "boolean"
-											},
-											"exported": {
-												"type": "string",
-												"const": "withoutSecrets"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"moduleInstanceType": {
-												"type": "string",
-												"enum": [
-													"connection",
-													"surface"
-												]
-											},
-											"config": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"secrets": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"isFirstInit": {
-												"type": "boolean"
-											},
-											"enabled": {
-												"type": "boolean"
-											},
-											"exported": {
-												"type": "string",
-												"const": "complete"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									}
-								]
+								"$ref": "#/$defs/ExportV18Instance"
 							}
 						},
 						"collections": {
@@ -1353,336 +604,7 @@
 					"const": "page"
 				},
 				"page": {
-					"type": "object",
-					"properties": {
-						"id": {
-							"type": "string"
-						},
-						"name": {
-							"default": "",
-							"type": "string"
-						},
-						"controls": {
-							"type": "object",
-							"propertyNames": {
-								"type": "string",
-								"pattern": "^-?\\d+(?:\\.\\d+)?$"
-							},
-							"additionalProperties": {
-								"type": "object",
-								"propertyNames": {
-									"type": "string",
-									"pattern": "^-?\\d+(?:\\.\\d+)?$"
-								},
-								"additionalProperties": {
-									"oneOf": [
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "pagenum"
-												}
-											},
-											"required": [
-												"type"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "pageup"
-												}
-											},
-											"required": [
-												"type"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "pagedown"
-												}
-											},
-											"required": [
-												"type"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "button-layered"
-												},
-												"feedbacks": {
-													"type": "array",
-													"items": {
-														"$ref": "#/$defs/EntityModel"
-													}
-												},
-												"steps": {
-													"type": "object",
-													"propertyNames": {
-														"type": "string"
-													},
-													"additionalProperties": {
-														"$ref": "#/$defs/ButtonStep"
-													}
-												},
-												"localVariables": {
-													"type": "array",
-													"items": {
-														"$ref": "#/$defs/EntityModel"
-													}
-												},
-												"options": {
-													"default": {
-														"stepProgression": "auto",
-														"stepExpression": "",
-														"rotaryActions": false,
-														"canModifyStyleInApis": false,
-														"notes": ""
-													},
-													"$ref": "#/$defs/LayeredButtonOptions"
-												},
-												"style": {
-													"default": {
-														"layers": []
-													},
-													"type": "object",
-													"properties": {
-														"layers": {
-															"default": [],
-															"type": "array",
-															"items": {
-																"$ref": "#/$defs/ButtonGraphicsElement"
-															}
-														}
-													}
-												}
-											},
-											"required": [
-												"type"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "preset-reference"
-												},
-												"feedbacks": {
-													"type": "array",
-													"items": {
-														"$ref": "#/$defs/EntityModel"
-													}
-												},
-												"steps": {
-													"type": "object",
-													"propertyNames": {
-														"type": "string"
-													},
-													"additionalProperties": {
-														"$ref": "#/$defs/ButtonStep"
-													}
-												},
-												"localVariables": {
-													"type": "array",
-													"items": {
-														"$ref": "#/$defs/EntityModel"
-													}
-												},
-												"options": {
-													"default": {
-														"stepProgression": "auto",
-														"stepExpression": "",
-														"rotaryActions": false,
-														"canModifyStyleInApis": false,
-														"notes": ""
-													},
-													"$ref": "#/$defs/LayeredButtonOptions"
-												},
-												"style": {
-													"default": {
-														"layers": []
-													},
-													"type": "object",
-													"properties": {
-														"layers": {
-															"default": [],
-															"type": "array",
-															"items": {
-																"$ref": "#/$defs/ButtonGraphicsElement"
-															}
-														}
-													}
-												},
-												"presetRef": {
-													"type": "object",
-													"properties": {
-														"connectionId": {
-															"type": "string"
-														},
-														"moduleId": {
-															"type": "string"
-														},
-														"presetId": {
-															"type": "string"
-														},
-														"variableValues": {
-															"default": null,
-															"anyOf": [
-																{
-																	"type": "object",
-																	"propertyNames": {
-																		"type": "string"
-																	},
-																	"additionalProperties": {
-																		"$ref": "#/$defs/JsonValue"
-																	}
-																},
-																{
-																	"type": "null"
-																}
-															]
-														}
-													},
-													"required": [
-														"connectionId",
-														"moduleId",
-														"presetId"
-													]
-												},
-												"checksum": {
-													"type": "string"
-												}
-											},
-											"required": [
-												"type",
-												"presetRef"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "button-reference"
-												},
-												"options": {
-													"type": "object",
-													"properties": {
-														"location": {
-															"default": {
-																"value": "",
-																"isExpression": false
-															},
-															"$ref": "#/$defs/ExpressionOrString"
-														},
-														"notes": {
-															"default": "",
-															"type": "string"
-														}
-													}
-												}
-											},
-											"required": [
-												"type",
-												"options"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "link-button"
-												},
-												"options": {
-													"type": "object",
-													"properties": {
-														"peerId": {
-															"default": "",
-															"type": "string"
-														},
-														"location": {
-															"default": {
-																"value": "",
-																"isExpression": false
-															},
-															"$ref": "#/$defs/ExpressionOrString"
-														},
-														"notes": {
-															"default": "",
-															"type": "string"
-														},
-														"decoration": {
-															"default": "default",
-															"type": "string",
-															"enum": [
-																"default",
-																"topbar",
-																"border",
-																"none"
-															]
-														},
-														"showStatusIcons": {
-															"default": "default",
-															"type": "string",
-															"enum": [
-																"default",
-																"all",
-																"none"
-															]
-														}
-													}
-												}
-											},
-											"required": [
-												"type",
-												"options"
-											]
-										}
-									]
-								}
-							}
-						},
-						"pageVariables": {
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EntityModel"
-							}
-						},
-						"gridSize": {
-							"type": "object",
-							"properties": {
-								"minColumn": {
-									"type": "number"
-								},
-								"maxColumn": {
-									"type": "number"
-								},
-								"minRow": {
-									"type": "number"
-								},
-								"maxRow": {
-									"type": "number"
-								}
-							},
-							"required": [
-								"minColumn",
-								"maxColumn",
-								"minRow",
-								"maxRow"
-							]
-						}
-					}
+					"$ref": "#/$defs/ExportV18PageContent"
 				},
 				"connections": {
 					"type": "object",
@@ -1694,217 +616,7 @@
 								"type": "string"
 							},
 							"additionalProperties": {
-								"oneOf": [
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"exported": {
-												"type": "string",
-												"const": "reference"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"moduleInstanceType": {
-												"type": "string",
-												"enum": [
-													"connection",
-													"surface"
-												]
-											},
-											"config": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"isFirstInit": {
-												"type": "boolean"
-											},
-											"enabled": {
-												"type": "boolean"
-											},
-											"exported": {
-												"type": "string",
-												"const": "withoutSecrets"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"moduleInstanceType": {
-												"type": "string",
-												"enum": [
-													"connection",
-													"surface"
-												]
-											},
-											"config": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"secrets": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"isFirstInit": {
-												"type": "boolean"
-											},
-											"enabled": {
-												"type": "boolean"
-											},
-											"exported": {
-												"type": "string",
-												"const": "complete"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									}
-								]
+								"$ref": "#/$defs/ExportV18Instance"
 							}
 						},
 						"collections": {
@@ -1993,217 +705,7 @@
 								"type": "string"
 							},
 							"additionalProperties": {
-								"oneOf": [
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"exported": {
-												"type": "string",
-												"const": "reference"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"moduleInstanceType": {
-												"type": "string",
-												"enum": [
-													"connection",
-													"surface"
-												]
-											},
-											"config": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"isFirstInit": {
-												"type": "boolean"
-											},
-											"enabled": {
-												"type": "boolean"
-											},
-											"exported": {
-												"type": "string",
-												"const": "withoutSecrets"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"moduleId": {
-												"type": "string"
-											},
-											"label": {
-												"type": "string"
-											},
-											"lastUpgradeIndex": {
-												"default": -1,
-												"type": "number"
-											},
-											"moduleVersionId": {
-												"type": [
-													"string",
-													"null"
-												]
-											},
-											"updatePolicy": {
-												"default": "stable",
-												"type": "string",
-												"enum": [
-													"manual",
-													"stable",
-													"beta"
-												]
-											},
-											"sortOrder": {
-												"type": "number"
-											},
-											"collectionId": {
-												"type": "string"
-											},
-											"moduleInstanceType": {
-												"type": "string",
-												"enum": [
-													"connection",
-													"surface"
-												]
-											},
-											"config": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"secrets": {
-												"anyOf": [
-													{
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"$ref": "#/$defs/JsonValue"
-														}
-													},
-													{
-														"type": "null"
-													}
-												]
-											},
-											"isFirstInit": {
-												"type": "boolean"
-											},
-											"enabled": {
-												"type": "boolean"
-											},
-											"exported": {
-												"type": "string",
-												"const": "complete"
-											}
-										},
-										"required": [
-											"moduleId",
-											"label",
-											"exported"
-										]
-									}
-								]
+								"$ref": "#/$defs/ExportV18Instance"
 							}
 						},
 						"collections": {
@@ -2242,6 +744,338 @@
 		}
 	],
 	"$defs": {
+		"ExportV18PageContent": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"default": "",
+					"type": "string"
+				},
+				"controls": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string",
+						"pattern": "^-?\\d+(?:\\.\\d+)?$"
+					},
+					"additionalProperties": {
+						"type": "object",
+						"propertyNames": {
+							"type": "string",
+							"pattern": "^-?\\d+(?:\\.\\d+)?$"
+						},
+						"additionalProperties": {
+							"oneOf": [
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "pagenum"
+										}
+									},
+									"required": [
+										"type"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "pageup"
+										}
+									},
+									"required": [
+										"type"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "pagedown"
+										}
+									},
+									"required": [
+										"type"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "button-layered"
+										},
+										"feedbacks": {
+											"type": "array",
+											"items": {
+												"$ref": "#/$defs/EntityModel"
+											}
+										},
+										"steps": {
+											"type": "object",
+											"propertyNames": {
+												"type": "string"
+											},
+											"additionalProperties": {
+												"$ref": "#/$defs/ButtonStep"
+											}
+										},
+										"localVariables": {
+											"type": "array",
+											"items": {
+												"$ref": "#/$defs/EntityModel"
+											}
+										},
+										"options": {
+											"default": {
+												"stepProgression": "auto",
+												"stepExpression": "",
+												"rotaryActions": false,
+												"canModifyStyleInApis": false,
+												"notes": ""
+											},
+											"$ref": "#/$defs/LayeredButtonOptions"
+										},
+										"style": {
+											"default": {
+												"layers": []
+											},
+											"type": "object",
+											"properties": {
+												"layers": {
+													"default": [],
+													"type": "array",
+													"items": {
+														"$ref": "#/$defs/ButtonGraphicsElement"
+													}
+												}
+											}
+										}
+									},
+									"required": [
+										"type"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "preset-reference"
+										},
+										"feedbacks": {
+											"type": "array",
+											"items": {
+												"$ref": "#/$defs/EntityModel"
+											}
+										},
+										"steps": {
+											"type": "object",
+											"propertyNames": {
+												"type": "string"
+											},
+											"additionalProperties": {
+												"$ref": "#/$defs/ButtonStep"
+											}
+										},
+										"localVariables": {
+											"type": "array",
+											"items": {
+												"$ref": "#/$defs/EntityModel"
+											}
+										},
+										"options": {
+											"default": {
+												"stepProgression": "auto",
+												"stepExpression": "",
+												"rotaryActions": false,
+												"canModifyStyleInApis": false,
+												"notes": ""
+											},
+											"$ref": "#/$defs/LayeredButtonOptions"
+										},
+										"style": {
+											"default": {
+												"layers": []
+											},
+											"type": "object",
+											"properties": {
+												"layers": {
+													"default": [],
+													"type": "array",
+													"items": {
+														"$ref": "#/$defs/ButtonGraphicsElement"
+													}
+												}
+											}
+										},
+										"presetRef": {
+											"type": "object",
+											"properties": {
+												"connectionId": {
+													"type": "string"
+												},
+												"moduleId": {
+													"type": "string"
+												},
+												"presetId": {
+													"type": "string"
+												},
+												"variableValues": {
+													"default": null,
+													"anyOf": [
+														{
+															"type": "object",
+															"propertyNames": {
+																"type": "string"
+															},
+															"additionalProperties": {
+																"$ref": "#/$defs/JsonValue"
+															}
+														},
+														{
+															"type": "null"
+														}
+													]
+												}
+											},
+											"required": [
+												"connectionId",
+												"moduleId",
+												"presetId"
+											]
+										},
+										"checksum": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"type",
+										"presetRef"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "button-reference"
+										},
+										"options": {
+											"type": "object",
+											"properties": {
+												"location": {
+													"default": {
+														"value": "",
+														"isExpression": false
+													},
+													"$ref": "#/$defs/ExpressionOrString"
+												},
+												"notes": {
+													"default": "",
+													"type": "string"
+												}
+											}
+										}
+									},
+									"required": [
+										"type",
+										"options"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "link-button"
+										},
+										"options": {
+											"type": "object",
+											"properties": {
+												"peerId": {
+													"default": "",
+													"type": "string"
+												},
+												"location": {
+													"default": {
+														"value": "",
+														"isExpression": false
+													},
+													"$ref": "#/$defs/ExpressionOrString"
+												},
+												"notes": {
+													"default": "",
+													"type": "string"
+												},
+												"decoration": {
+													"default": "default",
+													"type": "string",
+													"enum": [
+														"default",
+														"topbar",
+														"border",
+														"none"
+													]
+												},
+												"showStatusIcons": {
+													"default": "default",
+													"type": "string",
+													"enum": [
+														"default",
+														"all",
+														"none"
+													]
+												}
+											}
+										}
+									},
+									"required": [
+										"type",
+										"options"
+									]
+								}
+							]
+						}
+					}
+				},
+				"pageVariables": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EntityModel"
+					}
+				},
+				"gridSize": {
+					"type": "object",
+					"properties": {
+						"minColumn": {
+							"type": "number"
+						},
+						"maxColumn": {
+							"type": "number"
+						},
+						"minRow": {
+							"type": "number"
+						},
+						"maxRow": {
+							"type": "number"
+						}
+					},
+					"required": [
+						"minColumn",
+						"maxColumn",
+						"minRow",
+						"maxRow"
+					]
+				}
+			}
+		},
 		"EntityModel": {
 			"oneOf": [
 				{
@@ -5178,6 +4012,219 @@
 						"label",
 						"type",
 						"value"
+					]
+				}
+			]
+		},
+		"ExportV18Instance": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"moduleId": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						},
+						"lastUpgradeIndex": {
+							"default": -1,
+							"type": "number"
+						},
+						"moduleVersionId": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"updatePolicy": {
+							"default": "stable",
+							"type": "string",
+							"enum": [
+								"manual",
+								"stable",
+								"beta"
+							]
+						},
+						"sortOrder": {
+							"type": "number"
+						},
+						"collectionId": {
+							"type": "string"
+						},
+						"exported": {
+							"type": "string",
+							"const": "reference"
+						}
+					},
+					"required": [
+						"moduleId",
+						"label",
+						"exported"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"moduleId": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						},
+						"lastUpgradeIndex": {
+							"default": -1,
+							"type": "number"
+						},
+						"moduleVersionId": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"updatePolicy": {
+							"default": "stable",
+							"type": "string",
+							"enum": [
+								"manual",
+								"stable",
+								"beta"
+							]
+						},
+						"sortOrder": {
+							"type": "number"
+						},
+						"collectionId": {
+							"type": "string"
+						},
+						"moduleInstanceType": {
+							"type": "string",
+							"enum": [
+								"connection",
+								"surface"
+							]
+						},
+						"config": {
+							"anyOf": [
+								{
+									"type": "object",
+									"propertyNames": {
+										"type": "string"
+									},
+									"additionalProperties": {
+										"$ref": "#/$defs/JsonValue"
+									}
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"isFirstInit": {
+							"type": "boolean"
+						},
+						"enabled": {
+							"type": "boolean"
+						},
+						"exported": {
+							"type": "string",
+							"const": "withoutSecrets"
+						}
+					},
+					"required": [
+						"moduleId",
+						"label",
+						"exported"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"moduleId": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						},
+						"lastUpgradeIndex": {
+							"default": -1,
+							"type": "number"
+						},
+						"moduleVersionId": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"updatePolicy": {
+							"default": "stable",
+							"type": "string",
+							"enum": [
+								"manual",
+								"stable",
+								"beta"
+							]
+						},
+						"sortOrder": {
+							"type": "number"
+						},
+						"collectionId": {
+							"type": "string"
+						},
+						"moduleInstanceType": {
+							"type": "string",
+							"enum": [
+								"connection",
+								"surface"
+							]
+						},
+						"config": {
+							"anyOf": [
+								{
+									"type": "object",
+									"propertyNames": {
+										"type": "string"
+									},
+									"additionalProperties": {
+										"$ref": "#/$defs/JsonValue"
+									}
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"secrets": {
+							"anyOf": [
+								{
+									"type": "object",
+									"propertyNames": {
+										"type": "string"
+									},
+									"additionalProperties": {
+										"$ref": "#/$defs/JsonValue"
+									}
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"isFirstInit": {
+							"type": "boolean"
+						},
+						"enabled": {
+							"type": "boolean"
+						},
+						"exported": {
+							"type": "string",
+							"const": "complete"
+						}
+					},
+					"required": [
+						"moduleId",
+						"label",
+						"exported"
 					]
 				}
 			]
