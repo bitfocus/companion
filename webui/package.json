@@ -68,7 +68,7 @@
     "react-transition-group": "^4.4.5",
     "remark-gfm": "^4.0.1",
     "sanitize-html": "^2.18.2",
-    "terser": "^5.51.2",
+    "terser": "^5.51.3",
     "type-fest": "^5.10.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-7": "npm:typescript@^7.0.2",
