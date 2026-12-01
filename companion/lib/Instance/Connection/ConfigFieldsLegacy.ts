@@ -62,7 +62,11 @@ export function translateConnectionConfigFields(fields: SomeEncodedCompanionConf
 				case 'static-text':
 					return translateStaticTextField(o, o.width)
 				case 'textinput':
-					return translateTextInputField(o, o.width, false)
+					return {
+						...translateTextInputField(o, o.width, false),
+						// Some modules use a number, but a textinput holds a string
+						default: o.default === undefined ? undefined : String(o.default),
+					}
 				case 'checkbox':
 					return translateCheckboxField(o, o.width)
 				case 'colorpicker':
@@ -283,7 +287,7 @@ function translateCommonFields(
 > {
 	return {
 		id: field.id,
-		label: field.label,
+		label: field.label ?? '', // Some modules omit this, typically on static-text fields
 		tooltip: field.tooltip,
 		description: field.description,
 		expressionDescription: undefined, // Expressions not supported from 1.x modules
