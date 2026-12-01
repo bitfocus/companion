@@ -29,51 +29,57 @@ export const EXPORT_V17 = 17
 /** A control on a page */
 const ExportV17ControlSchema = SomeButtonModelSchema
 /** A trigger */
-const ExportV17TriggerContentSchema = TriggerModelSchema
+const ExportV17TriggerContentSchema = TriggerModelSchema.meta({ id: 'ExportV17Trigger' })
 /**
  * A connection or surface instance. A page or trigger export has only the minimal fields, without the config, which
  * the import tells apart by whether `config` is present, so the full fields have no defaults
  */
-export const ExportV17InstanceSchema = z.object({
-	moduleId: z.string(),
-	label: z.string(),
-	/** -1 runs every upgrade script */
-	lastUpgradeIndex: z.number().default(-1),
-	moduleVersionId: z.string().nullable().optional(),
-	updatePolicy: z.enum(InstanceVersionUpdatePolicy).default(InstanceVersionUpdatePolicy.Stable),
-	sortOrder: z.number().optional(),
-	collectionId: z.string().optional(),
+export const ExportV17InstanceSchema = z
+	.object({
+		moduleId: z.string(),
+		label: z.string(),
+		/** -1 runs every upgrade script */
+		lastUpgradeIndex: z.number().default(-1),
+		moduleVersionId: z.string().nullable().optional(),
+		updatePolicy: z.enum(InstanceVersionUpdatePolicy).default(InstanceVersionUpdatePolicy.Stable),
+		sortOrder: z.number().optional(),
+		collectionId: z.string().optional(),
 
-	// Only in a full export
-	moduleInstanceType: z.enum(ModuleInstanceType).optional(),
-	/** Null, like a missing one, means the module's default */
-	config: JsonObjectSchema.nullable().optional(),
-	secrets: JsonObjectSchema.nullable().optional(),
-	isFirstInit: z.boolean().optional(),
-	enabled: z.boolean().optional(),
-})
+		// Only in a full export
+		moduleInstanceType: z.enum(ModuleInstanceType).optional(),
+		/** Null, like a missing one, means the module's default */
+		config: JsonObjectSchema.nullable().optional(),
+		secrets: JsonObjectSchema.nullable().optional(),
+		isFirstInit: z.boolean().optional(),
+		enabled: z.boolean().optional(),
+	})
+	.meta({ id: 'ExportV17Instance' })
 const ExportV17InstancesSchema = z.record(z.string(), ExportV17InstanceSchema)
 const ExportV17EnabledCollectionsSchema = z.array(EnabledCollectionSchema)
 const ExportV17EmptyCollectionsSchema = z.array(EmptyCollectionSchema)
 /** An image of the library */
-const ExportV17ImageSchema = z.object({
-	info: ImageLibraryInfoSchema,
-	/** A base64 data url */
-	originalImage: z.string(),
-	/** A base64 data url */
-	previewImage: z.string(),
-})
+const ExportV17ImageSchema = z
+	.object({
+		info: ImageLibraryInfoSchema,
+		/** A base64 data url */
+		originalImage: z.string(),
+		/** A base64 data url */
+		previewImage: z.string(),
+	})
+	.meta({ id: 'ExportV17Image' })
 const ExportV17ImageLibrarySchema = z.array(ExportV17ImageSchema)
 
 /**
  * The config of a surface group. The import applies it field by field, over any existing group. Its pages are by
  * number as well as by id, so that they can be matched to the pages of the import
  */
-const ExportV17SurfaceGroupConfigSchema = withoutDefaults(SurfaceGroupConfigSchema).extend({
-	last_page: z.number().optional(),
-	startup_page: z.number().optional(),
-	allowed_pages: z.array(z.number()).optional(),
-})
+const ExportV17SurfaceGroupConfigSchema = withoutDefaults(SurfaceGroupConfigSchema)
+	.extend({
+		last_page: z.number().optional(),
+		startup_page: z.number().optional(),
+		allowed_pages: z.array(z.number()).optional(),
+	})
+	.meta({ id: 'ExportV17SurfaceGroupConfig' })
 
 /** A surface. Its group config is only used when it is in its own automatic group */
 const ExportV17SurfaceSchema = withoutDefaults(SurfaceConfigSchema.out).extend({
@@ -91,16 +97,18 @@ const ExportV17GridSizeSchema = z.object({
 	maxRow: z.number(),
 })
 
-export const ExportV17PageContentSchema = z.object({
-	id: z.string().optional(),
-	name: z.string().default(''),
-	/** The controls of the page, by row then column */
-	controls: z.record(z.number(), z.record(z.number(), ExportV17ControlSchema)).default(() => ({})),
-	/** The page's local variables, the entities of its `page:<id>` control */
-	pageVariables: z.array(SomeEntityModelSchema).optional(),
-	/** Older exports don't have one, so the smallest grid that fits the controls is used */
-	gridSize: ExportV17GridSizeSchema.optional(),
-})
+export const ExportV17PageContentSchema = z
+	.object({
+		id: z.string().optional(),
+		name: z.string().default(''),
+		/** The controls of the page, by row then column */
+		controls: z.record(z.number(), z.record(z.number(), ExportV17ControlSchema)).default(() => ({})),
+		/** The page's local variables, the entities of its `page:<id>` control */
+		pageVariables: z.array(SomeEntityModelSchema).optional(),
+		/** Older exports don't have one, so the smallest grid that fits the controls is used */
+		gridSize: ExportV17GridSizeSchema.optional(),
+	})
+	.meta({ id: 'ExportV17PageContent' })
 
 const exportV17Base = {
 	version: z.literal(EXPORT_V17),

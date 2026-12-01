@@ -25,606 +25,7 @@
 						"pattern": "^-?\\d+(?:\\.\\d+)?$"
 					},
 					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"id": {
-								"type": "string"
-							},
-							"name": {
-								"default": "",
-								"type": "string"
-							},
-							"controls": {
-								"type": "object",
-								"propertyNames": {
-									"type": "string",
-									"pattern": "^-?\\d+(?:\\.\\d+)?$"
-								},
-								"additionalProperties": {
-									"type": "object",
-									"propertyNames": {
-										"type": "string",
-										"pattern": "^-?\\d+(?:\\.\\d+)?$"
-									},
-									"additionalProperties": {
-										"oneOf": [
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "pagenum"
-													}
-												},
-												"required": [
-													"type"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "pageup"
-													}
-												},
-												"required": [
-													"type"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "pagedown"
-													}
-												},
-												"required": [
-													"type"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "button-layered"
-													},
-													"feedbacks": {
-														"type": "array",
-														"items": {
-															"$ref": "#/$defs/EntityModel"
-														}
-													},
-													"steps": {
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"type": "object",
-															"properties": {
-																"action_sets": {
-																	"type": "object",
-																	"properties": {
-																		"down": {
-																			"type": "array",
-																			"items": {
-																				"$ref": "#/$defs/EntityModel"
-																			}
-																		},
-																		"up": {
-																			"type": "array",
-																			"items": {
-																				"$ref": "#/$defs/EntityModel"
-																			}
-																		},
-																		"rotate_left": {
-																			"type": "array",
-																			"items": {
-																				"$ref": "#/$defs/EntityModel"
-																			}
-																		},
-																		"rotate_right": {
-																			"type": "array",
-																			"items": {
-																				"$ref": "#/$defs/EntityModel"
-																			}
-																		}
-																	},
-																	"additionalProperties": {
-																		"type": "array",
-																		"items": {
-																			"$ref": "#/$defs/EntityModel"
-																		}
-																	}
-																},
-																"options": {
-																	"default": {
-																		"runWhileHeld": [],
-																		"controlEventsDisabledSets": []
-																	},
-																	"type": "object",
-																	"properties": {
-																		"runWhileHeld": {
-																			"default": [],
-																			"type": "array",
-																			"items": {
-																				"type": "number"
-																			}
-																		},
-																		"controlEventsDisabledSets": {
-																			"default": [],
-																			"type": "array",
-																			"items": {
-																				"anyOf": [
-																					{
-																						"type": "string",
-																						"const": "down"
-																					},
-																					{
-																						"type": "string",
-																						"const": "up"
-																					},
-																					{
-																						"type": "number"
-																					}
-																				]
-																			}
-																		},
-																		"name": {
-																			"type": "string"
-																		}
-																	}
-																}
-															}
-														}
-													},
-													"localVariables": {
-														"type": "array",
-														"items": {
-															"$ref": "#/$defs/EntityModel"
-														}
-													},
-													"options": {
-														"default": {
-															"stepProgression": "auto",
-															"stepExpression": "",
-															"rotaryActions": false,
-															"canModifyStyleInApis": false,
-															"notes": ""
-														},
-														"type": "object",
-														"properties": {
-															"stepProgression": {
-																"default": "auto",
-																"type": "string",
-																"enum": [
-																	"auto",
-																	"manual",
-																	"expression"
-																]
-															},
-															"stepExpression": {
-																"default": "",
-																"type": "string"
-															},
-															"rotaryActions": {
-																"default": false,
-																"type": "boolean"
-															},
-															"canModifyStyleInApis": {
-																"default": false,
-																"type": "boolean"
-															},
-															"notes": {
-																"default": "",
-																"type": "string"
-															}
-														}
-													},
-													"style": {
-														"default": {
-															"layers": []
-														},
-														"type": "object",
-														"properties": {
-															"layers": {
-																"default": [],
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/ButtonGraphicsElement"
-																}
-															}
-														}
-													}
-												},
-												"required": [
-													"type"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "preset-reference"
-													},
-													"feedbacks": {
-														"type": "array",
-														"items": {
-															"$ref": "#/$defs/EntityModel"
-														}
-													},
-													"steps": {
-														"type": "object",
-														"propertyNames": {
-															"type": "string"
-														},
-														"additionalProperties": {
-															"type": "object",
-															"properties": {
-																"action_sets": {
-																	"type": "object",
-																	"properties": {
-																		"down": {
-																			"type": "array",
-																			"items": {
-																				"$ref": "#/$defs/EntityModel"
-																			}
-																		},
-																		"up": {
-																			"type": "array",
-																			"items": {
-																				"$ref": "#/$defs/EntityModel"
-																			}
-																		},
-																		"rotate_left": {
-																			"type": "array",
-																			"items": {
-																				"$ref": "#/$defs/EntityModel"
-																			}
-																		},
-																		"rotate_right": {
-																			"type": "array",
-																			"items": {
-																				"$ref": "#/$defs/EntityModel"
-																			}
-																		}
-																	},
-																	"additionalProperties": {
-																		"type": "array",
-																		"items": {
-																			"$ref": "#/$defs/EntityModel"
-																		}
-																	}
-																},
-																"options": {
-																	"default": {
-																		"runWhileHeld": [],
-																		"controlEventsDisabledSets": []
-																	},
-																	"type": "object",
-																	"properties": {
-																		"runWhileHeld": {
-																			"default": [],
-																			"type": "array",
-																			"items": {
-																				"type": "number"
-																			}
-																		},
-																		"controlEventsDisabledSets": {
-																			"default": [],
-																			"type": "array",
-																			"items": {
-																				"anyOf": [
-																					{
-																						"type": "string",
-																						"const": "down"
-																					},
-																					{
-																						"type": "string",
-																						"const": "up"
-																					},
-																					{
-																						"type": "number"
-																					}
-																				]
-																			}
-																		},
-																		"name": {
-																			"type": "string"
-																		}
-																	}
-																}
-															}
-														}
-													},
-													"localVariables": {
-														"type": "array",
-														"items": {
-															"$ref": "#/$defs/EntityModel"
-														}
-													},
-													"options": {
-														"default": {
-															"stepProgression": "auto",
-															"stepExpression": "",
-															"rotaryActions": false,
-															"canModifyStyleInApis": false,
-															"notes": ""
-														},
-														"type": "object",
-														"properties": {
-															"stepProgression": {
-																"default": "auto",
-																"type": "string",
-																"enum": [
-																	"auto",
-																	"manual",
-																	"expression"
-																]
-															},
-															"stepExpression": {
-																"default": "",
-																"type": "string"
-															},
-															"rotaryActions": {
-																"default": false,
-																"type": "boolean"
-															},
-															"canModifyStyleInApis": {
-																"default": false,
-																"type": "boolean"
-															},
-															"notes": {
-																"default": "",
-																"type": "string"
-															}
-														}
-													},
-													"style": {
-														"default": {
-															"layers": []
-														},
-														"type": "object",
-														"properties": {
-															"layers": {
-																"default": [],
-																"type": "array",
-																"items": {
-																	"$ref": "#/$defs/ButtonGraphicsElement"
-																}
-															}
-														}
-													},
-													"presetRef": {
-														"type": "object",
-														"properties": {
-															"connectionId": {
-																"type": "string"
-															},
-															"moduleId": {
-																"type": "string"
-															},
-															"presetId": {
-																"type": "string"
-															},
-															"variableValues": {
-																"default": null,
-																"anyOf": [
-																	{
-																		"type": "object",
-																		"propertyNames": {
-																			"type": "string"
-																		},
-																		"additionalProperties": {
-																			"$ref": "#/$defs/JsonValue"
-																		}
-																	},
-																	{
-																		"type": "null"
-																	}
-																]
-															}
-														},
-														"required": [
-															"connectionId",
-															"moduleId",
-															"presetId"
-														]
-													},
-													"checksum": {
-														"type": "string"
-													}
-												},
-												"required": [
-													"type",
-													"presetRef"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "button-reference"
-													},
-													"options": {
-														"type": "object",
-														"properties": {
-															"location": {
-																"default": {
-																	"value": "",
-																	"isExpression": false
-																},
-																"anyOf": [
-																	{
-																		"type": "object",
-																		"properties": {
-																			"value": {
-																				"type": "string"
-																			},
-																			"isExpression": {
-																				"type": "boolean",
-																				"const": false
-																			}
-																		},
-																		"required": [
-																			"value",
-																			"isExpression"
-																		]
-																	},
-																	{
-																		"type": "object",
-																		"properties": {
-																			"value": {
-																				"type": "string"
-																			},
-																			"isExpression": {
-																				"type": "boolean",
-																				"const": true
-																			}
-																		},
-																		"required": [
-																			"value",
-																			"isExpression"
-																		]
-																	}
-																]
-															},
-															"notes": {
-																"default": "",
-																"type": "string"
-															}
-														}
-													}
-												},
-												"required": [
-													"type",
-													"options"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"const": "link-button"
-													},
-													"options": {
-														"type": "object",
-														"properties": {
-															"peerId": {
-																"default": "",
-																"type": "string"
-															},
-															"location": {
-																"default": {
-																	"value": "",
-																	"isExpression": false
-																},
-																"anyOf": [
-																	{
-																		"type": "object",
-																		"properties": {
-																			"value": {
-																				"type": "string"
-																			},
-																			"isExpression": {
-																				"type": "boolean",
-																				"const": false
-																			}
-																		},
-																		"required": [
-																			"value",
-																			"isExpression"
-																		]
-																	},
-																	{
-																		"type": "object",
-																		"properties": {
-																			"value": {
-																				"type": "string"
-																			},
-																			"isExpression": {
-																				"type": "boolean",
-																				"const": true
-																			}
-																		},
-																		"required": [
-																			"value",
-																			"isExpression"
-																		]
-																	}
-																]
-															},
-															"notes": {
-																"default": "",
-																"type": "string"
-															},
-															"decoration": {
-																"default": "default",
-																"type": "string",
-																"enum": [
-																	"default",
-																	"topbar",
-																	"border",
-																	"none"
-																]
-															},
-															"showStatusIcons": {
-																"default": "default",
-																"type": "string",
-																"enum": [
-																	"default",
-																	"all",
-																	"none"
-																]
-															}
-														}
-													}
-												},
-												"required": [
-													"type",
-													"options"
-												]
-											}
-										]
-									}
-								}
-							},
-							"pageVariables": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							},
-							"gridSize": {
-								"type": "object",
-								"properties": {
-									"minColumn": {
-										"type": "number"
-									},
-									"maxColumn": {
-										"type": "number"
-									},
-									"minRow": {
-										"type": "number"
-									},
-									"maxRow": {
-										"type": "number"
-									}
-								},
-								"required": [
-									"minColumn",
-									"maxColumn",
-									"minRow",
-									"maxRow"
-								]
-							}
-						}
+						"$ref": "#/$defs/ExportV17PageContent"
 					}
 				},
 				"triggers": {
@@ -633,100 +34,7 @@
 						"type": "string"
 					},
 					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"const": "trigger"
-							},
-							"options": {
-								"default": {
-									"name": "New Trigger",
-									"enabled": false,
-									"sortOrder": 0,
-									"notes": ""
-								},
-								"type": "object",
-								"properties": {
-									"name": {
-										"default": "New Trigger",
-										"type": "string"
-									},
-									"enabled": {
-										"default": false,
-										"type": "boolean"
-									},
-									"sortOrder": {
-										"default": 0,
-										"type": "number"
-									},
-									"collectionId": {
-										"type": "string"
-									},
-									"notes": {
-										"default": "",
-										"type": "string"
-									}
-								}
-							},
-							"actions": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							},
-							"condition": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							},
-							"events": {
-								"default": [],
-								"type": "array",
-								"items": {
-									"type": "object",
-									"properties": {
-										"id": {
-											"type": "string"
-										},
-										"type": {
-											"type": "string"
-										},
-										"enabled": {
-											"default": false,
-											"type": "boolean"
-										},
-										"headline": {
-											"type": "string"
-										},
-										"options": {
-											"default": {},
-											"type": "object",
-											"propertyNames": {
-												"type": "string"
-											},
-											"additionalProperties": {
-												"$ref": "#/$defs/JsonValue"
-											}
-										}
-									},
-									"required": [
-										"id",
-										"type"
-									]
-								}
-							},
-							"localVariables": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							}
-						},
-						"required": [
-							"type"
-						]
+						"$ref": "#/$defs/ExportV17Trigger"
 					}
 				},
 				"triggerCollections": {
@@ -1016,89 +324,7 @@
 						"type": "string"
 					},
 					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"moduleId": {
-								"type": "string"
-							},
-							"label": {
-								"type": "string"
-							},
-							"lastUpgradeIndex": {
-								"default": -1,
-								"type": "number"
-							},
-							"moduleVersionId": {
-								"type": [
-									"string",
-									"null"
-								]
-							},
-							"updatePolicy": {
-								"default": "stable",
-								"type": "string",
-								"enum": [
-									"manual",
-									"stable",
-									"beta"
-								]
-							},
-							"sortOrder": {
-								"type": "number"
-							},
-							"collectionId": {
-								"type": "string"
-							},
-							"moduleInstanceType": {
-								"type": "string",
-								"enum": [
-									"connection",
-									"surface"
-								]
-							},
-							"config": {
-								"anyOf": [
-									{
-										"type": "object",
-										"propertyNames": {
-											"type": "string"
-										},
-										"additionalProperties": {
-											"$ref": "#/$defs/JsonValue"
-										}
-									},
-									{
-										"type": "null"
-									}
-								]
-							},
-							"secrets": {
-								"anyOf": [
-									{
-										"type": "object",
-										"propertyNames": {
-											"type": "string"
-										},
-										"additionalProperties": {
-											"$ref": "#/$defs/JsonValue"
-										}
-									},
-									{
-										"type": "null"
-									}
-								]
-							},
-							"isFirstInit": {
-								"type": "boolean"
-							},
-							"enabled": {
-								"type": "boolean"
-							}
-						},
-						"required": [
-							"moduleId",
-							"label"
-						]
+						"$ref": "#/$defs/ExportV17Instance"
 					}
 				},
 				"connectionCollections": {
@@ -1149,45 +375,7 @@
 								"additionalProperties": {}
 							},
 							"groupConfig": {
-								"type": "object",
-								"properties": {
-									"name": {
-										"type": "string"
-									},
-									"last_page_id": {
-										"type": "string"
-									},
-									"startup_page_id": {
-										"type": "string"
-									},
-									"use_last_page": {
-										"type": "boolean"
-									},
-									"never_lock": {
-										"type": "boolean"
-									},
-									"restrict_pages": {
-										"type": "boolean"
-									},
-									"allowed_page_ids": {
-										"type": "array",
-										"items": {
-											"type": "string"
-										}
-									},
-									"last_page": {
-										"type": "number"
-									},
-									"startup_page": {
-										"type": "number"
-									},
-									"allowed_pages": {
-										"type": "array",
-										"items": {
-											"type": "number"
-										}
-									}
-								}
+								"$ref": "#/$defs/ExportV17SurfaceGroupConfig"
 							},
 							"groupId": {
 								"type": [
@@ -1253,45 +441,7 @@
 						"type": "string"
 					},
 					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"name": {
-								"type": "string"
-							},
-							"last_page_id": {
-								"type": "string"
-							},
-							"startup_page_id": {
-								"type": "string"
-							},
-							"use_last_page": {
-								"type": "boolean"
-							},
-							"never_lock": {
-								"type": "boolean"
-							},
-							"restrict_pages": {
-								"type": "boolean"
-							},
-							"allowed_page_ids": {
-								"type": "array",
-								"items": {
-									"type": "string"
-								}
-							},
-							"last_page": {
-								"type": "number"
-							},
-							"startup_page": {
-								"type": "number"
-							},
-							"allowed_pages": {
-								"type": "array",
-								"items": {
-									"type": "number"
-								}
-							}
-						}
+						"$ref": "#/$defs/ExportV17SurfaceGroupConfig"
 					}
 				},
 				"surfacesRemote": {
@@ -1357,89 +507,7 @@
 						"type": "string"
 					},
 					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"moduleId": {
-								"type": "string"
-							},
-							"label": {
-								"type": "string"
-							},
-							"lastUpgradeIndex": {
-								"default": -1,
-								"type": "number"
-							},
-							"moduleVersionId": {
-								"type": [
-									"string",
-									"null"
-								]
-							},
-							"updatePolicy": {
-								"default": "stable",
-								"type": "string",
-								"enum": [
-									"manual",
-									"stable",
-									"beta"
-								]
-							},
-							"sortOrder": {
-								"type": "number"
-							},
-							"collectionId": {
-								"type": "string"
-							},
-							"moduleInstanceType": {
-								"type": "string",
-								"enum": [
-									"connection",
-									"surface"
-								]
-							},
-							"config": {
-								"anyOf": [
-									{
-										"type": "object",
-										"propertyNames": {
-											"type": "string"
-										},
-										"additionalProperties": {
-											"$ref": "#/$defs/JsonValue"
-										}
-									},
-									{
-										"type": "null"
-									}
-								]
-							},
-							"secrets": {
-								"anyOf": [
-									{
-										"type": "object",
-										"propertyNames": {
-											"type": "string"
-										},
-										"additionalProperties": {
-											"$ref": "#/$defs/JsonValue"
-										}
-									},
-									{
-										"type": "null"
-									}
-								]
-							},
-							"isFirstInit": {
-								"type": "boolean"
-							},
-							"enabled": {
-								"type": "boolean"
-							}
-						},
-						"required": [
-							"moduleId",
-							"label"
-						]
+						"$ref": "#/$defs/ExportV17Instance"
 					}
 				},
 				"surfaceInstanceCollections": {
@@ -1451,69 +519,7 @@
 				"imageLibrary": {
 					"type": "array",
 					"items": {
-						"type": "object",
-						"properties": {
-							"info": {
-								"type": "object",
-								"properties": {
-									"name": {
-										"type": "string"
-									},
-									"description": {
-										"default": "",
-										"type": "string"
-									},
-									"originalSize": {
-										"default": 0,
-										"type": "number"
-									},
-									"previewSize": {
-										"default": 0,
-										"type": "number"
-									},
-									"createdAt": {
-										"default": 0,
-										"type": "number"
-									},
-									"modifiedAt": {
-										"default": 0,
-										"type": "number"
-									},
-									"checksum": {
-										"default": "",
-										"type": "string"
-									},
-									"mimeType": {
-										"default": "",
-										"type": "string"
-									},
-									"collectionId": {
-										"type": "string"
-									},
-									"sortOrder": {
-										"default": 0,
-										"type": "number"
-									},
-									"backgroundColor": {
-										"type": "string"
-									}
-								},
-								"required": [
-									"name"
-								]
-							},
-							"originalImage": {
-								"type": "string"
-							},
-							"previewImage": {
-								"type": "string"
-							}
-						},
-						"required": [
-							"info",
-							"originalImage",
-							"previewImage"
-						]
+						"$ref": "#/$defs/ExportV17Image"
 					}
 				},
 				"imageLibraryCollections": {
@@ -1546,606 +552,7 @@
 					"const": "page"
 				},
 				"page": {
-					"type": "object",
-					"properties": {
-						"id": {
-							"type": "string"
-						},
-						"name": {
-							"default": "",
-							"type": "string"
-						},
-						"controls": {
-							"type": "object",
-							"propertyNames": {
-								"type": "string",
-								"pattern": "^-?\\d+(?:\\.\\d+)?$"
-							},
-							"additionalProperties": {
-								"type": "object",
-								"propertyNames": {
-									"type": "string",
-									"pattern": "^-?\\d+(?:\\.\\d+)?$"
-								},
-								"additionalProperties": {
-									"oneOf": [
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "pagenum"
-												}
-											},
-											"required": [
-												"type"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "pageup"
-												}
-											},
-											"required": [
-												"type"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "pagedown"
-												}
-											},
-											"required": [
-												"type"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "button-layered"
-												},
-												"feedbacks": {
-													"type": "array",
-													"items": {
-														"$ref": "#/$defs/EntityModel"
-													}
-												},
-												"steps": {
-													"type": "object",
-													"propertyNames": {
-														"type": "string"
-													},
-													"additionalProperties": {
-														"type": "object",
-														"properties": {
-															"action_sets": {
-																"type": "object",
-																"properties": {
-																	"down": {
-																		"type": "array",
-																		"items": {
-																			"$ref": "#/$defs/EntityModel"
-																		}
-																	},
-																	"up": {
-																		"type": "array",
-																		"items": {
-																			"$ref": "#/$defs/EntityModel"
-																		}
-																	},
-																	"rotate_left": {
-																		"type": "array",
-																		"items": {
-																			"$ref": "#/$defs/EntityModel"
-																		}
-																	},
-																	"rotate_right": {
-																		"type": "array",
-																		"items": {
-																			"$ref": "#/$defs/EntityModel"
-																		}
-																	}
-																},
-																"additionalProperties": {
-																	"type": "array",
-																	"items": {
-																		"$ref": "#/$defs/EntityModel"
-																	}
-																}
-															},
-															"options": {
-																"default": {
-																	"runWhileHeld": [],
-																	"controlEventsDisabledSets": []
-																},
-																"type": "object",
-																"properties": {
-																	"runWhileHeld": {
-																		"default": [],
-																		"type": "array",
-																		"items": {
-																			"type": "number"
-																		}
-																	},
-																	"controlEventsDisabledSets": {
-																		"default": [],
-																		"type": "array",
-																		"items": {
-																			"anyOf": [
-																				{
-																					"type": "string",
-																					"const": "down"
-																				},
-																				{
-																					"type": "string",
-																					"const": "up"
-																				},
-																				{
-																					"type": "number"
-																				}
-																			]
-																		}
-																	},
-																	"name": {
-																		"type": "string"
-																	}
-																}
-															}
-														}
-													}
-												},
-												"localVariables": {
-													"type": "array",
-													"items": {
-														"$ref": "#/$defs/EntityModel"
-													}
-												},
-												"options": {
-													"default": {
-														"stepProgression": "auto",
-														"stepExpression": "",
-														"rotaryActions": false,
-														"canModifyStyleInApis": false,
-														"notes": ""
-													},
-													"type": "object",
-													"properties": {
-														"stepProgression": {
-															"default": "auto",
-															"type": "string",
-															"enum": [
-																"auto",
-																"manual",
-																"expression"
-															]
-														},
-														"stepExpression": {
-															"default": "",
-															"type": "string"
-														},
-														"rotaryActions": {
-															"default": false,
-															"type": "boolean"
-														},
-														"canModifyStyleInApis": {
-															"default": false,
-															"type": "boolean"
-														},
-														"notes": {
-															"default": "",
-															"type": "string"
-														}
-													}
-												},
-												"style": {
-													"default": {
-														"layers": []
-													},
-													"type": "object",
-													"properties": {
-														"layers": {
-															"default": [],
-															"type": "array",
-															"items": {
-																"$ref": "#/$defs/ButtonGraphicsElement"
-															}
-														}
-													}
-												}
-											},
-											"required": [
-												"type"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "preset-reference"
-												},
-												"feedbacks": {
-													"type": "array",
-													"items": {
-														"$ref": "#/$defs/EntityModel"
-													}
-												},
-												"steps": {
-													"type": "object",
-													"propertyNames": {
-														"type": "string"
-													},
-													"additionalProperties": {
-														"type": "object",
-														"properties": {
-															"action_sets": {
-																"type": "object",
-																"properties": {
-																	"down": {
-																		"type": "array",
-																		"items": {
-																			"$ref": "#/$defs/EntityModel"
-																		}
-																	},
-																	"up": {
-																		"type": "array",
-																		"items": {
-																			"$ref": "#/$defs/EntityModel"
-																		}
-																	},
-																	"rotate_left": {
-																		"type": "array",
-																		"items": {
-																			"$ref": "#/$defs/EntityModel"
-																		}
-																	},
-																	"rotate_right": {
-																		"type": "array",
-																		"items": {
-																			"$ref": "#/$defs/EntityModel"
-																		}
-																	}
-																},
-																"additionalProperties": {
-																	"type": "array",
-																	"items": {
-																		"$ref": "#/$defs/EntityModel"
-																	}
-																}
-															},
-															"options": {
-																"default": {
-																	"runWhileHeld": [],
-																	"controlEventsDisabledSets": []
-																},
-																"type": "object",
-																"properties": {
-																	"runWhileHeld": {
-																		"default": [],
-																		"type": "array",
-																		"items": {
-																			"type": "number"
-																		}
-																	},
-																	"controlEventsDisabledSets": {
-																		"default": [],
-																		"type": "array",
-																		"items": {
-																			"anyOf": [
-																				{
-																					"type": "string",
-																					"const": "down"
-																				},
-																				{
-																					"type": "string",
-																					"const": "up"
-																				},
-																				{
-																					"type": "number"
-																				}
-																			]
-																		}
-																	},
-																	"name": {
-																		"type": "string"
-																	}
-																}
-															}
-														}
-													}
-												},
-												"localVariables": {
-													"type": "array",
-													"items": {
-														"$ref": "#/$defs/EntityModel"
-													}
-												},
-												"options": {
-													"default": {
-														"stepProgression": "auto",
-														"stepExpression": "",
-														"rotaryActions": false,
-														"canModifyStyleInApis": false,
-														"notes": ""
-													},
-													"type": "object",
-													"properties": {
-														"stepProgression": {
-															"default": "auto",
-															"type": "string",
-															"enum": [
-																"auto",
-																"manual",
-																"expression"
-															]
-														},
-														"stepExpression": {
-															"default": "",
-															"type": "string"
-														},
-														"rotaryActions": {
-															"default": false,
-															"type": "boolean"
-														},
-														"canModifyStyleInApis": {
-															"default": false,
-															"type": "boolean"
-														},
-														"notes": {
-															"default": "",
-															"type": "string"
-														}
-													}
-												},
-												"style": {
-													"default": {
-														"layers": []
-													},
-													"type": "object",
-													"properties": {
-														"layers": {
-															"default": [],
-															"type": "array",
-															"items": {
-																"$ref": "#/$defs/ButtonGraphicsElement"
-															}
-														}
-													}
-												},
-												"presetRef": {
-													"type": "object",
-													"properties": {
-														"connectionId": {
-															"type": "string"
-														},
-														"moduleId": {
-															"type": "string"
-														},
-														"presetId": {
-															"type": "string"
-														},
-														"variableValues": {
-															"default": null,
-															"anyOf": [
-																{
-																	"type": "object",
-																	"propertyNames": {
-																		"type": "string"
-																	},
-																	"additionalProperties": {
-																		"$ref": "#/$defs/JsonValue"
-																	}
-																},
-																{
-																	"type": "null"
-																}
-															]
-														}
-													},
-													"required": [
-														"connectionId",
-														"moduleId",
-														"presetId"
-													]
-												},
-												"checksum": {
-													"type": "string"
-												}
-											},
-											"required": [
-												"type",
-												"presetRef"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "button-reference"
-												},
-												"options": {
-													"type": "object",
-													"properties": {
-														"location": {
-															"default": {
-																"value": "",
-																"isExpression": false
-															},
-															"anyOf": [
-																{
-																	"type": "object",
-																	"properties": {
-																		"value": {
-																			"type": "string"
-																		},
-																		"isExpression": {
-																			"type": "boolean",
-																			"const": false
-																		}
-																	},
-																	"required": [
-																		"value",
-																		"isExpression"
-																	]
-																},
-																{
-																	"type": "object",
-																	"properties": {
-																		"value": {
-																			"type": "string"
-																		},
-																		"isExpression": {
-																			"type": "boolean",
-																			"const": true
-																		}
-																	},
-																	"required": [
-																		"value",
-																		"isExpression"
-																	]
-																}
-															]
-														},
-														"notes": {
-															"default": "",
-															"type": "string"
-														}
-													}
-												}
-											},
-											"required": [
-												"type",
-												"options"
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"type": {
-													"type": "string",
-													"const": "link-button"
-												},
-												"options": {
-													"type": "object",
-													"properties": {
-														"peerId": {
-															"default": "",
-															"type": "string"
-														},
-														"location": {
-															"default": {
-																"value": "",
-																"isExpression": false
-															},
-															"anyOf": [
-																{
-																	"type": "object",
-																	"properties": {
-																		"value": {
-																			"type": "string"
-																		},
-																		"isExpression": {
-																			"type": "boolean",
-																			"const": false
-																		}
-																	},
-																	"required": [
-																		"value",
-																		"isExpression"
-																	]
-																},
-																{
-																	"type": "object",
-																	"properties": {
-																		"value": {
-																			"type": "string"
-																		},
-																		"isExpression": {
-																			"type": "boolean",
-																			"const": true
-																		}
-																	},
-																	"required": [
-																		"value",
-																		"isExpression"
-																	]
-																}
-															]
-														},
-														"notes": {
-															"default": "",
-															"type": "string"
-														},
-														"decoration": {
-															"default": "default",
-															"type": "string",
-															"enum": [
-																"default",
-																"topbar",
-																"border",
-																"none"
-															]
-														},
-														"showStatusIcons": {
-															"default": "default",
-															"type": "string",
-															"enum": [
-																"default",
-																"all",
-																"none"
-															]
-														}
-													}
-												}
-											},
-											"required": [
-												"type",
-												"options"
-											]
-										}
-									]
-								}
-							}
-						},
-						"pageVariables": {
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EntityModel"
-							}
-						},
-						"gridSize": {
-							"type": "object",
-							"properties": {
-								"minColumn": {
-									"type": "number"
-								},
-								"maxColumn": {
-									"type": "number"
-								},
-								"minRow": {
-									"type": "number"
-								},
-								"maxRow": {
-									"type": "number"
-								}
-							},
-							"required": [
-								"minColumn",
-								"maxColumn",
-								"minRow",
-								"maxRow"
-							]
-						}
-					}
+					"$ref": "#/$defs/ExportV17PageContent"
 				},
 				"instances": {
 					"type": "object",
@@ -2153,89 +560,7 @@
 						"type": "string"
 					},
 					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"moduleId": {
-								"type": "string"
-							},
-							"label": {
-								"type": "string"
-							},
-							"lastUpgradeIndex": {
-								"default": -1,
-								"type": "number"
-							},
-							"moduleVersionId": {
-								"type": [
-									"string",
-									"null"
-								]
-							},
-							"updatePolicy": {
-								"default": "stable",
-								"type": "string",
-								"enum": [
-									"manual",
-									"stable",
-									"beta"
-								]
-							},
-							"sortOrder": {
-								"type": "number"
-							},
-							"collectionId": {
-								"type": "string"
-							},
-							"moduleInstanceType": {
-								"type": "string",
-								"enum": [
-									"connection",
-									"surface"
-								]
-							},
-							"config": {
-								"anyOf": [
-									{
-										"type": "object",
-										"propertyNames": {
-											"type": "string"
-										},
-										"additionalProperties": {
-											"$ref": "#/$defs/JsonValue"
-										}
-									},
-									{
-										"type": "null"
-									}
-								]
-							},
-							"secrets": {
-								"anyOf": [
-									{
-										"type": "object",
-										"propertyNames": {
-											"type": "string"
-										},
-										"additionalProperties": {
-											"$ref": "#/$defs/JsonValue"
-										}
-									},
-									{
-										"type": "null"
-									}
-								]
-							},
-							"isFirstInit": {
-								"type": "boolean"
-							},
-							"enabled": {
-								"type": "boolean"
-							}
-						},
-						"required": [
-							"moduleId",
-							"label"
-						]
+						"$ref": "#/$defs/ExportV17Instance"
 					}
 				},
 				"connectionCollections": {
@@ -2250,69 +575,7 @@
 				"imageLibrary": {
 					"type": "array",
 					"items": {
-						"type": "object",
-						"properties": {
-							"info": {
-								"type": "object",
-								"properties": {
-									"name": {
-										"type": "string"
-									},
-									"description": {
-										"default": "",
-										"type": "string"
-									},
-									"originalSize": {
-										"default": 0,
-										"type": "number"
-									},
-									"previewSize": {
-										"default": 0,
-										"type": "number"
-									},
-									"createdAt": {
-										"default": 0,
-										"type": "number"
-									},
-									"modifiedAt": {
-										"default": 0,
-										"type": "number"
-									},
-									"checksum": {
-										"default": "",
-										"type": "string"
-									},
-									"mimeType": {
-										"default": "",
-										"type": "string"
-									},
-									"collectionId": {
-										"type": "string"
-									},
-									"sortOrder": {
-										"default": 0,
-										"type": "number"
-									},
-									"backgroundColor": {
-										"type": "string"
-									}
-								},
-								"required": [
-									"name"
-								]
-							},
-							"originalImage": {
-								"type": "string"
-							},
-							"previewImage": {
-								"type": "string"
-							}
-						},
-						"required": [
-							"info",
-							"originalImage",
-							"previewImage"
-						]
+						"$ref": "#/$defs/ExportV17Image"
 					}
 				},
 				"imageLibraryCollections": {
@@ -2351,100 +614,7 @@
 						"type": "string"
 					},
 					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"const": "trigger"
-							},
-							"options": {
-								"default": {
-									"name": "New Trigger",
-									"enabled": false,
-									"sortOrder": 0,
-									"notes": ""
-								},
-								"type": "object",
-								"properties": {
-									"name": {
-										"default": "New Trigger",
-										"type": "string"
-									},
-									"enabled": {
-										"default": false,
-										"type": "boolean"
-									},
-									"sortOrder": {
-										"default": 0,
-										"type": "number"
-									},
-									"collectionId": {
-										"type": "string"
-									},
-									"notes": {
-										"default": "",
-										"type": "string"
-									}
-								}
-							},
-							"actions": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							},
-							"condition": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							},
-							"events": {
-								"default": [],
-								"type": "array",
-								"items": {
-									"type": "object",
-									"properties": {
-										"id": {
-											"type": "string"
-										},
-										"type": {
-											"type": "string"
-										},
-										"enabled": {
-											"default": false,
-											"type": "boolean"
-										},
-										"headline": {
-											"type": "string"
-										},
-										"options": {
-											"default": {},
-											"type": "object",
-											"propertyNames": {
-												"type": "string"
-											},
-											"additionalProperties": {
-												"$ref": "#/$defs/JsonValue"
-											}
-										}
-									},
-									"required": [
-										"id",
-										"type"
-									]
-								}
-							},
-							"localVariables": {
-								"type": "array",
-								"items": {
-									"$ref": "#/$defs/EntityModel"
-								}
-							}
-						},
-						"required": [
-							"type"
-						]
+						"$ref": "#/$defs/ExportV17Trigger"
 					}
 				},
 				"triggerCollections": {
@@ -2459,89 +629,7 @@
 						"type": "string"
 					},
 					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"moduleId": {
-								"type": "string"
-							},
-							"label": {
-								"type": "string"
-							},
-							"lastUpgradeIndex": {
-								"default": -1,
-								"type": "number"
-							},
-							"moduleVersionId": {
-								"type": [
-									"string",
-									"null"
-								]
-							},
-							"updatePolicy": {
-								"default": "stable",
-								"type": "string",
-								"enum": [
-									"manual",
-									"stable",
-									"beta"
-								]
-							},
-							"sortOrder": {
-								"type": "number"
-							},
-							"collectionId": {
-								"type": "string"
-							},
-							"moduleInstanceType": {
-								"type": "string",
-								"enum": [
-									"connection",
-									"surface"
-								]
-							},
-							"config": {
-								"anyOf": [
-									{
-										"type": "object",
-										"propertyNames": {
-											"type": "string"
-										},
-										"additionalProperties": {
-											"$ref": "#/$defs/JsonValue"
-										}
-									},
-									{
-										"type": "null"
-									}
-								]
-							},
-							"secrets": {
-								"anyOf": [
-									{
-										"type": "object",
-										"propertyNames": {
-											"type": "string"
-										},
-										"additionalProperties": {
-											"$ref": "#/$defs/JsonValue"
-										}
-									},
-									{
-										"type": "null"
-									}
-								]
-							},
-							"isFirstInit": {
-								"type": "boolean"
-							},
-							"enabled": {
-								"type": "boolean"
-							}
-						},
-						"required": [
-							"moduleId",
-							"label"
-						]
+						"$ref": "#/$defs/ExportV17Instance"
 					}
 				},
 				"connectionCollections": {
@@ -2553,69 +641,7 @@
 				"imageLibrary": {
 					"type": "array",
 					"items": {
-						"type": "object",
-						"properties": {
-							"info": {
-								"type": "object",
-								"properties": {
-									"name": {
-										"type": "string"
-									},
-									"description": {
-										"default": "",
-										"type": "string"
-									},
-									"originalSize": {
-										"default": 0,
-										"type": "number"
-									},
-									"previewSize": {
-										"default": 0,
-										"type": "number"
-									},
-									"createdAt": {
-										"default": 0,
-										"type": "number"
-									},
-									"modifiedAt": {
-										"default": 0,
-										"type": "number"
-									},
-									"checksum": {
-										"default": "",
-										"type": "string"
-									},
-									"mimeType": {
-										"default": "",
-										"type": "string"
-									},
-									"collectionId": {
-										"type": "string"
-									},
-									"sortOrder": {
-										"default": 0,
-										"type": "number"
-									},
-									"backgroundColor": {
-										"type": "string"
-									}
-								},
-								"required": [
-									"name"
-								]
-							},
-							"originalImage": {
-								"type": "string"
-							},
-							"previewImage": {
-								"type": "string"
-							}
-						},
-						"required": [
-							"info",
-							"originalImage",
-							"previewImage"
-						]
+						"$ref": "#/$defs/ExportV17Image"
 					}
 				},
 				"imageLibraryCollections": {
@@ -2632,6 +658,338 @@
 		}
 	],
 	"$defs": {
+		"ExportV17PageContent": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"default": "",
+					"type": "string"
+				},
+				"controls": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string",
+						"pattern": "^-?\\d+(?:\\.\\d+)?$"
+					},
+					"additionalProperties": {
+						"type": "object",
+						"propertyNames": {
+							"type": "string",
+							"pattern": "^-?\\d+(?:\\.\\d+)?$"
+						},
+						"additionalProperties": {
+							"oneOf": [
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "pagenum"
+										}
+									},
+									"required": [
+										"type"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "pageup"
+										}
+									},
+									"required": [
+										"type"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "pagedown"
+										}
+									},
+									"required": [
+										"type"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "button-layered"
+										},
+										"feedbacks": {
+											"type": "array",
+											"items": {
+												"$ref": "#/$defs/EntityModel"
+											}
+										},
+										"steps": {
+											"type": "object",
+											"propertyNames": {
+												"type": "string"
+											},
+											"additionalProperties": {
+												"$ref": "#/$defs/ButtonStep"
+											}
+										},
+										"localVariables": {
+											"type": "array",
+											"items": {
+												"$ref": "#/$defs/EntityModel"
+											}
+										},
+										"options": {
+											"default": {
+												"stepProgression": "auto",
+												"stepExpression": "",
+												"rotaryActions": false,
+												"canModifyStyleInApis": false,
+												"notes": ""
+											},
+											"$ref": "#/$defs/LayeredButtonOptions"
+										},
+										"style": {
+											"default": {
+												"layers": []
+											},
+											"type": "object",
+											"properties": {
+												"layers": {
+													"default": [],
+													"type": "array",
+													"items": {
+														"$ref": "#/$defs/ButtonGraphicsElement"
+													}
+												}
+											}
+										}
+									},
+									"required": [
+										"type"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "preset-reference"
+										},
+										"feedbacks": {
+											"type": "array",
+											"items": {
+												"$ref": "#/$defs/EntityModel"
+											}
+										},
+										"steps": {
+											"type": "object",
+											"propertyNames": {
+												"type": "string"
+											},
+											"additionalProperties": {
+												"$ref": "#/$defs/ButtonStep"
+											}
+										},
+										"localVariables": {
+											"type": "array",
+											"items": {
+												"$ref": "#/$defs/EntityModel"
+											}
+										},
+										"options": {
+											"default": {
+												"stepProgression": "auto",
+												"stepExpression": "",
+												"rotaryActions": false,
+												"canModifyStyleInApis": false,
+												"notes": ""
+											},
+											"$ref": "#/$defs/LayeredButtonOptions"
+										},
+										"style": {
+											"default": {
+												"layers": []
+											},
+											"type": "object",
+											"properties": {
+												"layers": {
+													"default": [],
+													"type": "array",
+													"items": {
+														"$ref": "#/$defs/ButtonGraphicsElement"
+													}
+												}
+											}
+										},
+										"presetRef": {
+											"type": "object",
+											"properties": {
+												"connectionId": {
+													"type": "string"
+												},
+												"moduleId": {
+													"type": "string"
+												},
+												"presetId": {
+													"type": "string"
+												},
+												"variableValues": {
+													"default": null,
+													"anyOf": [
+														{
+															"type": "object",
+															"propertyNames": {
+																"type": "string"
+															},
+															"additionalProperties": {
+																"$ref": "#/$defs/JsonValue"
+															}
+														},
+														{
+															"type": "null"
+														}
+													]
+												}
+											},
+											"required": [
+												"connectionId",
+												"moduleId",
+												"presetId"
+											]
+										},
+										"checksum": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"type",
+										"presetRef"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "button-reference"
+										},
+										"options": {
+											"type": "object",
+											"properties": {
+												"location": {
+													"default": {
+														"value": "",
+														"isExpression": false
+													},
+													"$ref": "#/$defs/ExpressionOrString"
+												},
+												"notes": {
+													"default": "",
+													"type": "string"
+												}
+											}
+										}
+									},
+									"required": [
+										"type",
+										"options"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "link-button"
+										},
+										"options": {
+											"type": "object",
+											"properties": {
+												"peerId": {
+													"default": "",
+													"type": "string"
+												},
+												"location": {
+													"default": {
+														"value": "",
+														"isExpression": false
+													},
+													"$ref": "#/$defs/ExpressionOrString"
+												},
+												"notes": {
+													"default": "",
+													"type": "string"
+												},
+												"decoration": {
+													"default": "default",
+													"type": "string",
+													"enum": [
+														"default",
+														"topbar",
+														"border",
+														"none"
+													]
+												},
+												"showStatusIcons": {
+													"default": "default",
+													"type": "string",
+													"enum": [
+														"default",
+														"all",
+														"none"
+													]
+												}
+											}
+										}
+									},
+									"required": [
+										"type",
+										"options"
+									]
+								}
+							]
+						}
+					}
+				},
+				"pageVariables": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EntityModel"
+					}
+				},
+				"gridSize": {
+					"type": "object",
+					"properties": {
+						"minColumn": {
+							"type": "number"
+						},
+						"maxColumn": {
+							"type": "number"
+						},
+						"minRow": {
+							"type": "number"
+						},
+						"maxRow": {
+							"type": "number"
+						}
+					},
+					"required": [
+						"minColumn",
+						"maxColumn",
+						"minRow",
+						"maxRow"
+					]
+				}
+			}
+		},
 		"EntityModel": {
 			"oneOf": [
 				{
@@ -2660,39 +1018,7 @@
 								"type": "string"
 							},
 							"additionalProperties": {
-								"anyOf": [
-									{
-										"type": "object",
-										"properties": {
-											"value": {
-												"$ref": "#/$defs/JsonValue"
-											},
-											"isExpression": {
-												"type": "boolean",
-												"const": false
-											}
-										},
-										"required": [
-											"isExpression"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"value": {
-												"type": "string"
-											},
-											"isExpression": {
-												"type": "boolean",
-												"const": true
-											}
-										},
-										"required": [
-											"value",
-											"isExpression"
-										]
-									}
-								]
+								"$ref": "#/$defs/ExpressionOrJsonValue"
 							}
 						},
 						"disabled": {
@@ -2714,233 +1040,7 @@
 							}
 						},
 						"storeResult": {
-							"oneOf": [
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "local-variable"
-										},
-										"location": {
-											"anyOf": [
-												{
-													"type": "object",
-													"properties": {
-														"value": {
-															"type": "string"
-														},
-														"isExpression": {
-															"type": "boolean",
-															"const": false
-														}
-													},
-													"required": [
-														"value",
-														"isExpression"
-													]
-												},
-												{
-													"type": "object",
-													"properties": {
-														"value": {
-															"type": "string"
-														},
-														"isExpression": {
-															"type": "boolean",
-															"const": true
-														}
-													},
-													"required": [
-														"value",
-														"isExpression"
-													]
-												}
-											]
-										},
-										"variableName": {
-											"anyOf": [
-												{
-													"type": "object",
-													"properties": {
-														"value": {
-															"type": "string"
-														},
-														"isExpression": {
-															"type": "boolean",
-															"const": false
-														}
-													},
-													"required": [
-														"value",
-														"isExpression"
-													]
-												},
-												{
-													"type": "object",
-													"properties": {
-														"value": {
-															"type": "string"
-														},
-														"isExpression": {
-															"type": "boolean",
-															"const": true
-														}
-													},
-													"required": [
-														"value",
-														"isExpression"
-													]
-												}
-											]
-										}
-									},
-									"required": [
-										"type",
-										"location",
-										"variableName"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "page-variable"
-										},
-										"page": {
-											"anyOf": [
-												{
-													"type": "object",
-													"properties": {
-														"value": {
-															"type": "string"
-														},
-														"isExpression": {
-															"type": "boolean",
-															"const": false
-														}
-													},
-													"required": [
-														"value",
-														"isExpression"
-													]
-												},
-												{
-													"type": "object",
-													"properties": {
-														"value": {
-															"type": "string"
-														},
-														"isExpression": {
-															"type": "boolean",
-															"const": true
-														}
-													},
-													"required": [
-														"value",
-														"isExpression"
-													]
-												}
-											]
-										},
-										"variableName": {
-											"anyOf": [
-												{
-													"type": "object",
-													"properties": {
-														"value": {
-															"type": "string"
-														},
-														"isExpression": {
-															"type": "boolean",
-															"const": false
-														}
-													},
-													"required": [
-														"value",
-														"isExpression"
-													]
-												},
-												{
-													"type": "object",
-													"properties": {
-														"value": {
-															"type": "string"
-														},
-														"isExpression": {
-															"type": "boolean",
-															"const": true
-														}
-													},
-													"required": [
-														"value",
-														"isExpression"
-													]
-												}
-											]
-										}
-									},
-									"required": [
-										"type",
-										"page",
-										"variableName"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "custom-variable"
-										},
-										"variableName": {
-											"anyOf": [
-												{
-													"type": "object",
-													"properties": {
-														"value": {
-															"type": "string"
-														},
-														"isExpression": {
-															"type": "boolean",
-															"const": false
-														}
-													},
-													"required": [
-														"value",
-														"isExpression"
-													]
-												},
-												{
-													"type": "object",
-													"properties": {
-														"value": {
-															"type": "string"
-														},
-														"isExpression": {
-															"type": "boolean",
-															"const": true
-														}
-													},
-													"required": [
-														"value",
-														"isExpression"
-													]
-												}
-											]
-										},
-										"createIfNotExists": {
-											"type": "boolean"
-										}
-									},
-									"required": [
-										"type",
-										"variableName",
-										"createIfNotExists"
-									]
-								}
-							]
+							"$ref": "#/$defs/StoreResult"
 						},
 						"outputTargets": {
 							"type": "object",
@@ -2948,233 +1048,7 @@
 								"type": "string"
 							},
 							"additionalProperties": {
-								"oneOf": [
-									{
-										"type": "object",
-										"properties": {
-											"type": {
-												"type": "string",
-												"const": "local-variable"
-											},
-											"location": {
-												"anyOf": [
-													{
-														"type": "object",
-														"properties": {
-															"value": {
-																"type": "string"
-															},
-															"isExpression": {
-																"type": "boolean",
-																"const": false
-															}
-														},
-														"required": [
-															"value",
-															"isExpression"
-														]
-													},
-													{
-														"type": "object",
-														"properties": {
-															"value": {
-																"type": "string"
-															},
-															"isExpression": {
-																"type": "boolean",
-																"const": true
-															}
-														},
-														"required": [
-															"value",
-															"isExpression"
-														]
-													}
-												]
-											},
-											"variableName": {
-												"anyOf": [
-													{
-														"type": "object",
-														"properties": {
-															"value": {
-																"type": "string"
-															},
-															"isExpression": {
-																"type": "boolean",
-																"const": false
-															}
-														},
-														"required": [
-															"value",
-															"isExpression"
-														]
-													},
-													{
-														"type": "object",
-														"properties": {
-															"value": {
-																"type": "string"
-															},
-															"isExpression": {
-																"type": "boolean",
-																"const": true
-															}
-														},
-														"required": [
-															"value",
-															"isExpression"
-														]
-													}
-												]
-											}
-										},
-										"required": [
-											"type",
-											"location",
-											"variableName"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"type": {
-												"type": "string",
-												"const": "page-variable"
-											},
-											"page": {
-												"anyOf": [
-													{
-														"type": "object",
-														"properties": {
-															"value": {
-																"type": "string"
-															},
-															"isExpression": {
-																"type": "boolean",
-																"const": false
-															}
-														},
-														"required": [
-															"value",
-															"isExpression"
-														]
-													},
-													{
-														"type": "object",
-														"properties": {
-															"value": {
-																"type": "string"
-															},
-															"isExpression": {
-																"type": "boolean",
-																"const": true
-															}
-														},
-														"required": [
-															"value",
-															"isExpression"
-														]
-													}
-												]
-											},
-											"variableName": {
-												"anyOf": [
-													{
-														"type": "object",
-														"properties": {
-															"value": {
-																"type": "string"
-															},
-															"isExpression": {
-																"type": "boolean",
-																"const": false
-															}
-														},
-														"required": [
-															"value",
-															"isExpression"
-														]
-													},
-													{
-														"type": "object",
-														"properties": {
-															"value": {
-																"type": "string"
-															},
-															"isExpression": {
-																"type": "boolean",
-																"const": true
-															}
-														},
-														"required": [
-															"value",
-															"isExpression"
-														]
-													}
-												]
-											}
-										},
-										"required": [
-											"type",
-											"page",
-											"variableName"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"type": {
-												"type": "string",
-												"const": "custom-variable"
-											},
-											"variableName": {
-												"anyOf": [
-													{
-														"type": "object",
-														"properties": {
-															"value": {
-																"type": "string"
-															},
-															"isExpression": {
-																"type": "boolean",
-																"const": false
-															}
-														},
-														"required": [
-															"value",
-															"isExpression"
-														]
-													},
-													{
-														"type": "object",
-														"properties": {
-															"value": {
-																"type": "string"
-															},
-															"isExpression": {
-																"type": "boolean",
-																"const": true
-															}
-														},
-														"required": [
-															"value",
-															"isExpression"
-														]
-													}
-												]
-											},
-											"createIfNotExists": {
-												"type": "boolean"
-											}
-										},
-										"required": [
-											"type",
-											"variableName",
-											"createIfNotExists"
-										]
-									}
-								]
+								"$ref": "#/$defs/StoreResult"
 							}
 						}
 					},
@@ -3211,39 +1085,7 @@
 								"type": "string"
 							},
 							"additionalProperties": {
-								"anyOf": [
-									{
-										"type": "object",
-										"properties": {
-											"value": {
-												"$ref": "#/$defs/JsonValue"
-											},
-											"isExpression": {
-												"type": "boolean",
-												"const": false
-											}
-										},
-										"required": [
-											"isExpression"
-										]
-									},
-									{
-										"type": "object",
-										"properties": {
-											"value": {
-												"type": "string"
-											},
-											"isExpression": {
-												"type": "boolean",
-												"const": true
-											}
-										},
-										"required": [
-											"value",
-											"isExpression"
-										]
-									}
-								]
+								"$ref": "#/$defs/ExpressionOrJsonValue"
 							}
 						},
 						"disabled": {
@@ -3265,40 +1107,7 @@
 							}
 						},
 						"isInverted": {
-							"anyOf": [
-								{
-									"type": "object",
-									"properties": {
-										"value": {
-											"type": "boolean"
-										},
-										"isExpression": {
-											"type": "boolean",
-											"const": false
-										}
-									},
-									"required": [
-										"value",
-										"isExpression"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"value": {
-											"type": "string"
-										},
-										"isExpression": {
-											"type": "boolean",
-											"const": true
-										}
-									},
-									"required": [
-										"value",
-										"isExpression"
-									]
-								}
-							]
+							"$ref": "#/$defs/ExpressionOrBoolean"
 						},
 						"variableName": {
 							"type": "string"
@@ -3318,39 +1127,7 @@
 										"type": "string"
 									},
 									"override": {
-										"anyOf": [
-											{
-												"type": "object",
-												"properties": {
-													"value": {
-														"$ref": "#/$defs/JsonValue"
-													},
-													"isExpression": {
-														"type": "boolean",
-														"const": false
-													}
-												},
-												"required": [
-													"isExpression"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"value": {
-														"type": "string"
-													},
-													"isExpression": {
-														"type": "boolean",
-														"const": true
-													}
-												},
-												"required": [
-													"value",
-													"isExpression"
-												]
-											}
-										]
+										"$ref": "#/$defs/ExpressionOrJsonValue"
 									}
 								},
 								"required": [
@@ -3368,6 +1145,28 @@
 						"definitionId",
 						"connectionId"
 					]
+				}
+			]
+		},
+		"ExpressionOrJsonValue": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"$ref": "#/$defs/JsonValue"
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
 				}
 			]
 		},
@@ -3401,6 +1200,240 @@
 					}
 				}
 			]
+		},
+		"Expression": {
+			"type": "object",
+			"properties": {
+				"value": {
+					"type": "string"
+				},
+				"isExpression": {
+					"type": "boolean",
+					"const": true
+				}
+			},
+			"required": [
+				"value",
+				"isExpression"
+			]
+		},
+		"StoreResult": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string",
+							"const": "local-variable"
+						},
+						"location": {
+							"$ref": "#/$defs/ExpressionOrString"
+						},
+						"variableName": {
+							"$ref": "#/$defs/ExpressionOrString"
+						}
+					},
+					"required": [
+						"type",
+						"location",
+						"variableName"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string",
+							"const": "page-variable"
+						},
+						"page": {
+							"$ref": "#/$defs/ExpressionOrString"
+						},
+						"variableName": {
+							"$ref": "#/$defs/ExpressionOrString"
+						}
+					},
+					"required": [
+						"type",
+						"page",
+						"variableName"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string",
+							"const": "custom-variable"
+						},
+						"variableName": {
+							"$ref": "#/$defs/ExpressionOrString"
+						},
+						"createIfNotExists": {
+							"type": "boolean"
+						}
+					},
+					"required": [
+						"type",
+						"variableName",
+						"createIfNotExists"
+					]
+				}
+			]
+		},
+		"ExpressionOrString": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"type": "string"
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"value",
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
+				}
+			]
+		},
+		"ExpressionOrBoolean": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"type": "boolean"
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"value",
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
+				}
+			]
+		},
+		"ButtonStep": {
+			"type": "object",
+			"properties": {
+				"action_sets": {
+					"type": "object",
+					"properties": {
+						"down": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EntityModel"
+							}
+						},
+						"up": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EntityModel"
+							}
+						},
+						"rotate_left": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EntityModel"
+							}
+						},
+						"rotate_right": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EntityModel"
+							}
+						}
+					},
+					"additionalProperties": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/EntityModel"
+						}
+					}
+				},
+				"options": {
+					"default": {
+						"runWhileHeld": [],
+						"controlEventsDisabledSets": []
+					},
+					"type": "object",
+					"properties": {
+						"runWhileHeld": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"type": "number"
+							}
+						},
+						"controlEventsDisabledSets": {
+							"default": [],
+							"type": "array",
+							"items": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "down"
+									},
+									{
+										"type": "string",
+										"const": "up"
+									},
+									{
+										"type": "number"
+									}
+								]
+							}
+						},
+						"name": {
+							"type": "string"
+						}
+					}
+				}
+			}
+		},
+		"LayeredButtonOptions": {
+			"type": "object",
+			"properties": {
+				"stepProgression": {
+					"default": "auto",
+					"type": "string",
+					"enum": [
+						"auto",
+						"manual",
+						"expression"
+					]
+				},
+				"stepExpression": {
+					"default": "",
+					"type": "string"
+				},
+				"rotaryActions": {
+					"default": false,
+					"type": "boolean"
+				},
+				"canModifyStyleInApis": {
+					"default": false,
+					"type": "boolean"
+				},
+				"notes": {
+					"default": "",
+					"type": "string"
+				}
+			}
 		},
 		"ButtonGraphicsElement": {
 			"oneOf": [
@@ -3480,400 +1513,70 @@
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"opacity": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"x": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"y": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"width": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"height": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"rotation": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"text": {
 					"default": {
 						"isExpression": false,
 						"value": ""
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrString"
 				},
 				"fontsize": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"fontsizeAllowShrink": {
 					"default": {
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"font": {
 					"default": {
@@ -3902,20 +1605,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				},
@@ -3946,20 +1636,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				},
@@ -3968,224 +1645,35 @@
 						"isExpression": false,
 						"value": []
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "array",
-									"items": {
-										"type": "string",
-										"enum": [
-											"italic",
-											"underline",
-											"strikethrough"
-										]
-									}
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrTextStyles"
 				},
 				"color": {
 					"default": {
 						"isExpression": false,
 						"value": 16777215
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": [
-										"number",
-										"string"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrColor"
 				},
 				"outlineColor": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": [
-										"number",
-										"string"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrColor"
 				},
 				"halign": {
 					"default": {
 						"isExpression": false,
 						"value": "center"
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string",
-									"enum": [
-										"left",
-										"center",
-										"right"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrHorizontalAlignment"
 				},
 				"valign": {
 					"default": {
 						"isExpression": false,
 						"value": "center"
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string",
-									"enum": [
-										"top",
-										"center",
-										"bottom"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrVerticalAlignment"
 				}
 			},
 			"required": [
@@ -4211,6 +1699,142 @@
 				"outlineColor",
 				"halign",
 				"valign"
+			]
+		},
+		"ExpressionOrNumber": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"type": "number"
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"value",
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
+				}
+			]
+		},
+		"ExpressionOrTextStyles": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"type": "array",
+							"items": {
+								"type": "string",
+								"enum": [
+									"italic",
+									"underline",
+									"strikethrough"
+								]
+							}
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"value",
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
+				}
+			]
+		},
+		"ExpressionOrColor": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"type": [
+								"number",
+								"string"
+							]
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"value",
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
+				}
+			]
+		},
+		"ExpressionOrHorizontalAlignment": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"type": "string",
+							"enum": [
+								"left",
+								"center",
+								"right"
+							]
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"value",
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
+				}
+			]
+		},
+		"ExpressionOrVerticalAlignment": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"type": "string",
+							"enum": [
+								"top",
+								"center",
+								"bottom"
+							]
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"value",
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
+				}
 			]
 		},
 		"ButtonGraphicsImageElement": {
@@ -4254,280 +1878,49 @@
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"opacity": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"x": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"y": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"width": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"height": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"rotation": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"base64Image": {
 					"default": {
@@ -4555,20 +1948,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				},
@@ -4577,90 +1957,14 @@
 						"isExpression": false,
 						"value": "center"
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string",
-									"enum": [
-										"left",
-										"center",
-										"right"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrHorizontalAlignment"
 				},
 				"valign": {
 					"default": {
 						"isExpression": false,
 						"value": "center"
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string",
-									"enum": [
-										"top",
-										"center",
-										"bottom"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrVerticalAlignment"
 				},
 				"fillMode": {
 					"default": {
@@ -4690,20 +1994,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				}
@@ -4766,446 +2057,77 @@
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"opacity": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"x": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"y": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"width": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"height": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"rotation": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"color": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": [
-										"number",
-										"string"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrColor"
 				},
 				"cornerRadius": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"borderWidth": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"borderColor": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": [
-										"number",
-										"string"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrColor"
 				},
 				"borderPosition": {
 					"default": {
@@ -5235,20 +2157,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				}
@@ -5313,323 +2222,56 @@
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"opacity": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"fromX": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"fromY": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"toX": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"toY": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"borderWidth": {
 					"default": {
 						"isExpression": false,
 						"value": 1
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"borderColor": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": [
-										"number",
-										"string"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrColor"
 				},
 				"borderPosition": {
 					"default": {
@@ -5659,20 +2301,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				}
@@ -5731,320 +2360,56 @@
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"opacity": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"x": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"y": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"width": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"height": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"rotation": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"squareCoords": {
 					"default": {
 						"isExpression": false,
 						"value": false
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"children": {
 					"default": [],
@@ -6109,486 +2474,84 @@
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"opacity": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"x": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"y": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"width": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"height": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"color": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": [
-										"number",
-										"string"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrColor"
 				},
 				"startAngle": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"endAngle": {
 					"default": {
 						"isExpression": false,
 						"value": 360
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"drawSlice": {
 					"default": {
 						"isExpression": false,
 						"value": false
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"borderWidth": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"borderColor": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": [
-										"number",
-										"string"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrColor"
 				},
 				"borderPosition": {
 					"default": {
@@ -6618,20 +2581,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				},
@@ -6640,40 +2590,7 @@
 						"isExpression": false,
 						"value": false
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				}
 			},
 			"required": [
@@ -6735,280 +2652,49 @@
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"opacity": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"x": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"y": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"width": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"height": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"rotation": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"connectionId": {
 					"type": "string"
@@ -7034,39 +2720,7 @@
 				"elementId"
 			],
 			"additionalProperties": {
-				"anyOf": [
-					{
-						"type": "object",
-						"properties": {
-							"value": {
-								"$ref": "#/$defs/JsonValue"
-							},
-							"isExpression": {
-								"type": "boolean",
-								"const": false
-							}
-						},
-						"required": [
-							"isExpression"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"value": {
-								"type": "string"
-							},
-							"isExpression": {
-								"type": "boolean",
-								"const": true
-							}
-						},
-						"required": [
-							"value",
-							"isExpression"
-						]
-					}
-				]
+				"$ref": "#/$defs/ExpressionOrJsonValue"
 			}
 		},
 		"ButtonGraphicsCanvasElement": {
@@ -7123,20 +2777,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				},
@@ -7168,20 +2809,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				}
@@ -7234,320 +2862,56 @@
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"opacity": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"x": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"y": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"width": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"height": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"rotation": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"location": {
 					"default": {
 						"isExpression": false,
 						"value": ""
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrString"
 				}
 			},
 			"required": [
@@ -7605,400 +2969,70 @@
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"opacity": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"x": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"y": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"width": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"height": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"rotation": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"value": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"min": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"max": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"origin": {
 					"default": {
@@ -8026,20 +3060,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				},
@@ -8048,40 +3069,7 @@
 						"isExpression": false,
 						"value": false
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"orientation": {
 					"default": {
@@ -8111,20 +3099,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				},
@@ -8133,320 +3108,56 @@
 						"isExpression": false,
 						"value": false
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"startAngle": {
 					"default": {
 						"isExpression": false,
 						"value": 0
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"endAngle": {
 					"default": {
 						"isExpression": false,
 						"value": 360
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"ringWidth": {
 					"default": {
 						"isExpression": false,
 						"value": 20
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"roundedEnds": {
 					"default": {
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"fillEnabled": {
 					"default": {
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"multiColour": {
 					"default": {
 						"isExpression": false,
 						"value": true
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"fillWidth": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"stops": {
 					"default": {
@@ -8496,20 +3207,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				},
@@ -8518,123 +3216,21 @@
 						"isExpression": false,
 						"value": false
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "boolean"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
 				"markerColor": {
 					"default": {
 						"isExpression": false,
 						"value": 16777215
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": [
-										"number",
-										"string"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrColor"
 				},
 				"markerWidth": {
 					"default": {
 						"isExpression": false,
 						"value": 15
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"trackStyle": {
 					"default": {
@@ -8663,20 +3259,7 @@
 							]
 						},
 						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
+							"$ref": "#/$defs/Expression"
 						}
 					]
 				},
@@ -8685,80 +3268,14 @@
 						"isExpression": false,
 						"value": 70
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				},
 				"trackWidth": {
 					"default": {
 						"isExpression": false,
 						"value": 100
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "number"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string"
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": true
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrNumber"
 				}
 			},
 			"required": [
@@ -8795,6 +3312,102 @@
 				"trackStyle",
 				"trackAmount",
 				"trackWidth"
+			]
+		},
+		"ExportV17Trigger": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"const": "trigger"
+				},
+				"options": {
+					"default": {
+						"name": "New Trigger",
+						"enabled": false,
+						"sortOrder": 0,
+						"notes": ""
+					},
+					"type": "object",
+					"properties": {
+						"name": {
+							"default": "New Trigger",
+							"type": "string"
+						},
+						"enabled": {
+							"default": false,
+							"type": "boolean"
+						},
+						"sortOrder": {
+							"default": 0,
+							"type": "number"
+						},
+						"collectionId": {
+							"type": "string"
+						},
+						"notes": {
+							"default": "",
+							"type": "string"
+						}
+					}
+				},
+				"actions": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EntityModel"
+					}
+				},
+				"condition": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EntityModel"
+					}
+				},
+				"events": {
+					"default": [],
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"type": {
+								"type": "string"
+							},
+							"enabled": {
+								"default": false,
+								"type": "boolean"
+							},
+							"headline": {
+								"type": "string"
+							},
+							"options": {
+								"default": {},
+								"type": "object",
+								"propertyNames": {
+									"type": "string"
+								},
+								"additionalProperties": {
+									"$ref": "#/$defs/JsonValue"
+								}
+							}
+						},
+						"required": [
+							"id",
+							"type"
+						]
+					}
+				},
+				"localVariables": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EntityModel"
+					}
+				}
+			},
+			"required": [
+				"type"
 			]
 		},
 		"EnabledCollection": {
@@ -9270,6 +3883,132 @@
 				}
 			]
 		},
+		"ExportV17Instance": {
+			"type": "object",
+			"properties": {
+				"moduleId": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"lastUpgradeIndex": {
+					"default": -1,
+					"type": "number"
+				},
+				"moduleVersionId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"updatePolicy": {
+					"default": "stable",
+					"type": "string",
+					"enum": [
+						"manual",
+						"stable",
+						"beta"
+					]
+				},
+				"sortOrder": {
+					"type": "number"
+				},
+				"collectionId": {
+					"type": "string"
+				},
+				"moduleInstanceType": {
+					"type": "string",
+					"enum": [
+						"connection",
+						"surface"
+					]
+				},
+				"config": {
+					"anyOf": [
+						{
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"$ref": "#/$defs/JsonValue"
+							}
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"secrets": {
+					"anyOf": [
+						{
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"$ref": "#/$defs/JsonValue"
+							}
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"isFirstInit": {
+					"type": "boolean"
+				},
+				"enabled": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"moduleId",
+				"label"
+			]
+		},
+		"ExportV17SurfaceGroupConfig": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"last_page_id": {
+					"type": "string"
+				},
+				"startup_page_id": {
+					"type": "string"
+				},
+				"use_last_page": {
+					"type": "boolean"
+				},
+				"never_lock": {
+					"type": "boolean"
+				},
+				"restrict_pages": {
+					"type": "boolean"
+				},
+				"allowed_page_ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"last_page": {
+					"type": "number"
+				},
+				"startup_page": {
+					"type": "number"
+				},
+				"allowed_pages": {
+					"type": "array",
+					"items": {
+						"type": "number"
+					}
+				}
+			}
+		},
 		"SurfaceSchemaLayoutDefinition": {
 			"type": "object",
 			"properties": {
@@ -9574,6 +4313,71 @@
 			],
 			"description": "How a control is drawn.",
 			"title": "SurfaceControlShape"
+		},
+		"ExportV17Image": {
+			"type": "object",
+			"properties": {
+				"info": {
+					"type": "object",
+					"properties": {
+						"name": {
+							"type": "string"
+						},
+						"description": {
+							"default": "",
+							"type": "string"
+						},
+						"originalSize": {
+							"default": 0,
+							"type": "number"
+						},
+						"previewSize": {
+							"default": 0,
+							"type": "number"
+						},
+						"createdAt": {
+							"default": 0,
+							"type": "number"
+						},
+						"modifiedAt": {
+							"default": 0,
+							"type": "number"
+						},
+						"checksum": {
+							"default": "",
+							"type": "string"
+						},
+						"mimeType": {
+							"default": "",
+							"type": "string"
+						},
+						"collectionId": {
+							"type": "string"
+						},
+						"sortOrder": {
+							"default": 0,
+							"type": "number"
+						},
+						"backgroundColor": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"name"
+					]
+				},
+				"originalImage": {
+					"type": "string"
+				},
+				"previewImage": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"info",
+				"originalImage",
+				"previewImage"
+			]
 		}
 	}
 }

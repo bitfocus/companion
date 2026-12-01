@@ -1,7 +1,7 @@
 import z from 'zod'
 import { ActionSetsModelSchema, ActionStepOptionsSchema } from './ActionModel.js'
 import { SomeEntityModelSchema } from './EntityModel.js'
-import { createExpressionOrValueSchema, JsonValueSchema } from './Options.js'
+import { ExpressionOrStringSchema, JsonValueSchema } from './Options.js'
 import { SomeButtonGraphicsElementSchema } from './StyleLayersModel.js'
 import { ButtonGraphicsDecorationType, ButtonGraphicsShowStatusIcons } from './StyleModel.js'
 
@@ -20,15 +20,17 @@ export const PageDownButtonModelSchema = z.object({
 })
 export type PageDownButtonModel = z.output<typeof PageDownButtonModelSchema>
 
-const normalButtonStepSchema = z.object({
-	action_sets: ActionSetsModelSchema.default(() => ({
-		down: [],
-		up: [],
-		rotate_left: undefined,
-		rotate_right: undefined,
-	})),
-	options: ActionStepOptionsSchema.default(() => ({ runWhileHeld: [], controlEventsDisabledSets: [] })),
-})
+const normalButtonStepSchema = z
+	.object({
+		action_sets: ActionSetsModelSchema.default(() => ({
+			down: [],
+			up: [],
+			rotate_left: undefined,
+			rotate_right: undefined,
+		})),
+		options: ActionStepOptionsSchema.default(() => ({ runWhileHeld: [], controlEventsDisabledSets: [] })),
+	})
+	.meta({ id: 'ButtonStep' })
 
 /** A button always has a step, so one without any is given an empty one */
 export const NormalButtonStepsSchema = z
@@ -48,7 +50,7 @@ export const LayeredButtonOptionsSchema = ButtonOptionsBaseSchema.extend({
 	rotaryActions: z.boolean().default(false),
 	canModifyStyleInApis: z.boolean().default(false),
 	notes: z.string().default(''),
-})
+}).meta({ id: 'LayeredButtonOptions' })
 
 export type LayeredButtonOptions = z.output<typeof LayeredButtonOptionsSchema>
 
@@ -130,7 +132,7 @@ export type PresetReferenceButtonModel = z.output<typeof PresetReferenceButtonMo
 
 export const ButtonReferenceButtonOptionsSchema = z.object({
 	/** The grid location (page/row/column) of the button to mirror. */
-	location: createExpressionOrValueSchema(z.string()).default({ value: '', isExpression: false }),
+	location: ExpressionOrStringSchema.default({ value: '', isExpression: false }),
 	notes: z.string().default(''),
 })
 
@@ -153,7 +155,7 @@ export const LinkButtonOptionsSchema = z.object({
 	/** The Link id of the installation to mirror a button from. Empty when not chosen yet */
 	peerId: z.string().default(''),
 	/** The grid location (page/row/column) of the button on that installation */
-	location: createExpressionOrValueSchema(z.string()).default({ value: '', isExpression: false }),
+	location: ExpressionOrStringSchema.default({ value: '', isExpression: false }),
 	notes: z.string().default(''),
 	/** How the button is decorated here */
 	decoration: z.enum(ButtonGraphicsDecorationType).default(ButtonGraphicsDecorationType.FollowDefault),

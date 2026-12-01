@@ -13,6 +13,14 @@ z.globalRegistry.add(JsonValueSchema, { id: 'JsonValue' })
 
 export const JsonObjectSchema = z.record(z.string(), JsonValueSchema.optional())
 
+/** An expression, which is the same whatever the kind of value it is for */
+const ExpressionSchema = z
+	.object({
+		value: z.string(),
+		isExpression: z.literal(true),
+	})
+	.meta({ id: 'Expression' })
+
 export function createExpressionOrValueSchema<T extends JsonValue | undefined>(
 	schema: z.ZodType<T>
 ): z.ZodType<ExpressionOrValue<T>> {
@@ -21,13 +29,20 @@ export function createExpressionOrValueSchema<T extends JsonValue | undefined>(
 			value: schema,
 			isExpression: z.literal(false),
 		}),
-		z.object({
-			value: z.string(),
-			isExpression: z.literal(true),
-		}),
+		ExpressionSchema,
 	])
 }
-export const ExpressionOrJsonValueSchema = createExpressionOrValueSchema(JsonValueSchema.optional())
+// The common kinds of value, named so that a JSON schema describes each once rather than at every use
+export const ExpressionOrJsonValueSchema = createExpressionOrValueSchema(JsonValueSchema.optional()).meta({
+	id: 'ExpressionOrJsonValue',
+})
+export const ExpressionOrNumberSchema = createExpressionOrValueSchema(z.number()).meta({ id: 'ExpressionOrNumber' })
+export const ExpressionOrStringSchema = createExpressionOrValueSchema(z.string()).meta({ id: 'ExpressionOrString' })
+export const ExpressionOrBooleanSchema = createExpressionOrValueSchema(z.boolean()).meta({ id: 'ExpressionOrBoolean' })
+/** A colour, as a number or a css string */
+export const ExpressionOrColorSchema = createExpressionOrValueSchema(z.union([z.number(), z.string()])).meta({
+	id: 'ExpressionOrColor',
+})
 
 export const ExpressionableOptionsObjectSchema: z.ZodType<ExpressionableOptionsObject> = z.record(
 	z.string(),

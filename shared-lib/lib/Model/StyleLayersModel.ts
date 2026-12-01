@@ -4,7 +4,11 @@ import type { JsonValue } from 'type-fest'
 import z from 'zod'
 import {
 	createExpressionOrValueSchema,
+	ExpressionOrBooleanSchema,
+	ExpressionOrColorSchema,
 	ExpressionOrJsonValueSchema,
+	ExpressionOrNumberSchema,
+	ExpressionOrStringSchema,
 	JsonValueSchema,
 	type ExpressionOrValue,
 } from '../Model/Options.js'
@@ -197,12 +201,22 @@ export type SomeButtonGraphicsDrawElement =
 	| ButtonGraphicsRemoteDrawElement
 	| ButtonGraphicsRasterDrawElement
 
+const ExpressionOrHorizontalAlignmentSchema = createExpressionOrValueSchema(
+	z.literal(['left', 'center', 'right'])
+).meta({ id: 'ExpressionOrHorizontalAlignment' })
+const ExpressionOrVerticalAlignmentSchema = createExpressionOrValueSchema(z.literal(['top', 'center', 'bottom'])).meta({
+	id: 'ExpressionOrVerticalAlignment',
+})
+const ExpressionOrTextStylesSchema = createExpressionOrValueSchema(
+	z.array(z.literal(['italic', 'underline', 'strikethrough']))
+).meta({ id: 'ExpressionOrTextStyles' })
+
 export const ButtonGraphicsElementBaseSchema = z.object({
 	id: z.string(),
 	name: z.string().catch(''),
 	usage: z.enum(ButtonGraphicsElementUsage).catch(ButtonGraphicsElementUsage.Automatic),
-	enabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: true })),
-	opacity: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
+	enabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+	opacity: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
 	/** Ids of the properties pinned to this button's pinned view */
 	pinnedProperties: z.array(z.string()).catch(() => []),
 })
@@ -210,20 +224,17 @@ export const ButtonGraphicsElementBaseSchema = z.object({
 export type ButtonGraphicsElementBase = z.output<typeof ButtonGraphicsElementBaseSchema>
 
 export const ButtonGraphicsBoundsSchema = z.object({
-	x: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-	y: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-	width: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-	height: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
+	x: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+	y: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+	width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+	height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
 })
 
 export type ButtonGraphicsBounds = z.output<typeof ButtonGraphicsBoundsSchema>
 
 export const ButtonGraphicsBorderSchema = z.object({
-	borderWidth: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-	borderColor: createExpressionOrValueSchema(z.union([z.number(), z.string()])).catch(() => ({
-		isExpression: false as const,
-		value: 0,
-	})),
+	borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+	borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 	borderPosition: createExpressionOrValueSchema(z.literal(['inside', 'center', 'outside'])).catch(() => ({
 		isExpression: false as const,
 		value: 'inside' as const,
@@ -233,7 +244,7 @@ export const ButtonGraphicsBorderSchema = z.object({
 export type ButtonGraphicsBorder = z.output<typeof ButtonGraphicsBorderSchema>
 
 export const ButtonGraphicsRotationSchema = z.object({
-	rotation: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
+	rotation: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 })
 
 export type ButtonGraphicsRotation = z.output<typeof ButtonGraphicsRotationSchema>
@@ -248,19 +259,16 @@ const buttonGraphicsTextElementObjectSchema = z
 		pinnedProperties: z
 			.array(z.string())
 			.catch(() => ['text', 'fontsize', 'fontsizeAllowShrink', 'color', 'halign', 'valign']),
-		enabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: true })),
-		opacity: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		x: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		y: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		width: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		height: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		rotation: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		text: createExpressionOrValueSchema(z.string()).catch(() => ({ isExpression: false as const, value: '' as const })),
-		fontsize: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		fontsizeAllowShrink: createExpressionOrValueSchema(z.boolean()).catch(() => ({
-			isExpression: false as const,
-			value: true,
-		})),
+		enabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+		opacity: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		x: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		y: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		rotation: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		text: ExpressionOrStringSchema.catch(() => ({ isExpression: false as const, value: '' as const })),
+		fontsize: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		fontsizeAllowShrink: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
 		font: createExpressionOrValueSchema(z.literal(['companion-sans', 'companion-mono'])).catch(() => ({
 			isExpression: false as const,
 			value: 'companion-sans' as const,
@@ -269,23 +277,14 @@ const buttonGraphicsTextElementObjectSchema = z
 			isExpression: false as const,
 			value: 'normal' as const,
 		})),
-		styles: createExpressionOrValueSchema(z.array(z.literal(['italic', 'underline', 'strikethrough']))).catch(() => ({
-			isExpression: false as const,
-			value: [],
-		})),
-		color: createExpressionOrValueSchema(z.union([z.number(), z.string()])).catch(() => ({
-			isExpression: false as const,
-			value: 16777215,
-		})),
-		outlineColor: createExpressionOrValueSchema(z.union([z.number(), z.string()])).catch(() => ({
-			isExpression: false as const,
-			value: 0,
-		})),
-		halign: createExpressionOrValueSchema(z.literal(['left', 'center', 'right'])).catch(() => ({
+		styles: ExpressionOrTextStylesSchema.catch(() => ({ isExpression: false as const, value: [] })),
+		color: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 16777215 })),
+		outlineColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		halign: ExpressionOrHorizontalAlignmentSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'center' as const,
 		})),
-		valign: createExpressionOrValueSchema(z.literal(['top', 'center', 'bottom'])).catch(() => ({
+		valign: ExpressionOrVerticalAlignmentSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'center' as const,
 		})),
@@ -305,22 +304,22 @@ const buttonGraphicsImageElementObjectSchema = z
 		usage: z.enum(ButtonGraphicsElementUsage).catch(ButtonGraphicsElementUsage.Automatic),
 		/** Ids of the properties pinned to this button's pinned view */
 		pinnedProperties: z.array(z.string()).catch(() => ['base64Image', 'halign', 'valign']),
-		enabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: true })),
-		opacity: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		x: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		y: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		width: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		height: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		rotation: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
+		enabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+		opacity: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		x: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		y: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		rotation: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 		base64Image: createExpressionOrValueSchema(z.string().nullable()).catch(() => ({
 			isExpression: false as const,
 			value: null,
 		})),
-		halign: createExpressionOrValueSchema(z.literal(['left', 'center', 'right'])).catch(() => ({
+		halign: ExpressionOrHorizontalAlignmentSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'center' as const,
 		})),
-		valign: createExpressionOrValueSchema(z.literal(['top', 'center', 'bottom'])).catch(() => ({
+		valign: ExpressionOrVerticalAlignmentSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'center' as const,
 		})),
@@ -344,23 +343,17 @@ const buttonGraphicsBoxElementObjectSchema = z
 		usage: z.enum(ButtonGraphicsElementUsage).catch(ButtonGraphicsElementUsage.Automatic),
 		/** Ids of the properties pinned to this button's pinned view */
 		pinnedProperties: z.array(z.string()).catch(() => ['color']),
-		enabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: true })),
-		opacity: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		x: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		y: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		width: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		height: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		rotation: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		color: createExpressionOrValueSchema(z.union([z.number(), z.string()])).catch(() => ({
-			isExpression: false as const,
-			value: 0,
-		})),
-		cornerRadius: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		borderWidth: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		borderColor: createExpressionOrValueSchema(z.union([z.number(), z.string()])).catch(() => ({
-			isExpression: false as const,
-			value: 0,
-		})),
+		enabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+		opacity: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		x: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		y: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		rotation: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		color: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		cornerRadius: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 		borderPosition: createExpressionOrValueSchema(z.literal(['inside', 'center', 'outside'])).catch(() => ({
 			isExpression: false as const,
 			value: 'inside' as const,
@@ -380,17 +373,14 @@ const buttonGraphicsLineElementObjectSchema = z
 		usage: z.enum(ButtonGraphicsElementUsage).catch(ButtonGraphicsElementUsage.Automatic),
 		/** Ids of the properties pinned to this button's pinned view */
 		pinnedProperties: z.array(z.string()).catch(() => ['borderColor', 'borderWidth']),
-		enabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: true })),
-		opacity: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		fromX: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		fromY: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		toX: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		toY: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		borderWidth: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 1 })),
-		borderColor: createExpressionOrValueSchema(z.union([z.number(), z.string()])).catch(() => ({
-			isExpression: false as const,
-			value: 0,
-		})),
+		enabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+		opacity: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		fromX: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		fromY: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		toX: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		toY: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 1 })),
+		borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 		borderPosition: createExpressionOrValueSchema(z.literal(['left', 'center', 'right'])).catch(() => ({
 			isExpression: false as const,
 			value: 'center' as const,
@@ -410,17 +400,14 @@ const buttonGraphicsGroupElementKnownSchema = z.object({
 	usage: z.enum(ButtonGraphicsElementUsage).catch(ButtonGraphicsElementUsage.Automatic),
 	/** Ids of the properties pinned to this button's pinned view */
 	pinnedProperties: z.array(z.string()).catch(() => []),
-	enabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: true })),
-	opacity: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-	x: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-	y: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-	width: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-	height: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-	rotation: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-	squareCoords: createExpressionOrValueSchema(z.boolean()).catch(() => ({
-		isExpression: false as const,
-		value: false,
-	})),
+	enabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+	opacity: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+	x: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+	y: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+	width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+	height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+	rotation: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+	squareCoords: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
 })
 
 export type ButtonGraphicsGroupElement = z.output<typeof buttonGraphicsGroupElementKnownSchema> & {
@@ -446,32 +433,23 @@ const buttonGraphicsCircleElementObjectSchema = z
 		usage: z.enum(ButtonGraphicsElementUsage).catch(ButtonGraphicsElementUsage.Automatic),
 		/** Ids of the properties pinned to this button's pinned view */
 		pinnedProperties: z.array(z.string()).catch(() => ['color']),
-		enabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: true })),
-		opacity: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		x: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		y: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		width: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		height: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		color: createExpressionOrValueSchema(z.union([z.number(), z.string()])).catch(() => ({
-			isExpression: false as const,
-			value: 0,
-		})),
-		startAngle: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		endAngle: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 360 })),
-		drawSlice: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: false })),
-		borderWidth: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		borderColor: createExpressionOrValueSchema(z.union([z.number(), z.string()])).catch(() => ({
-			isExpression: false as const,
-			value: 0,
-		})),
+		enabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+		opacity: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		x: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		y: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		color: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		startAngle: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		endAngle: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 360 })),
+		drawSlice: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
+		borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 		borderPosition: createExpressionOrValueSchema(z.literal(['inside', 'center', 'outside'])).catch(() => ({
 			isExpression: false as const,
 			value: 'inside' as const,
 		})),
-		borderOnlyArc: createExpressionOrValueSchema(z.boolean()).catch(() => ({
-			isExpression: false as const,
-			value: false,
-		})),
+		borderOnlyArc: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
 	})
 	.meta({ id: 'ButtonGraphicsCircleElement' })
 
@@ -487,13 +465,13 @@ const buttonGraphicsCompositeElementKnownSchema = z.object({
 	usage: z.enum(ButtonGraphicsElementUsage).catch(ButtonGraphicsElementUsage.Automatic),
 	/** Ids of the properties pinned to this button's pinned view */
 	pinnedProperties: z.array(z.string()).catch(() => []),
-	enabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: true })),
-	opacity: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-	x: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-	y: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-	width: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-	height: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-	rotation: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
+	enabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+	opacity: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+	x: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+	y: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+	width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+	height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+	rotation: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 	connectionId: z.string(),
 	elementId: z.string(),
 })
@@ -541,17 +519,14 @@ const buttonGraphicsReferenceElementObjectSchema = z
 		usage: z.enum(ButtonGraphicsElementUsage).catch(ButtonGraphicsElementUsage.Automatic),
 		/** Ids of the properties pinned to this button's pinned view */
 		pinnedProperties: z.array(z.string()).catch(() => ['location']),
-		enabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: true })),
-		opacity: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		x: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		y: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		width: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		height: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		rotation: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		location: createExpressionOrValueSchema(z.string()).catch(() => ({
-			isExpression: false as const,
-			value: '' as const,
-		})),
+		enabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+		opacity: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		x: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		y: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		rotation: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		location: ExpressionOrStringSchema.catch(() => ({ isExpression: false as const, value: '' as const })),
 	})
 	.meta({ id: 'ButtonGraphicsReferenceElement' })
 
@@ -568,42 +543,33 @@ const buttonGraphicsGaugeElementObjectSchema = z
 		usage: z.enum(ButtonGraphicsElementUsage).catch(ButtonGraphicsElementUsage.Automatic),
 		/** Ids of the properties pinned to this button's pinned view */
 		pinnedProperties: z.array(z.string()).catch(() => ['value']),
-		enabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: true })),
-		opacity: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		x: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		y: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		width: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		height: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
-		rotation: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		value: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		min: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		max: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
+		enabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+		opacity: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		x: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		y: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
+		rotation: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		value: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		min: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		max: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
 		origin: createExpressionOrValueSchema(z.number().nullable()).catch(() => ({
 			isExpression: false as const,
 			value: null,
 		})),
-		symmetric: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: false })),
+		symmetric: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
 		orientation: createExpressionOrValueSchema(z.literal(['horizontal', 'vertical', 'ring'])).catch(() => ({
 			isExpression: false as const,
 			value: 'horizontal' as const,
 		})),
-		reverse: createExpressionOrValueSchema(z.boolean()).catch(() => ({ isExpression: false as const, value: false })),
-		startAngle: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 0 })),
-		endAngle: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 360 })),
-		ringWidth: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 20 })),
-		roundedEnds: createExpressionOrValueSchema(z.boolean()).catch(() => ({
-			isExpression: false as const,
-			value: true,
-		})),
-		fillEnabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({
-			isExpression: false as const,
-			value: true,
-		})),
-		multiColour: createExpressionOrValueSchema(z.boolean()).catch(() => ({
-			isExpression: false as const,
-			value: true,
-		})),
-		fillWidth: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
+		reverse: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
+		startAngle: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		endAngle: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 360 })),
+		ringWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 20 })),
+		roundedEnds: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+		fillEnabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+		multiColour: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: true })),
+		fillWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
 		stops: createExpressionOrValueSchema(z.array(z.record(z.string(), JsonValueSchema))).catch(() => ({
 			isExpression: false as const,
 			value: [
@@ -612,21 +578,15 @@ const buttonGraphicsGaugeElementObjectSchema = z
 				{ value: 85, color: 16711680, gradient: false },
 			],
 		})),
-		markerEnabled: createExpressionOrValueSchema(z.boolean()).catch(() => ({
-			isExpression: false as const,
-			value: false,
-		})),
-		markerColor: createExpressionOrValueSchema(z.union([z.number(), z.string()])).catch(() => ({
-			isExpression: false as const,
-			value: 16777215,
-		})),
-		markerWidth: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 15 })),
+		markerEnabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
+		markerColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 16777215 })),
+		markerWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 15 })),
 		trackStyle: createExpressionOrValueSchema(z.literal(['transparent', 'dimmed'])).catch(() => ({
 			isExpression: false as const,
 			value: 'transparent' as const,
 		})),
-		trackAmount: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 70 })),
-		trackWidth: createExpressionOrValueSchema(z.number()).catch(() => ({ isExpression: false as const, value: 100 })),
+		trackAmount: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 70 })),
+		trackWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
 	})
 	.meta({ id: 'ButtonGraphicsGaugeElement' })
 

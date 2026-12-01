@@ -3,9 +3,10 @@ import type { CompanionFeedbackButtonStyleResult, JsonValue } from '@companion-m
 import { CUSTOM_CONNECTION_ID, isCustomConnectionId, isInternalConnectionId } from '../ConnectionId.js'
 import type { ActionSetId } from './ActionModel.js'
 import {
-	createExpressionOrValueSchema,
 	ExpressionableOptionsObjectSchema,
+	ExpressionOrBooleanSchema,
 	ExpressionOrJsonValueSchema,
+	ExpressionOrStringSchema,
 	type ExpressionableOptionsObject,
 	type ExpressionOrValue,
 } from './Options.js'
@@ -75,25 +76,25 @@ export type RawStoreResultCustomVariable = {
 
 export type RawStoreResult = RawStoreResultLocalVariable | RawStoreResultPageVariable | RawStoreResultCustomVariable
 
-const zodExpressionableString = createExpressionOrValueSchema(z.string())
-
-export const zodRawStoreResult: z.ZodSchema<RawStoreResult> = z.discriminatedUnion('type', [
-	z.object({
-		type: z.literal('local-variable'),
-		location: zodExpressionableString,
-		variableName: zodExpressionableString,
-	}),
-	z.object({
-		type: z.literal('page-variable'),
-		page: zodExpressionableString,
-		variableName: zodExpressionableString,
-	}),
-	z.object({
-		type: z.literal('custom-variable'),
-		variableName: zodExpressionableString,
-		createIfNotExists: z.boolean(),
-	}),
-])
+export const zodRawStoreResult: z.ZodSchema<RawStoreResult> = z
+	.discriminatedUnion('type', [
+		z.object({
+			type: z.literal('local-variable'),
+			location: ExpressionOrStringSchema,
+			variableName: ExpressionOrStringSchema,
+		}),
+		z.object({
+			type: z.literal('page-variable'),
+			page: ExpressionOrStringSchema,
+			variableName: ExpressionOrStringSchema,
+		}),
+		z.object({
+			type: z.literal('custom-variable'),
+			variableName: ExpressionOrStringSchema,
+			createIfNotExists: z.boolean(),
+		}),
+	])
+	.meta({ id: 'StoreResult' })
 
 export interface ActionEntityModel extends EntityModelBase {
 	readonly type: EntityModelType.Action
@@ -219,7 +220,7 @@ const feedbackEntityObjectSchema = z.object({
 	get children() {
 		return entityChildrenSchema()
 	},
-	isInverted: createExpressionOrValueSchema(z.boolean()).optional(),
+	isInverted: ExpressionOrBooleanSchema.optional(),
 	variableName: z.string().optional(),
 	styleOverrides: z.array(schemaFeedbackEntityStyleOverride).optional(),
 })

@@ -8,7 +8,7 @@ import {
 	type EntityOwner,
 } from '@companion-app/shared/Model/EntityModel.js'
 import {
-	createExpressionOrValueSchema,
+	ExpressionOrBooleanSchema,
 	ExpressionOrJsonValueSchema,
 	JsonValueSchema,
 } from '@companion-app/shared/Model/Options.js'
@@ -272,7 +272,7 @@ export function createEntitiesTrpcRouter(
 					controlId: z.string(),
 					entityLocation: zodEntityLocation,
 					entityId: z.string(),
-					isInverted: createExpressionOrValueSchema(z.boolean()),
+					isInverted: ExpressionOrBooleanSchema,
 				})
 			)
 			.mutation(async ({ input }) => {
