@@ -19,14 +19,18 @@ describe('local variable actions', () => {
 	})
 
 	/** Add a local variable through trpc, as the webui does */
-	async function addLocalVariable(controlId: string, name: string): Promise<string> {
+	async function addLocalVariable(
+		controlId: string,
+		name: string,
+		entityDefinition: 'user_value' | 'expression_value'
+	): Promise<string> {
 		const entityId = await app.trpc().controls.entities.add({
 			controlId,
 			entityLocation: 'local-variables',
 			ownerId: null,
 			connectionId: 'internal',
 			entityType: EntityModelType.Feedback,
-			entityDefinition: 'user_value',
+			entityDefinition,
 		})
 		expect(entityId).toBeTruthy()
 		await app.trpc().controls.entities.setVariableName({
@@ -36,6 +40,31 @@ describe('local variable actions', () => {
 			name,
 		})
 		return entityId!
+	}
+
+	/** Add a local variable computed from an expression */
+	async function addComputedLocalVariable(controlId: string, name: string, expression: string): Promise<string> {
+		const entityId = await addLocalVariable(controlId, name, 'expression_value')
+		await app.trpc().controls.entities.setOption({
+			controlId,
+			entityLocation: 'local-variables',
+			entityId,
+			key: 'expression',
+			value: exprVal(expression),
+		})
+		return entityId
+	}
+
+	/** Add a sequential action group to a button, setting each of its own local variables in turn */
+	function addSequentialSetValues(controlId: string, values: [name: string, value: string][]): void {
+		const groupId = app.addInternalAction(controlId, 'action_group', { execution_mode: exprVal('sequential') })
+		for (const [name, value] of values) {
+			app.addInternalChildAction(controlId, { parentId: groupId, childGroup: 'default' }, 'local_variable_set_value', {
+				location: exprVal(ControlLocationOption.default),
+				name: exprVal(name),
+				value: exprVal(value),
+			})
+		}
 	}
 
 	/** Add a `local_variable_set_value` action through trpc, leaving its location at the default */
@@ -71,7 +100,7 @@ describe('local variable actions', () => {
 
 	test('on a trigger, defaults to `this` and sets the trigger own variable', async () => {
 		const triggerId = await app.trpc().controls.triggers.create()
-		const variableId = await addLocalVariable(triggerId, 'result')
+		const variableId = await addLocalVariable(triggerId, 'result', 'user_value')
 		const actionId = await addSetValueAction(triggerId, 'trigger_actions', 'result', 'from trigger')
 
 		expect(getLocation(triggerId, actionId)).toEqual(exprVal('this'))
@@ -88,7 +117,7 @@ describe('local variable actions', () => {
 		const control = app.registry.controls.getControl(controlId) as ControlButtonLayered
 		const downSet = { stepId: control.entities.getStepIds()[0], setId: 'down' } as const
 
-		const variableId = await addLocalVariable(controlId, 'result')
+		const variableId = await addLocalVariable(controlId, 'result', 'user_value')
 		const actionId = await addSetValueAction(controlId, downSet, 'result', 'from button')
 
 		expect(getLocation(controlId, actionId)).toEqual(exprVal(ControlLocationOption.default))
@@ -97,5 +126,55 @@ describe('local variable actions', () => {
 		await vi.waitFor(() => {
 			expect(app.getFeedbackValue(controlId, variableId)).toBe('from button')
 		})
+	})
+
+	test('a sequential action sees a whole chain of computed variables updated by the action before it', async () => {
+		const location = { pageNumber: 1, row: 1, column: 1 }
+		const controlId = app.createButton(location)
+
+		await addLocalVariable(controlId, 'root', 'user_value')
+		await addComputedLocalVariable(controlId, 'a', '$(local:root) + 1')
+		await addComputedLocalVariable(controlId, 'b', '$(local:a) + 1')
+		const cId = await addComputedLocalVariable(controlId, 'c', '$(local:b) + 1')
+		const outId = await addLocalVariable(controlId, 'out', 'user_value')
+
+		addSequentialSetValues(controlId, [
+			['root', '10'],
+			['out', '$(local:c)'],
+		])
+
+		// Let the chain settle from the startup value of root
+		await vi.waitFor(() => {
+			expect(app.getFeedbackValue(controlId, cId)).toBe(4)
+		})
+
+		app.pressButton(location, true)
+		await vi.waitFor(() => {
+			expect(app.getFeedbackValue(controlId, cId)).toBe(13)
+		})
+		// Read straight after root was set, so not the stale 4
+		expect(app.getFeedbackValue(controlId, outId)).toBe('13')
+	})
+
+	test('a cycle of computed variables does not stop the actions after the one entering it', async () => {
+		const location = { pageNumber: 1, row: 1, column: 1 }
+		const controlId = app.createButton(location)
+
+		await addLocalVariable(controlId, 'root', 'user_value')
+		// Each flips the other, so this never settles
+		const xId = await addComputedLocalVariable(controlId, 'x', '($(local:root) + $(local:y)) % 2')
+		await addComputedLocalVariable(controlId, 'y', '($(local:x) + 1) % 2')
+		const outId = await addLocalVariable(controlId, 'out', 'user_value')
+
+		addSequentialSetValues(controlId, [
+			['root', '10'],
+			['out', 'done'],
+		])
+
+		app.pressButton(location, true)
+		await vi.waitFor(() => {
+			expect(app.getFeedbackValue(controlId, outId)).toBe('done')
+		})
+		expect([0, 1]).toContain(app.getFeedbackValue(controlId, xId))
 	})
 })
