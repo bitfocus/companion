@@ -177,25 +177,38 @@ export abstract class ControlEntityListPoolBase {
 		 * feedbacks fresh, which the conditions read via their parser when they are re-evaluated live at
 		 * execution time.
 		 *
-		 * A re-entrance guard on the sync call prevents recursion: if a computed local variable's
-		 * cached value changes as a side effect of the sync update (detected by updateFeedbackValues
-		 * calling tryTriggerLocalVariablesChanged again), that nested call still queues to the
-		 * debounce but does not re-enter the sync path.
+		 * If a computed local variable's cached value changes as a side effect of the sync update (detected by
+		 * updateFeedbackValues calling tryTriggerLocalVariablesChanged again), that nested call queues to the
+		 * debounce and is collected for another sync pass, rather than recursing. Each pass settles one more
+		 * level of a chain of computed local variables. A chain can be no longer than the number of local
+		 * variables, so anything still changing after that many passes is a cycle, which is left to the debounce.
 		 */
 		this.#debouncedLocalVariablesChanged()
 
-		if (!this.#isSyncUpdatingInternalFeedbacks) {
-			this.#isSyncUpdatingInternalFeedbacks = true
-			try {
-				this.#internalModule.onVariablesChanged(changedVariableNames, new Set([this.controlId]))
-			} finally {
-				this.#isSyncUpdatingInternalFeedbacks = false
+		if (this.#syncNestedChangedVariables) {
+			for (const name of changedVariableNames) {
+				this.#syncNestedChangedVariables.add(name)
 			}
+			return
+		}
+
+		const maxPasses = Math.max(1, this.getLocalVariableEntities().length)
+		let passChangedVariables = changedVariableNames
+		try {
+			for (let pass = 0; pass < maxPasses && passChangedVariables.size > 0; pass++) {
+				const nestedChangedVariables = new Set<string>()
+				this.#syncNestedChangedVariables = nestedChangedVariables
+				this.#internalModule.onVariablesChanged(passChangedVariables, new Set([this.controlId]))
+				passChangedVariables = nestedChangedVariables
+			}
+		} finally {
+			this.#syncNestedChangedVariables = null
 		}
 	}
 
 	#pendingChangedVariables = new Set<string>()
-	#isSyncUpdatingInternalFeedbacks = false
+	/** Collects the local variables changed by a sync update while one is running, for the next pass */
+	#syncNestedChangedVariables: Set<string> | null = null
 	#debouncedLocalVariablesChanged = debounceFn(
 		() => {
 			const allChangedVariables = this.#pendingChangedVariables
