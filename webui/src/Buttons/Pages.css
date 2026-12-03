@@ -23,6 +23,12 @@
 	border-bottom: 0;
 }
 
+/* The rows run edge to edge between dividers, so the selection stays square like a table's, and the
+   table's own corners round off the last row */
+.pages-list-row.list-row-selected {
+	border-radius: 0;
+}
+
 .pages-list-header {
 	background: var(--color-surface-muted);
 	color: var(--color-muted);
