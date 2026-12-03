@@ -9,6 +9,7 @@ import { FormLabel } from '~/Components/Form.js'
 import type { GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { MultiDropdownInputField } from '~/Components/MultiDropdownInputField.js'
 import { StatusBadge } from '~/Components/StatusBadge.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { useComputed } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
@@ -83,68 +84,70 @@ export const RecorderToolbar = observer(function RecorderToolbar({
 	const hasActions = !!sessionInfo.actions?.length
 
 	return (
-		<div className="recorder-toolbar bg-surface-muted/50 border border-border/70 p-3 rounded-lg shrink-0">
-			<div className="recorder-toolbar-transport">
-				{sessionInfo.isRunning ? (
-					<Button color="secondary" size="sm" onClick={toggleRecording}>
-						<Pause size={14} /> Pause
-					</Button>
-				) : (
-					<Button color="danger" size="sm" onClick={toggleRecording} title="Start recording">
-						<Circle size={12} fill="currentColor" /> Record
-					</Button>
-				)}
+		<PageToolbar>
+			<div className="recorder-toolbar">
+				<div className="recorder-toolbar-transport">
+					{sessionInfo.isRunning ? (
+						<Button color="secondary" size="sm" onClick={toggleRecording}>
+							<Pause size={14} /> Pause
+						</Button>
+					) : (
+						<Button color="danger" size="sm" onClick={toggleRecording} title="Start recording">
+							<Circle size={12} fill="currentColor" /> Record
+						</Button>
+					)}
 
-				<span aria-live="polite">
-					<StatusBadge
-						tone={sessionInfo.isRunning ? 'error' : 'neutral'}
-						indicator={
-							<span
-								aria-hidden="true"
-								className={
-									sessionInfo.isRunning ? 'recorder-state-dot recorder-state-dot-active' : 'recorder-state-dot'
-								}
-							/>
-						}
-					>
-						<span aria-label={sessionInfo.isRunning ? 'Recording in progress' : 'Recording paused'}>
-							{sessionInfo.isRunning ? 'Recording' : 'Paused'}
-						</span>
-					</StatusBadge>
-				</span>
-			</div>
+					<span aria-live="polite">
+						<StatusBadge
+							tone={sessionInfo.isRunning ? 'error' : 'neutral'}
+							indicator={
+								<span
+									aria-hidden="true"
+									className={
+										sessionInfo.isRunning ? 'recorder-state-dot recorder-state-dot-active' : 'recorder-state-dot'
+									}
+								/>
+							}
+						>
+							<span aria-label={sessionInfo.isRunning ? 'Recording in progress' : 'Recording paused'}>
+								{sessionInfo.isRunning ? 'Recording' : 'Paused'}
+							</span>
+						</StatusBadge>
+					</span>
+				</div>
 
-			<div
-				className={classNames('recorder-toolbar-connections', {
-					'recorder-toolbar-connections-empty': sessionInfo.connectionIds.length === 0,
-				})}
-			>
-				<FormLabel htmlFor={connectionsFieldId} className="mb-0">
-					Connections
-				</FormLabel>
-				<MultiDropdownInputField
-					htmlName={connectionsFieldId}
-					placeholder="Choose connections to record from…"
-					value={sessionInfo.connectionIds}
-					setValue={changeConnectionIds}
-					choices={connectionsWhichCanRecord}
-				/>
-			</div>
-
-			<div className="recorder-toolbar-finish">
-				<Button variant="ghost" color="danger" size="sm" onClick={doAbort}>
-					<X size={14} /> Discard
-				</Button>
-				<Button
-					color="primary"
-					size="sm"
-					onClick={doSave}
-					disabled={!hasActions}
-					title={hasActions ? 'Save the recorded actions to a button or trigger' : 'Record some actions first'}
+				<div
+					className={classNames('recorder-toolbar-connections', {
+						'recorder-toolbar-connections-empty': sessionInfo.connectionIds.length === 0,
+					})}
 				>
-					<Save size={14} /> Save to…
-				</Button>
+					<FormLabel htmlFor={connectionsFieldId} className="mb-0">
+						Connections
+					</FormLabel>
+					<MultiDropdownInputField
+						htmlName={connectionsFieldId}
+						placeholder="Choose connections to record from…"
+						value={sessionInfo.connectionIds}
+						setValue={changeConnectionIds}
+						choices={connectionsWhichCanRecord}
+					/>
+				</div>
+
+				<div className="recorder-toolbar-finish">
+					<Button variant="ghost" color="danger" size="sm" onClick={doAbort}>
+						<X size={14} /> Discard
+					</Button>
+					<Button
+						color="primary"
+						size="sm"
+						onClick={doSave}
+						disabled={!hasActions}
+						title={hasActions ? 'Save the recorded actions to a button or trigger' : 'Record some actions first'}
+					>
+						<Save size={14} /> Save to…
+					</Button>
+				</div>
 			</div>
-		</div>
+		</PageToolbar>
 	)
 })

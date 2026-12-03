@@ -11,6 +11,7 @@ import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/G
 import { NonIdealState } from '~/Components/NonIdealState.js'
 import { SwitchInputField } from '~/Components/SwitchInputField.js'
 import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { useComputed } from '~/Resources/util.js'
@@ -58,7 +59,7 @@ export const RemoteSurfacesList = observer(function RemoteSurfacesList({
 	return (
 		<div className="connections-list-container flex-column-layout">
 			<div className="fixed-header">
-				<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg flex flex-col gap-2.5 mb-2">
+				<PageToolbar>
 					<div>
 						<h2 className="text-sm font-semibold mb-1">Remote Surfaces</h2>
 						<p className="text-xs text-muted mb-0">
@@ -78,12 +79,12 @@ export const RemoteSurfacesList = observer(function RemoteSurfacesList({
 						</Button>
 						<CreateCollectionButton />
 					</div>
-				</div>
+				</PageToolbar>
 
 				<GenericConfirmModal ref={confirmModalRef} />
 			</div>
 
-			<div className="connections-list-table-container scrollable-content">
+			<div className="connections-list-table-container scrollable-content mt-2">
 				<PanelCollapseHelperProvider
 					storageId="connection-collections"
 					knownPanelIds={surfaces.allOutboundSurfaceCollectionIds}

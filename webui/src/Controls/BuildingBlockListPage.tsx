@@ -20,6 +20,7 @@ import { activePageIdForPath, BUILDING_BLOCKS_SECTION } from '~/Layout/navRegist
 import type { PageEmptyStateProps } from '~/Layout/PageEmptyState.js'
 import { PageHeader } from '~/Layout/PageHeader.js'
 import { PageTabs } from '~/Layout/PageTabs.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { PanelHeader } from '~/Layout/PanelHeader.js'
 import { CloseButton } from '~/Layout/PanelIcons.js'
 import { SplitPanels } from '~/Layout/SplitPanels.js'
@@ -164,7 +165,7 @@ export const BuildingBlockListPage = observer(function BuildingBlockListPage({
 			<SplitPanels.Root showing={selectedId ? 'secondary' : 'primary'} resize={{ storageKey: kind.id }} empty={empty}>
 				<SplitPanels.Primary>
 					<div className="flex flex-col h-full min-h-0 gap-2">
-						<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg flex flex-col gap-2.5 shrink-0">
+						<PageToolbar>
 							<div className="flex flex-wrap items-center gap-2">
 								<Button color="primary" onClick={addNew} size="sm">
 									<FontAwesomeIcon icon={faAdd} className="me-1.5" /> Add {kind.nounTitle}
@@ -180,7 +181,7 @@ export const BuildingBlockListPage = observer(function BuildingBlockListPage({
 								setFilter={setFilter}
 								className="w-full h-9"
 							/>
-						</div>
+						</PageToolbar>
 
 						<div className="flex-1 min-h-0 scrollable-content list-card">
 							<PanelCollapseHelperProvider

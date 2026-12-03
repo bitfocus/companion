@@ -4,6 +4,7 @@ import { Outlet, useMatchRoute } from '@tanstack/react-router'
 import { observer } from 'mobx-react-lite'
 import { LinkButton } from '~/Components/Button.js'
 import { PageHeader } from '~/Layout/PageHeader.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { SplitPanels } from '~/Layout/SplitPanels.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import { AddTransportModal } from './AddTransportModal.js'
@@ -31,7 +32,7 @@ export const LinkTransportsPage = observer(function LinkTransportsPage(): React.
 				<SplitPanels.Primary>
 					<MyErrorBoundary>
 						<div className="flex flex-col h-full min-h-0 gap-2">
-							<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg flex flex-col gap-2.5 shrink-0">
+							<PageToolbar>
 								<p className="text-xs text-muted mb-0">
 									Transports are how this installation reaches the others. An installation reachable on more than one of
 									them keeps working if one fails.
@@ -41,7 +42,7 @@ export const LinkTransportsPage = observer(function LinkTransportsPage(): React.
 										<FontAwesomeIcon icon={faPlus} className="me-1.5" /> Add Transport
 									</LinkButton>
 								</div>
-							</div>
+							</PageToolbar>
 
 							<div className="flex-1 min-h-0 scrollable-content list-card">
 								<TransportsList selectedTransportId={selectedTransportId} />

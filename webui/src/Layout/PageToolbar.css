@@ -1,0 +1,12 @@
+/* The toolbar card above a list page's list (Layout/PageToolbar.tsx). */
+
+.page-toolbar {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	gap: 0.625rem;
+	padding: 0.75rem;
+	border: 1px solid color-mix(in oklab, var(--color-border) 70%, transparent);
+	border-radius: 0.5rem;
+	background: color-mix(in oklab, var(--color-surface-muted) 50%, transparent);
+}
