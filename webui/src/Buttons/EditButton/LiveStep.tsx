@@ -1,5 +1,6 @@
 import { GetStepIds } from '@companion-app/shared/Controls.js'
 import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
+import { StatusBadge } from '~/Components/StatusBadge.js'
 
 /** Marks the step a button is on, wherever its steps are shown */
 export function LiveStepDot({ pulse }: { pulse: boolean }): React.JSX.Element {
@@ -28,12 +29,16 @@ export function LiveStepLabel({ steps, currentStepId }: LiveStepLabelProps): Rea
 	if (index === -1) return null
 
 	const name = steps[currentStepId]?.options.name
-	const position = `${index + 1} of ${stepIds.length}`
+	const position = `${index + 1}/${stepIds.length}`
 
 	return (
-		<span className="edit-button-summary-step">
-			<LiveStepDot pulse={false} />
-			{name ? `${name} · step ${position}` : `Step ${position}`}
-		</span>
+		<StatusBadge
+			tone="good"
+			indicator={<LiveStepDot pulse={false} />}
+			title={`Live step: ${name ? `${name}, ` : ''}step ${index + 1} of ${stepIds.length}`}
+			className="edit-button-summary-step"
+		>
+			<span className="edit-button-summary-step-label">{name ? `${name} · ${position}` : `Step ${position}`}</span>
+		</StatusBadge>
 	)
 }
