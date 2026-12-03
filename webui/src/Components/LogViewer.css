@@ -38,6 +38,13 @@
 		--log-line-fill: var(--color-tone-warning-fill);
 	}
 
+	/* Sized to the longest source in the list (--log-source-width, set by VirtualLogList), so every source shows in
+	   full and the messages line up. A source too long for a third of the row wraps rather than being cut */
+	.log-line-source {
+		flex: 0 0 min(var(--log-source-width), 33%);
+		overflow-wrap: anywhere;
+	}
+
 	.log-level-badge {
 		flex-shrink: 0;
 		padding: 0.125rem 0.375rem;

@@ -2,7 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import classNames from 'classnames'
 import dayjs from 'dayjs'
 import { Info } from 'lucide-react'
-import { memo, useEffect, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { useStickyScroll } from '~/Hooks/useStickyScroll.js'
 import './LogViewer.css'
 
@@ -96,10 +96,7 @@ export const LogLine = memo(function LogLine({
 			</div>
 
 			{line.source || alwaysReserveSource ? (
-				<span
-					className={classNames('font-semibold text-body shrink-0 truncate select-none', sourceClassName)}
-					title={line.source ?? undefined}
-				>
+				<span className={classNames('log-line-source font-semibold text-body select-none', sourceClassName)}>
 					{line.source}
 				</span>
 			) : null}
@@ -111,7 +108,7 @@ export const LogLine = memo(function LogLine({
 	)
 })
 
-export interface VirtualLogListProps<TLine> {
+export interface VirtualLogListProps<TLine extends LogViewerLine> {
 	lines: readonly TLine[]
 	/** Rendered above the lines as row 0 — the "older logs are on disk" notice. */
 	header: React.ReactNode
@@ -127,7 +124,7 @@ export interface VirtualLogListProps<TLine> {
  * The virtualized, sticky-scrolling list both log viewers are built on. Row 0 is the header notice;
  * every other row is one line.
  */
-export function VirtualLogList<TLine>({
+export function VirtualLogList<TLine extends LogViewerLine>({
 	lines,
 	header,
 	renderLine,
@@ -156,8 +153,25 @@ export function VirtualLogList<TLine>({
 
 	const items = virtualizer.getVirtualItems()
 
+	// Rows are rendered separately, so share one source column width between them: the longest source seen, in
+	// characters of the monospace font. It only grows, so the column doesn't jump as old lines scroll away
+	const widestSourceRef = useRef(0)
+	const widestSource = useMemo(() => {
+		let widest = widestSourceRef.current
+		for (const line of lines) {
+			if (line.source && line.source.length > widest) widest = line.source.length
+		}
+		widestSourceRef.current = widest
+		return widest
+	}, [lines])
+
 	return (
-		<div ref={parentRef} className={classNames('log-viewer', className)} onScroll={onScroll}>
+		<div
+			ref={parentRef}
+			className={classNames('log-viewer', className)}
+			style={{ '--log-source-width': `${widestSource}ch` } as React.CSSProperties}
+			onScroll={onScroll}
+		>
 			<div style={{ height: virtualizer.getTotalSize(), width: '100%', position: 'relative' }}>
 				<div
 					style={{

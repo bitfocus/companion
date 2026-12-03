@@ -306,7 +306,7 @@ function LogPanelContents({ linesBuffer, config, searchQuery }: LogPanelContents
 					line={line}
 					timeFormat="HH:mm:ss.SSS"
 					timeClassName=""
-					sourceClassName="log-source-cell text-2xs pt-0.5"
+					sourceClassName="text-2xs pt-0.5"
 					alwaysReserveSource={false}
 				/>
 			)}

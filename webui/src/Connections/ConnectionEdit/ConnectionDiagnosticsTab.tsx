@@ -153,7 +153,7 @@ function ConnectionRecentLog({ connectionId }: { connectionId: string }) {
 							line={line}
 							timeFormat="HH:mm:ss"
 							timeClassName=""
-							sourceClassName="log-source-cell text-2xs pt-0.5"
+							sourceClassName="text-2xs pt-0.5"
 							alwaysReserveSource={false}
 						/>
 					)}
