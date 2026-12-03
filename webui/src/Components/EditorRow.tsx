@@ -75,40 +75,73 @@ interface BadgeProps {
 	children: string
 }
 
-/** A badge at the start of a header, such as the connection of an action */
+/** A tag at the start of a header, such as the type of an input field */
 function Badge({ children }: BadgeProps): React.JSX.Element {
 	return (
 		<span
-			className="px-1.5 py-0.5 rounded text-3xs font-semibold tracking-wide uppercase bg-primary/10 text-primary border border-primary/20 shrink-0 truncate cell-connection-label"
+			className="px-1.5 py-0.5 rounded text-3xs font-semibold tracking-wide uppercase bg-primary/10 text-primary border border-primary/20 shrink-0 truncate"
 			title={children}
 		>
 			{children}
+		</span>
+	)
+}
+
+/** What a row belongs to, such as the connection of an action, shown in front of its name as `parent › name` */
+export interface EditorRowParent {
+	label: string
+	/** Shown before the label, such as the connection's status */
+	indicator: React.ReactNode
+}
+
+interface PathLineProps {
+	parent: EditorRowParent | null
+	children: string
+	/** Keep it to one line. The parent keeps up to half of it, so the name is cut short first */
+	singleLine: boolean
+	className: string
+}
+
+/** A row's `parent › name`, which wraps as one piece of text, or is cut short to one line */
+function PathLine({ parent, children, singleLine, className }: PathLineProps): React.JSX.Element {
+	return (
+		<span
+			className={classNames(className, singleLine ? 'flex items-baseline min-w-0' : 'whitespace-normal break-words')}
+			title={parent ? `${parent.label} › ${children}` : children}
+		>
+			{parent && (
+				<>
+					<span className={classNames('font-medium text-muted', { 'shrink-0 max-w-1/2 truncate': singleLine })}>
+						{parent.indicator}
+						{parent.label}
+					</span>
+					<span className="mx-1 shrink-0 text-muted" aria-hidden="true">
+						›
+					</span>
+				</>
+			)}
+			<span className={classNames({ 'min-w-0 truncate': singleLine })}>{children}</span>
 		</span>
 	)
 }
 
 interface TitleProps {
 	children: string
+	/** What the row belongs to, or null for none */
+	parent: EditorRowParent | null
 	/** A collapsed row is kept to one line */
 	isCollapsed: boolean
 }
 
 /** The name of what a row is */
-function Title({ children, isCollapsed }: TitleProps): React.JSX.Element {
+function Title({ children, parent, isCollapsed }: TitleProps): React.JSX.Element {
 	return (
-		<span
-			className={classNames('font-semibold text-xs text-body leading-tight', {
-				truncate: isCollapsed,
-				'whitespace-normal break-words': !isCollapsed,
-			})}
-			title={children}
-		>
+		<PathLine parent={parent} singleLine={isCollapsed} className="font-semibold text-xs text-body leading-tight">
 			{children}
-		</span>
+		</PathLine>
 	)
 }
 
-/** Whether the note of a row is being edited, shared by its `Name` and its `ClearNoteButton` */
 export interface NoteEditor {
 	editing: boolean
 	setEditing: (editing: boolean) => void
@@ -135,6 +168,8 @@ export function useNoteEditor(): NoteEditor {
 interface NameProps {
 	/** What the row is */
 	title: string
+	/** What the row belongs to, shown in front of `title`, or null for none */
+	parent: EditorRowParent | null
 	headline: string | undefined
 	/** Change the headline, or null when it can't be changed */
 	setHeadline: ((headline: string) => void) | null
@@ -152,6 +187,7 @@ interface NameProps {
  */
 function Name({
 	title,
+	parent,
 	headline,
 	setHeadline,
 	note,
@@ -160,7 +196,12 @@ function Name({
 	readonly,
 }: NameProps): React.JSX.Element {
 	const editing = note.editing && !isCollapsed && !!setHeadline
-	if (!editing && !headline) return <Title isCollapsed={isCollapsed}>{title}</Title>
+	if (!editing && !headline)
+		return (
+			<Title parent={parent} isCollapsed={isCollapsed}>
+				{title}
+			</Title>
+		)
 
 	const wrapClass = isCollapsed ? 'truncate' : 'whitespace-normal break-words'
 
@@ -194,9 +235,9 @@ function Name({
 					{headline}
 				</Button>
 			)}
-			<span className={classNames('text-3xs text-muted leading-snug', wrapClass)} title={title}>
+			<PathLine parent={parent} singleLine={isCollapsed} className="text-3xs text-muted leading-snug">
 				{title}
-			</span>
+			</PathLine>
 		</>
 	)
 }
@@ -381,6 +422,7 @@ export const EditorRow = {
 	Header,
 	Badge,
 	Title,
+	PathLine,
 	Name,
 	NoteControls,
 	DuplicateButton,

@@ -259,6 +259,7 @@ const EventEditor = observer(function EventEditor({
 				<div className="flex flex-col flex-1 min-w-0 gap-0.5">
 					<EditorRow.Name
 						title={name}
+						parent={null}
 						headline={headline}
 						setHeadline={service.setHeadline ?? null}
 						note={note}

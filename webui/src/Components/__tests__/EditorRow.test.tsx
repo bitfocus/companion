@@ -61,3 +61,34 @@ describe('EditorRow.NoteControls', () => {
 		expect(screen.getByText('Duplicate')).toBeInTheDocument()
 	})
 })
+
+function TestName({ headline }: { headline: string | undefined }) {
+	const note = useNoteEditor()
+	return (
+		<EditorRow.Name
+			title="Animate In"
+			parent={{ label: 'Singular Live', indicator: null }}
+			headline={headline}
+			setHeadline={vi.fn()}
+			note={note}
+			placeholder="Add a note"
+			isCollapsed={false}
+			readonly={false}
+		/>
+	)
+}
+
+describe('EditorRow.Name', () => {
+	it('shows the parent in front of the name, as one path', () => {
+		render(<TestName headline={undefined} />)
+
+		expect(screen.getByTitle('Singular Live › Animate In')).toHaveTextContent('Singular Live›Animate In')
+	})
+
+	it('keeps the path under a note', () => {
+		render(<TestName headline="Fade in the lower third" />)
+
+		expect(screen.getByText('Fade in the lower third')).not.toHaveTextContent('Singular Live')
+		expect(screen.getByTitle('Singular Live › Animate In')).toBeInTheDocument()
+	})
+})
