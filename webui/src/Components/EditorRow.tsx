@@ -288,6 +288,48 @@ function RemoveButton({ itemLabel, disabled, onClick }: ControlButtonProps): Rea
 	)
 }
 
+interface NoteControlsProps {
+	/** What the row is, such as `action`, for the titles */
+	itemLabel: string
+	note: NoteEditor
+	headline: string | undefined
+	/** Change the headline, or null when it can't be changed */
+	setHeadline: ((headline: string) => void) | null
+	isCollapsed: boolean
+	readonly: boolean
+	/** The row's other controls, hidden while the note is edited so its field has the header's width */
+	children: React.ReactNode
+}
+
+/** The header controls of a row with a note: the note's button, then the row's other controls */
+function NoteControls({
+	itemLabel,
+	note,
+	headline,
+	setHeadline,
+	isCollapsed,
+	readonly,
+	children,
+}: NoteControlsProps): React.JSX.Element {
+	if (setHeadline && !isCollapsed && note.editing) {
+		return <ClearNoteButton note={note} setHeadline={setHeadline} disabled={readonly || !headline} />
+	}
+
+	return (
+		<>
+			{setHeadline && !isCollapsed && (
+				<NoteButton
+					itemLabel={itemLabel}
+					hasNote={!!headline}
+					disabled={readonly}
+					onClick={() => note.setEditing(true)}
+				/>
+			)}
+			{children}
+		</>
+	)
+}
+
 interface EnabledSwitchProps {
 	itemLabel: string
 	enabled: boolean
@@ -340,8 +382,7 @@ export const EditorRow = {
 	Badge,
 	Title,
 	Name,
-	NoteButton,
-	ClearNoteButton,
+	NoteControls,
 	DuplicateButton,
 	RemoveButton,
 	EnabledSwitch,

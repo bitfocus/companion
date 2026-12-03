@@ -29,25 +29,21 @@ function ExampleRow({ badge, title, initialHeadline, canCollapse, readonly }: Ex
 				<EditorRow.Header
 					onToggleCollapsed={canCollapse ? toggleCollapsed : null}
 					controls={
-						<>
-							{!note.editing && !collapsed && (
-								<EditorRow.NoteButton
-									itemLabel="action"
-									hasNote={!!headline}
-									disabled={readonly}
-									onClick={() => note.setEditing(true)}
-								/>
-							)}
-							{note.editing && !collapsed && (
-								<EditorRow.ClearNoteButton note={note} setHeadline={setHeadline} disabled={readonly || !headline} />
-							)}
+						<EditorRow.NoteControls
+							itemLabel="action"
+							note={note}
+							headline={headline}
+							setHeadline={setHeadline}
+							isCollapsed={collapsed}
+							readonly={readonly}
+						>
 							<EditorRow.DuplicateButton itemLabel="action" disabled={readonly} onClick={() => {}} />
 							<EditorRow.RemoveButton itemLabel="action" disabled={readonly} onClick={() => {}} />
 							<EditorRow.EnabledSwitch itemLabel="action" enabled={enabled} setEnabled={setEnabled} />
 							{canCollapse && (
 								<EditorRow.CollapseButton itemLabel="action" isCollapsed={collapsed} onClick={toggleCollapsed} />
 							)}
-						</>
+						</EditorRow.NoteControls>
 					}
 				>
 					{badge && <EditorRow.Badge>{badge}</EditorRow.Badge>}

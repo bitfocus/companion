@@ -206,10 +206,8 @@ const EventEditor = observer(function EventEditor({
 	const name = eventSpec ? eventSpec.name : `${event.type} (undefined)`
 	const hasDetails = !!eventSpec?.description?.trim() || !!eventSpec?.options.length
 
-	const canSetHeadline = !!service.setHeadline
 	const headline = event.headline
 	const note = useNoteEditor()
-	const doEditHeadline = useCallback(() => note.setEditing(true), [note])
 
 	const doCollapse = useCallback(() => {
 		note.setEditing(false)
@@ -235,13 +233,14 @@ const EventEditor = observer(function EventEditor({
 			<EditorRow.Header
 				onToggleCollapsed={hasDetails ? (isCollapsed ? doExpand : doCollapse) : null}
 				controls={
-					<>
-						{canSetHeadline && !note.editing && !isCollapsed && (
-							<EditorRow.NoteButton itemLabel="event" hasNote={!!headline} disabled={false} onClick={doEditHeadline} />
-						)}
-						{note.editing && !isCollapsed && service.setHeadline && (
-							<EditorRow.ClearNoteButton note={note} setHeadline={service.setHeadline} disabled={!headline} />
-						)}
+					<EditorRow.NoteControls
+						itemLabel="event"
+						note={note}
+						headline={headline}
+						setHeadline={service.setHeadline ?? null}
+						isCollapsed={isCollapsed}
+						readonly={false}
+					>
 						<EditorRow.DuplicateButton itemLabel="event" disabled={false} onClick={service.performDuplicate} />
 						<EditorRow.RemoveButton itemLabel="event" disabled={false} onClick={service.performDelete} />
 						{!!service.setEnabled && (
@@ -254,7 +253,7 @@ const EventEditor = observer(function EventEditor({
 								onClick={isCollapsed ? doExpand : doCollapse}
 							/>
 						)}
-					</>
+					</EditorRow.NoteControls>
 				}
 			>
 				<div className="flex flex-col flex-1 min-w-0 gap-0.5">

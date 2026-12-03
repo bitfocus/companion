@@ -42,7 +42,6 @@ export const EntityRowHeader = observer(function EntityRowHeader({
 	localVariablesStore,
 	localVariablePrefix,
 }: EntityCellControlProps) {
-	const canSetHeadline = !!service.setHeadline
 	const note = useNoteEditor()
 
 	const toggleCollapse = useCallback(() => {
@@ -81,22 +80,14 @@ export const EntityRowHeader = observer(function EntityRowHeader({
 		<EditorRow.Header
 			onToggleCollapsed={canCollapse ? toggleCollapse : null}
 			controls={
-				<>
-					{canSetHeadline && !note.editing && !isPanelCollapsed && (
-						<EditorRow.NoteButton
-							itemLabel={entityTypeLabel}
-							hasNote={!!entity.headline}
-							disabled={readonly}
-							onClick={() => note.setEditing(true)}
-						/>
-					)}
-					{note.editing && !isPanelCollapsed && service.setHeadline && (
-						<EditorRow.ClearNoteButton
-							note={note}
-							setHeadline={service.setHeadline}
-							disabled={readonly || !entity.headline}
-						/>
-					)}
+				<EditorRow.NoteControls
+					itemLabel={entityTypeLabel}
+					note={note}
+					headline={entity.headline}
+					setHeadline={service.setHeadline ?? null}
+					isCollapsed={isPanelCollapsed}
+					readonly={readonly}
+				>
 					{entityDefinition?.hasLearn && !!service.performLearn && (
 						<LearnButton
 							id={entity.id}
@@ -125,7 +116,7 @@ export const EntityRowHeader = observer(function EntityRowHeader({
 							onClick={toggleCollapse}
 						/>
 					)}
-				</>
+				</EditorRow.NoteControls>
 			}
 		>
 			{connectionLabel && <EditorRow.Badge>{connectionLabel}</EditorRow.Badge>}
