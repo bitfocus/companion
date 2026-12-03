@@ -10,6 +10,7 @@ const meta = {
 		id: 'my-learn-id',
 		doLearn: () => console.log('learn triggered'),
 		doCancel: () => console.log('cancel triggered'),
+		disabled: false,
 	},
 } satisfies Meta<typeof LearnButton>
 

@@ -5,6 +5,7 @@ import { useCallback } from 'react'
 import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { EntityModelType, type EntityOwner, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import { EditorRow, useNoteEditor } from '~/Components/EditorRow.js'
+import { LearnButton } from '~/Components/LearnButton.js'
 import { VariableValueDisplayPopover } from '~/Components/VariableValueDisplay.js'
 import type { IEntityEditorActionService } from '~/Services/Controls/ControlEntitiesService.js'
 import type { LocalVariablesStore } from '../LocalVariablesStore.js'
@@ -94,6 +95,14 @@ export const EntityRowHeader = observer(function EntityRowHeader({
 							note={note}
 							setHeadline={service.setHeadline}
 							disabled={readonly || !entity.headline}
+						/>
+					)}
+					{entityDefinition?.hasLearn && !!service.performLearn && (
+						<LearnButton
+							id={entity.id}
+							doLearn={service.performLearn}
+							doCancel={service.cancelLearn}
+							disabled={readonly}
 						/>
 					)}
 					<EditorRow.DuplicateButton
