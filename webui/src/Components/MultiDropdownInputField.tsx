@@ -22,6 +22,8 @@ import { useRegex } from './useRegex.js'
 
 interface MultiDropdownInputFieldProps {
 	htmlName: string | undefined
+	/** Shown while nothing is selected, or null for none */
+	placeholder: string | null
 	className?: string
 	choices: DropdownChoicesOrGroups
 	allowCustom?: boolean
@@ -52,6 +54,7 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 	checkValid,
 	disabled,
 	onBlur,
+	placeholder,
 }: MultiDropdownInputFieldProps) {
 	if (value === undefined) value = []
 
@@ -185,6 +188,7 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 						// Both, so that a label for it names and focuses the input
 						id={htmlName}
 						name={htmlName}
+						placeholder={currentValue.length === 0 ? (placeholder ?? undefined) : undefined}
 						onBlur={onBlur}
 						aria-invalid={isInvalid}
 					/>

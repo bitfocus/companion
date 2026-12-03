@@ -214,6 +214,7 @@ const InternalConnectionIdDropdown = observer(function InternalConnectionIdDropd
 		return (
 			<MultiDropdownInputField
 				htmlName={id}
+				placeholder={null}
 				disabled={disabled}
 				value={optionValueAsChoiceIds(value)}
 				choices={choices}
@@ -341,6 +342,7 @@ export const InternalPageIdDropdown = observer(function InternalPageDropdown({
 		return (
 			<MultiDropdownInputField
 				htmlName={id}
+				placeholder={null}
 				disabled={disabled}
 				value={optionValueAsChoiceIds(value)}
 				choices={choices}

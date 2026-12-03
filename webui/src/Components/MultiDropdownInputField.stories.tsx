@@ -23,6 +23,7 @@ const meta = {
 	decorators: [withPortal],
 	args: {
 		htmlName: undefined,
+		placeholder: null,
 		choices,
 		value: ['mon'],
 		setValue: () => {},
@@ -66,6 +67,10 @@ export const WithValidation: Story = {
 
 export const Disabled: Story = {
 	args: { disabled: true, value: ['mon', 'wed'] },
+}
+
+export const Placeholder: Story = {
+	args: { value: [], placeholder: 'Choose some days…' },
 }
 
 const tenThousandChoices = Array.from({ length: 10000 }, (_, i) => ({ id: `item-${i}`, label: `Item ${i}` }))

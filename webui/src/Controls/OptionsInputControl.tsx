@@ -139,6 +139,7 @@ export const OptionsInputControl = observer(function OptionsInputControl({
 			return (
 				<MultiDropdownInputField
 					htmlName={inputId}
+					placeholder={null}
 					value={optionValueAsChoiceIds(value)}
 					choices={option.choices}
 					allowCustom={option.allowCustom}

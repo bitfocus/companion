@@ -2,18 +2,17 @@ import { useSubscription } from '@trpc/tanstack-react-query'
 import './Recorder.css'
 import { faVideoCamera } from '@fortawesome/free-solid-svg-icons'
 import { observer } from 'mobx-react-lite'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useId, useMemo, useRef } from 'react'
 import type { RecordSessionUpdate } from '@companion-app/shared/Model/ActionRecorderModel.js'
 import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper.js'
 import { PageHeader } from '~/Layout/PageHeader.js'
 import { PanelEmptyState } from '~/Layout/PanelEmptyState.js'
-import { SplitPanels } from '~/Layout/SplitPanels.js'
 import { trpc } from '~/Resources/TRPC.js'
 import { useComputed } from '~/Resources/util.js'
-import { RecorderSession } from './RecorderSession.js'
+import { RecorderClearActionsButton, RecorderSession } from './RecorderSession.js'
 import { RecorderSessionFinishModal } from './RecorderSessionFinishModal.js'
-import { RecorderSessionActions, RecorderSessionHeading } from './RecorderSessionHeading.js'
+import { RecorderToolbar } from './RecorderToolbar.js'
 import { ActionRecorderSessionStore } from './SessionStore.js'
 
 export const ActionRecorder = observer(function ActionRecorder(): React.JSX.Element {
@@ -57,6 +56,8 @@ export const ActionRecorder = observer(function ActionRecorder(): React.JSX.Elem
 		sessionsStore.isFinishing = true
 	}, [sessionsStore])
 
+	const actionsHeadingId = useId()
+
 	const actionIds = useComputed(
 		() => sessionsStore.selectedSessionInfo?.actions?.map((a) => a.id) ?? [],
 		[sessionsStore]
@@ -76,69 +77,46 @@ export const ActionRecorder = observer(function ActionRecorder(): React.JSX.Elem
 				''
 			)}
 
-			<PageHeader icon={faVideoCamera} title="Action Recorder" />
+			<PageHeader
+				icon={faVideoCamera}
+				title="Action Recorder"
+				helpAction="/user-guide/config/buttons/action-recorder"
+			/>
 
-			<SplitPanels.Root
-				empty={null}
-				showing={null}
-				className="action-recorder-split"
-				resize={{ storageKey: 'action-recorder', minPrimaryPx: 320, defaultPrimaryPercent: 35 }}
-			>
-				<SplitPanels.Primary className="recorder-setup">
-					<p className="recorder-page-intro">
-						Capture actions from supported connections, review them, then save them to a button or trigger.
-					</p>
+			{sessionsStore.selectedSessionInfo && (
+				<RecorderToolbar
+					confirmRef={confirmRef}
+					sessionInfo={sessionsStore.selectedSessionInfo}
+					doFinish={openFinishingModal}
+				/>
+			)}
 
-					<div className="action-recorder-session-heading">
-						{sessionsStore.selectedSessionInfo && (
-							<RecorderSessionHeading confirmRef={confirmRef} sessionInfo={sessionsStore.selectedSessionInfo} />
-						)}
-					</div>
-
-					<section className="recorder-guide">
-						<h2>Recording a sequence</h2>
-						<ol>
-							<li>Choose the connections you want to record.</li>
-							<li>Start recording and operate the connected devices or software.</li>
-							<li>Pause to review, edit, or reorder the captured actions.</li>
-							<li>Finish to save the sequence to a button or trigger.</li>
-						</ol>
-						<p>Only connections that support action recording appear in the list.</p>
-					</section>
-				</SplitPanels.Primary>
-
-				<SplitPanels.Secondary>
-					<div className="secondary-panel-simple">
-						{selectedSessionId ? (
-							<>
-								<div className="secondary-panel-simple-header panel-header-compact">
-									<div className="recorder-actions-title">
-										<h4 className="panel-title">Recorded actions</h4>
-										<span>{actionIds.length}</span>
-									</div>
-									{sessionsStore.selectedSessionInfo && (
-										<RecorderSessionActions
-											sessionInfo={sessionsStore.selectedSessionInfo}
-											doFinish={openFinishingModal}
-										/>
-									)}
-								</div>
-								<div className="secondary-panel-simple-body">
-									<PanelCollapseHelperProvider storageId="action_recorder" knownPanelIds={actionIds}>
-										<RecorderSession sessionId={selectedSessionId} sessionInfo={sessionsStore.selectedSessionInfo} />
-									</PanelCollapseHelperProvider>
-								</div>
-							</>
-						) : (
-							<PanelEmptyState
-								icon={faVideoCamera}
-								title="No recording session"
-								description="A recording session will appear here once Companion has started one."
-							/>
-						)}
-					</div>
-				</SplitPanels.Secondary>
-			</SplitPanels.Root>
+			<section className="recorder-actions-card list-card" aria-labelledby={actionsHeadingId}>
+				{selectedSessionId ? (
+					<>
+						<div className="recorder-actions-header">
+							<h2 id={actionsHeadingId} className="recorder-actions-title">
+								Recorded actions
+								<span className="recorder-actions-count">{actionIds.length}</span>
+							</h2>
+							{sessionsStore.selectedSessionInfo && (
+								<RecorderClearActionsButton sessionInfo={sessionsStore.selectedSessionInfo} />
+							)}
+						</div>
+						<div className="recorder-actions-body page-scroll">
+							<PanelCollapseHelperProvider storageId="action_recorder" knownPanelIds={actionIds}>
+								<RecorderSession sessionId={selectedSessionId} sessionInfo={sessionsStore.selectedSessionInfo} />
+							</PanelCollapseHelperProvider>
+						</div>
+					</>
+				) : (
+					<PanelEmptyState
+						icon={faVideoCamera}
+						title="No recording session"
+						description="A recording session will appear here once Companion has started one."
+					/>
+				)}
+			</section>
 		</div>
 	)
 })
