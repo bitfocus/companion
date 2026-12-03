@@ -263,7 +263,7 @@ const EventEditor = observer(function EventEditor({
 						headline={headline}
 						setHeadline={service.setHeadline ?? null}
 						note={note}
-						placeholder="Describe the intent of the event"
+						placeholder="Add a note"
 						isCollapsed={isCollapsed}
 						readonly={false}
 					/>

@@ -130,6 +130,19 @@ label.disabled {
 	}
 }
 
+/* A compact input, for editing a line of small text in place (e.g. a row's note) without the row growing */
+.form-input.form-input-sm {
+	padding: 0.125rem 0.375rem;
+	font-size: 0.75rem;
+	line-height: 1.25;
+	border-radius: 0.25rem;
+
+	/* The full-size ring would dwarf the field */
+	&:focus-visible {
+		box-shadow: 0 0 0 0.125rem var(--color-focus-ring);
+	}
+}
+
 /* HACK: stopgap for the legacy .input-group until its remaining consumers move to .input-group2 */
 .input-group {
 	flex-wrap: nowrap;

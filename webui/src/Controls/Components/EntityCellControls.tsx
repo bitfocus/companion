@@ -151,7 +151,7 @@ export const EntityRowHeader = observer(function EntityRowHeader({
 						headline={entity.headline}
 						setHeadline={service.setHeadline ?? null}
 						note={note}
-						placeholder={`Describe the intent of the ${entityTypeLabel}`}
+						placeholder="Add a note"
 						isCollapsed={isPanelCollapsed}
 						readonly={readonly}
 					/>

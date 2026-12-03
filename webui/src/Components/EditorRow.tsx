@@ -167,9 +167,10 @@ function Name({
 	return (
 		<>
 			{editing ? (
-				<div ref={note.inputRef} className="px-0.5 py-0.5" onBlur={note.onBlur}>
+				<div ref={note.inputRef} onBlur={note.onBlur}>
 					<TextInputFieldSimple
 						id={undefined}
+						className="form-input-sm font-semibold"
 						value={headline ?? ''}
 						placeholder={placeholder}
 						setValue={setHeadline}

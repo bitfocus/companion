@@ -57,7 +57,7 @@ function ExampleRow({ badge, title, initialHeadline, canCollapse, readonly }: Ex
 							headline={headline}
 							setHeadline={setHeadline}
 							note={note}
-							placeholder="Describe the intent of the action"
+							placeholder="Add a note"
 							isCollapsed={collapsed}
 							readonly={readonly}
 						/>
