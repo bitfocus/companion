@@ -11,6 +11,7 @@ import {
 	MAX_LINE_LENGTH,
 	parseLineParameters,
 	parseSatelliteBitmapFormat,
+	parseSatelliteControlEvents,
 	parseSatelliteVariableEncoding,
 	parseStringParamWithBooleanFallback,
 	SATELLITE_BITMAP_FORMATS,
@@ -237,8 +238,7 @@ export class ServiceSatelliteApi {
 			params.PINCODE_LOCK !== undefined && (params.PINCODE_LOCK === 'FULL' || params.PINCODE_LOCK === 'PARTIAL')
 		const canChangePage =
 			typeof params.CAN_CHANGE_PAGE === 'string' && params.CAN_CHANGE_PAGE ? params.CAN_CHANGE_PAGE : undefined
-		const advertisedControlEvents = typeof params.CONTROL_EVENTS === 'string' ? params.CONTROL_EVENTS.split(',') : []
-		const controlEvents = advertisedControlEvents.filter((event) => event === 'press' || event === 'hold')
+		const controlEvents = parseSatelliteControlEvents(params.CONTROL_EVENTS)
 
 		let transferVariables: SatelliteTransferableValue[]
 		try {

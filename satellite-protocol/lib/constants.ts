@@ -80,3 +80,15 @@ export type SatelliteVariableEncoding = 'string' | 'json'
  * The variable value encodings defined by the protocol
  */
 export const SATELLITE_VARIABLE_ENCODINGS: readonly SatelliteVariableEncoding[] = ['string', 'json']
+
+/**
+ * Events on a control which Companion can tell a client about with CONTROL-EVENT, if the client asked for them
+ * with CONTROL_EVENTS on ADD-DEVICE.
+ * `press` is when a press or release action group ran, `hold` is when a run-while-held action group fired.
+ */
+export type SatelliteControlEvent = 'press' | 'hold'
+
+/**
+ * The control events defined by the protocol
+ */
+export const SATELLITE_CONTROL_EVENTS: readonly SatelliteControlEvent[] = ['press', 'hold']
