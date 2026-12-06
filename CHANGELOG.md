@@ -1,5 +1,20 @@
 # Bitfocus Companion
 
+## Companion v5.1.4 - Release Notes
+
+### 🐞 BUG FIXES
+
+- a button whose drawing stalls the renderer is shown as a placeholder, rather than eventually stopping all drawing, and is logged so the cause can be found
+- expressions for an action's stored result or a feedback's inversion take effect from startup, rather than only once edited
+- fix several cases where modules were left with missing or stale action and feedback subscriptions (actions inside logic groups, disabled entities, preset buttons, imports)
+- settle a chain of computed local variables before the next action runs (#4595)
+- PIN lockout keys drawing tiny, or blank on some Windows machines
+- handle the companion cloud service being shut down gracefully
+- log mDNS errors rather than letting them become uncaught exceptions
+- REST config-fields endpoint failing for modules with loosely typed fields (#4626)
+- tablet page height on mobile (#4602)
+- prevent moving an action or feedback to or from the internal connection, which left it broken
+
 ## Companion v5.1.3 - Release Notes
 
 ### 🐞 BUG FIXES
