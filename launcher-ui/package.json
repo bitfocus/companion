@@ -1,6 +1,6 @@
 {
   "name": "@companion-app/launcher-ui",
-  "version": "5.1.3",
+  "version": "5.1.4",
   "private": true,
   "type": "module",
   "dependencies": {
