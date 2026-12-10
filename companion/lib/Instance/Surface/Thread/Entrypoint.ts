@@ -8,7 +8,7 @@ import {
 	registerLoggingSink,
 	type SurfaceModuleManifest,
 } from '@companion-surface/host'
-import { connectDataChannel } from '../../Common/DataChannelClient.js'
+import { connectDataChannel, exitAfterFlush } from '../../Common/DataChannelClient.js'
 import { FramedChannel } from '../../Common/FramedMessageChannel.js'
 import type { CheckDeviceInfo, HostToSurfaceModuleEvents, SurfaceModuleToHostEvents } from '../IpcTypes.js'
 import { translateSurfaceConfigFields } from './ConfigFields.js'
@@ -280,6 +280,6 @@ ipcWrapper
 	.catch((err: unknown) => {
 		logger.error(`Module registration failed: ${stringifyError(err)}`)
 
-		// Kill the process
-		process.exit(11)
+		// Kill the process, once the error above has reached the host
+		exitAfterFlush(channel, 11)
 	})

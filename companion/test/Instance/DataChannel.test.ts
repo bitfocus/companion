@@ -215,6 +215,34 @@ describe('DataChannelServer', () => {
 		laterSocket.destroy()
 	})
 
+	test('delivers everything still queued before ending', async () => {
+		const server = await createServer()
+
+		const hostReceived: unknown[] = []
+		new HostFramedTransport(
+			server,
+			(msg) => hostReceived.push(msg),
+			() => undefined
+		)
+
+		server.expectConnection()
+		const childSocket = await connectDataChannel(server.socketPath)
+		const childChannel = new FramedChannel(childSocket, () => undefined)
+
+		// Far more than the socket buffers, so most of it is still in the channel's own queue when ending
+		const payload = 'x'.repeat(64 * 1024)
+		for (let i = 0; i < 100; i++) childChannel.send({ i, payload })
+		childChannel.send({ name: 'last words' })
+
+		await childChannel.end()
+		expect(childSocket.writableFinished).toBe(true)
+
+		await waitFor(() => hostReceived.length === 101)
+		expect(hostReceived[100]).toEqual({ name: 'last words' })
+
+		childSocket.destroy()
+	})
+
 	test('drops the live socket and stops listening on close', async () => {
 		const server = await createServer()
 		const transport = new HostFramedTransport(

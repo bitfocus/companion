@@ -7,6 +7,7 @@
  * rebinds a fresh FramedChannel on each DataChannelServer 'connect'.
  */
 
+import { once } from 'node:events'
 import type { Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { DataChannelServer } from './DataChannelServer.js'
@@ -77,6 +78,21 @@ export class FramedChannel {
 	destroy(): void {
 		this.#destroyed = true
 		this.#writeQueue.length = 0
+	}
+
+	/**
+	 * Write out everything still queued, then end the stream. Resolves once the stream has finished, so the
+	 * last messages (eg the log line explaining a fatal error) are not lost to an immediate process exit.
+	 */
+	async end(): Promise<void> {
+		while (!this.#destroyed && this.#writeQueue.length > 0) {
+			await once(this.#stream, 'drain')
+		}
+		if (this.#destroyed) return
+
+		await new Promise<void>((resolve, reject) => {
+			this.#stream.end((err?: Error | null) => (err ? reject(err) : resolve()))
+		})
 	}
 
 	#flush(): void {
