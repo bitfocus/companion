@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, test } from 'vitest'
 import { resolveModuleEntrypoint } from '../../lib/Instance/ProcessManager.js'
 
@@ -100,5 +101,24 @@ describe('resolveModuleEntrypoint', () => {
 			expect(resolved.error).toBeUndefined()
 			expect(loadsUnderSandbox(resolved.entrypoint, grant)).toBe(true)
 		})
+	})
+})
+
+describe('importModuleFromPath', () => {
+	const threadUtil = pathToFileURL(path.join(import.meta.dirname, '../../lib/Instance/Common/ThreadUtil.ts')).href
+
+	// eg a windows profile folder named `#user` (#4637)
+	test.each(['#user', '100%', 'a?b'])('imports from a path containing %s', (dirName) => {
+		const dir = path.join(makeTempDir('companion-import-'), dirName)
+		mkdirSync(dir)
+		const entrypoint = path.join(dir, 'main.mjs')
+		writeFileSync(entrypoint, 'export default 42')
+
+		// In a real node, as the vitest module runner resolves file urls differently
+		const script = `const { importModuleFromPath } = await import(${JSON.stringify(threadUtil)})
+const imported = await importModuleFromPath(${JSON.stringify(entrypoint)})
+process.stdout.write(String(imported.default))`
+		const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' })
+		expect(output).toBe('42')
 	})
 })
