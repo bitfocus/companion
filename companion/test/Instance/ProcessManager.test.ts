@@ -107,8 +107,9 @@ describe('resolveModuleEntrypoint', () => {
 describe('importModuleFromPath', () => {
 	const threadUtil = pathToFileURL(path.join(import.meta.dirname, '../../lib/Instance/Common/ThreadUtil.ts')).href
 
-	// eg a windows profile folder named `#user` (#4637)
-	test.each(['#user', '100%', 'a?b'])('imports from a path containing %s', (dirName) => {
+	// eg a windows profile folder named `#user` (#4637). `?` is not a valid filename character on windows
+	const dirNames = process.platform === 'win32' ? ['#user', '100%'] : ['#user', '100%', 'a?b']
+	test.each(dirNames)('imports from a path containing %s', (dirName) => {
 		const dir = path.join(makeTempDir('companion-import-'), dirName)
 		mkdirSync(dir)
 		const entrypoint = path.join(dir, 'main.mjs')
