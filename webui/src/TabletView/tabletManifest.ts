@@ -66,7 +66,7 @@ export function manifestToDataUrl(manifest: WebAppManifest): string {
  * Point the page's web app manifest at a specific view. Browsers read the manifest when the user
  * chooses 'Add to Home Screen', so setting its start_url keeps the view's query parameters.
  */
-export async function applyTabletManifest(startUrl: URL, doc: Document = document): Promise<void> {
+export async function applyTabletManifest(startUrl: URL, doc: Document): Promise<void> {
 	const baseManifest = await loadBaseManifest()
 	const manifestUrl = new URL(makeAbsolutePath(WEB_MANIFEST_PATH), startUrl.origin)
 	const manifest = buildTabletManifest(baseManifest, startUrl, manifestUrl)

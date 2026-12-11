@@ -63,7 +63,7 @@ describe('tabletManifest', () => {
 
 		const { applyTabletManifest } = await importHelper()
 		const startUrl = new URL('https://companion.example:8000/tablet?pages=69&noconfigure=1')
-		await applyTabletManifest(startUrl)
+		await applyTabletManifest(startUrl, document)
 
 		expect(fetchMock).toHaveBeenCalledWith('/manifest.json')
 		const manifest = decodeManifest(link.href)
@@ -80,10 +80,28 @@ describe('tabletManifest', () => {
 		)
 
 		const { applyTabletManifest } = await importHelper()
-		await applyTabletManifest(new URL('https://companion.example:8000/tablet'))
+		await applyTabletManifest(new URL('https://companion.example:8000/tablet'), document)
 
 		const links = document.querySelectorAll<HTMLLinkElement>('link[rel="manifest"]')
 		expect(links).toHaveLength(1)
 		expect(decodeManifest(links[0].href).start_url).toBe('https://companion.example:8000/tablet')
+	})
+
+	it('points the processed manifest at page 2 when the page loads with ?pages=2', async () => {
+		const fetchMock = vi.fn(async () => ({ ok: true, json: async () => BASE_MANIFEST }))
+		vi.stubGlobal('fetch', fetchMock)
+
+		const link = document.createElement('link')
+		link.rel = 'manifest'
+		link.href = '/manifest.json'
+		document.head.append(link)
+
+		const { applyTabletManifest } = await importHelper()
+		const startUrl = new URL('https://companion.example:8000/tablet?pages=2')
+		await applyTabletManifest(startUrl, document)
+
+		expect(fetchMock).toHaveBeenCalledWith('/manifest.json')
+		const manifest = decodeManifest(link.href)
+		expect(manifest.start_url).toBe('https://companion.example:8000/tablet?pages=2')
 	})
 })

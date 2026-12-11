@@ -69,7 +69,7 @@ export const TabletView = observer(function TabletView() {
 	useEffect(() => {
 		const startUrl = new URL(window.location.href)
 		startUrl.search = queryUrl
-		applyTabletManifest(startUrl).catch((e) => {
+		applyTabletManifest(startUrl, document).catch((e) => {
 			console.warn(`Failed to update web app manifest: ${stringifyError(e)}`)
 		})
 	}, [queryUrl])

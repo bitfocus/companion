@@ -4,8 +4,17 @@ export const Route = createFileRoute('/tablet2.html')({
 	loader: () => {
 		throw redirect({
 			to: '/tablet',
-			// Keep the view configuration (pages, rows, columns, ...) from the old tablet urls
-			search: true,
+			// Keep the view configuration (pages, rows, columns, ...) from the old tablet urls.
+			// Take the first value of any repeated parameter (?pages=1&pages=2 -> ?pages=1) so the
+			// TabletView range parser keeps selecting a single page instead of showing all of them.
+			search: (current) => {
+				const search: Record<string, unknown> = {}
+				const source = (current as Record<string, unknown> | undefined) ?? {}
+				for (const [key, value] of Object.entries(source)) {
+					search[key] = Array.isArray(value) ? value[0] : value
+				}
+				return search
+			},
 		})
 	},
 })
