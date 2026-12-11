@@ -96,8 +96,8 @@ export const PinnedPropertiesEditor = observer(function PinnedPropertiesEditor({
 		>
 			{sections.length === 0 ? (
 				<NonIdealState icon={faThumbtack}>
-					Nothing on this button is pinned. Select an element above and use the <FontAwesomeIcon icon={faThumbtack} />{' '}
-					beside a property to pin it here, where it can be edited without selecting that element first.
+					Nothing here is pinned. Select an element above and use the <FontAwesomeIcon icon={faThumbtack} /> beside a
+					property to pin it here, where it can be edited without selecting that element first.
 				</NonIdealState>
 			) : (
 				<Form row className="gap-2 property-inspector" onSubmit={PreventDefaultHandler}>

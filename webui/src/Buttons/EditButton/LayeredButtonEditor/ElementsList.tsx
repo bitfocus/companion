@@ -22,7 +22,11 @@ import {
 	RemoveElementButton,
 	ToggleVisibilityButton,
 } from './Buttons.js'
-import { getCompositeElementSource, getMissingCompositeElementReason } from './CompositeElementSource.js'
+import {
+	getCompositeElementSource,
+	getCompositeElementWarning,
+	getMissingCompositeElementReason,
+} from './CompositeElementSource.js'
 import { PINNED_PROPERTIES_ENTRY_ID, type LayeredStyleStore } from './StyleStore.js'
 
 const DRAG_ID = 'button-element-item'
@@ -136,10 +140,11 @@ export const ElementsList = observer(function ElementsList({
 
 			const emptyGroupId = parseEmptyGroupDroppableId(target?.id)
 			if (target?.id === ROOT_BOTTOM_DROPPABLE) {
-				// Canvas row - drop at data index 1, just above the locked canvas (skip if already there)
-				if (styleStore.elements[1]?.id === elementId) return
+				// Bottom of the list - drop just above the locked canvas, if there is one (skip if already there)
+				const bottomIndex = styleStore.elements[0]?.type === 'canvas' ? 1 : 0
+				if (styleStore.elements[bottomIndex]?.id === elementId) return
 				parentElementId = null
-				newIndex = 1
+				newIndex = bottomIndex
 				destKey = 'root-bottom'
 			} else if (emptyGroupId !== null) {
 				// Empty group placeholder - drop as its only child
@@ -238,7 +243,7 @@ const ElementsListFooter = observer(function ElementsListFooter({
 					color="secondary"
 					aria-pressed={styleStore.isPinnedViewSelected}
 					onClick={() => styleStore.setSelectedEntryId(PINNED_PROPERTIES_ENTRY_ID)}
-					title="The properties pinned from across this button's elements"
+					title="The properties pinned from across these elements"
 				>
 					<FontAwesomeIcon icon={faThumbtack} className="me-1" fixedWidth />
 					Pinned
@@ -294,6 +299,8 @@ const ElementListItem = observer(function ElementListItem({
 	const { compositeElementDefinitions, connections } = useContext(RootAppStoreContext)
 	const missingReason = getMissingCompositeElementReason(element, compositeElementDefinitions, connections)
 	const compositeSource = getCompositeElementSource(element, compositeElementDefinitions, connections)
+	// A definition which can't be drawn in some uses is flagged like a missing one, without being shown as missing
+	const problem = missingReason ?? getCompositeElementWarning(element, compositeElementDefinitions)
 
 	const commonClasses = styleStore.selectedEntryId === element.id ? 'selected-row' : ''
 	const elementType = capitalize(element.type)
@@ -317,9 +324,9 @@ const ElementListItem = observer(function ElementListItem({
 				</div>
 
 				<div className="element-name" title={element.name} onClick={() => styleStore.setSelectedEntryId(element.id)}>
-					<span title={missingReason ?? typeDescription}>
+					<span title={problem ?? typeDescription}>
 						<FontAwesomeIcon
-							icon={missingReason ? faTriangleExclamation : getElementTypeIcon(element.type)}
+							icon={problem ? faTriangleExclamation : getElementTypeIcon(element.type)}
 							className="me-1"
 							fixedWidth
 						/>

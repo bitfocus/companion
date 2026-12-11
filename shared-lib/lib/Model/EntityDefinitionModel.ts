@@ -111,6 +111,8 @@ export interface UICompositeElementDefinition {
 	sortKey: string | null
 	description?: string
 	options: SomeCompanionInputField[]
+	/** Why some of the uses of it can't be drawn, for the user, or null if they all can */
+	warning: string | null
 }
 
 export interface CompositeElementDefinitionInit {

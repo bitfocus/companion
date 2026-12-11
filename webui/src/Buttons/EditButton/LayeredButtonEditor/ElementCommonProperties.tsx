@@ -1,3 +1,5 @@
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useId } from 'react'
 import type { DropdownChoice, DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
@@ -19,8 +21,11 @@ import { useElementPropertiesContext } from './useElementPropertiesContext.js'
 
 export const ElementCommonProperties = observer(function ElementCommonProperties({
 	elementProps,
+	hasExternalUsage,
 }: {
 	elementProps: Readonly<SomeButtonGraphicsElement>
+	/** Whether the element can be picked for a usage of the button (see ElementPropertiesEditor) */
+	hasExternalUsage: boolean
 }) {
 	const nameFieldId = useId()
 	const usageFieldId = useId()
@@ -44,7 +49,7 @@ export const ElementCommonProperties = observer(function ElementCommonProperties
 				</>
 			)}
 
-			{elementProps.type !== 'canvas' && elementProps.type !== 'group' && (
+			{hasExternalUsage && elementProps.type !== 'canvas' && elementProps.type !== 'group' && (
 				<>
 					<FormLabel htmlFor={usageFieldId} column="sm">
 						External Usage
@@ -86,6 +91,12 @@ const CompositeElementSourceRow = observer(function CompositeElementSourceRow({
 					{source}
 				</span>
 				{definition?.description && <div className="form-text">{definition.description}</div>}
+				{definition?.warning && (
+					<span className="text-3xs text-tone-warning-text leading-snug">
+						<FontAwesomeIcon icon={faTriangleExclamation} className="me-1" />
+						{definition.warning}
+					</span>
+				)}
 			</Grid.Col>
 		</>
 	)
