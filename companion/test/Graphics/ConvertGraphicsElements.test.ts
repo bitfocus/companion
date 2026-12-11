@@ -2093,6 +2093,103 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 	})
 
 	describe('composite element with options', () => {
+		/** Convert a composite whose child shows one option, used with the given values and feedback overrides */
+		async function convertWithOption(
+			option: CompositeElementDefinition['options'][number],
+			childText: string,
+			values: Record<CompositeElementOptionKey, ExpressionOrValue<any>>,
+			overrides: Map<string, ResolvedFeedbackStyleOverride>
+		): Promise<string> {
+			const instanceDefs = createMockInstanceDefinitions({
+				'test-connection': {
+					optionComposite: {
+						id: 'optionComposite',
+						name: 'Option Composite',
+						sortKey: null,
+						description: '',
+						options: [option],
+						elements: [makeTextEl({ id: 'label', text: { isExpression: true, value: childText } })],
+					},
+				},
+			})
+
+			const elements: SomeButtonGraphicsElement[] = [
+				{
+					id: 'comp1',
+					name: '',
+					type: 'composite',
+					rotation: val(0),
+					pinnedProperties: [],
+					usage: USAGE,
+					enabled: val(true),
+					opacity: val(100),
+					x: val(0),
+					y: val(0),
+					width: val(100),
+					height: val(100),
+					connectionId: 'test-connection',
+					elementId: 'optionComposite',
+					...values,
+				},
+			]
+
+			const result = await ConvertSomeButtonGraphicsElementForDrawing(
+				instanceDefs,
+				createMockParser(),
+				mockDrawPixelBuffers,
+				elements,
+				new Map([['comp1', overrides]]),
+				true,
+				null,
+				null,
+				null
+			)
+
+			const groupElement = result.elements[0] as ButtonGraphicsGroupDrawElement
+			return (groupElement.children[0] as { text: string }).text
+		}
+
+		test('a feedback can override a textinput option', async () => {
+			const option = { id: 'label', type: 'textinput', label: 'Label', default: 'Default' } as const
+			const overrides = new Map([['opt:label', { value: val('Overridden'), thisContext: null }]])
+
+			expect(await convertWithOption(option, '$(options:label)', { 'opt:label': val('Own') }, overrides)).toBe(
+				'Overridden'
+			)
+			// Even one the use has no value of its own for
+			expect(await convertWithOption(option, '$(options:label)', {}, overrides)).toBe('Overridden')
+			expect(await convertWithOption(option, '$(options:label)', {}, new Map())).toBe('Default')
+		})
+
+		test('a feedback can override an expression option, which is evaluated', async () => {
+			const option = { id: 'sum', type: 'expression', label: 'Sum', default: '0' } as const
+			const overrides = new Map([['opt:sum', { value: val('2 * 21'), thisContext: null }]])
+
+			expect(await convertWithOption(option, '$(options:sum)', { 'opt:sum': val('1 + 1') }, new Map())).toBe('2')
+			expect(await convertWithOption(option, '$(options:sum)', { 'opt:sum': val('1 + 1') }, overrides)).toBe('42')
+		})
+
+		test('injects the selected choices of a multidropdown option', async () => {
+			const option: CompositeElementDefinition['options'][number] = {
+				id: 'tags',
+				type: 'multidropdown',
+				label: 'Tags',
+				default: ['a'],
+				choices: [
+					{ id: 'a', label: 'A' },
+					{ id: 'b', label: 'B' },
+					{ id: 'c', label: 'C' },
+				],
+			}
+			const join = 'join($(options:tags), ",")'
+
+			// Only the known choices are kept
+			expect(await convertWithOption(option, join, { 'opt:tags': val(['b', 'c', 'nope']) }, new Map())).toBe('b,c')
+			expect(await convertWithOption(option, join, {}, new Map())).toBe('a')
+			const overrides = new Map([['opt:tags', { value: val(['c']), thisContext: null }]])
+			expect(await convertWithOption(option, join, { 'opt:tags': val(['b']) }, overrides)).toBe('c')
+		})
+
 		test('injects textinput option value into composite child', async () => {
 			const compositeDefinition: CompositeElementDefinition = {
 				id: 'labelComposite',
