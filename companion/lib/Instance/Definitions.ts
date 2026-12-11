@@ -5,6 +5,7 @@ import type { JsonValue } from 'type-fest'
 import { isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
 import type { ControlIdKind } from '@companion-app/shared/ControlId.js'
 import { diffObject, diffObjects } from '@companion-app/shared/Diff.js'
+import { createEmptyActionSets, type SomeActionSetModel } from '@companion-app/shared/Model/ActionModel.js'
 import type {
 	LayeredButtonModel,
 	PresetButtonModel,
@@ -470,12 +471,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 		for (const [stepId, step] of Object.entries(definition.model.steps)) {
 			result.steps[stepId] = {
 				options: step.options,
-				action_sets: {
-					down: [],
-					up: [],
-					rotate_left: undefined,
-					rotate_right: undefined,
-				},
+				action_sets: createEmptyActionSets(),
 			}
 		}
 
@@ -792,10 +788,11 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 
 			for (const step of Object.values(preset.model.steps)) {
 				if (!step.action_sets || typeof step.action_sets !== 'object') continue
-				for (const set of Object.values(step.action_sets)) {
-					if (!set || !Array.isArray(set)) continue
+				const sets: Record<string, SomeActionSetModel | undefined> = step.action_sets
+				for (const set of Object.values(sets)) {
+					if (!set || !Array.isArray(set.actions)) continue
 
-					for (const action of set) {
+					for (const action of set.actions) {
 						fixupEntity(action)
 					}
 				}

@@ -345,9 +345,9 @@ describe('ExportController', () => {
 				version: EXPORT_VERSION,
 				companionBuild: 'test-build-1',
 			})
-			expect(exp.triggers.trig1).toMatchObject({ type: 'trigger', options: { name: 'My Trigger' } })
-			expect(exp.instances).toEqual({})
-			expect(exp.triggerCollections).toEqual([])
+			expect(exp.triggers.items.trig1).toMatchObject({ type: 'trigger', options: { name: 'My Trigger' } })
+			expect(exp.connections).toEqual({ items: {}, collections: [] })
+			expect(exp.triggers.collections).toEqual([])
 		})
 
 		test('includeSecrets=true is forwarded to exportConnection', async () => {
@@ -384,7 +384,7 @@ describe('ExportController', () => {
 
 			const res = await download(ctx, TRIGGERS)
 			expect(ctx.instance.exportConnection).not.toHaveBeenCalled()
-			expect(decodeExport(res.body, 'json').instances).toEqual({})
+			expect(decodeExport(res.body, 'json').connections.items).toEqual({})
 		})
 	})
 
@@ -402,7 +402,7 @@ describe('ExportController', () => {
 			expect(res.status).toBe(200)
 			const exp = decodeExport(res.body, 'json')
 			expect(exp.type).toBe('trigger_list')
-			expect(exp.triggers.trig1).toBeDefined()
+			expect(exp.triggers.items.trig1).toBeDefined()
 			// Name is lowercased with all non-word chars stripped → "cooltrigger"
 			expect(res.headers['content-disposition']).toContain('trigger_cooltrigger.companionconfig')
 		})
@@ -422,7 +422,7 @@ describe('ExportController', () => {
 			ctx.controls.getTrigger.mockReturnValue(makeTrigger('trig1', 'Trig', 'collection-1'))
 
 			const res = await download(ctx, SINGLE)
-			expect(decodeExport(res.body, 'json').triggerCollections).toEqual([])
+			expect(decodeExport(res.body, 'json').triggers.collections).toEqual([])
 			// getTrigger path must not fetch trigger collections
 			expect(ctx.controls.exportTriggerCollections).not.toHaveBeenCalled()
 		})
@@ -521,7 +521,7 @@ describe('ExportController', () => {
 			expect(exp).toMatchObject({ type: 'full', version: EXPORT_VERSION })
 			expect(exp.pages).toBeDefined()
 			expect(exp.triggers).toBeDefined()
-			expect(exp.instances).toBeDefined()
+			expect(exp.connections).toBeDefined()
 		})
 
 		test('deselecting sections omits them from the export', async () => {
@@ -545,11 +545,11 @@ describe('ExportController', () => {
 
 			expect(exp.pages).toBeUndefined()
 			expect(exp.triggers).toBeUndefined()
-			expect(exp.custom_variables).toBeUndefined()
+			expect(exp.customVariables).toBeUndefined()
 			expect(exp.surfaces).toBeUndefined()
 			expect(exp.imageLibrary).toBeUndefined()
 			// Connections deselected → only minimally-referenced connections are included
-			expect(exp.instances).toEqual({})
+			expect(exp.connections).toEqual({ items: {}, collections: [] })
 		})
 
 		test('the default filename gets custom_config appended', async () => {

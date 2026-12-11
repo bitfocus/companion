@@ -319,7 +319,7 @@ describe('custom actions', () => {
 
 		const res = await app.http.get('/int/export/full?format=json').expect(200)
 		const exported = JSON.parse(res.text || res.body.toString())
-		expect(Object.keys(exported.customActions)).toHaveLength(1)
+		expect(Object.keys(exported.customActions.items)).toHaveLength(1)
 
 		// Wreck the config
 		await app.trpc().controls.customActions.delete({ controlId: customActionId })
@@ -417,12 +417,11 @@ describe('custom actions', () => {
 		const exportCollectionIds = async () => {
 			const res = await app.http.get('/int/export/full?format=json').expect(200)
 			const exported = JSON.parse(res.text || res.body.toString())
-			return { exported, collectionIds: exported.customActionCollections.map((c: { id: string }) => c.id) }
+			return { exported, collectionIds: exported.customActions.collections.map((c: { id: string }) => c.id) }
 		}
 		const { exported, collectionIds } = await exportCollectionIds()
 		expect(collectionIds).toEqual([collectionId])
-		exported.customActions = {}
-		exported.customActionCollections = []
+		exported.customActions = { items: {}, collections: [] }
 
 		// The export has none, but they are left alone
 		await importCustomActions(exported, 'unchanged')
@@ -1951,8 +1950,8 @@ describe('custom actions using a connection', () => {
 			// An export from before the upgrade script, when set_var had the option `val`
 			const res = await app.http.get('/int/export/full?format=json').expect(200)
 			const exported = JSON.parse(res.text || res.body.toString())
-			exported.instances[connectionId].lastUpgradeIndex = -1
-			const exportedAction = exported.customActions[customActionId.slice('custom-action:'.length)].actions.find(
+			exported.connections.items[connectionId].lastUpgradeIndex = -1
+			const exportedAction = exported.customActions.items[customActionId.slice('custom-action:'.length)].actions.find(
 				(action: { id: string }) => action.id === setVarId
 			)
 			exportedAction.options = { val: exprVal('upgraded') }

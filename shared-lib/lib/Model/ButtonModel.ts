@@ -1,5 +1,5 @@
 import z from 'zod'
-import { ActionSetsModelSchema, ActionStepOptionsSchema } from './ActionModel.js'
+import { ActionSetsModelSchema, ActionStepOptionsSchema, createEmptyActionSets } from './ActionModel.js'
 import { SomeEntityModelSchema } from './EntityModel.js'
 import { ExpressionOrStringSchema, JsonValueSchema } from './Options.js'
 import { SomeButtonGraphicsElementSchema } from './StyleLayersModel.js'
@@ -22,13 +22,8 @@ export type PageDownButtonModel = z.output<typeof PageDownButtonModelSchema>
 
 const normalButtonStepSchema = z
 	.object({
-		action_sets: ActionSetsModelSchema.default(() => ({
-			down: [],
-			up: [],
-			rotate_left: undefined,
-			rotate_right: undefined,
-		})),
-		options: ActionStepOptionsSchema.default(() => ({ runWhileHeld: [], controlEventsDisabledSets: [] })),
+		action_sets: ActionSetsModelSchema.default(() => createEmptyActionSets()),
+		options: ActionStepOptionsSchema.default(() => ({})),
 	})
 	.meta({ id: 'ButtonStep' })
 

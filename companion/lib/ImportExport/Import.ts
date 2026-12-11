@@ -10,6 +10,7 @@ import type { SomeButtonModel } from '@companion-app/shared/Model/ButtonModel.js
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type {
 	ExportFull,
+	ExportInstance,
 	ExportInstances,
 	ExportPageContent,
 	ExportSurface,
@@ -21,9 +22,10 @@ import type {
 	ConnectionRemappings,
 	ImportOrResetType,
 } from '@companion-app/shared/Model/ImportExport.js'
-import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
+import { ModuleInstanceType, type InstanceConfig } from '@companion-app/shared/Model/Instance.js'
 import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import type { ControlsController } from '../Controls/Controller.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import type { GraphicsController } from '../Graphics/Controller.js'
@@ -159,20 +161,20 @@ export class ImportController {
 
 		// Import connection collections (replace or merge depending on mode)
 		this.#instancesController.connectionCollections.replaceCollections(
-			data.connectionCollections || [],
+			data.connections?.collections ?? [],
 			mergeConnections
 		)
 
 		// Always Import instances
 		const preserveRemap: ConnectionRemappings = mergeConnections
-			? this.#createDefaultConnectionRemap(data.instances)
+			? this.#createDefaultConnectionRemap(data.connections?.items)
 			: {}
-		const instanceIdMap = this.#importInstances(data.instances, preserveRemap)
+		const instanceIdMap = this.#importInstances(data.connections?.items, preserveRemap)
 
 		// Pre-compute outbound surface ID remap so pages and triggers can reference new IDs
 		const outboundSurfaceIdRemap: Record<string, string> = {}
 		if (isImporting(config.surfaces.remote)) {
-			for (const remoteInfo of Object.values(data.surfacesRemote || {})) {
+			for (const remoteInfo of Object.values(data.remoteSurfaces ?? {})) {
 				if (remoteInfo && remoteInfo.id) {
 					outboundSurfaceIdRemap[remoteInfo.id] = nanoid()
 				}
@@ -183,15 +185,15 @@ export class ImportController {
 
 		// import custom variables
 		if (isImporting(config.customVariables)) {
-			this.#variablesController.custom.replaceCollections(data.customVariablesCollections || [])
-			this.#variablesController.custom.replaceDefinitions(data.custom_variables || {})
+			this.#variablesController.custom.replaceCollections(data.customVariables?.collections ?? [])
+			this.#variablesController.custom.replaceDefinitions(data.customVariables?.items ?? {})
 		}
 
 		// Import expression variables
 		if (isImporting(config.expressionVariables)) {
-			this.#controlsController.replaceExpressionVariableCollections(data.expressionVariablesCollections || [])
+			this.#controlsController.replaceExpressionVariableCollections(data.expressionVariables?.collections ?? [])
 
-			for (const [id, variableDefinition] of Object.entries(data.expressionVariables || {})) {
+			for (const [id, variableDefinition] of Object.entries(data.expressionVariables?.items ?? {})) {
 				const controlId = CreateExpressionVariableControlId(id)
 				const fixedControlObj = fixupExpressionVariableControl(variableDefinition, referencesUpdater)
 
@@ -201,9 +203,9 @@ export class ImportController {
 
 		// Import custom actions
 		if (isImporting(config.customActions)) {
-			this.#controlsController.replaceCustomActionCollections(data.customActionCollections || [])
+			this.#controlsController.replaceCustomActionCollections(data.customActions?.collections ?? [])
 
-			for (const [id, customActionDefinition] of Object.entries(data.customActions || {})) {
+			for (const [id, customActionDefinition] of Object.entries(data.customActions?.items ?? {})) {
 				const controlId = CreateCustomActionControlId(id)
 				const fixedControlObj = fixupCustomActionControl(customActionDefinition, referencesUpdater)
 
@@ -213,9 +215,9 @@ export class ImportController {
 
 		// Import custom feedbacks
 		if (isImporting(config.customFeedbacks)) {
-			this.#controlsController.replaceCustomFeedbackCollections(data.customFeedbackCollections || [])
+			this.#controlsController.replaceCustomFeedbackCollections(data.customFeedbacks?.collections ?? [])
 
-			for (const [id, customFeedbackDefinition] of Object.entries(data.customFeedbacks || {})) {
+			for (const [id, customFeedbackDefinition] of Object.entries(data.customFeedbacks?.items ?? {})) {
 				const controlId = CreateCustomFeedbackControlId(id)
 				const fixedControlObj = fixupCustomFeedbackControl(customFeedbackDefinition, referencesUpdater)
 
@@ -287,9 +289,9 @@ export class ImportController {
 		const surfaceInstancesMap = new Map<string, string>()
 
 		if (isImporting(config.surfaces.instances)) {
-			this.#instancesController.surfaceInstanceCollections.replaceCollections(data.surfaceInstanceCollections || [])
+			this.#instancesController.surfaceInstanceCollections.replaceCollections(data.surfaceInstances?.collections ?? [])
 
-			for (const [instanceId, instanceConfig] of Object.entries(data.surfaceInstances || {})) {
+			for (const [instanceId, instanceConfig] of Object.entries(data.surfaceInstances?.items ?? {})) {
 				// Create a new instance
 				const [newId, newConfig] = this.#instancesController.addSurfaceInstanceWithLabel(
 					instanceConfig.moduleId,
@@ -306,11 +308,12 @@ export class ImportController {
 				if (newId && newConfig) {
 					surfaceInstancesMap.set(instanceId, newId)
 
+					const { enabled, config } = getExportedInstanceConfig(instanceConfig)
 					this.#instancesController.setSurfaceInstanceLabelAndConfig(newId, {
 						label: null,
-						enabled: instanceConfig.enabled !== false,
-						config: instanceConfig.config ?? null,
-						// secrets: 'secrets' in instanceConfig ? instanceConfig.secrets : null,
+						enabled,
+						config,
+						// secrets,
 						updatePolicy: null,
 						// upgradeIndex: instanceConfig.lastUpgradeIndex,
 					})
@@ -327,7 +330,7 @@ export class ImportController {
 					fallbackSurfaceInstances.set(instance.moduleId, instance.id)
 			}
 
-			for (const remoteInfo of Object.values(data.surfacesRemote || {})) {
+			for (const remoteInfo of Object.values(data.remoteSurfaces ?? {})) {
 				let instanceId = remoteInfo.instanceId
 				if (!surfaceInstances[instanceId]) {
 					// Try and remap the instance id, or fallback to using the module type
@@ -353,12 +356,9 @@ export class ImportController {
 		}
 
 		if (isImporting(config.triggers)) {
-			// Import trigger collections if provided
-			if (data.triggerCollections) {
-				this.#controlsController.replaceTriggerCollections(data.triggerCollections)
-			}
+			this.#controlsController.replaceTriggerCollections(data.triggers?.collections ?? [])
 
-			for (const [id, trigger] of Object.entries(data.triggers || {})) {
+			for (const [id, trigger] of Object.entries(data.triggers?.items ?? {})) {
 				const controlId = CreateTriggerControlId(id)
 				const fixedControlObj = fixupTriggerControl(trigger, referencesUpdater)
 				this.#controlsController.importTrigger(controlId, fixedControlObj)
@@ -368,8 +368,8 @@ export class ImportController {
 		// Import image library data if present
 		if (isImporting(config.imageLibrary)) {
 			this.#graphicsController.imageLibrary.importImageLibrary(
-				data.imageLibraryCollections || [],
-				data.imageLibrary || []
+				data.imageLibrary?.collections ?? [],
+				data.imageLibrary?.items ?? []
 			)
 		}
 	}
@@ -491,9 +491,7 @@ export class ImportController {
 					if (newId && newConfig) {
 						this.#instancesController.setConnectionLabelAndConfig(newId, {
 							label: null,
-							enabled: obj.enabled !== false,
-							config: obj.config ?? null,
-							secrets: obj.secrets ?? null,
+							...getExportedInstanceConfig(obj),
 							updatePolicy: null,
 							upgradeIndex: obj.lastUpgradeIndex,
 						})
@@ -542,5 +540,28 @@ export class ImportController {
 		}
 
 		return remap
+	}
+}
+
+/** The config of an exported instance. A reference has none, so is given the defaults of its module */
+function getExportedInstanceConfig(instance: ExportInstance): {
+	enabled: boolean
+	config: InstanceConfig['config'] | null
+	secrets: InstanceConfig['secrets'] | null
+} {
+	switch (instance.exported) {
+		case 'reference':
+			return { enabled: true, config: null, secrets: null }
+		case 'withoutSecrets':
+			return { enabled: instance.enabled !== false, config: instance.config ?? null, secrets: null }
+		case 'complete':
+			return {
+				enabled: instance.enabled !== false,
+				config: instance.config ?? null,
+				secrets: instance.secrets ?? null,
+			}
+		default:
+			assertNever(instance)
+			return { enabled: true, config: null, secrets: null }
 	}
 }
