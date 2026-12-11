@@ -1,4 +1,4 @@
-import type { Decorator, Meta, StoryObj } from '@storybook/react'
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
 import { mockRootAppStore, withMockStore } from '../../.storybook/mockRootAppStore'
 import { RootAppStoreContext, type RootAppStore } from '../Stores/RootAppStore'
 import { LearnButton } from './LearnButton'

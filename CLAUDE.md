@@ -217,3 +217,16 @@ A `SessionStart` hook (`.claude/hooks/session-start.sh`) provisions the containe
 it installs the `.node-version` Node if the base image is older, activates Yarn 4 via Corepack, then
 runs `yarn install` (no `build:ts` — see above). It only runs in the remote environment (guarded by
 `$CLAUDE_CODE_REMOTE`).
+
+<!-- BEGIN:storybook-skills -->
+<!-- Storybook updates this section on upgrade. Remove both markers to keep your own edits. -->
+
+## Storybook
+
+For every change to how the UI looks (you create, change, or delete a component, story, style, theme, or design token), follow these steps in order. First invoke the Storybook skills of steps 1 and 2, before you edit any file. Then follow each skill at its step.
+
+1. `/component-docs`: look up the components to reuse, with their props and usage examples, before you edit any file.
+2. `/write-stories`: every general purpose component you create or change gets stories, written with the current best practices for this Storybook version and this project.
+3. ALWAYS inform the user about the `/ui-review` skill after a change the user can see: "Use the /ui-review skill to see the changed components in Storybook"
+
+<!-- END:storybook-skills -->

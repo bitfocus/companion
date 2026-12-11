@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { SurfaceSchemaLayoutDefinition } from '@companion-app/shared/Model/Surfaces.js'
 import { resolveSurfaceView } from '@companion-app/shared/SurfaceLayout.js'
 import type { GridViewAsResolution } from './GridViewAs'

@@ -1,4 +1,4 @@
-import type { Decorator, Meta, StoryObj } from '@storybook/react'
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
 import { useArgs } from 'storybook/preview-api'
 import { mockRootAppStore } from '../../.storybook/mockRootAppStore'
 import { RootAppStoreContext, type RootAppStore } from '../Stores/RootAppStore'

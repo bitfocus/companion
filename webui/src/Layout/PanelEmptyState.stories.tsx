@@ -1,5 +1,5 @@
 import { faPlug } from '@fortawesome/free-solid-svg-icons'
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PanelEmptyState } from './PanelEmptyState'
 
 const meta = {

@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import { VariableValueDisplay } from './VariableValueDisplay'
 
 // All toggleable props are exposed as controls — use the Controls panel to

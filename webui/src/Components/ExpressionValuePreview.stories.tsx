@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import { exprVal, type SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import { ExpressionPreviewResult, ExpressionValuePreview } from './ExpressionValuePreview'
 

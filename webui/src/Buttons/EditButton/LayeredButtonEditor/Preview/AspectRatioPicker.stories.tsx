@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useArgs } from 'storybook/preview-api'
 import { Popover } from '~/Components/Popover.js'
 import { CustomAspectRatioBody } from './AspectRatioPicker'

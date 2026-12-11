@@ -1,4 +1,4 @@
-import type { Decorator, Meta, StoryObj } from '@storybook/react'
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import type { JsonValue } from 'type-fest'
 import type { InternalInputFieldTable } from '@companion-app/shared/Model/Options.js'

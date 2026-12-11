@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button, ButtonGroup, LinkButton, LinkButtonExternal } from './Button'
 
 const meta = {
