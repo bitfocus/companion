@@ -11,7 +11,13 @@ export const Route = createFileRoute('/tablet3')({
 				const search: Record<string, unknown> = {}
 				const source = (current as Record<string, unknown> | undefined) ?? {}
 				for (const [key, value] of Object.entries(source)) {
-					search[key] = Array.isArray(value) ? value[0] : value
+					if (Array.isArray(value)) {
+						search[key] = value[0]
+					} else if (typeof value === 'string' && value.includes(',')) {
+						search[key] = value.split(',')[0]
+					} else {
+						search[key] = value
+					}
 				}
 				return search
 			},
