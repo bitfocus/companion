@@ -543,34 +543,22 @@ function parseCompositeElementChildOptions(
 				overrideValue = helper.getBoolean(optionKey, option.default)
 				break
 
-			case 'textinput': {
-				const rawValue = element[optionKey]
-				if (!rawValue) {
+			case 'textinput':
+				// Read through the helper, so that a feedback can override it like any other property
+				if (!helper.hasValue(optionKey)) {
 					overrideValue = option.default ?? ''
-				} else if (rawValue.isExpression) {
-					const res = helper.executeExpressionAndTrackVariables(rawValue.value, undefined)
-					overrideValue = res.ok ? res.value : option.default
 				} else if (option.useVariables) {
-					overrideValue = helper.parseVariablesInString(
-						stringifyVariableValue(rawValue.value) ?? '',
-						option.default ?? ''
-					)
+					overrideValue = helper.getParsedString(optionKey, option.default ?? '')
 				} else {
-					overrideValue = stringifyVariableValue(rawValue.value) ?? ''
+					overrideValue = helper.getUnknown(optionKey, option.default ?? '') ?? option.default ?? ''
 				}
 				break
-			}
 
-			case 'expression': {
-				const rawValue = element[optionKey]
-				if (!rawValue) {
-					overrideValue = option.default ?? ''
-				} else {
-					const res = helper.executeExpressionAndTrackVariables(stringifyVariableValue(rawValue.value) ?? '', undefined)
-					overrideValue = res.ok ? res.value : option.default
-				}
+			case 'expression':
+				overrideValue = helper.hasValue(optionKey)
+					? helper.getExpressionFieldValue(optionKey, option.default ?? '')
+					: (option.default ?? '')
 				break
-			}
 
 			case 'number':
 				overrideValue = helper.getNumber(optionKey, option.default ?? 0, 1)
@@ -593,6 +581,15 @@ function parseCompositeElementChildOptions(
 				break
 
 			case 'multidropdown':
+				overrideValue = helper.hasValue(optionKey)
+					? helper.getEnumArray(
+							optionKey,
+							option.choices.map((c) => c.id),
+							[]
+						)
+					: (option.default ?? [])
+				break
+
 			case 'internal:connection_collection':
 			case 'internal:connection_id':
 			case 'internal:custom_variable':

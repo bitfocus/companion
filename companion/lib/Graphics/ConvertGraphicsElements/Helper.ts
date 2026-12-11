@@ -202,6 +202,26 @@ export class ElementExpressionHelper<T> {
 		}
 	}
 
+	/**
+	 * Whether a property has a value: its own, or one from a feedback override. A property without one should be given
+	 * its default, rather than be parsed as empty
+	 */
+	hasValue(propertyName: keyof T): boolean {
+		return (this.#element as any)[propertyName] !== undefined || !!this.#elementOverrides?.has(String(propertyName))
+	}
+
+	/**
+	 * The value of a field which is always an expression, such as an `expression` option: its own value is evaluated
+	 * even when it isn't marked as an expression. A feedback override is applied as for any other property
+	 */
+	getExpressionFieldValue(propertyName: keyof T, defaultValue: VariableValue): VariableValue | undefined {
+		const { value, variableOverrides, undefinedFallback } = this.#getValue(propertyName)
+
+		const expression = value.isExpression ? value.value : (stringifyVariableValue(value.value) ?? '')
+		const result = this.#resolveOverrideExpression(expression, undefined, variableOverrides, undefinedFallback)
+		return result.ok ? result.value : defaultValue
+	}
+
 	getUnknown(propertyName: keyof T, defaultValue: VariableValue): VariableValue | undefined {
 		const { value, variableOverrides, undefinedFallback } = this.#getValue(propertyName)
 
@@ -371,7 +391,11 @@ export class ElementExpressionHelper<T> {
 	 * Like getEnum, but for a field whose value is an array of enum values (e.g. a multi-toggle).
 	 * Resolves an expression if present, requires an array result, and filters to the allowed values.
 	 */
-	getEnumArray<TVal extends string>(propertyName: keyof T, values: readonly TVal[], defaultValue: TVal[]): TVal[] {
+	getEnumArray<TVal extends string | number>(
+		propertyName: keyof T,
+		values: readonly TVal[],
+		defaultValue: TVal[]
+	): TVal[] {
 		const { value, variableOverrides, undefinedFallback } = this.#getValue(propertyName)
 
 		let actualValue: unknown = value.value
@@ -384,7 +408,7 @@ export class ElementExpressionHelper<T> {
 		}
 
 		if (!Array.isArray(actualValue)) return defaultValue
-		return actualValue.filter((v): v is TVal => (values as readonly string[]).includes(v))
+		return actualValue.filter((v): v is TVal => (values as readonly unknown[]).includes(v))
 	}
 
 	/**
