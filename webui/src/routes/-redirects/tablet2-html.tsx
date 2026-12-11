@@ -13,8 +13,6 @@ export const Route = createFileRoute('/tablet2.html')({
 				for (const [key, value] of Object.entries(source)) {
 					if (Array.isArray(value)) {
 						search[key] = value[0]
-					} else if (typeof value === 'string' && value.includes(',')) {
-						search[key] = value.split(',')[0]
 					} else {
 						search[key] = value
 					}

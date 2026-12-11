@@ -71,13 +71,10 @@ export async function applyTabletManifest(startUrl: URL, doc: Document): Promise
 	const manifestUrl = new URL(makeAbsolutePath(WEB_MANIFEST_PATH), startUrl.origin)
 	const manifest = buildTabletManifest(baseManifest, startUrl, manifestUrl)
 
-	let link = doc.querySelector<HTMLLinkElement>('link[rel="manifest"]')
-	if (link) {
-		link.remove()
-	} else {
-		link = doc.createElement('link')
-		link.rel = 'manifest'
-		doc.head.append(link)
-	}
+	doc.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.remove()
+
+	const link = doc.createElement('link')
+	link.rel = 'manifest'
 	link.href = manifestToDataUrl(manifest)
+	doc.head.append(link)
 }
