@@ -17,7 +17,7 @@
     "node": ">=22.20"
   },
   "dependencies": {
-    "@companion-app/expressions": "^1.2.0",
+    "@companion-app/expressions": "^1.2.1",
     "@companion-surface/base": "1.5.0",
     "colord": "^2.14.1",
     "quick-lru": "^8.0.0",

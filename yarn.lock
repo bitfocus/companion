@@ -1653,16 +1653,16 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@companion-app/expressions@npm:^1.2.0":
-  version: 1.2.0
-  resolution: "@companion-app/expressions@npm:1.2.0"
+"@companion-app/expressions@npm:^1.2.1":
+  version: 1.2.1
+  resolution: "@companion-app/expressions@npm:1.2.1"
   dependencies:
     acorn: "npm:^8.19.0"
     colord-for-expressions: "npm:colord@^2.14.1"
     jsonpath-plus: "npm:^11.3.0"
     type-fest: "npm:^6.0.3"
     unicode-segmenter: "npm:^0.17.3"
-  checksum: 10c0/cc440b0fbf33a05d89366b447d0d78ac108673aeefa11a3a1130cebadcf0064cd6b18433eb8dfd853dfc81ef119ea366f9d670cf49ff9e01203ca1387eaa0918
+  checksum: 10c0/7f3d99f8392f3c36d05ded9cadc7a9bfdf71815f3f4d964501a5a0677f0b2903eac80656b3064eb539e8ec8fbb73ef02873a977e123e1ba50352261eaf3204d3
   languageName: node
   linkType: hard
 
@@ -1734,7 +1734,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@companion-app/shared@workspace:shared-lib"
   dependencies:
-    "@companion-app/expressions": "npm:^1.2.0"
+    "@companion-app/expressions": "npm:^1.2.1"
     "@companion-surface/base": "npm:1.5.0"
     "@types/semver": "npm:^7.8.0"
     colord: "npm:^2.14.1"
