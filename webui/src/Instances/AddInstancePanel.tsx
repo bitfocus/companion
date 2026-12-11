@@ -29,8 +29,8 @@ import { TextInputField } from '~/Components/TextInputField.js'
 import { filterProducts, useAllModuleProducts, type FuzzyProduct } from '~/Hooks/useFilteredProducts.js'
 import { LastUpdatedTimestamp } from '~/Modules/LastUpdatedTimestamp.js'
 import {
+	getModuleCatalogName,
 	getModuleProductEntries,
-	getModuleProductName,
 	getModuleProducts,
 	groupModuleCatalog,
 } from '~/Modules/ModuleCatalog.js'
@@ -229,7 +229,7 @@ const AddInstanceEntry = observer(function AddInstanceEntry({ moduleInfo, addIns
 				<FontAwesomeIcon icon={moduleInfo.moduleType === ModuleInstanceType.Connection ? faPlug : faGamepad} />
 			</span>
 			<span className="min-w-0 flex-1 break-words text-sm font-semibold text-body-strong">
-				{getModuleProductName(moduleInfo)}
+				{getModuleCatalogName(moduleInfo)}
 			</span>
 			<span className="add-module-status flex min-w-0 items-center justify-end gap-2">
 				{versionLabel && (
