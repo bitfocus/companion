@@ -15,10 +15,10 @@ import { validateInputValue } from '@companion-app/shared/ValidateInputValue.js'
 import { StaticAlert } from '~/Components/Alert.js'
 import { Button } from '~/Components/Button.js'
 import { CopyButton } from '~/Components/CopyButton.js'
+import { EditPanelSaveFooter } from '~/Components/EditPanelSaveFooter.js'
 import { EditSectionCard } from '~/Components/EditSectionCard.js'
 import { Form, FormLabel } from '~/Components/Form.js'
 import { Note } from '~/Components/Note.js'
-import { StatusBadge } from '~/Components/StatusBadge.js'
 import { TextInputFieldSimple } from '~/Components/TextInputField.js'
 import { OptionsVisibility } from '~/Hooks/OptionsVisibility.js'
 import { useSaveShortcut } from '~/Hooks/useSaveShortcut.js'
@@ -53,7 +53,7 @@ export const TransportEditPanel = observer(function TransportEditPanel({
 			{transport.builtin && transportType ? (
 				<BuiltinTransportBody transport={transport} transportType={transportType} state={state} />
 			) : transportType ? (
-				<TransportEditForm transport={transport} transportType={transportType} state={state} doClose={doClose} />
+				<TransportEditForm transport={transport} transportType={transportType} state={state} />
 			) : (
 				<div className="secondary-panel-simple-body p-4">
 					<StaticAlert color="danger">
@@ -149,12 +149,10 @@ const TransportEditForm = observer(function TransportEditForm({
 	transport,
 	transportType,
 	state,
-	doClose,
 }: {
 	transport: LinkTransportConfig
 	transportType: ClientLinkTransportType
 	state: LinkTransportState | undefined
-	doClose: () => void
 }) {
 	const [saveError, setSaveError] = useState<string | null>(null)
 	const updateMutation = useMutationExt(trpc.link.updateTransport.mutationOptions())
@@ -184,10 +182,7 @@ const TransportEditForm = observer(function TransportEditForm({
 	}, [form])
 	useSaveShortcut(doSave)
 
-	const handleCancel = useCallback(() => {
-		form.reset()
-		doClose()
-	}, [form, doClose])
+	const handleDiscard = useCallback(() => form.reset(), [form])
 
 	const labelFieldId = useId()
 
@@ -270,37 +265,16 @@ const TransportEditForm = observer(function TransportEditForm({
 			</div>
 
 			<form.Subscribe
-				selector={(formState) => [formState.isDirty, formState.isValid, formState.isSubmitting]}
-				children={([isDirty, isValid, isSubmitting]) => (
-					<div className="shrink-0 bg-surface border-t border-border px-3 py-2 z-10">
-						<div className="max-w-readable flex items-center justify-between gap-3">
-							<div className="flex items-center gap-2">
-								{isDirty ? (
-									<StatusBadge tone="warning" className="select-none">
-										Unsaved Changes
-									</StatusBadge>
-								) : (
-									<span className="text-xs text-muted select-none">No unsaved changes</span>
-								)}
-							</div>
-
-							<div className="flex items-center gap-2">
-								<Button color="secondary" size="sm" onClick={handleCancel} disabled={isSubmitting}>
-									{isDirty ? 'Cancel' : 'Done'}
-								</Button>
-								<Button
-									color="primary"
-									size="sm"
-									disabled={!isDirty || !isValid || isSubmitting}
-									type="submit"
-									title={!isValid ? 'Please fix the errors before saving' : 'Save changes (Cmd+S / Ctrl+S)'}
-									aria-busy={isSubmitting}
-								>
-									{isSubmitting ? 'Saving...' : 'Save Changes'}
-								</Button>
-							</div>
-						</div>
-					</div>
+				// Compared with the saved values, so changing a field and back again isn't an unsaved change
+				selector={(formState) => [!formState.isDefaultValue, formState.isValid, formState.isSubmitting]}
+				children={([hasChanges, isValid, isSubmitting]) => (
+					<EditPanelSaveFooter
+						isDirty={hasChanges}
+						isValid={isValid}
+						isSaving={isSubmitting}
+						isBusy={false}
+						onDiscard={handleDiscard}
+					/>
 				)}
 			/>
 		</Form>

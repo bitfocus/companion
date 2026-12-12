@@ -1,3 +1,4 @@
+import { EditPanelSaveFooter } from '~/Components/EditPanelSaveFooter.js'
 import './InstanceEditPanel.css'
 import {
 	faArrowsRotate,
@@ -458,41 +459,14 @@ const InstanceFormButtons = observer(function InstanceFormButtons<TConfig extend
 	panelStore: InstanceEditPanelStore<TConfig>
 	isSaving: boolean
 }): React.JSX.Element {
-	const isValid = panelStore.isValid()
-	const isLoading = panelStore.isLoading
-	const isDirty = panelStore.isDirty()
-
 	return (
-		<div className="shrink-0 bg-surface border-t border-border px-3 py-2 z-10">
-			<div className="max-w-readable flex items-center justify-between gap-3">
-				<div className="flex items-center gap-2">
-					{isDirty ? (
-						<StatusBadge tone="warning" className="select-none">
-							Unsaved Changes
-						</StatusBadge>
-					) : (
-						<span className="text-xs text-muted select-none">No unsaved changes</span>
-					)}
-				</div>
-
-				<div className="flex items-center gap-2">
-					<Button color="secondary" size="sm" onClick={panelStore.service.closePanel} disabled={isSaving || isLoading}>
-						{isDirty ? 'Cancel' : 'Done'}
-					</Button>
-
-					<Button
-						color="primary"
-						size="sm"
-						disabled={isLoading || isSaving || !isValid || !isDirty}
-						type="submit"
-						title={!isValid ? 'Please fix the errors before saving' : 'Save changes (Cmd+S / Ctrl+S)'}
-						aria-busy={isSaving}
-					>
-						{isSaving ? 'Saving...' : 'Save Changes'}
-					</Button>
-				</div>
-			</div>
-		</div>
+		<EditPanelSaveFooter
+			isDirty={panelStore.isDirty()}
+			isValid={panelStore.isValid()}
+			isSaving={isSaving}
+			isBusy={panelStore.isLoading}
+			onDiscard={panelStore.discardChanges}
+		/>
 	)
 })
 

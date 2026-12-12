@@ -147,6 +147,16 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 		this.#externalChangeWarning.set(false)
 	})
 
+	/** Throw away the user's edits, going back to the last values the backend reported */
+	discardChanges = action(() => {
+		const state = this.#state.get()
+		if (state?.type === 'config') {
+			this.#config.set((state.config ?? {}) as CompanionOptionValues)
+			this.#secrets.set((state.secrets ?? {}) as CompanionOptionValues)
+		}
+		this.markSaved()
+	})
+
 	isDirty = computedFn((): boolean => {
 		const basicChanges = this.#basicChanges.get()
 		if (Object.keys(basicChanges).length > 0) {
@@ -202,20 +212,14 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 		return this.#basicChanges.get().enabled ?? this.instanceInfo.enabled
 	}
 	setEnabled = action((value: boolean) => {
-		this.#basicChanges.set({
-			...this.#basicChanges.get(),
-			enabled: value,
-		})
+		this.#setBasicChange('enabled', value, this.instanceInfo.enabled)
 	})
 
 	get labelValue(): string {
 		return this.#basicChanges.get().label ?? this.instanceInfo.label
 	}
 	setLabelValue = action((value: string) => {
-		this.#basicChanges.set({
-			...this.#basicChanges.get(),
-			label: value,
-		})
+		this.#setBasicChange('label', value, this.instanceInfo.label)
 	})
 	checkLabelIsValid = (value: string): boolean => isLabelValid(value)
 
@@ -225,11 +229,23 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 		)
 	}
 	setUpdatePolicy = action((value: InstanceVersionUpdatePolicy) => {
-		this.#basicChanges.set({
-			...this.#basicChanges.get(),
-			updatePolicy: value,
-		})
+		this.#setBasicChange('updatePolicy', value, this.instanceInfo.updatePolicy || InstanceVersionUpdatePolicy.Manual)
 	})
+
+	/** Record a change, or forget it when it puts the value back to what is saved, so the form is no longer dirty */
+	#setBasicChange<K extends keyof InstanceBasicInfoChanges>(
+		key: K,
+		value: InstanceBasicInfoChanges[K],
+		savedValue: InstanceBasicInfoChanges[K]
+	): void {
+		const changes = { ...this.#basicChanges.get() }
+		if (isEqual(value, savedValue)) {
+			delete changes[key]
+		} else {
+			changes[key] = value
+		}
+		this.#basicChanges.set(changes)
+	}
 
 	setConfigValue = action((fieldId: string, value: JsonValue | undefined) => {
 		const state = this.#state.get()
@@ -238,12 +254,20 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 		const field = state.fields.find((f) => f.id === fieldId)
 		if (!field) return
 
-		if (isConfigFieldSecret(field)) {
+		const isSecret = isConfigFieldSecret(field)
+		if (isSecret) {
 			this.#secrets.set({ ...this.#secrets.get(), [fieldId]: value })
 		} else {
 			this.#config.set({ ...this.#config.get(), [fieldId]: value })
 		}
-		this.#dirtyFields.add(fieldId)
+
+		// Putting a field back to its saved value undoes the edit, rather than leaving the form dirty
+		const savedValue = ((isSecret ? state.secrets : state.config) as CompanionOptionValues | undefined)?.[fieldId]
+		if (isEqual(value, savedValue)) {
+			this.#dirtyFields.delete(fieldId)
+		} else {
+			this.#dirtyFields.add(fieldId)
+		}
 	})
 }
 
