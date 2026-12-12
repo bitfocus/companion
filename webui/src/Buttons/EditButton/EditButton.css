@@ -70,6 +70,8 @@
 }
 
 .edit-button-summary {
+	/* So the actions can drop their labels when the card is too narrow for them */
+	container-type: inline-size;
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	align-items: center;
@@ -117,8 +119,9 @@
 		gap: 0.5rem;
 		min-width: 0;
 
+		/* Wraps on a narrow card, rather than running on into the actions beside it */
 		> span:first-child {
-			flex-shrink: 0;
+			min-width: 0;
 			color: var(--color-muted);
 			font-size: 0.75rem;
 		}
@@ -140,6 +143,32 @@
 	display: flex;
 	align-items: center;
 	gap: 0.375rem;
+
+	/* The column is sized from its content, so without this a label wraps to make it narrower */
+	> * {
+		white-space: nowrap;
+	}
+}
+
+/* A narrow card can't fit the name and the labelled actions side by side, so the actions become icons: Edit
+   first, as the pencil says it well enough, and Add note only when that isn't enough. Their titles still name
+   them */
+@container (max-width: 28.5rem) {
+	.edit-button-summary-actions .edit-button-toolbar-action-label {
+		display: none;
+	}
+}
+
+@container (max-width: 25.5rem) {
+	.edit-button-summary-actions:has(.edit-button-toolbar-action) .notes-add-label {
+		display: none;
+	}
+}
+
+@container (max-width: 23rem) {
+	.edit-button-summary-actions .notes-add-label {
+		display: none;
+	}
 }
 
 /* The test controls sit under the button's name and type, as one compact segmented control */
