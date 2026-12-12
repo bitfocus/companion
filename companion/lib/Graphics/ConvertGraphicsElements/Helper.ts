@@ -217,9 +217,26 @@ export class ElementExpressionHelper<T> {
 	getExpressionFieldValue(propertyName: keyof T, defaultValue: VariableValue): VariableValue | undefined {
 		const { value, variableOverrides, undefinedFallback } = this.#getValue(propertyName)
 
-		const expression = value.isExpression ? value.value : (stringifyVariableValue(value.value) ?? '')
-		const result = this.#resolveOverrideExpression(expression, undefined, variableOverrides, undefinedFallback)
-		return result.ok ? result.value : defaultValue
+		// The element's own value, which a value-feedback falls back to, is an expression too. Without one, the default
+		const fallback =
+			undefinedFallback && undefinedFallback.value !== undefined
+				? { isExpression: true, value: asExpressionString(undefinedFallback) }
+				: null
+
+		const result = this.#resolveOverrideExpression(asExpressionString(value), undefined, variableOverrides, fallback)
+		if (!result.ok) return defaultValue
+		if (result.value === undefined && undefinedFallback && !fallback) return defaultValue
+		return result.value
+	}
+
+	/**
+	 * Evaluate the default of a field which is always an expression, for an element which has no value of its own for
+	 * it, as {@link getExpressionFieldValue} would if the element stored the default as its own value
+	 * @returns The value, or the expression itself if it fails
+	 */
+	evaluateDefaultExpression(expression: string): VariableValue | undefined {
+		const result = this.executeExpressionAndTrackVariables(expression, undefined)
+		return result.ok ? result.value : expression
 	}
 
 	getUnknown(propertyName: keyof T, defaultValue: VariableValue): VariableValue | undefined {
@@ -254,6 +271,8 @@ export class ElementExpressionHelper<T> {
 
 		if (undefinedFallback) {
 			if (!undefinedFallback.isExpression) {
+				// Without a value of its own, the default
+				if (undefinedFallback.value === undefined) return defaultValue
 				return this.parseVariablesInString(stringifyVariableValue(undefinedFallback.value) ?? '', defaultValue)
 			}
 			const fallback = this.executeExpressionAndTrackVariables(undefinedFallback.value, undefined)
@@ -622,4 +641,9 @@ export function createParseElementsContext(
 			return definition ?? null
 		},
 	}
+}
+
+/** The text of a value which is always an expression, whether or not it is marked as one */
+function asExpressionString(value: ExpressionOrValue<JsonValue | undefined>): string {
+	return value.isExpression ? value.value : (stringifyVariableValue(value.value) ?? '')
 }

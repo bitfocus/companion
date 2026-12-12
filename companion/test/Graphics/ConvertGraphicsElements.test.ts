@@ -1845,6 +1845,29 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			expect(children).toHaveLength(1)
 			expect(children[0]).toMatchObject({ text: 'New' })
 		})
+
+		test('draws the changed children of an animated composite, which is not cached itself', async () => {
+			const definitions: Record<string, Record<string, CompositeElementDefinition>> = {
+				'test-connection': {
+					composite1: makeDefinition('composite1', [makeTextEl({ id: 'child', text: val('Old') })]),
+				},
+			}
+			const instanceDefs = createMockInstanceDefinitions(definitions)
+			const cache = new ElementConversionCache()
+			const use = makeCompositeEl('composite1', { rotation: expr('oscillate(1000)') })
+
+			const before = await convert(instanceDefs, [use], cache)
+			expect((before.elements[0] as ButtonGraphicsGroupDrawElement).children[0]).toMatchObject({ text: 'Old' })
+
+			// The same child, with the same id, draws something else
+			definitions['test-connection'].composite1 = makeDefinition('composite1', [
+				makeTextEl({ id: 'child', text: val('New') }),
+			])
+			cache.queueInvalidateCompositeType(['test-connection:composite1'])
+
+			const after = await convert(instanceDefs, [use], cache)
+			expect((after.elements[0] as ButtonGraphicsGroupDrawElement).children[0]).toMatchObject({ text: 'New' })
+		})
 	})
 
 	describe('id prefixing', () => {
@@ -2167,6 +2190,29 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 
 			expect(await convertWithOption(option, '$(options:sum)', { 'opt:sum': val('1 + 1') }, new Map())).toBe('2')
 			expect(await convertWithOption(option, '$(options:sum)', { 'opt:sum': val('1 + 1') }, overrides)).toBe('42')
+		})
+
+		test('evaluates the default of an expression option, as when a use stores it as its own value', async () => {
+			const option = { id: 'sum', type: 'expression', label: 'Sum', default: '2 + 3' } as const
+
+			expect(await convertWithOption(option, '$(options:sum)', {}, new Map())).toBe('5')
+			expect(await convertWithOption(option, '$(options:sum)', { 'opt:sum': val('2 + 3') }, new Map())).toBe('5')
+		})
+
+		test('uses the default of a css colour option the use has no value for', async () => {
+			const option = {
+				id: 'color',
+				type: 'colorpicker',
+				label: 'Color',
+				default: '#cc0000',
+				enableAlpha: false,
+				returnType: 'string',
+			} as const
+
+			expect(await convertWithOption(option, '$(options:color)', {}, new Map())).toBe('#cc0000')
+			expect(await convertWithOption(option, '$(options:color)', { 'opt:color': val('#00ff00') }, new Map())).toBe(
+				'#00ff00'
+			)
 		})
 
 		test('injects the selected choices of a multidropdown option', async () => {

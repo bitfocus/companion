@@ -303,6 +303,14 @@ describe('ElementExpressionHelper', () => {
 			expect(helper.getParsedString('strProp', 'default')).toBe('World')
 		})
 
+		test('value-feedback override resolving to undefined, without a value of its own, returns defaultValue', () => {
+			const overrides = new Map<string, ResolvedFeedbackStyleOverride>([
+				['strProp', valueOverride('$(ns:missing)', 'ignored')],
+			])
+			const { helper } = makeHelper(makeEl({ strProp: undefined }), {}, overrides)
+			expect(helper.getParsedString('strProp', 'default')).toBe('default')
+		})
+
 		test('evaluates expression and stringifies result', () => {
 			const { helper } = makeHelper(makeEl({ strProp: expr('$(ns:count) + 1') }), { ns: { count: 5 } })
 			expect(helper.getParsedString('strProp', '')).toBe('6')
@@ -323,6 +331,50 @@ describe('ElementExpressionHelper', () => {
 			// stringifyVariableValue(undefined) = undefined, then ?? '' gives ''
 			const { helper } = makeHelper(makeEl({ strProp: val(undefined as any) }))
 			expect(helper.getParsedString('strProp', 'default')).toBe('')
+		})
+	})
+
+	describe('getExpressionFieldValue', () => {
+		test('evaluates its own value as an expression, even when not marked as one', () => {
+			const { helper } = makeHelper(makeEl({ anyProp: val('1 + 1') }))
+			expect(helper.getExpressionFieldValue('anyProp', 'default')).toBe(2)
+		})
+
+		test('value-feedback override resolving to undefined evaluates its own value as an expression', () => {
+			const overrides = new Map<string, ResolvedFeedbackStyleOverride>([
+				['anyProp', valueOverride('$(ns:missing)', 'ignored')],
+			])
+			const { helper } = makeHelper(makeEl({ anyProp: val('1 + 1') }), {}, overrides)
+			expect(helper.getExpressionFieldValue('anyProp', 'default')).toBe(2)
+		})
+
+		test('value-feedback override resolving to undefined, without a value of its own, returns defaultValue', () => {
+			const overrides = new Map<string, ResolvedFeedbackStyleOverride>([
+				['anyProp', valueOverride('$(ns:missing)', 'ignored')],
+			])
+			const { helper } = makeHelper(makeEl({ anyProp: undefined }), {}, overrides)
+			expect(helper.getExpressionFieldValue('anyProp', 'default')).toBe('default')
+		})
+
+		test('a successful value-feedback override is not evaluated again', () => {
+			const overrides = new Map<string, ResolvedFeedbackStyleOverride>([
+				['anyProp', valueOverride('$(this:value)', '1 + 1')],
+			])
+			const { helper } = makeHelper(makeEl({ anyProp: val('3') }), {}, overrides)
+			expect(helper.getExpressionFieldValue('anyProp', 'default')).toBe('1 + 1')
+		})
+	})
+
+	describe('evaluateDefaultExpression', () => {
+		test('evaluates the default as an expression', () => {
+			const { helper, usedVariables } = makeHelper(makeEl(), { ns: { count: 5 } })
+			expect(helper.evaluateDefaultExpression('$(ns:count) * 2')).toBe(10)
+			expect(usedVariables).toEqual(new Set(['ns:count']))
+		})
+
+		test('returns the expression itself when it fails, as for a stored default', () => {
+			const { helper } = makeHelper(makeEl())
+			expect(helper.evaluateDefaultExpression('1 +')).toBe('1 +')
 		})
 	})
 

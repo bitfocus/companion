@@ -58,6 +58,12 @@ export class ElementConversionCache {
 	readonly #changedVariables = new Set<string>()
 
 	/**
+	 * The type of each composite element drawn, by its id, whether or not it is cached itself (one which animates isn't),
+	 * so that the children cached under it can be found when its type changes
+	 */
+	readonly #compositeUses = new Map<string, CompositeElementIdString>()
+
+	/**
 	 * Get a cached element entry
 	 * @param elementId The element ID to look up
 	 * @returns The cached entry, or undefined if not cached
@@ -73,6 +79,15 @@ export class ElementConversionCache {
 	 */
 	set(elementId: string, entry: ElementConversionCacheEntry): void {
 		this.#cache.set(elementId, entry)
+	}
+
+	/**
+	 * Note a composite element which has been drawn, so that its children can be invalidated with it
+	 * @param elementId The id of the element
+	 * @param compositeTypeId The composite element type it draws
+	 */
+	noteCompositeUse(elementId: string, compositeTypeId: CompositeElementIdString): void {
+		this.#compositeUses.set(elementId, compositeTypeId)
 	}
 
 	/**
@@ -145,6 +160,10 @@ export class ElementConversionCache {
 					compositeIds.push(elementId)
 				}
 			}
+			// Those which aren't cached themselves, such as one which animates, can still have cached children
+			for (const [elementId, compositeTypeId] of this.#compositeUses) {
+				if (this.#compositeTypesToInvalidate.has(compositeTypeId)) compositeIds.push(elementId)
+			}
 			// The children of a composite are cached under its id, followed by `-` or `/` (see childIdPrefix), and are
 			// drawn from its old definition, so must go too
 			for (const elementId of this.#cache.keys()) {
@@ -180,6 +199,11 @@ export class ElementConversionCache {
 				this.#cache.delete(elementId)
 			}
 		}
+		for (const elementId of this.#compositeUses.keys()) {
+			if (!activeElementIds.has(elementId)) {
+				this.#compositeUses.delete(elementId)
+			}
+		}
 	}
 
 	/**
@@ -188,6 +212,7 @@ export class ElementConversionCache {
 	 */
 	clear(): void {
 		this.#cache.clear()
+		this.#compositeUses.clear()
 		this.#invalidationQueue.clear()
 		this.#compositeTypesToInvalidate.clear()
 		this.#changedVariables.clear()

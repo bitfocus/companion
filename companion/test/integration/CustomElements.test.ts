@@ -134,6 +134,62 @@ describe('custom elements', () => {
 		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Changed Default'))
 	})
 
+	test('deleting it draws its uses as missing, and recreating it does not bring them back', async () => {
+		const { controlId, elementId } = await createLabelCustomElement()
+
+		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
+		await addUse(button, elementId)
+		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Default'))
+
+		await app.trpc().controls.customElements.delete({ controlId })
+
+		await vi.waitFor(async () => {
+			const texts = await getDrawnTexts(button)
+			expect(texts).toContain('Missing\nElement')
+			expect(texts).not.toContain('Default')
+		})
+		await vi.waitFor(() => {
+			expect(
+				app.registry.instance.definitions.getCompositeElementDefinition(CUSTOM_CONNECTION_ID, elementId)
+			).toBeFalsy()
+		})
+
+		// A new one has a new id, so the old use stays missing
+		await createLabelCustomElement()
+		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Missing\nElement'))
+	})
+
+	test('its editor previews the defaults of its inputs as a button draws them', async () => {
+		const { controlId, elementId } = await createLabelCustomElement()
+		await app.trpc().controls.buildingBlockInputs.add({
+			controlId,
+			field: { type: 'expression', id: 'calc', label: 'Calc', default: '2 + 3' },
+		})
+		await app.trpc().controls.buildingBlockInputs.add({
+			controlId,
+			field: { type: 'colorpicker', id: 'color', label: 'Color', default: '#cc0000', enableAlpha: false },
+		})
+
+		const customElement = app.registry.controls.getControl(controlId) as ControlCustomElement
+		const textId = customElement.layeredStyleGetElements()[0].id
+		await app.trpc().controls.styles.updateOption({
+			controlId,
+			elementId: textId,
+			key: 'text',
+			value: exprExpr('`${$(options:label)} ${$(options:calc)}`'),
+		})
+
+		expect(customElement.layeredStyleIsolatedVariableValues()).toEqual({
+			'options:label': 'Default',
+			'options:calc': 5,
+			'options:color': '#cc0000',
+		})
+
+		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
+		await addUse(button, elementId)
+		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Default 5'))
+	})
+
 	test('its elements see only its inputs, not the variables of the button or any others', async () => {
 		const { controlId, elementId } = await createLabelCustomElement()
 		app.createCustomVariable('shared', 'Shared')

@@ -61,10 +61,11 @@ import { ParseLocationString } from '../Internal/Util.js'
 import { computeHiddenOptionFields } from '../Variables/Util.js'
 import type { VariablesAndExpressionParser } from '../Variables/VariablesAndExpressionParser.js'
 import {
+	createElementReferences,
 	createParseElementsContext,
+	ElementExpressionHelper,
 	mergeElementReferences,
 	type DrawPixelBuffers,
-	type ElementExpressionHelper,
 	type ExpressionReferences,
 	type ParseElementsContext,
 } from './ConvertGraphicsElements/Helper.js'
@@ -221,6 +222,9 @@ async function convertElements(
 					context.cache.set(elementId, cacheEntry)
 				}
 			}
+
+			// Its children are cached under it, and must be found when its definition changes, even when it isn't cached
+			if (cacheEntry.compositeElement) context.cache?.noteCompositeUse(elementId, cacheEntry.compositeElement.elementId)
 
 			// Merge the element's references into the global references (runs for cache hits too)
 			mergeElementReferences(context.globalReferences, cacheEntry.references)
@@ -521,17 +525,33 @@ function stripDisallowedCompositeExpressions(
 	return result ?? element
 }
 
+/**
+ * The values a use of a composite element which sets none of its options gives to its children, resolved as they are
+ * when one is drawn. Such as to preview the elements of a custom element with the defaults of its inputs
+ * @param parser The parser to evaluate the defaults with
+ * @param options The options of the composite element
+ */
+export function resolveCompositeElementDefaultOptions(
+	parser: VariablesAndExpressionParser,
+	options: CompositeElementDefinition['options']
+): VariableValues {
+	// A use with no values of its own. The helper reads only the options of it
+	const use = { id: '' } as ButtonGraphicsCompositeElement
+	const helper = new ElementExpressionHelper(parser, createElementReferences(), use, undefined)
+	return parseCompositeElementChildOptions(helper, options, use)
+}
+
 function parseCompositeElementChildOptions(
 	helper: ElementExpressionHelper<ButtonGraphicsCompositeElement>,
-	elementDefinition: CompositeElementDefinition,
+	options: CompositeElementDefinition['options'],
 	element: ButtonGraphicsCompositeElement
 ): VariableValues {
-	const hiddenOptions = computeHiddenOptionFields(elementDefinition.options, (id) => element[`opt:${id}`]?.value)
+	const hiddenOptions = computeHiddenOptionFields(options, (id) => element[`opt:${id}`]?.value)
 
 	// Inject new values
 	const propOverrides: VariableValues = {}
 
-	for (const option of elementDefinition.options) {
+	for (const option of options) {
 		// Hidden options are not evaluated, and are nulled so the child elements can't use a stale value
 		if (hiddenOptions.has(option.id)) {
 			propOverrides[`options:${option.id}`] = null
@@ -557,9 +577,10 @@ function parseCompositeElementChildOptions(
 				break
 
 			case 'expression':
+				// The default is an expression too, as it is when a new use stores it as its own value
 				overrideValue = helper.hasValue(optionKey)
 					? helper.getExpressionFieldValue(optionKey, option.default ?? '')
-					: (option.default ?? '')
+					: helper.evaluateDefaultExpression(option.default ?? '')
 				break
 
 			case 'number':
@@ -576,7 +597,10 @@ function parseCompositeElementChildOptions(
 
 			case 'colorpicker':
 				if (option.returnType === 'string') {
-					overrideValue = helper.getString(optionKey, String(option.default))
+					// getString passes a missing value through, rather than using the default
+					overrideValue = helper.hasValue(optionKey)
+						? helper.getString(optionKey, String(option.default))
+						: String(option.default)
 				} else {
 					overrideValue = helper.getNumber(optionKey, Number(option.default) || 0, 1)
 				}
@@ -669,7 +693,7 @@ async function convertCompositeElementForDrawing(
 	let propOverrides: VariableValues = {}
 	let childIdPrefix = compositeFullId + '/'
 	if (childElement && placeholderText === null) {
-		propOverrides = parseCompositeElementChildOptions(helper, childElement, element)
+		propOverrides = parseCompositeElementChildOptions(helper, childElement.options, element)
 		const propOverridesHash = createHash('sha256').update(JSON.stringify(propOverrides)).digest('hex')
 		childIdPrefix = compositeFullId + '-' + propOverridesHash + '/'
 	}

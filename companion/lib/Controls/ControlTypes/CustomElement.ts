@@ -20,6 +20,7 @@ import {
 } from '@companion-app/shared/Model/StyleModel.js'
 import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
+import { resolveCompositeElementDefaultOptions } from '../../Graphics/ConvertGraphicsElements.js'
 import type { CompositeElementDefinition } from '../../Instance/Definitions.js'
 import { VisitorReferencesCollector } from '../../Resources/Visitors/ReferencesCollector.js'
 import { VisitorReferencesUpdater } from '../../Resources/Visitors/ReferencesUpdater.js'
@@ -28,7 +29,6 @@ import { BuildingBlockInputs } from '../BuildingBlocks/BuildingBlockInputs.js'
 import type { ControlPressSource } from '../ButtonPressEvents.js'
 import { ControlBase } from '../ControlBase.js'
 import type { ControlDependencies } from '../ControlDependencies.js'
-import { buildCustomActionInputVariables } from '../CustomActionRunFrame.js'
 import type { CustomActionCallAnalysis } from '../CustomActions/CustomActionCalls.js'
 import type {
 	ControlWithBuildingBlockInputs,
@@ -279,8 +279,10 @@ export class ControlCustomElement
 	}
 
 	layeredStyleIsolatedVariableValues(): VariableValues {
-		// Its elements see only its inputs, as when it is used, so are previewed with their default values
-		return buildCustomActionInputVariables(this.buildingBlockInputs.getDefaultValues())
+		// Its elements see only its inputs, as when it is used, so are previewed with their defaults, resolved as for a use
+		// which sets none of them
+		const parser = this.deps.variableValues.createVariablesAndExpressionParser(null, null, null, null)
+		return resolveCompositeElementDefaultOptions(parser, this.buildingBlockInputs.toCompanionInputFields())
 	}
 
 	/**
