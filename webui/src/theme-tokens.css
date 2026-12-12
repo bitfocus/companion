@@ -308,7 +308,7 @@
 }
 
 /* App-specific dark values. Shared colors come from shared-lib/theme/tokens.css. Both follow data-theme on <html>,
-   set by Theme/ThemeState.ts and before first paint by index.html. Derived colors recompute through their references. */
+   set by Theme/ColorModeState.ts and before first paint by index.html. Derived colors recompute through their references. */
 @layer theme {
 	:root[data-theme='dark'] {
 		--color-primary: #757575;

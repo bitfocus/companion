@@ -9,20 +9,20 @@ document.body.style.setProperty('--companion-img-alignment', `url(${alignmentImg
 document.body.style.setProperty('--companion-img-check', `url(${checkImg})`)
 document.body.style.setProperty('--companion-img-indeterminate', `url(${indeterminateImg})`)
 
-/** Show stories in the light or dark theme, from the toolbar, the same way the app does: `data-theme` on <html> */
-const withTheme: Decorator = (Story, context) => {
-	const theme = context.globals.theme === 'dark' ? 'dark' : 'light'
-	document.documentElement.dataset.theme = theme
-	document.documentElement.style.colorScheme = theme
+/** Show stories in light or dark mode, from the toolbar, the same way the app does: `data-theme` on <html> */
+const withColorMode: Decorator = (Story, context) => {
+	const mode = context.globals.colorMode === 'dark' ? 'dark' : 'light'
+	document.documentElement.dataset.theme = mode
+	document.documentElement.style.colorScheme = mode
 	return Story()
 }
 
 const preview: Preview = {
 	globalTypes: {
-		theme: {
-			description: 'App theme',
+		colorMode: {
+			description: 'Color mode',
 			toolbar: {
-				title: 'Theme',
+				title: 'Color mode',
 				icon: 'mirror',
 				items: [
 					{ value: 'light', title: 'Light', icon: 'sun' },
@@ -33,9 +33,9 @@ const preview: Preview = {
 		},
 	},
 	initialGlobals: {
-		theme: 'light',
+		colorMode: 'light',
 	},
-	decorators: [withTheme],
+	decorators: [withColorMode],
 	parameters: {
 		controls: {
 			matchers: {
