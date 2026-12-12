@@ -34,15 +34,7 @@ const SAMPLE_LINES: LogViewerLine[] = [
 ]
 
 function renderLine(line: LogViewerLine): React.ReactNode {
-	return (
-		<LogLine
-			line={line}
-			timeFormat="HH:mm:ss.SSS"
-			timeClassName=""
-			sourceClassName="text-2xs pt-0.5"
-			alwaysReserveSource={false}
-		/>
-	)
+	return <LogLine line={line} timeFormat="HH:mm:ss.SSS" />
 }
 
 const LIST_CLASS = 'w-full h-full overflow-auto font-mono text-xs select-text scrollbar-thin'
@@ -102,8 +94,7 @@ export const LevelBadges: Story = {
 			{['error', 'fatal', 'warn', 'info', 'debug', 'console', 'unknown'].map((level) => (
 				<div key={level} className="flex items-center gap-3">
 					<span className="w-16 text-muted">{level}</span>
-					<LogLevelBadge level={level} fixedWidth={false} />
-					<LogLevelBadge level={level} fixedWidth={true} />
+					<LogLevelBadge level={level} />
 				</div>
 			))}
 		</div>

@@ -3,7 +3,7 @@
 	   from the same --color-tone-* tokens as Badge and the pill Button tones, so all three agree. */
 	.log-line {
 		display: flex;
-		align-items: flex-start;
+		align-items: baseline;
 		gap: 0.625rem;
 		margin: 0.125rem 0;
 		padding: 0.25rem 0.625rem;
@@ -38,10 +38,10 @@
 		--log-line-fill: var(--color-tone-warning-fill);
 	}
 
-	/* Sized to the longest source in the list (--log-source-width, set by VirtualLogList), so every source shows in
-	   full and the messages line up. A source too long for a third of the row wraps rather than being cut */
+	/* Sized to the longest source in the list (--log-source-width, set by VirtualLogList), up to 20 characters, so
+	   one long source doesn't leave a wide gap after every short one. Longer sources wrap rather than being cut */
 	.log-line-source {
-		flex: 0 0 min(var(--log-source-width), 33%);
+		flex: 0 0 min(var(--log-source-width), 20ch, 33%);
 		overflow-wrap: anywhere;
 	}
 
@@ -84,9 +84,17 @@
 		--log-level-text: var(--color-tone-media-text);
 	}
 
-	/* A fixed-width badge column, so the message text of every row lines up. */
-	.log-level-badge-fixed {
-		width: 3rem;
+	/* As wide as the widest badge (CONSOLE: 7 characters, plus the badge's padding and border), whether or not
+	   the line has a level, so the columns after it line up. In the badge's own font, so `ch` matches it */
+	.log-line-level {
+		flex: 0 0 auto;
+		width: calc(7ch + 0.75rem + 2px);
+		font-size: 0.625rem;
+		font-weight: 700;
+
+		> .log-level-badge {
+			display: block;
+		}
 	}
 
 	/* The "older logs are on disk" style notice that heads both viewers. */

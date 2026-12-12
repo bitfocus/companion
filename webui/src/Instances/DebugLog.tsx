@@ -301,15 +301,7 @@ function LogPanelContents({ linesBuffer, config, searchQuery }: LogPanelContents
 		<VirtualLogList
 			lines={messages}
 			header={<LogNoticeLine message={LogsOnDiskInfoLine.message} />}
-			renderLine={(line) => (
-				<LogLine
-					line={line}
-					timeFormat="HH:mm:ss.SSS"
-					timeClassName=""
-					sourceClassName="text-2xs pt-0.5"
-					alwaysReserveSource={false}
-				/>
-			)}
+			renderLine={(line) => <LogLine line={line} timeFormat="HH:mm:ss.SSS" />}
 			estimateSize={28}
 			autoScroll
 			className="w-full h-full overflow-auto font-mono text-xs select-text scrollbar-thin"
