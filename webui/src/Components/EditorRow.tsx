@@ -102,25 +102,37 @@ interface PathLineProps {
 	className: string
 }
 
-/** A row's `parent › name`, which wraps as one piece of text, or is cut short to one line */
+/**
+ * A row's `parent › name`, cut short to one line, or wrapping between the parent and the name before it breaks
+ * either of them up
+ */
 function PathLine({ parent, children, singleLine, className }: PathLineProps): React.JSX.Element {
 	return (
 		<span
-			className={classNames(className, singleLine ? 'flex items-baseline min-w-0' : 'whitespace-normal break-words')}
+			className={classNames(
+				className,
+				'flex items-baseline min-w-0',
+				singleLine ? null : 'flex-wrap whitespace-normal break-words'
+			)}
 			title={parent ? `${parent.label} › ${children}` : children}
 		>
 			{parent && (
-				<>
-					<span className={classNames('font-medium text-muted', { 'shrink-0 max-w-1/2 truncate': singleLine })}>
+				<span
+					className={classNames(
+						'font-medium text-muted',
+						singleLine ? 'flex shrink-0 max-w-1/2 min-w-0' : 'min-w-0 max-w-full'
+					)}
+				>
+					<span className={classNames({ truncate: singleLine })}>
 						{parent.indicator}
 						{parent.label}
 					</span>
-					<span className="mx-1 shrink-0 text-muted" aria-hidden="true">
+					<span className="mx-1 shrink-0" aria-hidden="true">
 						›
 					</span>
-				</>
+				</span>
 			)}
-			<span className={classNames({ 'min-w-0 truncate': singleLine })}>{children}</span>
+			<span className={classNames('min-w-0', singleLine ? 'truncate' : 'max-w-full')}>{children}</span>
 		</span>
 	)
 }

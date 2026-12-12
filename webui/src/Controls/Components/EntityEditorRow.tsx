@@ -166,9 +166,9 @@ export const EntityEditorRowContent = observer(function EntityEditorRowContent({
 
 	const entityDefinition = entityDefinitions.getEntityDefinition(entity.type, entity.connectionId, entity.definitionId)
 
-	const definitionName = entityDefinition
-		? `${connectionLabel}: ${entityDefinition.label}`
-		: `${connectionLabel}: ${entity.definitionId} (undefined)`
+	// Without a definition (eg its connection isn't running) all there is to show is its id. The status dot in
+	// front of it, and the note in its body, say why
+	const definitionName = `${connectionLabel}: ${entityDefinition ? entityDefinition.label : entity.definitionId}`
 
 	const { isCollapsed, setCollapsed } = usePanelCollapseHelperContextForPanel(
 		stringifyEntityOwnerId(ownerId),

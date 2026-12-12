@@ -203,7 +203,7 @@ const EventEditor = observer(function EventEditor({
 
 	const eventSpec = eventDefinitions.definitions.get(event.type)
 
-	const name = eventSpec ? eventSpec.name : `${event.type} (undefined)`
+	const name = eventSpec ? eventSpec.name : event.type
 	const hasDetails = !!eventSpec?.description?.trim() || !!eventSpec?.options.length
 
 	const headline = event.headline
