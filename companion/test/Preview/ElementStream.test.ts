@@ -219,7 +219,7 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		layeredStyleGetElements: () => state.elements,
 		entities: { getFeedbackStyleOverrides: () => state.feedbackOverrides },
 		drawing: { resolveDefaultNoTopBar: () => false },
-		layeredStylePreviewVariableValues: () => null,
+		layeredStyleIsolatedVariableValues: () => null,
 	}
 
 	/** A control with elements but no entities, as a custom element is, drawn with the defaults of its inputs */
@@ -229,7 +229,7 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		layeredStyleGetElementById: (id: string) => findElement(state.elements, id),
 		layeredStyleGetElements: () => state.elements,
 		drawing: null,
-		layeredStylePreviewVariableValues: () => ({ 'options:label': 'Preview' }),
+		layeredStyleIsolatedVariableValues: () => ({ 'options:label': 'Preview' }),
 	}
 
 	const controlsController = {
@@ -427,15 +427,14 @@ describe('PreviewElementStream.watchElement', () => {
 			expect(harness.evaluationCount()).toBe(0)
 		})
 
-		it('evaluates the element of a control without entities, with its preview variables', async () => {
-			const harness = createHarness([makeTextEl({ text: val('Plain') })])
+		it('evaluates the element of an isolated control with only its own variables', async () => {
+			const harness = createHarness([makeTextEl({ text: expr('`${$(options:label)}/${$(custom:a)}`') })], {
+				custom: { a: 1 },
+			})
 			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
 
 			await sub.expectValue({ ok: true, element: null })
-			expect(unraster((await sub.next()).element)).toMatchObject({ id: 'text1', text: 'Plain' })
-			expect(harness.createVariablesAndExpressionParser).toHaveBeenCalledWith(NO_ENTITIES_CONTROL_ID, {
-				'options:label': 'Preview',
-			})
+			expect(unraster((await sub.next()).element)).toMatchObject({ id: 'text1', text: 'Preview/$NA' })
 
 			await sub.cleanup()
 		})

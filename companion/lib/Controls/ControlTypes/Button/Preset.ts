@@ -375,7 +375,7 @@ export class ControlButtonPreset
 		return false
 	}
 
-	layeredStylePreviewVariableValues(): null {
+	layeredStyleIsolatedVariableValues(): null {
 		// Streaming elements is not supported
 		return null
 	}

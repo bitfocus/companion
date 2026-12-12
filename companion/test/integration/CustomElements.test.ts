@@ -134,6 +134,25 @@ describe('custom elements', () => {
 		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Changed Default'))
 	})
 
+	test('its elements see only its inputs, not the variables of the button or any others', async () => {
+		const { controlId, elementId } = await createLabelCustomElement()
+		app.createCustomVariable('shared', 'Shared')
+
+		const customElement = app.registry.controls.getControl(controlId) as ControlCustomElement
+		const textId = customElement.layeredStyleGetElements()[0].id
+		await app.trpc().controls.styles.updateOption({
+			controlId,
+			elementId: textId,
+			key: 'text',
+			value: exprExpr('`${$(options:label)}|${$(this:page)}|${$(custom:shared)}`'),
+		})
+
+		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
+		await addUse(button, elementId)
+
+		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Default|$NA|$NA'))
+	})
+
 	test('renaming or removing an input updates the uses', async () => {
 		const { controlId, elementId } = await createLabelCustomElement()
 

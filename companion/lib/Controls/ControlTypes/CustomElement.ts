@@ -297,7 +297,8 @@ export class ControlCustomElement
 		return this.#tree.renameCompositeOption(connectionId, elementId, fromKey, toKey).size > 0
 	}
 
-	layeredStylePreviewVariableValues(): VariableValues {
+	layeredStyleIsolatedVariableValues(): VariableValues {
+		// Its elements see only its inputs, as when it is used, so are previewed with their default values
 		return buildCustomActionInputVariables(this.buildingBlockInputs.getDefaultValues())
 	}
 

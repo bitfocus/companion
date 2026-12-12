@@ -31,7 +31,7 @@ A custom element has no canvas. It is drawn inside the bounds that each button g
 
 The preview draws each input with its default value.
 
-A custom element has no feedbacks or local variables of its own. To change how it looks, give it inputs, and set them from the button.
+A custom element has no feedbacks or local variables of its own, and can't read any variable except its inputs. To change how it looks, give it inputs, and set them from the button.
 
 ### Inputs
 
@@ -61,11 +61,9 @@ A custom element can't use itself, directly or through others. The list hides an
 
 A custom element is a definition. **Each button draws its own copy of it**, with its own inputs.
 
-| Variable                                             | Inside a custom element           |
-| ---------------------------------------------------- | --------------------------------- |
-| `$(options:…)`                                       | The inputs of **that use**.       |
-| `$(this:…)`, `$(local:…)`, `$(page:…)`               | Those of the button that uses it. |
-| `$(custom:…)`, `$(internal:…)`, connection variables | Shared, as everywhere else.       |
+Like the composite elements of a module, **a custom element only sees its inputs**. Inside it, `$(options:…)` is the value of an input for that use, and no other variable can be read: not those of the button that uses it (`$(this:…)`, `$(local:…)`, `$(page:…)`), nor custom, internal or connection variables. Any of those is drawn as `$NA`.
+
+To show a variable, give the custom element an input for it, and set that input to the variable on each button. The editor only offers the inputs when you pick a variable.
 
 Some things to know:
 

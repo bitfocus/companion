@@ -155,10 +155,10 @@ export interface ControlWithLayeredStyle extends ControlBase<SomeControlId, Some
 	): boolean
 
 	/**
-	 * The variables to draw the elements with when they are previewed in the editor, such as the default values of the
-	 * inputs of a custom element, or null if there are none
+	 * The only variables the elements can see, when they are drawn in isolation like those of a composite element (eg
+	 * the default values of the inputs of a custom element), or null if they see all the variables of the control
 	 */
-	layeredStylePreviewVariableValues(): VariableValues | null
+	layeredStyleIsolatedVariableValues(): VariableValues | null
 }
 
 export interface ControlWithEntities extends ControlBase<SomeControlId, SomeControlJson, SomeControlRuntimeProps> {

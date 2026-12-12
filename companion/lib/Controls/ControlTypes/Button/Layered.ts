@@ -265,7 +265,7 @@ export class ControlButtonLayered
 		return useIds.size > 0 || overridesChanged
 	}
 
-	layeredStylePreviewVariableValues(): null {
+	layeredStyleIsolatedVariableValues(): null {
 		// The elements are drawn with the variables of the button
 		return null
 	}

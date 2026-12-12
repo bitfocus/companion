@@ -443,10 +443,11 @@ export class PreviewElementStream {
 		const feedbackOverrides = control.supportsEntities
 			? control.entities.getFeedbackStyleOverrides(control.drawing?.resolveDefaultNoTopBar())
 			: new Map()
-		const parser = this.#controlsController.createVariablesAndExpressionParser(
-			controlId,
-			control.layeredStylePreviewVariableValues()
-		)
+		// Elements drawn in isolation (eg those of a custom element) see only their own variables, as when they are used
+		const isolatedVariables = control.layeredStyleIsolatedVariableValues()
+		const parser = isolatedVariables
+			? this.#controlsController.createVariablesAndExpressionParser(null).createIsolatedChildParser(isolatedVariables)
+			: this.#controlsController.createVariablesAndExpressionParser(controlId)
 
 		const controlLocation = this.#pageStore.getLocationOfControlId(controlId)
 		const currentLocationStr = controlLocation ? formatLocation(controlLocation) : null
