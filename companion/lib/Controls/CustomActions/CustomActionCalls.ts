@@ -8,7 +8,7 @@ export interface CustomActionCallAnalysis {
 	readonly calledIds: ReadonlySet<string>
 	/** The ids along a path of calls which comes back to it, starting with it, or null if there is none */
 	readonly loop: string[] | null
-	/** Whether a chain of calls from it nests more than `MAX_CUSTOM_ACTION_DEPTH` deep */
+	/** Whether a chain of calls from it nests more than the maximum depth */
 	readonly tooDeep: boolean
 }
 
@@ -21,6 +21,19 @@ export interface CustomActionCallAnalysis {
 export function analyseCustomActionCalls(
 	directCalls: ReadonlyMap<string, ReadonlySet<string>>
 ): Map<string, CustomActionCallAnalysis> {
+	return analyseNestedCalls(directCalls, MAX_CUSTOM_ACTION_DEPTH)
+}
+
+/**
+ * Work out what each of a kind of building block ends up calling (or using), through the others it calls, to find
+ * the calls which loop back into it, and those nested more than a maximum depth
+ * @param directCalls The ids of the others each calls directly, by its id
+ * @param maxDepth The most which can be nested in a chain of calls, counting the first
+ */
+export function analyseNestedCalls(
+	directCalls: ReadonlyMap<string, ReadonlySet<string>>,
+	maxDepth: number
+): Map<string, CustomActionCallAnalysis> {
 	const result = new Map<string, CustomActionCallAnalysis>()
 	// Shared by every custom action, as calls which branch and join again lead to the same ones many times
 	const knownChains = new Map<string, number>()
@@ -29,7 +42,7 @@ export function analyseCustomActionCalls(
 		result.set(id, {
 			calledIds: findCalledIds(directCalls, id),
 			loop: findLoop(directCalls, id),
-			tooDeep: longestChain(directCalls, id, new Set(), knownChains).length > MAX_CUSTOM_ACTION_DEPTH,
+			tooDeep: longestChain(directCalls, maxDepth, id, new Set(), knownChains).length > maxDepth,
 		})
 	}
 
@@ -73,12 +86,14 @@ function findLoop(directCalls: ReadonlyMap<string, ReadonlySet<string>>, id: str
 
 /**
  * The number of custom actions in the longest chain of calls from one, not following a loop
+ * @param maxDepth The depth beyond which the chain is too deep, so needn't be searched further
  * @param inChain The custom actions already in the chain leading to this one
  * @param knownChains The longest chain from those custom actions where it doesn't depend on the chain leading to them
  * @returns The length, and whether it depends on the chain leading to it, as it met a custom action already in it
  */
 function longestChain(
 	directCalls: ReadonlyMap<string, ReadonlySet<string>>,
+	maxDepth: number,
 	id: string,
 	inChain: Set<string>,
 	knownChains: Map<string, number>
@@ -93,11 +108,11 @@ function longestChain(
 	let dependsOnChain = false
 	let stoppedEarly = false
 	for (const next of directCalls.get(id) ?? []) {
-		const chain = longestChain(directCalls, next, inChain, knownChains)
+		const chain = longestChain(directCalls, maxDepth, next, inChain, knownChains)
 		longest = Math.max(longest, chain.length)
 		dependsOnChain ||= chain.dependsOnChain
 		// Stop once it is clear the chain is too deep, as the number of chains through loops can grow quickly
-		if (longest > MAX_CUSTOM_ACTION_DEPTH) {
+		if (longest > maxDepth) {
 			stoppedEarly = true
 			break
 		}

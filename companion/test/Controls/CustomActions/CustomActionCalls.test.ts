@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import { MAX_CUSTOM_ACTION_DEPTH } from '../../../lib/Controls/CustomActionRunFrame.js'
-import { analyseCustomActionCalls, analyseCustomCalls } from '../../../lib/Controls/CustomActions/CustomActionCalls.js'
+import {
+	analyseCustomActionCalls,
+	analyseCustomCalls,
+	analyseNestedCalls,
+} from '../../../lib/Controls/CustomActions/CustomActionCalls.js'
 
 function calls(graph: Record<string, string[]>) {
 	return new Map(Object.entries(graph).map(([id, called]) => [id, new Set(called)]))
@@ -54,6 +58,13 @@ describe('analyseCustomActionCalls', () => {
 		// The first is the one too many, the second is right at the limit
 		expect(result.get('l1')!.tooDeep).toBe(true)
 		expect(result.get('l2')!.tooDeep).toBe(false)
+	})
+
+	test('measures the depth against the limit it is given', () => {
+		const result = analyseNestedCalls(calls({ a: ['b'], b: ['c'], c: [] }), 2)
+
+		expect(result.get('a')!.tooDeep).toBe(true)
+		expect(result.get('b')!.tooDeep).toBe(false)
 	})
 
 	test.each([

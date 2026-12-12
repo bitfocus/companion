@@ -24,7 +24,11 @@ import type { SomeButtonModel } from '@companion-app/shared/Model/ButtonModel.js
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { zodStoredControlId, type UIControlState, type UIControlUpdate } from '@companion-app/shared/Model/Controls.js'
 import type { CustomActionCollection, CustomActionModel } from '@companion-app/shared/Model/CustomActionModel.js'
-import type { CustomElementCollection, CustomElementModel } from '@companion-app/shared/Model/CustomElementModel.js'
+import {
+	MAX_CUSTOM_ELEMENT_DEPTH,
+	type CustomElementCollection,
+	type CustomElementModel,
+} from '@companion-app/shared/Model/CustomElementModel.js'
 import type { CustomFeedbackCollection, CustomFeedbackModel } from '@companion-app/shared/Model/CustomFeedbackModel.js'
 import type {
 	ExpressionVariableCollection,
@@ -77,8 +81,8 @@ import {
 	renameCustomActionOutputInCallers,
 } from './CustomActions/CustomActionCallers.js'
 import {
-	analyseCustomActionCalls,
 	analyseCustomCalls,
+	analyseNestedCalls,
 	type CustomActionCallAnalysis,
 } from './CustomActions/CustomActionCalls.js'
 import { createCustomActionTrpcRouter } from './CustomActionTrpcRouter.js'
@@ -262,15 +266,15 @@ export class ControlsController {
 				}
 			}
 
-			// A custom element can't be nested too deeply, as each is drawn once for each use, so only loops matter
-			const analysis = analyseCustomActionCalls(
-				new Map([...customElements].map(([id, control]) => [id, control.getUsedCustomElementIds()]))
+			const analysis = analyseNestedCalls(
+				new Map([...customElements].map(([id, control]) => [id, control.getUsedCustomElementIds()])),
+				MAX_CUSTOM_ELEMENT_DEPTH
 			)
 
 			const definitions: Record<string, CompositeElementDefinition> = {}
 			for (const [id, control] of customElements) {
 				const useAnalysis = analysis.get(id)
-				if (useAnalysis) control.setUseAnalysis(useAnalysis)
+				if (useAnalysis) control.setUseAnalysis(useAnalysis, describeElementUseProblem(customElements, useAnalysis))
 
 				definitions[id] = control.toCompositeElementDefinition(id)
 			}
@@ -1201,6 +1205,28 @@ function describeUseProblem(
 	}
 	if (analysis.tooDeep) {
 		return `Its uses of other custom feedbacks are nested more than ${MAX_CUSTOM_ACTION_DEPTH} deep. The deepest are always false.`
+	}
+	return null
+}
+
+/**
+ * Describe why some of the uses of a custom element can never be drawn, for the user
+ */
+function describeElementUseProblem(
+	customElements: ReadonlyMap<string, ControlCustomElement>,
+	analysis: CustomActionCallAnalysis
+): string | null {
+	if (analysis.loop) {
+		const through = analysis.loop
+			.slice(1, -1)
+			.map((id) => `"${customElements.get(id)?.options.name || id}"`)
+			.join(', then ')
+		return through
+			? `It uses itself through ${through}. That use is drawn as ∞.`
+			: 'It uses itself. That use is drawn as ∞.'
+	}
+	if (analysis.tooDeep) {
+		return `Its uses of other custom elements are nested more than ${MAX_CUSTOM_ELEMENT_DEPTH} deep. The deepest are drawn as a placeholder.`
 	}
 	return null
 }

@@ -57,6 +57,8 @@ Each use has the usual position, size, opacity and rotation, and a property for 
 
 A custom element can't use itself, directly or through others. The list hides any custom element that would. If uses still loop (after an import, for example), the element that comes back round is drawn as `∞`, and each use of a custom element in the loop shows a warning saying which elements it goes through.
 
+Custom elements can be used inside each other up to 8 deep. Any nested deeper is drawn as a placeholder, and the uses of the outermost show a warning. Each one is drawn once for each use, so keep the nesting shallow where you can.
+
 ## How custom elements work
 
 A custom element is a definition. **Each button draws its own copy of it**, with its own inputs.

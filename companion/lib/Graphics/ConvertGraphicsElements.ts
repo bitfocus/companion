@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { JsonValue } from 'type-fest'
+import { CUSTOM_CONNECTION_ID, isCustomConnectionId } from '@companion-app/shared/ConnectionId.js'
 import { formatLocation } from '@companion-app/shared/ControlId.js'
 import { combineClockCycles } from '@companion-app/shared/Graphics/AnimationTiming.js'
 import {
@@ -7,6 +8,7 @@ import {
 	getElementSchemaProperty,
 } from '@companion-app/shared/Graphics/ElementPropertiesSchemas.js'
 import type { ControlLocation, ControlLocationString } from '@companion-app/shared/Model/Common.js'
+import { MAX_CUSTOM_ELEMENT_DEPTH } from '@companion-app/shared/Model/CustomElementModel.js'
 import type { ResolvedFeedbackStyleOverride } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type {
@@ -627,6 +629,15 @@ function parseCompositeElementChildOptions(
 	return propOverrides
 }
 
+/** How many custom elements the element being converted is drawn inside */
+function countCustomElementAncestors(context: ParseElementsContext): number {
+	let count = 0
+	for (const id of context.compositeAncestors) {
+		if (id.startsWith(`${CUSTOM_CONNECTION_ID}:`)) count++
+	}
+	return count
+}
+
 /**
  * Convert composite element using the factory for recursive child conversion
  */
@@ -651,7 +662,9 @@ async function convertCompositeElementForDrawing(
 		? 'Missing\nElement'
 		: context.compositeAncestors.has(compositeElementId)
 			? '\u221e'
-			: null
+			: isCustomConnectionId(element.connectionId) && countCustomElementAncestors(context) >= MAX_CUSTOM_ELEMENT_DEPTH
+				? 'Nested\nToo Deep'
+				: null
 
 	let propOverrides: VariableValues = {}
 	let childIdPrefix = compositeFullId + '/'

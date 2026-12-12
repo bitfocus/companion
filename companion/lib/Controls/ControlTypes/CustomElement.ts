@@ -1,7 +1,7 @@
 import type { JsonValue } from 'type-fest'
 import type z from 'zod'
 import { isCustomConnectionId } from '@companion-app/shared/ConnectionId.js'
-import { CreateCustomElementControlId, type CustomElementControlId } from '@companion-app/shared/ControlId.js'
+import type { CustomElementControlId } from '@companion-app/shared/ControlId.js'
 import { diffObject } from '@companion-app/shared/Diff.js'
 import type { NoRuntimeProps } from '@companion-app/shared/Model/Controls.js'
 import {
@@ -98,9 +98,9 @@ export class ControlCustomElement
 	#elements: SomeButtonGraphicsElement[] = []
 
 	/**
-	 * What it uses through the other custom elements
+	 * What it uses through the other custom elements, and why some of those uses can't be drawn, if they can't
 	 */
-	#useAnalysis: CustomActionCallAnalysis | null = null
+	#useAnalysis: { analysis: CustomActionCallAnalysis; problem: string | null } | null = null
 
 	readonly #tree: ElementTreeEditor
 
@@ -186,7 +186,7 @@ export class ControlCustomElement
 	 * @param id The id of the custom element
 	 */
 	toCompositeElementDefinition(id: string): CompositeElementDefinition {
-		const problem = this.#describeUseProblem()
+		const problem = this.#useAnalysis?.problem
 		return {
 			id,
 			name: this.options.name || 'Custom element',
@@ -196,25 +196,6 @@ export class ControlCustomElement
 			elements: this.#elements,
 			...(problem ? { warning: problem } : {}),
 		}
-	}
-
-	/**
-	 * Why some of the uses of it can never be drawn, for the user, or null if they all can
-	 */
-	#describeUseProblem(): string | null {
-		const loop = this.#useAnalysis?.loop
-		if (!loop) return null
-
-		const through = loop
-			.slice(1, -1)
-			.map((elementId) => {
-				const other = this.deps.controlsAccessor.getControl(CreateCustomElementControlId(elementId))
-				return `"${(other instanceof ControlCustomElement && other.options.name) || elementId}"`
-			})
-			.join(', then ')
-		return through
-			? `It uses itself through ${through}. That use is drawn as ∞.`
-			: 'It uses itself. That use is drawn as ∞.'
 	}
 
 	#emitAllElementsChanged(): void {
@@ -343,11 +324,13 @@ export class ControlCustomElement
 	}
 
 	toClientJSON(): ClientCustomElementData {
+		const analysis = this.#useAnalysis?.analysis
 		return {
 			type: this.type,
 			...this.options,
-			usedCustomElementIds: this.#useAnalysis ? [...this.#useAnalysis.calledIds].sort() : [],
-			useLoop: this.#useAnalysis?.loop ?? null,
+			usedCustomElementIds: analysis ? [...analysis.calledIds].sort() : [],
+			useLoop: analysis?.loop ?? null,
+			nestedTooDeep: !!analysis?.tooDeep,
 		}
 	}
 
@@ -368,9 +351,11 @@ export class ControlCustomElement
 
 	/**
 	 * Set what this uses through the other custom elements
+	 * @param analysis What it uses
+	 * @param problem Why some of those uses can't be drawn, for the user, or null if they all can
 	 */
-	setUseAnalysis(analysis: CustomActionCallAnalysis): void {
-		this.#useAnalysis = analysis
+	setUseAnalysis(analysis: CustomActionCallAnalysis, problem: string | null): void {
+		this.#useAnalysis = { analysis, problem }
 
 		this.#sendClientJsonChange()
 	}

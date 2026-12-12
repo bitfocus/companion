@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
 import { ParseControlId, type CustomElementControlId } from '@companion-app/shared/ControlId.js'
-import type { CustomElementUse } from '@companion-app/shared/Model/CustomElementModel.js'
+import { MAX_CUSTOM_ELEMENT_DEPTH, type CustomElementUse } from '@companion-app/shared/Model/CustomElementModel.js'
 import { exprExpr, exprVal } from '@companion-app/shared/Model/Options.js'
 import type {
 	SomeButtonGraphicsDrawElement,
@@ -274,6 +274,39 @@ describe('custom elements', () => {
 		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
 		await addUse(button, innerElementId)
 		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('\u221e'))
+	})
+
+	test('a custom element nested too deeply is drawn as a placeholder, and reported on its uses', async () => {
+		// A chain one longer than the limit, each using the next, ending with the label
+		const { elementId: labelElementId } = await createLabelCustomElement()
+		let innerElementId = labelElementId
+		for (let i = 1; i < MAX_CUSTOM_ELEMENT_DEPTH + 1; i++) {
+			const controlId = await app.trpc().controls.customElements.create({ name: `Level ${i}` })
+			await addUse(controlId, innerElementId)
+			const parsedId = ParseControlId(controlId)
+			if (parsedId?.type !== 'custom-element') throw new Error('Expected a custom element')
+			innerElementId = parsedId.customElementId
+
+			const publishedId = innerElementId
+			await vi.waitFor(() => {
+				expect(
+					app.registry.instance.definitions.getCompositeElementDefinition(CUSTOM_CONNECTION_ID, publishedId)
+				).toBeTruthy()
+			})
+		}
+
+		await vi.waitFor(() => {
+			expect(
+				app.registry.instance.definitions.getCompositeElementDefinition(CUSTOM_CONNECTION_ID, innerElementId)?.warning
+			).toBe(
+				`Its uses of other custom elements are nested more than ${MAX_CUSTOM_ELEMENT_DEPTH} deep. The deepest are drawn as a placeholder.`
+			)
+		})
+
+		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
+		await addUse(button, innerElementId)
+		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Nested\nToo Deep'))
+		expect(await getDrawnTexts(button)).not.toContain('Default')
 	})
 
 	test('never has a canvas, and has no fixed first element', async () => {

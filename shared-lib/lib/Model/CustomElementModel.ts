@@ -19,6 +19,12 @@ export const CustomElementOptionsSchema = z.object({
 export type CustomElementOptions = z.output<typeof CustomElementOptionsSchema>
 
 /**
+ * The most custom elements which can be drawn inside each other, counting the outermost. Each is drawn once for every
+ * use, so this also keeps the cost of a button down. One nested deeper is drawn as a placeholder
+ */
+export const MAX_CUSTOM_ELEMENT_DEPTH = 8
+
+/**
  * The composite element which draws a control, if the control is a custom element. A custom element can't contain
  * this element, as it would draw itself
  */
@@ -81,6 +87,8 @@ export interface ClientCustomElementData extends CustomElementOptions {
 	usedCustomElementIds: string[]
 	/** The ids along a path of uses which comes back to it, starting with it, or null if there is none */
 	useLoop: string[] | null
+	/** Whether a chain of uses from it nests more than `MAX_CUSTOM_ELEMENT_DEPTH` deep */
+	nestedTooDeep: boolean
 }
 
 /** An element which uses a custom element */
