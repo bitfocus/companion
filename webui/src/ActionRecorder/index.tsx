@@ -95,10 +95,10 @@ export const ActionRecorder = observer(function ActionRecorder(): React.JSX.Elem
 				{selectedSessionId ? (
 					<>
 						<div className="recorder-actions-header">
-							<h2 id={actionsHeadingId} className="recorder-actions-title">
-								Recorded actions
+							<div className="recorder-actions-title">
+								<h2 id={actionsHeadingId}>Recorded actions</h2>
 								<span className="recorder-actions-count">{actionIds.length}</span>
-							</h2>
+							</div>
 							{sessionsStore.selectedSessionInfo && (
 								<RecorderClearActionsButton sessionInfo={sessionsStore.selectedSessionInfo} />
 							)}

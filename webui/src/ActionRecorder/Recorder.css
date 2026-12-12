@@ -88,14 +88,18 @@
 		}
 	}
 
+	/* The count sits beside the heading rather than in it, so the heading's name is just "Recorded actions" */
 	.recorder-actions-title {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		margin: 0;
-		font-size: 0.875rem;
-		font-weight: 600;
-		color: var(--color-text-strong);
+
+		h2 {
+			margin: 0;
+			font-size: 0.875rem;
+			font-weight: 600;
+			color: var(--color-text-strong);
+		}
 	}
 
 	.recorder-actions-count {

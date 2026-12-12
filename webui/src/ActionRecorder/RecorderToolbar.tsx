@@ -92,7 +92,7 @@ export const RecorderToolbar = observer(function RecorderToolbar({
 							<Pause size={14} /> Pause
 						</Button>
 					) : (
-						<Button color="danger" size="sm" onClick={toggleRecording} title="Start recording">
+						<Button color="danger" size="sm" onClick={toggleRecording}>
 							<Circle size={12} fill="currentColor" /> Record
 						</Button>
 					)}
