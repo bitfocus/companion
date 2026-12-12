@@ -1,5 +1,5 @@
 import { DragDropProvider } from '@dnd-kit/react'
-import type { Decorator, Meta, StoryObj } from '@storybook/react'
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
 import { useMemo, useState } from 'react'
 import type { AuthorableInputField } from '@companion-app/shared/Model/Options.js'
 import { withMockStore } from '../../../.storybook/mockRootAppStore.js'

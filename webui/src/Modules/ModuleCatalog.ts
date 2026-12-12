@@ -33,14 +33,9 @@ export function getModuleProductEntries(
 	return products.map((product) => ({ product, label: formatModuleProduct(manufacturer, product) }))
 }
 
-function getModuleCatalogName(module: FuzzyProduct): string {
+/** The title of a module's catalog row: its manifest name, as resolved by the backend/store. */
+export function getModuleCatalogName(module: FuzzyProduct): string {
 	return module.installedInfo?.display.name ?? module.storeInfo?.name ?? module.name
-}
-
-/** The title of a module's catalog row, under its manufacturer's heading. */
-export function getModuleProductName(module: FuzzyProduct): string {
-	const { products } = getModuleProducts(module.installedInfo?.display, module.storeInfo)
-	return products.length > 0 ? products.join('; ') : getModuleCatalogName(module)
 }
 
 /** Keep the best search match per module, then group both catalog browsers consistently. */
@@ -68,7 +63,7 @@ export function groupModuleCatalog(
 	if (searching) return Array.from(groups.entries())
 
 	for (const group of groups.values()) {
-		group.modules.sort((a, b) => getModuleProductName(a).localeCompare(getModuleProductName(b)))
+		group.modules.sort((a, b) => getModuleCatalogName(a).localeCompare(getModuleCatalogName(b)))
 	}
 	return Array.from(groups.entries()).sort(([a], [b]) => {
 		if (a === b) return 0

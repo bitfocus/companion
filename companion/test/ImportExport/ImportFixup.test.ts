@@ -595,7 +595,9 @@ describe('fixupLayeredButtonControl', () => {
 			steps: {
 				'0': {
 					options: {},
-					action_sets: { down: [makeAction({ connectionId: 'conn-old' })] },
+					action_sets: {
+						down: { type: 'press', controlEvents: true, actions: [makeAction({ connectionId: 'conn-old' })] },
+					},
 				},
 			},
 		})
@@ -603,9 +605,9 @@ describe('fixupLayeredButtonControl', () => {
 		const result = fixupLayeredButtonControl(logger, control, makeUpdater(standardMap()))
 
 		const sets = result.steps['0'].action_sets
-		expect(sets.down).toHaveLength(1)
-		expect(sets.down?.[0].connectionId).toBe('conn-new')
-		expect(sets.up).toEqual([])
+		expect(sets.down.actions).toHaveLength(1)
+		expect(sets.down.actions[0].connectionId).toBe('conn-new')
+		expect(sets.up.actions).toEqual([])
 		expect(sets.rotate_left).toBeUndefined()
 		expect(sets.rotate_right).toBeUndefined()
 	})
@@ -615,15 +617,22 @@ describe('fixupLayeredButtonControl', () => {
 			steps: {
 				'0': {
 					options: {},
-					action_sets: { '1000': [makeAction({ connectionId: 'conn-old' })] },
+					action_sets: {
+						'1000': {
+							type: 'duration',
+							runWhileHeld: false,
+							controlEvents: true,
+							actions: [makeAction({ connectionId: 'conn-old' })],
+						},
+					},
 				},
 			},
 		})
 
 		const result = fixupLayeredButtonControl(logger, control, makeUpdater(standardMap()))
 
-		expect(result.steps['0'].action_sets[1000]).toHaveLength(1)
-		expect(result.steps['0'].action_sets[1000]?.[0].connectionId).toBe('conn-new')
+		expect(result.steps['0'].action_sets[1000]?.actions).toHaveLength(1)
+		expect(result.steps['0'].action_sets[1000]?.actions[0].connectionId).toBe('conn-new')
 	})
 
 	test('skips and warns on invalid set ids', () => {
@@ -632,8 +641,12 @@ describe('fixupLayeredButtonControl', () => {
 				'0': {
 					options: {},
 					action_sets: {
-						down: [makeAction({ connectionId: 'conn-old' })],
-						bogus: [makeAction({ id: 'bad', connectionId: 'conn-old' })],
+						down: { type: 'press', controlEvents: true, actions: [makeAction({ connectionId: 'conn-old' })] },
+						bogus: {
+							type: 'press',
+							controlEvents: true,
+							actions: [makeAction({ id: 'bad', connectionId: 'conn-old' })],
+						},
 					},
 				},
 			},
@@ -641,15 +654,17 @@ describe('fixupLayeredButtonControl', () => {
 
 		const result = fixupLayeredButtonControl(logger, control, makeUpdater(standardMap()))
 
-		expect(result.steps['0'].action_sets.down).toHaveLength(1)
+		expect(result.steps['0'].action_sets.down.actions).toHaveLength(1)
 		expect((result.steps['0'].action_sets as any).bogus).toBeUndefined()
 		expect(logger.warn).toHaveBeenCalledWith('Invalid set id: bogus')
 	})
 
 	test('clones step options', () => {
-		const stepOptions = { runWhileHeld: [] }
+		const stepOptions = { name: 'Intro' }
 		const control = makeButton({
-			steps: { '0': { options: stepOptions, action_sets: { down: [] } } },
+			steps: {
+				'0': { options: stepOptions, action_sets: { down: { type: 'press', controlEvents: true, actions: [] } } },
+			},
 		})
 
 		const result = fixupLayeredButtonControl(logger, control, makeUpdater(standardMap()))

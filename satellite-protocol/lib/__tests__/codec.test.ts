@@ -7,6 +7,8 @@ import {
 	isTruthy,
 	parseLineParameters,
 	parseSatelliteBitmapFormat,
+	parseSatelliteControlEvent,
+	parseSatelliteControlEvents,
 	parseSatelliteVariableEncoding,
 	parseStringParamWithBooleanFallback,
 	SatelliteLineBuffer,
@@ -338,6 +340,38 @@ describe('parseSatelliteVariableEncoding', () => {
 		expect(parseSatelliteVariableEncoding('xml')).toBeNull()
 		expect(parseSatelliteVariableEncoding('JSON')).toBeNull()
 		expect(parseSatelliteVariableEncoding(true)).toBeNull()
+	})
+})
+
+describe('parseSatelliteControlEvent', () => {
+	test('accepts the known events', () => {
+		expect(parseSatelliteControlEvent('press')).toBe('press')
+		expect(parseSatelliteControlEvent('hold')).toBe('hold')
+	})
+
+	test('rejects unknown or missing events', () => {
+		expect(parseSatelliteControlEvent('double-press')).toBeNull()
+		expect(parseSatelliteControlEvent('PRESS')).toBeNull()
+		expect(parseSatelliteControlEvent('')).toBeNull()
+		expect(parseSatelliteControlEvent(true)).toBeNull()
+		expect(parseSatelliteControlEvent(undefined)).toBeNull()
+	})
+})
+
+describe('parseSatelliteControlEvents', () => {
+	test('is empty when absent', () => {
+		expect(parseSatelliteControlEvents(undefined)).toEqual([])
+		expect(parseSatelliteControlEvents(true)).toEqual([])
+		expect(parseSatelliteControlEvents('')).toEqual([])
+	})
+
+	test('splits the list', () => {
+		expect(parseSatelliteControlEvents('press')).toEqual(['press'])
+		expect(parseSatelliteControlEvents('press,hold')).toEqual(['press', 'hold'])
+	})
+
+	test('drops unknown and repeated events', () => {
+		expect(parseSatelliteControlEvents('hold,double-press,hold,press')).toEqual(['hold', 'press'])
 	})
 })
 

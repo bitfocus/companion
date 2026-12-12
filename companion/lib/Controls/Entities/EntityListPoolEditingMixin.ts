@@ -556,7 +556,7 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 				.toArray()
 			if (existingKeys.length === 0) {
 				// add the default '1000' set
-				step.sets.set(1000, this.createActionEntityList([], false))
+				step.sets.set(1000, this.createActionSet(1000, null, false))
 
 				this.reportChange({ redraw: true })
 
@@ -566,7 +566,7 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 				const max = Math.max(...existingKeys)
 				const newIndex = Math.floor(max / 1000) * 1000 + 1000
 
-				step.sets.set(newIndex, this.createActionEntityList([], false))
+				step.sets.set(newIndex, this.createActionSet(newIndex, null, false))
 
 				this.reportChange({ redraw: false })
 
@@ -586,11 +586,7 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 			if (!setToRemove) return false
 
 			// Inform modules of the change
-			setToRemove.cleanup()
-
-			// Forget the step from the options
-			step.options.runWhileHeld = step.options.runWhileHeld.filter((id) => id !== setIdNumber)
-			step.options.controlEventsDisabledSets = step.options.controlEventsDisabledSets.filter((id) => id !== setIdNumber)
+			setToRemove.list.cleanup()
 
 			// Assume it exists
 			step.sets.delete(setIdNumber)
@@ -622,28 +618,17 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 			step.sets.set(newSetIdNumber, oldSet)
 			step.sets.delete(oldSetIdNumber)
 
-			// Update the runWhileHeld options
-			const runWhileHeldIndex = step.options.runWhileHeld.indexOf(oldSetIdNumber)
-			if (runWhileHeldIndex !== -1) step.options.runWhileHeld[runWhileHeldIndex] = newSetIdNumber
-
-			step.options.controlEventsDisabledSets = step.options.controlEventsDisabledSets.map((id) =>
-				id === oldSetIdNumber ? newSetIdNumber : id
-			)
-
 			this.reportChange({ redraw: false })
 
 			return true
 		}
 
 		actionSetControlEvents(stepId: string, setId: ControlEventsActionSetId, enabled: boolean): boolean {
-			const step = this.steps.get(stepId)
-			if (!step || !step.sets.has(setId)) return false
+			const properties = this.steps.get(stepId)?.sets.get(setId)?.properties
+			if (!properties || !('controlEvents' in properties)) return false
 
-			const disabledSets = step.options.controlEventsDisabledSets
-			if (enabled === !disabledSets.includes(setId)) return true
-
-			if (enabled) step.options.controlEventsDisabledSets = disabledSets.filter((disabledSet) => disabledSet !== setId)
-			else disabledSets.push(setId)
+			if (properties.controlEvents === enabled) return true
+			properties.controlEvents = enabled
 
 			this.reportChange({ redraw: false })
 
@@ -661,14 +646,10 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 			if (isNaN(setIdNumber)) return false
 
 			// Ensure set exists
-			if (!step.sets.get(setIdNumber)) return false
+			const properties = step.sets.get(setIdNumber)?.properties
+			if (properties?.type !== 'duration') return false
 
-			const runWhileHeldIndex = step.options.runWhileHeld.indexOf(setIdNumber)
-			if (runWhileHeld && runWhileHeldIndex === -1) {
-				step.options.runWhileHeld.push(setIdNumber)
-			} else if (!runWhileHeld && runWhileHeldIndex !== -1) {
-				step.options.runWhileHeld.splice(runWhileHeldIndex, 1)
-			}
+			properties.runWhileHeld = runWhileHeld
 
 			this.reportChange({ redraw: false })
 
@@ -722,7 +703,7 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 
 			// Inform relevant modules of the copied actions
 			for (const set of newStep.sets.values()) {
-				set.subscribe()
+				set.list.subscribe()
 			}
 
 			// Ensure current step is valid
@@ -751,7 +732,7 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 			if (!step) return false
 
 			for (const set of step.sets.values()) {
-				set.cleanup()
+				set.list.cleanup()
 			}
 			this.steps.delete(stepId)
 

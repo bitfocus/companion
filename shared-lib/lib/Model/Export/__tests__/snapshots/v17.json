@@ -737,7 +737,7 @@
 												"type": "string"
 											},
 											"additionalProperties": {
-												"$ref": "#/$defs/ButtonStep"
+												"$ref": "#/$defs/ExportV17ButtonStep"
 											}
 										},
 										"localVariables": {
@@ -795,7 +795,7 @@
 												"type": "string"
 											},
 											"additionalProperties": {
-												"$ref": "#/$defs/ButtonStep"
+												"$ref": "#/$defs/ExportV17ButtonStep"
 											}
 										},
 										"localVariables": {
@@ -1327,7 +1327,7 @@
 				}
 			]
 		},
-		"ButtonStep": {
+		"ExportV17ButtonStep": {
 			"type": "object",
 			"properties": {
 				"action_sets": {

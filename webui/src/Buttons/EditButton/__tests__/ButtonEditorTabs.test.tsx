@@ -31,8 +31,13 @@ function editorProps(name?: string): EditorProps {
 		location: { pageNumber: 1, row: 0, column: 0 },
 		steps: {
 			0: {
-				options: { name, runWhileHeld: [], controlEventsDisabledSets: [] },
-				action_sets: { down: [], up: [], rotate_left: [], rotate_right: [] },
+				options: { name },
+				action_sets: {
+					down: { type: 'press', controlEvents: true, actions: [] },
+					up: { type: 'release', controlEvents: true, actions: [] },
+					rotate_left: { type: 'rotate', actions: [] },
+					rotate_right: { type: 'rotate', actions: [] },
+				},
 			},
 		},
 		disabledSetStep: false,
@@ -102,8 +107,13 @@ describe('the live step in the editor header', () => {
 			names.map((name, i) => [
 				String(i),
 				{
-					options: { name, runWhileHeld: [], controlEventsDisabledSets: [] },
-					action_sets: { down: [], up: [], rotate_left: [], rotate_right: [] },
+					options: { name },
+					action_sets: {
+						down: { type: 'press', controlEvents: true, actions: [] },
+						up: { type: 'release', controlEvents: true, actions: [] },
+						rotate_left: { type: 'rotate', actions: [] },
+						rotate_right: { type: 'rotate', actions: [] },
+					},
 				},
 			])
 		)

@@ -7,6 +7,7 @@ import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended'
 import reacteslint from 'eslint-plugin-react'
 import hookseslint from 'eslint-plugin-react-hooks'
 import reactRefreshEslint from 'eslint-plugin-react-refresh'
+import storybook from 'eslint-plugin-storybook'
 import tseslint from 'typescript-eslint'
 
 // Selectors for `no-restricted-syntax` in webui. Its options are replaced, not merged, by a later config block,
@@ -387,4 +388,5 @@ export default [
 		...config,
 		files: ['webui/**/*.tsx', 'webui/**/*.jsx', 'webui/**/*.ts', 'webui/**/*.js'],
 	})),
+	...storybook.configs['flat/recommended'],
 ]

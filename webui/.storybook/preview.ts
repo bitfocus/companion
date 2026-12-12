@@ -1,4 +1,4 @@
-import type { Decorator, Preview } from '@storybook/react'
+import type { Decorator, Preview } from '@storybook/react-vite'
 import '../src/tailwind.css'
 import './preview.css'
 import alignmentImg from '../src/scss/img/alignment.png'

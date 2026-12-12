@@ -1,7 +1,9 @@
 import {
 	SATELLITE_BITMAP_FORMATS,
+	SATELLITE_CONTROL_EVENTS,
 	SATELLITE_VARIABLE_ENCODINGS,
 	type SatelliteBitmapFormat,
+	type SatelliteControlEvent,
 	type SatelliteVariableEncoding,
 } from './constants.js'
 
@@ -91,6 +93,33 @@ export function parseSatelliteVariableEncoding(value: string | true | undefined)
 		return value as SatelliteVariableEncoding
 	}
 	return null
+}
+
+/**
+ * Validate the EVENT of a CONTROL-EVENT.
+ * @returns the event, or null if it is not one the protocol defines. Clients must ignore those, so that newer
+ * versions can add more
+ */
+export function parseSatelliteControlEvent(value: string | true | undefined): SatelliteControlEvent | null {
+	if (typeof value === 'string' && SATELLITE_CONTROL_EVENTS.includes(value as SatelliteControlEvent)) {
+		return value as SatelliteControlEvent
+	}
+	return null
+}
+
+/**
+ * Validate the comma-separated CONTROL_EVENTS of an ADD-DEVICE.
+ * Absent means none. Unknown events are dropped, so that a client can ask for events a newer version defines.
+ */
+export function parseSatelliteControlEvents(value: string | true | undefined): SatelliteControlEvent[] {
+	if (typeof value !== 'string') return []
+
+	const events = new Set<SatelliteControlEvent>()
+	for (const name of value.split(',')) {
+		const event = parseSatelliteControlEvent(name)
+		if (event) events.add(event)
+	}
+	return Array.from(events)
 }
 
 /**

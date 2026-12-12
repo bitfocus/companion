@@ -1,5 +1,5 @@
 import { faCopy, faDownload, faEdit, faTrash } from '@fortawesome/free-solid-svg-icons'
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PopoverActionMenu, type MenuItemProps } from './ActionMenu'
 import { Popover } from './Popover'
 

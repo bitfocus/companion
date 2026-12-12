@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid'
 import type { BankControlId } from '@companion-app/shared/ControlId.js'
+import { createEmptyActionSets } from '@companion-app/shared/Model/ActionModel.js'
 import type {
 	LayeredButtonModel,
 	PageDownButtonModel,
@@ -152,21 +153,23 @@ export abstract class ControlButtonPage<TJson extends PageUpButtonModel | PageDo
 			steps: {
 				'0': {
 					action_sets: {
-						down: [
-							{
-								type: EntityModelType.Action,
-								id: nanoid(),
-								definitionId: action.definitionId,
-								connectionId: 'internal',
-								options: action.options,
-								upgradeIndex: undefined,
-							},
-						],
-						up: undefined,
-						rotate_left: undefined,
-						rotate_right: undefined,
+						...createEmptyActionSets(),
+						down: {
+							type: 'press',
+							controlEvents: true,
+							actions: [
+								{
+									type: EntityModelType.Action,
+									id: nanoid(),
+									definitionId: action.definitionId,
+									connectionId: 'internal',
+									options: action.options,
+									upgradeIndex: undefined,
+								},
+							],
+						},
 					},
-					options: { runWhileHeld: [], controlEventsDisabledSets: [] },
+					options: {},
 				},
 			},
 			localVariables: [],

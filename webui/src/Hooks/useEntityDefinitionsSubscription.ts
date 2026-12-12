@@ -10,6 +10,7 @@ export function useEntityDefinitionsSubscription<
 	TOutput extends EntityDefinitionUpdate<ClientEntityDefinition>,
 	TErrorShape,
 	TFeatureFlags extends FeatureFlags,
+	TLinkContext extends object,
 >(
 	store: EntityDefinitionsForTypeStore,
 	procedure: DecorateSubscriptionProcedure<{
@@ -18,6 +19,7 @@ export function useEntityDefinitionsSubscription<
 		transformer: false
 		errorShape: TErrorShape
 		featureFlags: TFeatureFlags
+		linkContext: TLinkContext
 	}>
 ): boolean {
 	const [ready, setReady] = useState(false)

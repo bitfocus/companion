@@ -156,8 +156,8 @@ export class ImportExportController {
 		}
 
 		// fix any db instances missing the upgradeIndex property
-		if (importObject.instances) {
-			for (const connectionConfig of Object.values(importObject.instances)) {
+		if (importObject.connections) {
+			for (const connectionConfig of Object.values(importObject.connections.items)) {
 				if (connectionConfig) {
 					connectionConfig.lastUpgradeIndex = connectionConfig.lastUpgradeIndex ?? -1
 				}
@@ -171,9 +171,7 @@ export class ImportExportController {
 				companionBuild: importObject.companionBuild,
 				notes: importObject.notes,
 				triggers: importObject.triggers,
-				triggerCollections: importObject.triggerCollections,
-				instances: importObject.instances,
-				connectionCollections: importObject.connectionCollections,
+				connections: importObject.connections,
 			} satisfies ExportFull
 		}
 
@@ -183,8 +181,8 @@ export class ImportExportController {
 			timeout: null, // TODO
 		}
 
-		const importContainsKey = (key: keyof (ExportFull & ExportPageContent)): boolean =>
-			key in importObject && Object.keys(importObject[key as keyof typeof importObject] || {}).length > 0
+		const hasEntries = (entries: object | undefined): boolean => !!entries && Object.keys(entries).length > 0
+		const full = importObject.type === 'full' ? importObject : undefined
 
 		// Build a minimal object to send back to the client
 		const clientObject: ClientImportObject = {
@@ -192,18 +190,18 @@ export class ImportExportController {
 			notes: typeof importObject.notes === 'string' && importObject.notes.trim() ? importObject.notes : null,
 			connections: {},
 			buttons: 'pages' in importObject,
-			customVariables: importContainsKey('custom_variables'),
-			expressionVariables: importContainsKey('expressionVariables'),
-			customActions: importContainsKey('customActions'),
-			customFeedbacks: importContainsKey('customFeedbacks'),
-			surfacesKnown: importContainsKey('surfaces') || importContainsKey('surfaceGroups'),
-			surfacesInstances: importContainsKey('surfaceInstances'),
-			surfacesRemote: importContainsKey('surfacesRemote'),
+			customVariables: hasEntries(full?.customVariables?.items),
+			expressionVariables: hasEntries(full?.expressionVariables?.items),
+			customActions: hasEntries(full?.customActions?.items),
+			customFeedbacks: hasEntries(full?.customFeedbacks?.items),
+			surfacesKnown: hasEntries(full?.surfaces) || hasEntries(full?.surfaceGroups),
+			surfacesInstances: hasEntries(full?.surfaceInstances?.items),
+			surfacesRemote: hasEntries(full?.remoteSurfaces),
 			triggers: null,
-			imageLibrary: importContainsKey('imageLibrary'),
+			imageLibrary: hasEntries(importObject.imageLibrary?.items),
 		}
 
-		for (const [connectionId, connectionConfig] of Object.entries(importObject.instances || {})) {
+		for (const [connectionId, connectionConfig] of Object.entries(importObject.connections?.items ?? {})) {
 			if (!connectionConfig || isVirtualConnectionId(connectionId) || connectionId === 'bitfocus-companion') continue
 
 			clientObject.connections[connectionId] = {
@@ -232,10 +230,10 @@ export class ImportExportController {
 			}
 
 			// Simplify triggers
-			if (importObject.triggers && Object.keys(importObject.triggers).length > 0) {
+			if (hasEntries(importObject.triggers?.items)) {
 				clientObject.triggers = {}
 
-				for (const [id, trigger] of Object.entries(importObject.triggers)) {
+				for (const [id, trigger] of Object.entries(importObject.triggers?.items ?? {})) {
 					clientObject.triggers[id] = {
 						name: trigger.options.name,
 					}
@@ -535,7 +533,7 @@ export class ImportExportController {
 						if (!pageInfo) throw new Error(`No matching page to import`)
 
 						return this.#importController.importSinglePage(
-							data.instances,
+							data.connections?.items,
 							input.connectionIdRemapping,
 							pageInfo,
 							topage
@@ -559,9 +557,9 @@ export class ImportExportController {
 						if (data.type === 'page' || !data.triggers) throw new Error('No triggers in import')
 
 						return this.#importController.importTriggers(
-							data.instances,
+							data.connections?.items,
 							input.connectionIdRemapping,
-							data.triggers,
+							data.triggers.items,
 							input.selectedTriggerIds,
 							input.replaceExisting
 						)

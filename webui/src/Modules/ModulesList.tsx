@@ -24,7 +24,7 @@ import { assertNever } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import { ImportModules } from './ImportCustomModule.js'
 import { LastUpdatedTimestamp } from './LastUpdatedTimestamp.js'
-import { getModuleProductName, groupModuleCatalog } from './ModuleCatalog.js'
+import { getModuleCatalogName, groupModuleCatalog } from './ModuleCatalog.js'
 import { ModuleDeprecationBadge, useModuleDeprecation } from './ModuleDeprecation.js'
 import { ModuleInstallationBadge } from './ModuleInstallationBadge.js'
 import { getModuleInstallationKind, getModuleVersionLabel, isModuleInstalled } from './ModuleInstallState.js'
@@ -273,7 +273,7 @@ const ModulesListRow = observer(function ModulesListRow({
 }: ModulesListRowProps) {
 	const { modules } = useContext(RootAppStoreContext)
 	const installedInfo = modules.getModuleInfo(moduleInfo.moduleType, moduleInfo.moduleId)
-	const displayName = getModuleProductName(moduleInfo)
+	const displayName = getModuleCatalogName(moduleInfo)
 	const installedVersions = installedInfo?.installedVersions ?? []
 	const installationKind = getModuleInstallationKind(installedInfo)
 	const versionLabel = getModuleVersionLabel(installedInfo)

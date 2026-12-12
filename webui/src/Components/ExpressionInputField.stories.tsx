@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useArgs } from 'storybook/preview-api'
 import { withMockStore } from '../../.storybook/mockRootAppStore'
 import { ExpressionInputField } from './ExpressionInputField'

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useId } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
-import type { ActionSetsModel } from '@companion-app/shared/Model/ActionModel.js'
+import type { ActionSetsModel, DurationActionSetModel } from '@companion-app/shared/Model/ActionModel.js'
 import type { IControlActionStepsAndSetsService } from '~/Services/Controls/ControlActionStepsAndSetsService.js'
 import { EditActionsRelease } from '../EditActionsRelease.js'
 
@@ -44,13 +44,22 @@ vi.mock('~/Controls/EntitiesEditor.js', () => ({
 
 const CONTROL_ID = CreateBankControlId('control0')
 
-const actionSets: ActionSetsModel = {
-	down: [],
-	up: [],
-	rotate_left: undefined,
-	rotate_right: undefined,
-	1000: [],
-	2000: [],
+function actionSets(controlEventsDisabledSets: number[]): ActionSetsModel {
+	const duration = (durationMs: number): DurationActionSetModel => ({
+		type: 'duration',
+		runWhileHeld: false,
+		controlEvents: !controlEventsDisabledSets.includes(durationMs),
+		actions: [],
+	})
+
+	return {
+		down: { type: 'press', controlEvents: true, actions: [] },
+		up: { type: 'release', controlEvents: true, actions: [] },
+		rotate_left: undefined,
+		rotate_right: undefined,
+		1000: duration(1000),
+		2000: duration(2000),
+	}
 }
 
 beforeEach(() => {
@@ -70,8 +79,7 @@ describe('EditActionsRelease', () => {
 			<EditActionsRelease
 				controlId={CONTROL_ID}
 				location={{ pageNumber: 1, row: 0, column: 0 }}
-				action_sets={actionSets}
-				stepOptions={{ runWhileHeld: [], controlEventsDisabledSets: [] }}
+				action_sets={actionSets([])}
 				stepId="0"
 				service={service}
 				removeSet={vi.fn()}
@@ -107,8 +115,7 @@ describe('EditActionsRelease', () => {
 			<EditActionsRelease
 				controlId={CONTROL_ID}
 				location={{ pageNumber: 1, row: 0, column: 0 }}
-				action_sets={actionSets}
-				stepOptions={{ runWhileHeld: [], controlEventsDisabledSets: [1000] }}
+				action_sets={actionSets([1000])}
 				stepId="0"
 				service={service}
 				removeSet={vi.fn()}
@@ -142,8 +149,7 @@ describe('EditActionsRelease', () => {
 			<EditActionsRelease
 				controlId={CONTROL_ID}
 				location={{ pageNumber: 1, row: 0, column: 0 }}
-				action_sets={actionSets}
-				stepOptions={{ runWhileHeld: [], controlEventsDisabledSets: [] }}
+				action_sets={actionSets([])}
 				stepId="0"
 				service={service}
 				removeSet={vi.fn()}
@@ -176,8 +182,7 @@ describe('EditActionsRelease', () => {
 			<EditActionsRelease
 				controlId={CONTROL_ID}
 				location={{ pageNumber: 1, row: 0, column: 0 }}
-				action_sets={actionSets}
-				stepOptions={{ runWhileHeld: [], controlEventsDisabledSets: [] }}
+				action_sets={actionSets([])}
 				stepId="0"
 				service={service}
 				removeSet={vi.fn()}

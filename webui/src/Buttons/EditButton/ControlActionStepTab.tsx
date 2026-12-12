@@ -63,7 +63,7 @@ export function ControlActionStepTab({
 								controlId={controlId}
 								location={location}
 								listId={{ stepId: selectedKey, setId: 'rotate_left' }}
-								entities={selectedStepProps.action_sets['rotate_left']}
+								entities={selectedStepProps.action_sets.rotate_left?.actions}
 								entityType={EntityModelType.Action}
 								entityTypeLabel="action"
 								feedbackListType={null}
@@ -83,7 +83,7 @@ export function ControlActionStepTab({
 								controlId={controlId}
 								location={location}
 								listId={{ stepId: selectedKey, setId: 'rotate_right' }}
-								entities={selectedStepProps.action_sets['rotate_right']}
+								entities={selectedStepProps.action_sets.rotate_right?.actions}
 								entityType={EntityModelType.Action}
 								entityTypeLabel="action"
 								feedbackListType={null}
@@ -106,14 +106,14 @@ export function ControlActionStepTab({
 								headingActions={[
 									<ActionSetPropertiesButton
 										key="properties"
-										controlEvents={!selectedStepProps.options.controlEventsDisabledSets.includes('down')}
+										controlEvents={selectedStepProps.action_sets.down.controlEvents}
 										setControlEvents={(enabled) => service.setControlEvents(selectedKey, 'down', enabled)}
 									/>,
 								]}
 								controlId={controlId}
 								location={location}
 								listId={{ stepId: selectedKey, setId: 'down' }}
-								entities={selectedStepProps.action_sets['down']}
+								entities={selectedStepProps.action_sets.down.actions}
 								entityType={EntityModelType.Action}
 								entityTypeLabel="action"
 								feedbackListType={null}
@@ -126,7 +126,6 @@ export function ControlActionStepTab({
 							controlId={controlId}
 							location={location}
 							action_sets={selectedStepProps.action_sets}
-							stepOptions={selectedStepProps.options}
 							stepId={selectedKey}
 							service={service}
 							removeSet={service.removeSet}

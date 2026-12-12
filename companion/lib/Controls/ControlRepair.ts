@@ -151,8 +151,9 @@ function findRepairTarget(control: unknown, path: readonly PropertyKey[]): Repai
 				// Each group of children may be actions or feedbacks; an action unless the entity says otherwise
 				nextKind = 'actionList'
 			} else if (kind === 'actionSets') {
-				// Each set of actions, keyed by its name or hold duration
-				nextKind = 'actionList'
+				// Each set, keyed by its name or hold duration. Its `actions` are found as any other, except in a v17
+				// export, where the set is the list of actions
+				if (Array.isArray(value[key])) nextKind = 'actionList'
 			} else if (key === 'layers') {
 				nextKind = 'elementList'
 			} else if (key === 'action_sets') {

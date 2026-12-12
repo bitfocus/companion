@@ -1,6 +1,11 @@
 import { validateActionSetId } from '@companion-app/shared/ControlId.js'
 import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
-import type { ActionStepOptions } from '@companion-app/shared/Model/ActionModel.js'
+import {
+	createEmptyActionSet,
+	createEmptyActionSets,
+	setActionSet,
+	type ActionStepOptions,
+} from '@companion-app/shared/Model/ActionModel.js'
 import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import type {
 	PresetDefinition,
@@ -26,8 +31,6 @@ import {
 } from './Thread/PresetUtils.js'
 
 const DefaultStepOptions: Complete<ActionStepOptions> = {
-	runWhileHeld: [],
-	controlEventsDisabledSets: [],
 	name: undefined,
 }
 
@@ -198,13 +201,9 @@ function ConvertPresetDefinition(
 
 		if (rawPreset.steps) {
 			for (let i = 0; i < rawPreset.steps.length; i++) {
+				const actionSets = createEmptyActionSets()
 				const newStep: NormalButtonSteps[0] = {
-					action_sets: {
-						down: [],
-						up: [],
-						rotate_left: undefined,
-						rotate_right: undefined,
-					},
+					action_sets: actionSets,
 					options: structuredClone(DefaultStepOptions),
 				}
 				presetDefinition.model.steps[i] = newStep
@@ -224,10 +223,15 @@ function ConvertPresetDefinition(
 					}
 
 					const setActions: CompanionPresetAction[] = Array.isArray(set) ? set : set.actions
-					if (!isNaN(Number(setId)) && set.options?.runWhileHeld) newStep.options.runWhileHeld.push(Number(setId))
 
 					if (setActions) {
-						newStep.action_sets[setIdSafe] = convertActionsDelay(setActions, rawPreset.options?.relativeDelay, entryCtx)
+						const actionSet = {
+							...createEmptyActionSet(setIdSafe),
+							actions: convertActionsDelay(setActions, rawPreset.options?.relativeDelay, entryCtx),
+						}
+						if (actionSet.type === 'duration') actionSet.runWhileHeld = !!set.options?.runWhileHeld
+
+						setActionSet(actionSets, setIdSafe, actionSet)
 					}
 				}
 			}
@@ -236,7 +240,7 @@ function ConvertPresetDefinition(
 		// Ensure that there is at least one step
 		if (Object.keys(presetDefinition.model.steps).length === 0) {
 			presetDefinition.model.steps[0] = {
-				action_sets: { down: [], up: [], rotate_left: undefined, rotate_right: undefined },
+				action_sets: createEmptyActionSets(),
 				options: structuredClone(DefaultStepOptions),
 			}
 		}

@@ -4,7 +4,7 @@ import { importModuleFromPath, IpcWrapper } from 'thread-tools'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { ModuleManifest } from '@companion-module/base/manifest'
 import { createModuleLogger, InstanceWrapper, registerLoggingSink } from '@companion-module/host'
-import { connectDataChannel } from '../../Common/DataChannelClient.js'
+import { connectDataChannel, exitAfterFlush } from '../../Common/DataChannelClient.js'
 import { FramedChannel } from '../../Common/FramedMessageChannel.js'
 import type {
 	ExecuteActionResponseMessage,
@@ -261,6 +261,6 @@ ipcWrapper
 	.catch((err: unknown) => {
 		logger.error(`Module registration failed: ${stringifyError(err)}`)
 
-		// Kill the process
-		process.exit(11)
+		// Kill the process, once the error above has reached the host
+		exitAfterFlush(channel, 11)
 	})

@@ -307,6 +307,19 @@ describe('what the tools are told about the grid', () => {
 		expect(tab(/Edit Button 2\/2\/2/)).toBeInTheDocument()
 	})
 
+	it('moves the editor to the copy, where the selection goes', () => {
+		setup()
+		act(() => view.actions.openEditor(at(1, 1, 2)))
+
+		act(() => {
+			view.actions.transfer('copy', [{ fromLocation: at(1, 1, 2), toLocation: at(2, 2, 2) }], () => undefined)
+		})
+
+		// Left on the original, edits would land on a button that is no longer highlighted
+		expect(editButtonProps.location).toEqual(at(2, 2, 2))
+		expect(tab(/Edit Button 2\/2\/2/)).toBeInTheDocument()
+	})
+
 	it('leaves the editor where it is when the button it shows was not carried', () => {
 		setup()
 		act(() => view.actions.openEditor(at(1, 3, 2)))

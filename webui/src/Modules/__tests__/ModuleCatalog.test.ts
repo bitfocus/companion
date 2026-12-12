@@ -3,8 +3,8 @@ import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import type { FuzzyProduct } from '~/Hooks/useFilteredProducts.js'
 import {
 	formatModuleProduct,
+	getModuleCatalogName,
 	getModuleProductEntries,
-	getModuleProductName,
 	getModuleProducts,
 	groupModuleCatalog,
 } from '../ModuleCatalog.js'
@@ -90,11 +90,9 @@ describe('shared module catalog', () => {
 		expect(groups[0][1].modules.map((module) => module.moduleId)).toEqual(['vmix', 'vmix-2'])
 	})
 
-	it('titles a module by its products, or its name when it declares none', () => {
-		expect(getModuleProductName(product('atem', 'Blackmagic Design', ['ATEM Mini', 'ATEM 2']))).toBe(
-			'ATEM Mini; ATEM 2'
-		)
-		expect(getModuleProductName(product('generic-tcp', 'Generic', []))).toBe('generic-tcp')
+	it('titles a module by its name, not a list of its products', () => {
+		expect(getModuleCatalogName(product('atem', 'Blackmagic Design', ['ATEM Mini', 'ATEM 2']))).toBe('atem')
+		expect(getModuleCatalogName(product('generic-tcp', 'Generic', []))).toBe('generic-tcp')
 	})
 })
 

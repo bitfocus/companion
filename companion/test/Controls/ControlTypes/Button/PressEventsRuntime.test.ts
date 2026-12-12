@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
+import type { DurationActionSetModel } from '@companion-app/shared/Model/ActionModel.js'
 import type { LayeredButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
 import { EntityModelType, type ActionEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import { ButtonPressEvents } from '../../../../lib/Controls/ButtonPressEvents.js'
@@ -31,6 +32,19 @@ function storage(options: {
 	runWhileHeld?: number[]
 	controlEventsDisabledSets?: Array<'down' | 'up' | number>
 }): LayeredButtonModel {
+	const controlEvents = (setId: 'down' | 'up' | number) => !options.controlEventsDisabledSets?.includes(setId)
+
+	const durations: Record<number, DurationActionSetModel> = {}
+	for (const [setId, actions] of Object.entries(options.durations ?? {})) {
+		const durationMs = Number(setId)
+		durations[durationMs] = {
+			type: 'duration',
+			runWhileHeld: !!options.runWhileHeld?.includes(durationMs),
+			controlEvents: controlEvents(durationMs),
+			actions,
+		}
+	}
+
 	return {
 		type: 'button-layered',
 		options: {
@@ -45,16 +59,13 @@ function storage(options: {
 		localVariables: [],
 		steps: {
 			'0': {
-				options: {
-					runWhileHeld: options.runWhileHeld ?? [],
-					controlEventsDisabledSets: options.controlEventsDisabledSets ?? [],
-				},
+				options: {},
 				action_sets: {
-					down: options.down ?? [],
-					up: options.up ?? [],
+					down: { type: 'press', controlEvents: controlEvents('down'), actions: options.down ?? [] },
+					up: { type: 'release', controlEvents: controlEvents('up'), actions: options.up ?? [] },
 					rotate_left: undefined,
 					rotate_right: undefined,
-					...options.durations,
+					...durations,
 				},
 			},
 		},
@@ -200,6 +211,23 @@ describe('button automatic press event dispatch', () => {
 		expect(send).toHaveBeenCalledTimes(2)
 		vi.advanceTimersByTime(100)
 		expect(send.mock.calls).toEqual([['press'], ['hold'], ['hold']])
+		control.destroy()
+	})
+
+	test('schedules the held stages in order of their duration', () => {
+		// Fractional durations keep the order they were added in, rather than sorting as integer keys do
+		const { control } = createControl(
+			storage({
+				durations: { 1500.5: [action('held2')], 1000.5: [action('held1')] },
+				runWhileHeld: [1500.5, 1000.5],
+			})
+		)
+		const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+
+		control.pressControl(true, { surfaceId: 'surface1', pressEvents: null }, false)
+
+		const holdDelays = setTimeoutSpy.mock.calls.map((call) => call[1]).filter((delay) => delay && delay > 1000)
+		expect(holdDelays).toEqual([1000.5, 1500.5])
 		control.destroy()
 	})
 

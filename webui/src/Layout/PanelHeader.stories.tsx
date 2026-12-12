@@ -1,5 +1,5 @@
 import { faGamepad, faSquareRootVariable } from '@fortawesome/free-solid-svg-icons'
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import { StatusBadge } from '~/Components/StatusBadge'
 import { PanelHeader } from './PanelHeader'
 import { CloseButton, ContextHelpButton } from './PanelIcons'

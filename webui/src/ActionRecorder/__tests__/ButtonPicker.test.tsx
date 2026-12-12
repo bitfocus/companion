@@ -33,7 +33,19 @@ vi.mock('~/Buttons/ButtonInfiniteGrid.js', () => ({
 }))
 vi.mock('~/Hooks/useHasBeenRendered.js', () => ({ useHasBeenRendered: () => [true, null] }))
 vi.mock('~/Hooks/useControlConfig.js', () => {
-	const config = { config: { type: 'button-layered', steps: { '0': { action_sets: { down: [], up: [] } } } } }
+	const config = {
+		config: {
+			type: 'button-layered',
+			steps: {
+				'0': {
+					action_sets: {
+						down: { type: 'press', controlEvents: true, actions: [] },
+						up: { type: 'release', controlEvents: true, actions: [] },
+					},
+				},
+			},
+		},
+	}
 	return { useControlConfig: (controlId: string | undefined) => ({ controlConfig: controlId ? config : undefined }) }
 })
 vi.mock('~/Components/DropdownInputFieldSimple.js', () => ({

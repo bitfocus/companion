@@ -73,8 +73,13 @@ function makeStorage(
 		feedbacks,
 		steps: {
 			'0': {
-				options: { runWhileHeld: [], controlEventsDisabledSets: [] },
-				action_sets: { down: [], up: [], rotate_left: undefined, rotate_right: undefined },
+				options: {},
+				action_sets: {
+					down: { type: 'press', controlEvents: true, actions: [] },
+					up: { type: 'release', controlEvents: true, actions: [] },
+					rotate_left: undefined,
+					rotate_right: undefined,
+				},
 			},
 		},
 		localVariables,
