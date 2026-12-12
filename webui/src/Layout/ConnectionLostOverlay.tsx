@@ -1,11 +1,9 @@
 import { faRotateRight, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { useState } from 'react'
 import { PuffLoader } from 'react-spinners'
 import { Button } from '~/Components/Button.js'
-import { useNow } from '~/Hooks/useNow.js'
 import { PRIMARY_COLOR } from '~/Resources/Constants.js'
-import { formatElapsed } from '~/util/formatElapsed.js'
+import { ConnectionStatusLine } from './ConnectionStatusLine.js'
 import './ConnectionLostOverlay.css'
 
 interface FullscreenOverlayProps {
@@ -36,10 +34,6 @@ const TROUBLESHOOTING_STEPS = [
 ]
 
 export function ConnectionLostOverlay(): React.JSX.Element {
-	// The overlay mounts when the connection drops, so this is when it was lost
-	const [lostAt] = useState(() => Date.now())
-	const now = useNow(1000)
-
 	return (
 		<FullscreenOverlay
 			titleId="connection-lost-title"
@@ -50,13 +44,7 @@ export function ConnectionLostOverlay(): React.JSX.Element {
 				The Companion server stopped responding. This page will automatically reconnect when the server is available.
 			</p>
 
-			<div className="fullscreen-overlay-status" role="status">
-				<span className="fullscreen-overlay-status-dot" />
-				<span>
-					Trying to reach <span className="font-mono">{window.location.host}</span>
-				</span>
-				<span className="fullscreen-overlay-status-meta">{formatElapsed(now - lostAt)}</span>
-			</div>
+			<ConnectionStatusLine />
 
 			<div className="fullscreen-overlay-help">
 				<h4>If it doesn't come back</h4>

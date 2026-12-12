@@ -49,29 +49,6 @@
 		color: var(--color-muted);
 	}
 
-	.fullscreen-overlay-status {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-size: var(--text-sm);
-
-		.fullscreen-overlay-status-dot {
-			width: 8px;
-			height: 8px;
-			flex-shrink: 0;
-			border-radius: 4px;
-			background-color: var(--color-tone-warning-fill);
-			animation: fullscreen-overlay-pulse 2s ease-in-out infinite;
-		}
-
-		.fullscreen-overlay-status-meta {
-			margin-inline-start: auto;
-			font-family: var(--font-mono);
-			font-variant-numeric: tabular-nums;
-			color: var(--color-muted);
-		}
-	}
-
 	.fullscreen-overlay-help {
 		padding-top: 16px;
 		border-top: 1px solid var(--color-border);
@@ -113,17 +90,5 @@
 		display: flex;
 		justify-content: flex-end;
 		margin-top: 8px;
-	}
-}
-
-@keyframes fullscreen-overlay-pulse {
-	50% {
-		opacity: 0.4;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.fullscreen-overlay .fullscreen-overlay-status .fullscreen-overlay-status-dot {
-		animation: none;
 	}
 }
