@@ -42,7 +42,7 @@ import type {
 } from '../IControlFragments.js'
 import { parseOptionsField } from '../OptionsField.js'
 import { ElementTreeEditor } from './Button/ElementTreeEditor.js'
-import { normalizeLoadedElements } from './Button/LayerUtils.js'
+import { normalizeLoadedElements, withoutCanvases } from './Button/LayerUtils.js'
 
 /**
  * Class for a custom element: a user defined tree of elements, with user defined inputs, which is offered as a
@@ -138,7 +138,7 @@ export class ControlCustomElement
 			// The inputs and elements are checked by the schema of the custom element when it is loaded
 			this.buildingBlockInputs.loadStorage(storage.inputs)
 			// Never a canvas, as it is drawn inside the bounds of its use
-			this.#elements = storage.elements.filter((element) => element.type !== 'canvas')
+			this.#elements = withoutCanvases(storage.elements)
 			normalizeLoadedElements(this.#elements)
 		}
 
@@ -341,6 +341,10 @@ export class ControlCustomElement
 		const ids = new Set<string>()
 		const visit = (elements: readonly SomeButtonGraphicsElement[]): void => {
 			for (const element of elements) {
+				// A use which is never drawn, or one inside a group which never is, can't make a loop or be too deep, as for
+				// custom feedbacks. One whose enabled is an expression may be drawn
+				if (element.type === 'canvas' || (!element.enabled.isExpression && !element.enabled.value)) continue
+
 				if (element.type === 'composite' && isCustomConnectionId(element.connectionId)) ids.add(element.elementId)
 				if (element.type === 'group') visit(element.children)
 			}

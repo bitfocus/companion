@@ -366,7 +366,12 @@ describe('importFull config gating', () => {
 						inputs: [{ type: 'textinput', id: 'label', label: 'Label', default: '' }],
 						elements: [
 							{ type: 'canvas', id: 'canvas', name: 'Canvas' },
-							{ type: 'group', id: 'g1', name: 'Group', children: [] },
+							{
+								type: 'group',
+								id: 'g1',
+								name: 'Group',
+								children: [{ type: 'canvas', id: 'nestedCanvas', name: 'Canvas' }],
+							},
 						],
 					},
 				},
@@ -411,13 +416,13 @@ describe('importFull config gating', () => {
 		expect(controls.replaceCustomElementCollections).toHaveBeenCalledWith([
 			{ id: 'ecol', label: 'ECol', sortOrder: 0, children: [], metaData: null },
 		])
-		// It never has a canvas, as it is drawn inside the bounds of its use
+		// It never has a canvas, at any depth, as it is drawn inside the bounds of its use
 		expect(controls.importCustomElement).toHaveBeenCalledWith(
 			CreateCustomElementControlId('ce1'),
 			expect.objectContaining({
 				type: 'custom-element',
 				inputs: [{ type: 'textinput', id: 'label', label: 'Label', default: '' }],
-				elements: [expect.objectContaining({ id: 'g1', type: 'group' })],
+				elements: [expect.objectContaining({ id: 'g1', type: 'group', children: [] })],
 			})
 		)
 	})

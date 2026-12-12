@@ -1216,7 +1216,8 @@ function describeElementUseProblem(
 	customElements: ReadonlyMap<string, ControlCustomElement>,
 	analysis: CustomActionCallAnalysis
 ): string | null {
-	if (analysis.loop) {
+	// A loop is only drawn as ∞ if it comes back round before it is nested too deep
+	if (analysis.loop && analysis.loop.length - 1 <= MAX_CUSTOM_ELEMENT_DEPTH) {
 		const through = analysis.loop
 			.slice(1, -1)
 			.map((id) => `"${customElements.get(id)?.options.name || id}"`)

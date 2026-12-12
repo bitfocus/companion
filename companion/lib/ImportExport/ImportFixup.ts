@@ -21,6 +21,7 @@ import type { ExportTriggerContent } from '@companion-app/shared/Model/Export/La
 import type { ExpressionVariableModel } from '@companion-app/shared/Model/ExpressionVariableModel.js'
 import { isExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type { TriggerModel } from '@companion-app/shared/Model/TriggerModel.js'
+import { withoutCanvases } from '../Controls/ControlTypes/Button/LayerUtils.js'
 import type { InternalController } from '../Internal/Controller.js'
 import type { Logger } from '../Log/Controller.js'
 import { VisitorReferencesUpdater } from '../Resources/Visitors/ReferencesUpdater.js'
@@ -194,7 +195,7 @@ export function fixupCustomElementControl(
 			)
 		),
 		// It is drawn inside the bounds of its use, so never has a canvas
-		elements: structuredClone((control.elements || []).filter((element) => element.type !== 'canvas')),
+		elements: structuredClone(withoutCanvases(control.elements || [])),
 	}
 
 	referencesUpdater.visitDrawElements(result.elements)

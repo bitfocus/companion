@@ -164,6 +164,12 @@ describe('custom elements', () => {
 			key: 'opt:label',
 			value: exprVal('Kept'),
 		})
+		await app.trpc().controls.styles.setElementPropertyPinned({
+			controlId: button,
+			elementId: useId,
+			property: 'opt:label',
+			pinned: true,
+		})
 
 		await app.trpc().controls.buildingBlockInputs.update({
 			controlId,
@@ -176,6 +182,7 @@ describe('custom elements', () => {
 		const use = buttonControl.drawing.tree.getElementById(useId) as Record<string, unknown>
 		expect(use['opt:label']).toBeUndefined()
 		expect(use['opt:title']).toEqual(exprVal('Kept'))
+		expect(use.pinnedProperties).toEqual(['opt:title'])
 
 		const customElement = app.registry.controls.getControl(controlId) as ControlCustomElement
 		expect(customElement.layeredStyleGetElements()[0]).toMatchObject({ text: exprExpr('$(options:title)') })
@@ -183,6 +190,7 @@ describe('custom elements', () => {
 
 		await app.trpc().controls.buildingBlockInputs.remove({ controlId, inputId: 'title' })
 		expect(buttonControl.drawing.tree.getElementById(useId)).not.toHaveProperty('opt:title')
+		expect(buttonControl.drawing.tree.getElementById(useId)).toMatchObject({ pinnedProperties: [] })
 	})
 
 	test("renaming or removing an input updates the feedback overrides of a use's input", async () => {
@@ -276,37 +284,78 @@ describe('custom elements', () => {
 		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('\u221e'))
 	})
 
-	test('a custom element nested too deeply is drawn as a placeholder, and reported on its uses', async () => {
-		// A chain one longer than the limit, each using the next, ending with the label
-		const { elementId: labelElementId } = await createLabelCustomElement()
+	const TOO_DEEP_WARNING = `Its uses of other custom elements are nested more than ${MAX_CUSTOM_ELEMENT_DEPTH} deep. The deepest are drawn as a placeholder.`
+
+	/** The warning on the uses of a custom element, once its definition has been published */
+	function getWarning(elementId: string): string | undefined {
+		return app.registry.instance.definitions.getCompositeElementDefinition(CUSTOM_CONNECTION_ID, elementId)?.warning
+	}
+
+	/**
+	 * Create a chain of custom elements, each using the one before, starting with one using the label
+	 * @returns Each of the chain, from the one using the label to the outermost, with the id of its use of the one before
+	 */
+	async function createChain(
+		labelElementId: string,
+		length: number
+	): Promise<{ controlId: CustomElementControlId; elementId: string; useId: string }[]> {
+		const chain: { controlId: CustomElementControlId; elementId: string; useId: string }[] = []
 		let innerElementId = labelElementId
-		for (let i = 1; i < MAX_CUSTOM_ELEMENT_DEPTH + 1; i++) {
+		for (let i = 1; i <= length; i++) {
 			const controlId = await app.trpc().controls.customElements.create({ name: `Level ${i}` })
-			await addUse(controlId, innerElementId)
+			const useId = await addUse(controlId, innerElementId)
 			const parsedId = ParseControlId(controlId)
 			if (parsedId?.type !== 'custom-element') throw new Error('Expected a custom element')
-			innerElementId = parsedId.customElementId
+			const elementId = parsedId.customElementId
+			chain.push({ controlId, elementId, useId })
 
-			const publishedId = innerElementId
+			// It must be published before the next can use it
 			await vi.waitFor(() => {
 				expect(
-					app.registry.instance.definitions.getCompositeElementDefinition(CUSTOM_CONNECTION_ID, publishedId)
+					app.registry.instance.definitions.getCompositeElementDefinition(CUSTOM_CONNECTION_ID, elementId)
 				).toBeTruthy()
 			})
+			innerElementId = elementId
 		}
+		return chain
+	}
 
-		await vi.waitFor(() => {
-			expect(
-				app.registry.instance.definitions.getCompositeElementDefinition(CUSTOM_CONNECTION_ID, innerElementId)?.warning
-			).toBe(
-				`Its uses of other custom elements are nested more than ${MAX_CUSTOM_ELEMENT_DEPTH} deep. The deepest are drawn as a placeholder.`
-			)
-		})
+	test('a custom element nested too deeply is drawn as a placeholder, and reported on its uses', async () => {
+		// One longer than the limit, with the label
+		const { elementId: labelElementId } = await createLabelCustomElement()
+		const chain = await createChain(labelElementId, MAX_CUSTOM_ELEMENT_DEPTH)
+		const outermost = chain[chain.length - 1].elementId
+
+		await vi.waitFor(() => expect(getWarning(outermost)).toBe(TOO_DEEP_WARNING))
 
 		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
-		await addUse(button, innerElementId)
+		await addUse(button, outermost)
 		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Nested\nToo Deep'))
 		expect(await getDrawnTexts(button)).not.toContain('Default')
+	})
+
+	test('a use which is never drawn is not reported as nested too deeply', async () => {
+		const { elementId: labelElementId } = await createLabelCustomElement()
+		const chain = await createChain(labelElementId, MAX_CUSTOM_ELEMENT_DEPTH)
+		const outermost = chain[chain.length - 1].elementId
+		await vi.waitFor(() => expect(getWarning(outermost)).toBe(TOO_DEEP_WARNING))
+
+		await app.trpc().controls.styles.updateOption({
+			controlId: chain[0].controlId,
+			elementId: chain[0].useId,
+			key: 'enabled',
+			value: exprVal(false),
+		})
+		await vi.waitFor(() => expect(getWarning(outermost)).toBeUndefined())
+	})
+
+	test('a loop too long to come back round is reported as nested too deeply, not as drawn as ∞', async () => {
+		// A loop of one more than the limit, which reaches the limit before it comes back round
+		const { controlId: labelId, elementId: labelElementId } = await createLabelCustomElement()
+		const chain = await createChain(labelElementId, MAX_CUSTOM_ELEMENT_DEPTH)
+		await addUse(labelId, chain[chain.length - 1].elementId)
+
+		await vi.waitFor(() => expect(getWarning(labelElementId)).toBe(TOO_DEEP_WARNING))
 	})
 
 	test('never has a canvas, and has no fixed first element', async () => {

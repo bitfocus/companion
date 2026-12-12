@@ -16,6 +16,19 @@ export function cloneElementWithNewIds(element: SomeButtonGraphicsElement): Some
 }
 
 /**
+ * The elements without any canvas, at any depth, for elements drawn inside the bounds of another rather than as a
+ * button, such as those of a custom element. The groups are kept, without their canvases
+ */
+export function withoutCanvases(elements: readonly SomeButtonGraphicsElement[]): SomeButtonGraphicsElement[] {
+	const result: SomeButtonGraphicsElement[] = []
+	for (const element of elements) {
+		if (element.type === 'canvas') continue
+		result.push(element.type === 'group' ? { ...element, children: withoutCanvases(element.children) } : element)
+	}
+	return result
+}
+
+/**
  * Backfill missing properties and migrate legacy values on loaded elements, in place, recursing into group children
  * so that nested layers stay consistent with top-level ones.
  */

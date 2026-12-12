@@ -315,11 +315,22 @@ export class ElementTreeEditor {
 					element.elementId === elementId
 				) {
 					useIds.add(element.id)
-					if (!(fromKey in element)) continue
 
-					const value = element[fromKey]
-					delete element[fromKey]
-					if (toKey) element[toKey] = value
+					// A pinned option follows it too, even when the use has no value of its own for it
+					const pinIndex = element.pinnedProperties.indexOf(fromKey)
+					const isPinned = pinIndex !== -1
+					if (isPinned) {
+						if (toKey && !element.pinnedProperties.includes(toKey)) element.pinnedProperties[pinIndex] = toKey
+						else element.pinnedProperties.splice(pinIndex, 1)
+					}
+
+					if (fromKey in element) {
+						const value = element[fromKey]
+						delete element[fromKey]
+						if (toKey) element[toKey] = value
+					} else if (!isPinned) {
+						continue
+					}
 					changedIds.push(element.id)
 				}
 			}
