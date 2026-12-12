@@ -539,6 +539,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 				presetId,
 				variableValues: appliedVariableValues,
 			},
+			localVariableInputs: definition.localVariableInputs,
 			checksum: this.#getPresetChecksum(definition),
 		}
 	}
@@ -557,6 +558,10 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 				createStableObjectHash({
 					model: definition.model,
 					presetExtraFeedbacks: definition.presetExtraFeedbacks,
+					// Only when set, so the checksum of a preset without any is unchanged
+					...(Object.keys(definition.localVariableInputs).length > 0
+						? { localVariableInputs: definition.localVariableInputs }
+						: {}),
 				})
 			)
 			.digest('hex'))

@@ -181,6 +181,7 @@ function makeButtonPreset(id: string, overrides: Partial<PresetDefinition> = {})
 		model: makeButtonPresetModel(),
 		presetExtraFeedbacks: [],
 		keywords: undefined,
+		localVariableInputs: {},
 		...overrides,
 	}
 }

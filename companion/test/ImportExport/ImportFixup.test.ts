@@ -780,6 +780,16 @@ describe('fixupPresetReferenceControl', () => {
 		expect(result.presetRef.moduleId).toBe('mod1')
 		expect(result.presetRef.variableValues).toEqual({ channel: 3 })
 	})
+
+	test('keeps the local variable inputs, or none from an older export', () => {
+		const localVariableInputs = { channel: { type: 'checkbox', id: 'channel', label: 'Channel', default: false } }
+
+		expect(
+			fixupPresetReferenceControl(logger, makeReferenceExport({ localVariableInputs }), makeUpdater({}))
+				.localVariableInputs
+		).toEqual(localVariableInputs)
+		expect(fixupPresetReferenceControl(logger, makeReferenceExport(), makeUpdater({})).localVariableInputs).toEqual({})
+	})
 })
 
 describe('fixupButtonReferenceControl', () => {

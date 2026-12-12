@@ -492,6 +492,19 @@ export const ExtendedInputFieldSchemas = [
 ] as const
 export type ExtendedInputField = z.infer<(typeof ExtendedInputFieldSchemas)[number]>
 
+/** The input fields a module can give a local variable of a preset, for the user to edit it with */
+export const PresetLocalVariableInputFieldSchema = z
+	.discriminatedUnion('type', [
+		CompanionInputFieldTextInputExtendedSchema,
+		CompanionInputFieldDropdownExtendedSchema,
+		CompanionInputFieldMultiDropdownExtendedSchema,
+		CompanionInputFieldNumberExtendedSchema,
+		CompanionInputFieldCheckboxExtendedSchema,
+		CompanionInputFieldColorExtendedSchema,
+	])
+	.meta({ id: 'PresetLocalVariableInputField' })
+export type PresetLocalVariableInputField = z.infer<typeof PresetLocalVariableInputFieldSchema>
+
 /** The input fields only available for connection config */
 export const SomeCompanionConfigInputFieldSchemas = [
 	CompanionInputFieldBonjourDeviceExtendedSchema,

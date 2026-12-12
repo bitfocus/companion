@@ -232,6 +232,7 @@ export function fixupPresetReferenceControl(
 			presetId: control.presetRef?.presetId,
 			variableValues: control.presetRef?.variableValues ?? null,
 		},
+		localVariableInputs: structuredClone(control.localVariableInputs ?? {}),
 	}
 
 	referencesUpdater.visitDrawElements(result.style.layers)

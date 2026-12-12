@@ -7,7 +7,11 @@ import {
 } from '@companion-app/shared/Model/ActionModel.js'
 import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import { EntityModelType, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
-import { exprVal, optionsObjectToExpressionOptions } from '@companion-app/shared/Model/Options.js'
+import {
+	exprVal,
+	optionsObjectToExpressionOptions,
+	type PresetLocalVariableInputField,
+} from '@companion-app/shared/Model/Options.js'
 import type {
 	PresetDefinition,
 	UIPresetDefinition,
@@ -32,6 +36,7 @@ import type {
 } from '@companion-module/host'
 import { ConvertLegacyStyleToElements } from '../../../Resources/ConvertLegacyStyleToElements.js'
 import { createStableIdGenerator, type IdGenerator } from '../../../Resources/IdGenerator.js'
+import { translatePresetLocalVariableInputField } from './ConfigFields.js'
 import { convertPresetActionEntries, type PresetEntryConversionContext } from './PresetInternalEntities.js'
 import { ConvertLayeredPresetFeedbacksToEntities, ConvertLayerPresetElements } from './PresetsLayered.js'
 import { convertPresetFeedbacksToEntities, ConvertPresetStyleToDrawStyle } from './PresetUtils.js'
@@ -347,6 +352,13 @@ function ConvertPresetDefinition(
 				)
 
 				const { steps, hasRotaryActions } = ConvertStepsForPreset(entryCtx, rawPreset.steps)
+				const localVariables = ConvertLocalVariablesForPreset(
+					logger,
+					rawPreset.localVariables,
+					connectionId,
+					connectionUpgradeIndex,
+					generateId
+				)
 
 				const presetDefinition: PresetDefinition = {
 					id: presetId,
@@ -368,23 +380,32 @@ function ConvertPresetDefinition(
 						},
 
 						steps,
-						localVariables: ConvertLocalVariablesForPreset(
-							logger,
-							rawPreset.type,
-							rawPreset.localVariables,
-							connectionId,
-							connectionUpgradeIndex,
-							generateId
-						),
+						localVariables: localVariables.entities,
 					},
 					presetExtraFeedbacks: parsedStyle.previewStyleFeedbacks,
 					keywords: structuredClone(rawPreset.keywords),
+					localVariableInputs: localVariables.inputs,
 				}
 
 				return presetDefinition
 			}
 			case 'layered': {
 				const { steps, hasRotaryActions } = ConvertStepsForPreset(entryCtx, rawPreset.steps)
+				const layers = ConvertLayerPresetElements(
+					logger,
+					connectionId,
+					rawPreset.canvas,
+					rawPreset.elements,
+					generateId
+				)
+				const feedbacks = ConvertLayeredPresetFeedbacksToEntities(rawPreset.feedbacks, entryCtx)
+				const localVariables = ConvertLocalVariablesForPreset(
+					logger,
+					rawPreset.localVariables,
+					connectionId,
+					connectionUpgradeIndex,
+					generateId
+				)
 
 				const presetDefinition: PresetDefinition = {
 					id: presetId,
@@ -400,29 +421,15 @@ function ConvertPresetDefinition(
 							notes: rawPreset.notes || '',
 						},
 
-						style: {
-							layers: ConvertLayerPresetElements(
-								logger,
-								connectionId,
-								rawPreset.canvas,
-								rawPreset.elements,
-								generateId
-							),
-						},
-						feedbacks: ConvertLayeredPresetFeedbacksToEntities(rawPreset.feedbacks, entryCtx),
+						style: { layers },
+						feedbacks,
 
 						steps,
-						localVariables: ConvertLocalVariablesForPreset(
-							logger,
-							rawPreset.type,
-							rawPreset.localVariables,
-							connectionId,
-							connectionUpgradeIndex,
-							generateId
-						),
+						localVariables: localVariables.entities,
 					},
 					presetExtraFeedbacks: [], // No preview style for layered presets
 					keywords: structuredClone(rawPreset.keywords),
+					localVariableInputs: localVariables.inputs,
 				}
 
 				return presetDefinition
@@ -498,21 +505,20 @@ function ConvertStepsForPreset(
 
 function ConvertLocalVariablesForPreset(
 	logger: ModuleLogger,
-	_type: CompanionPresetDefinition['type'],
 	rawLocalVariables: CompanionPresetLocalVariable[] | undefined,
 	connectionId: string,
 	connectionUpgradeIndex: number | undefined,
 	generateId: IdGenerator
-): SomeEntityModel[] {
-	if (!rawLocalVariables) return []
-
-	const result: SomeEntityModel[] = []
+): { entities: SomeEntityModel[]; inputs: Record<string, PresetLocalVariableInputField> } {
+	const entities: SomeEntityModel[] = []
+	const inputs: Record<string, PresetLocalVariableInputField> = {}
+	if (!rawLocalVariables) return { entities, inputs }
 
 	for (const localVariable of rawLocalVariables) {
 		const localVariableType = localVariable.variableType
 		switch (localVariable.variableType) {
 			case 'feedback':
-				result.push({
+				entities.push({
 					type: EntityModelType.Feedback,
 					id: generateId(),
 					connectionId: connectionId,
@@ -526,7 +532,7 @@ function ConvertLocalVariablesForPreset(
 
 				break
 			case 'simple':
-				result.push({
+				entities.push({
 					id: generateId(),
 					type: EntityModelType.Feedback,
 					definitionId: 'user_value',
@@ -541,6 +547,31 @@ function ConvertLocalVariablesForPreset(
 						startup_value: exprVal(localVariable.startupValue),
 					},
 				})
+
+				if (localVariable.input) {
+					const input = translatePresetLocalVariableInputField(
+						localVariable.input,
+						localVariable.variableName,
+						localVariable.startupValue
+					)
+					if (input) inputs[localVariable.variableName] = input
+				}
+				break
+			case 'expression':
+				entities.push({
+					id: generateId(),
+					type: EntityModelType.Feedback,
+					definitionId: 'expression_value',
+					connectionId: 'internal',
+					upgradeIndex: undefined,
+
+					variableName: localVariable.variableName,
+					headline: localVariable.headline,
+
+					options: {
+						expression: exprVal(localVariable.expression),
+					},
+				})
 				break
 			default:
 				assertNever(localVariable)
@@ -549,5 +580,5 @@ function ConvertLocalVariablesForPreset(
 		}
 	}
 
-	return result
+	return { entities, inputs }
 }

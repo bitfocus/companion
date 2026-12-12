@@ -1,3 +1,4 @@
+import type { JsonValue } from 'type-fest'
 import { describe, expect, test } from 'vitest'
 import {
 	CreateBankControlId,
@@ -18,6 +19,7 @@ import {
 } from '../Model/ActionModel.js'
 import {
 	ButtonReferenceButtonModelSchema,
+	getPresetReferenceEditableVariables,
 	LayeredButtonModelSchema,
 	PresetReferenceButtonModelSchema,
 	SomeButtonModelSchema,
@@ -25,8 +27,10 @@ import {
 import { isControlModelForId, SomeControlModelSchema, zodStoredControlId } from '../Model/Controls.js'
 import { CustomActionModelSchema, getCustomActionCallsExcludedFrom } from '../Model/CustomActionModel.js'
 import { CustomFeedbackModelSchema, getCustomFeedbackCallsExcludedFrom } from '../Model/CustomFeedbackModel.js'
+import { EntityModelType } from '../Model/EntityModel.js'
 import { EventInstanceSchema } from '../Model/EventModel.js'
 import { ExpressionVariableModelSchema } from '../Model/ExpressionVariableModel.js'
+import { exprVal } from '../Model/Options.js'
 import { PageControlModelSchema } from '../Model/PageControlModel.js'
 import { TriggerModelSchema } from '../Model/TriggerModel.js'
 
@@ -204,6 +208,7 @@ describe('PresetReferenceButtonModelSchema', () => {
 		const button = PresetReferenceButtonModelSchema.parse({ type: 'preset-reference', presetRef, checksum: 'abc' })
 
 		expect(button.presetRef).toEqual({ ...presetRef, variableValues: null })
+		expect(button.localVariableInputs).toEqual({})
 		expect(button.checksum).toBe('abc')
 		expect(button.steps).toEqual({ '0': emptyStep })
 	})
@@ -217,12 +222,95 @@ describe('PresetReferenceButtonModelSchema', () => {
 		).toEqual(variableValues)
 	})
 
+	test('keeps its local variable inputs', () => {
+		const localVariableInputs = {
+			count: { type: 'number', id: 'count', label: 'Count', default: 1, min: 0, max: 10 },
+		}
+
+		expect(
+			PresetReferenceButtonModelSchema.parse({ type: 'preset-reference', presetRef, localVariableInputs })
+				.localVariableInputs
+		).toEqual(localVariableInputs)
+	})
+
 	test('rejects one without its reference', () => {
 		expect(PresetReferenceButtonModelSchema.safeParse({ type: 'preset-reference' }).success).toBe(false)
 		expect(
 			PresetReferenceButtonModelSchema.safeParse({ type: 'preset-reference', presetRef: { connectionId: 'conn1' } })
 				.success
 		).toBe(false)
+	})
+})
+
+describe('getPresetReferenceEditableVariables', () => {
+	function userValue(variableName: string, startupValue: JsonValue, headline?: string) {
+		return {
+			type: EntityModelType.Feedback,
+			id: `id-${variableName}`,
+			connectionId: 'internal',
+			definitionId: 'user_value',
+			upgradeIndex: undefined,
+			variableName,
+			headline,
+			options: { persist_value: exprVal(true), startup_value: exprVal(startupValue) },
+		}
+	}
+	const channelInput = {
+		type: 'dropdown',
+		id: 'channel',
+		label: 'Channel',
+		default: 1,
+		choices: [{ id: 1, label: 'One' }],
+	} as const
+
+	function makeButton(
+		variableValues: Record<string, unknown> | null,
+		localVariableInputs: Record<string, unknown>,
+		localVariables: unknown[]
+	) {
+		return PresetReferenceButtonModelSchema.parse({
+			type: 'preset-reference',
+			presetRef: { connectionId: 'conn1', moduleId: 'mod', presetId: 'p1', variableValues },
+			localVariableInputs,
+			localVariables,
+		})
+	}
+
+	test('lists the templated variables and those with an input, in the order of the local variables, labelled by their input, headline or name', () => {
+		const button = makeButton({ name: 'templated', level: 4 }, { channel: channelInput }, [
+			userValue('channel', 1, 'The channel'),
+			userValue('other', 'x'),
+			userValue('name', 'startup'),
+			userValue('level', 0, 'Level'),
+		])
+
+		expect(getPresetReferenceEditableVariables(button)).toEqual([
+			{ variableName: 'channel', label: 'Channel', input: channelInput, value: 1 },
+			{ variableName: 'name', label: 'name', input: undefined, value: 'templated' },
+			{ variableName: 'level', label: 'Level', input: undefined, value: 4 },
+		])
+	})
+
+	test('shows the templated value of a variable with an input, over its startup value', () => {
+		const button = makeButton({ channel: 2 }, { channel: channelInput }, [userValue('channel', 1)])
+
+		expect(getPresetReferenceEditableVariables(button)).toEqual([
+			{ variableName: 'channel', label: 'Channel', input: channelInput, value: 2 },
+		])
+	})
+
+	test('ignores an input without a user value local variable', () => {
+		const button = makeButton(null, { channel: channelInput }, [])
+
+		expect(getPresetReferenceEditableVariables(button)).toEqual([])
+	})
+
+	test('keeps a templated value without a matching local variable', () => {
+		const button = makeButton({ gone: 3 }, {}, [])
+
+		expect(getPresetReferenceEditableVariables(button)).toEqual([
+			{ variableName: 'gone', label: 'gone', input: undefined, value: 3 },
+		])
 	})
 })
 
