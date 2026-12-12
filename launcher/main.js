@@ -565,8 +565,8 @@ if (!lock) {
 		ipcMain.on('network-interfaces:get', () => {
 			systeminformation.networkInterfaces().then((list) => {
 				const interfaces = [
-					{ id: '0.0.0.0', label: 'All Interfaces: IPv4 Only' },
-					{ id: '::', label: 'All Interfaces: IPv4 & IPv6' },
+					{ id: '0.0.0.0', label: 'All interfaces: IPv4 only' },
+					{ id: '::', label: 'All interfaces: IPv4 and IPv6' },
 					{ id: '127.0.0.1', label: 'localhost: 127.0.0.1' },
 				]
 
