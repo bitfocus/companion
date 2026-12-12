@@ -354,7 +354,7 @@ const TriggersTableRow = observer(function TriggersTableRow2({ item }: TriggersT
 	return (
 		<div
 			className={classnames(
-				'list-row group flex flex-row items-center gap-3 py-2 pe-3',
+				'list-row list-row-crowded group flex flex-row items-center gap-3 py-2 pe-3',
 				isSelected ? 'list-row-selected' : 'hover:bg-surface-muted/60'
 			)}
 		>
