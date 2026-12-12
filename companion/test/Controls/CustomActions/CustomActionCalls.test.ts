@@ -60,6 +60,19 @@ describe('analyseCustomActionCalls', () => {
 		expect(result.get('l2')!.tooDeep).toBe(false)
 	})
 
+	test('measures the depth of a graph full of loops without trying every path', () => {
+		// Each calls every other, so there are 20! paths without a loop through them
+		const ids = Array.from({ length: 20 }, (_, i) => `n${i}`)
+		const graph = Object.fromEntries(ids.map((id) => [id, ids.filter((other) => other !== id)]))
+
+		const start = performance.now()
+		const result = analyseNestedCalls(calls(graph), 8)
+
+		for (const id of ids) expect(result.get(id)!.tooDeep).toBe(true)
+		// It takes about 1ms, where searching each path to the end took hundreds
+		expect(performance.now() - start).toBeLessThan(200)
+	}, 30_000)
+
 	test('measures the depth against the limit it is given', () => {
 		const result = analyseNestedCalls(calls({ a: ['b'], b: ['c'], c: [] }), 2)
 

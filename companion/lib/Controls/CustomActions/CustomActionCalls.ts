@@ -99,6 +99,9 @@ function longestChain(
 	knownChains: Map<string, number>
 ): { length: number; dependsOnChain: boolean } {
 	if (inChain.has(id)) return { length: 0, dependsOnChain: true }
+	// The chain leading here is already as deep as can be, so this one is too many. Going no further keeps a graph full
+	// of loops from being searched along every path
+	if (inChain.size >= maxDepth) return { length: 1, dependsOnChain: true }
 
 	const known = knownChains.get(id)
 	if (known !== undefined) return { length: known, dependsOnChain: false }
@@ -111,8 +114,8 @@ function longestChain(
 		const chain = longestChain(directCalls, maxDepth, next, inChain, knownChains)
 		longest = Math.max(longest, chain.length)
 		dependsOnChain ||= chain.dependsOnChain
-		// Stop once it is clear the chain is too deep, as the number of chains through loops can grow quickly
-		if (longest > maxDepth) {
+		// Stop once it is clear the chain through here is too deep, as the number of chains through loops can grow quickly
+		if (inChain.size + longest > maxDepth) {
 			stoppedEarly = true
 			break
 		}
