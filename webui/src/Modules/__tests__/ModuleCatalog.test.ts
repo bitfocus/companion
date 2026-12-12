@@ -4,6 +4,7 @@ import type { FuzzyProduct } from '~/Hooks/useFilteredProducts.js'
 import {
 	formatModuleProduct,
 	getModuleCatalogName,
+	getModuleCatalogNameInfo,
 	getModuleProductEntries,
 	getModuleProducts,
 	groupModuleCatalog,
@@ -26,6 +27,7 @@ function product(
 		storeInfo: {
 			id: moduleId,
 			name: moduleId,
+			hasCustomName: true,
 			shortname: moduleId,
 			manufacturer,
 			products,
@@ -102,6 +104,7 @@ describe('module products', () => {
 			{
 				id: 'm',
 				name: 'M',
+				hasCustomName: true,
 				helpPath: '',
 				bugUrl: '',
 				shortname: 'm',
@@ -126,5 +129,20 @@ describe('module products', () => {
 		expect(getModuleProductEntries({ manufacturer: 'Acme', products: ['A'] }, 'Acme Thing')).toEqual([
 			{ product: 'A', label: 'Acme: A' },
 		])
+	})
+})
+
+describe('getModuleCatalogNameInfo', () => {
+	it('says whether the store gave the module a name of its own', () => {
+		const module = product('canon', 'Canon', ['CR-N100', 'CR-N300'])
+		expect(getModuleCatalogNameInfo(module)).toEqual({
+			name: 'canon',
+			hasCustomName: true,
+			manufacturer: 'Canon',
+			products: ['CR-N100', 'CR-N300'],
+		})
+
+		module.storeInfo = { ...module.storeInfo!, hasCustomName: false }
+		expect(getModuleCatalogNameInfo(module).hasCustomName).toBe(false)
 	})
 })

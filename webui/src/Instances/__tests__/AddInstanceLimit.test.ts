@@ -25,6 +25,7 @@ function makeInfo(overrides: Partial<ClientModuleInfo>): ClientModuleInfo {
 		display: {
 			id: 'test',
 			name: 'Test',
+			hasCustomName: true,
 			helpPath: '',
 			bugUrl: '',
 			shortname: 'test',

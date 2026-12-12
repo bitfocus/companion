@@ -26,6 +26,7 @@ function moduleInfo(overrides: Partial<ClientModuleInfo>): ClientModuleInfo {
 		display: {
 			id: 'm',
 			name: 'M',
+			hasCustomName: true,
 			helpPath: '',
 			bugUrl: '',
 			shortname: 'm',

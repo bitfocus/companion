@@ -36,6 +36,7 @@ function makeInstalledModule(
 		display: {
 			id,
 			name: `Module ${id}`,
+			hasCustomName: true,
 			helpPath: '/help',
 			bugUrl: 'https://bugs.example.com',
 			shortname: id,
@@ -62,6 +63,7 @@ function makeStoreEntry(
 		id,
 		moduleType,
 		name: `Store ${id}`,
+		hasCustomName: true,
 		shortname: id,
 		manufacturer: 'Acme',
 		products,

@@ -18,6 +18,8 @@ export interface ModuleStoreListCacheStore {
 export interface ModuleStoreListCacheEntry {
 	id: string
 	name: string
+	/** Whether the module set `name` itself, rather than it being generated from the manufacturer and products */
+	hasCustomName: boolean
 	shortname: string
 	manufacturer: string | null
 	/** Product names as declared, without the manufacturer */

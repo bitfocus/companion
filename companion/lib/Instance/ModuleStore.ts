@@ -28,9 +28,10 @@ import LogController from '../Log/Controller.js'
 import type { AppInfo } from '../Registry.js'
 import { throwTransportErrors } from '../Resources/OpenApiClient.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
+import { generateModuleName } from './ModuleName.js'
 
 /** Bump when the shape of the cached store list entries changes */
-const STORE_LIST_FORMAT_VERSION = 2
+const STORE_LIST_FORMAT_VERSION = 3
 
 const baseUrl = process.env.STAGING_MODULE_API
 	? 'https://developer-staging.bitfocus.io/api'
@@ -470,6 +471,7 @@ function transformApiModuleToCache(data: CompanionModuleInfo): Complete<ModuleSt
 	return {
 		id: data.id,
 		name: data.name,
+		hasCustomName: data.name !== generateModuleName(data.manufacturer || null, data.products),
 		shortname: data.shortname,
 		manufacturer: data.manufacturer || null,
 		products: data.products,
