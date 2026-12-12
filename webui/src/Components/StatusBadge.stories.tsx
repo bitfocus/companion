@@ -30,6 +30,38 @@ export const CustomIndicator: Story = {
 
 const TONES: StatusBadgeTone[] = ['good', 'warning', 'error', 'info', 'neutral', 'disabled']
 
+function ListRow({ name, crowded }: { name: string; crowded: boolean }): React.JSX.Element {
+	return (
+		<div className={crowded ? 'list-row list-row-crowded' : 'list-row'}>
+			<div className="flex items-center justify-between gap-2 py-1">
+				<span className="truncate min-w-0">{name}</span>
+				<StatusBadge tone="good" title="Connected">
+					Connected
+				</StatusBadge>
+			</div>
+		</div>
+	)
+}
+
+/**
+ * In a list, a row's badge shrinks to its icon once the list is narrower than 24rem (32rem for a crowded row, eg a
+ * trigger with its action buttons), so the row's name keeps its room. The list is a `list-rows` container.
+ */
+export const InANarrowList: Story = {
+	args: { tone: 'good', children: 'Connected' },
+	render: () => (
+		<div className="flex flex-col gap-4">
+			{[36, 28, 20].map((width) => (
+				<div key={width} style={{ width: `${width}rem`, containerType: 'inline-size', containerName: 'list-rows' }}>
+					<div className="text-xs text-muted mb-1">{width}rem</div>
+					<ListRow name="Studio vision mixer" crowded={false} />
+					<ListRow name="Crowded row, eg a trigger" crowded={true} />
+				</div>
+			))}
+		</div>
+	),
+}
+
 export const AllTones: Story = {
 	args: { tone: 'good', children: 'Badge' },
 	render: () => (
