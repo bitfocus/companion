@@ -169,49 +169,16 @@ describe('Toolbar structural parts', () => {
 		expect(group).toHaveClass('toolbar-group')
 	})
 
-	it('keeps the status and trailing buttons together in the tail', () => {
+	it('puts the tail at the end of the bar', () => {
 		const { container } = render(
 			<Toolbar.Root orientation="horizontal">
 				<Toolbar.Tail>
-					<Toolbar.Status>Ready</Toolbar.Status>
+					<Toolbar.Button title="Cancel" icon={faPlay} onClick={() => {}} />
 				</Toolbar.Tail>
 			</Toolbar.Root>
 		)
 		const tail = container.querySelector('.toolbar-tail')
 		expect(tail).toBeInTheDocument()
-		expect(tail?.querySelector('.toolbar-status')).toBeInTheDocument()
-	})
-})
-
-// ---------------------------------------------------------------------------
-// Status
-// ---------------------------------------------------------------------------
-
-describe('Toolbar.Status', () => {
-	it('exposes its content as a status region', () => {
-		render(
-			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Status>Edit mode</Toolbar.Status>
-			</Toolbar.Root>
-		)
-		expect(screen.getByRole('status')).toHaveTextContent('Edit mode')
-	})
-
-	it('applies the muted class', () => {
-		render(
-			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Status muted>Edit mode</Toolbar.Status>
-			</Toolbar.Root>
-		)
-		expect(screen.getByRole('status')).toHaveClass('toolbar-status', 'toolbar-status-muted')
-	})
-
-	it('applies the danger tone class', () => {
-		render(
-			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Status tone="danger">Press mode is live</Toolbar.Status>
-			</Toolbar.Root>
-		)
-		expect(screen.getByRole('status')).toHaveClass('toolbar-status-danger')
+		expect(tail).toContainElement(screen.getByRole('button', { name: 'Cancel' }))
 	})
 })

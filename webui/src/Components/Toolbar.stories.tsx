@@ -9,7 +9,6 @@ import {
 	faPlay,
 	faTrash,
 } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import type { Meta, StoryObj } from '@storybook/react'
 import { Toolbar } from './Toolbar'
 
@@ -68,29 +67,13 @@ export const Groups: Story = {
 	),
 }
 
-/** A status filling the leftover space, kept on one row with the trailing buttons via the tail. */
-export const WithStatus: Story = {
+/** A button pushed to the far end of the bar by the tail. */
+export const WithTail: Story = {
 	render: (args) => (
 		<Toolbar.Root {...args}>
 			<Toolbar.Button title="Run" icon={faPlay} onClick={noop} />
 			<Toolbar.Tail>
-				<Toolbar.Status muted>Edit mode</Toolbar.Status>
 				<Toolbar.Button title="Delete" icon={faTrash} tone="danger" onClick={noop} />
-			</Toolbar.Tail>
-		</Toolbar.Root>
-	),
-}
-
-/** A live/irreversible state, so the bar itself carries the warning rather than a lone button. */
-export const DangerStatus: Story = {
-	render: (args) => (
-		<Toolbar.Root {...args}>
-			<Toolbar.Button title="Run" icon={faPlay} active tone="danger" onClick={noop} />
-			<Toolbar.Tail>
-				<Toolbar.Status tone="danger">
-					<FontAwesomeIcon icon={faPlay} />
-					<span>Press mode is live</span>
-				</Toolbar.Status>
 			</Toolbar.Tail>
 		</Toolbar.Root>
 	),

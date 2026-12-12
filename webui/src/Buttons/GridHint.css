@@ -1,0 +1,75 @@
+.grid-hint {
+	/* A fixed height whether or not there is a hint, so the grid above it never moves */
+	flex: 0 0 auto;
+	height: 2rem;
+	margin-top: 6px;
+	padding: 0 4px 0 12px;
+
+	display: flex;
+	align-items: center;
+	gap: 12px;
+
+	/* So the shortcuts can give way on a narrow panel, before the message does */
+	container-type: inline-size;
+
+	border-radius: 6px;
+	color: var(--color-toolbar-fg);
+	font-size: 0.875rem;
+
+	.grid-hint-message {
+		flex: 1 1 auto;
+		min-width: 0;
+
+		display: flex;
+		align-items: center;
+		gap: 8px;
+
+		> svg {
+			flex: 0 0 auto;
+		}
+	}
+
+	/* A last resort for a very narrow panel: the full text is in the tooltip */
+	.grid-hint-text {
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.grid-hint-shortcuts {
+		flex: 0 0 auto;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+
+		/* Lined up with the label inside a small ghost button beside it */
+		.grid-hint-shortcut-hint {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			padding: 0 8px;
+			color: color-mix(in srgb, currentColor 75%, transparent);
+			font-size: 0.8125rem;
+		}
+	}
+
+	&.grid-hint-danger {
+		background-color: var(--color-danger-bg-subtle);
+		color: var(--color-danger-text-emphasis);
+		box-shadow: inset 0 0 0 1px var(--color-danger-border-subtle);
+	}
+}
+
+/* Narrow: the keys alone still teach the shortcut, and still click */
+@container (max-width: 40rem) {
+	.grid-hint .grid-hint-shortcut-label {
+		display: none;
+	}
+}
+
+@container (max-width: 26rem) {
+	.grid-hint .grid-hint-shortcuts {
+		display: none;
+	}
+}

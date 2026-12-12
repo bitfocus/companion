@@ -93,38 +93,11 @@ function ToolbarGroup({ children }: { children: React.ReactNode }): React.JSX.El
 }
 
 /**
- * The status and whatever sits after it, kept on the same row as each other.
- *
- * Without this the trailing buttons wrap on their own, leaving the message on one row and a lone
- * button stranded on the next.
+ * Whatever goes at the far end of the bar, eg a cancel button: pushed there, and kept together, so a bar that
+ * wraps moves the whole group rather than stranding one of its buttons.
  */
 function ToolbarTail({ children }: { children: React.ReactNode }): React.JSX.Element {
 	return <div className="toolbar-tail">{children}</div>
-}
-
-interface ToolbarStatusProps {
-	/** Rendered dimmed, for when the toolbar is only saying what mode it is in */
-	muted?: boolean
-	/** Marks a state that is live or irreversible, so the toolbar itself carries the warning */
-	tone?: 'danger'
-	children: React.ReactNode
-}
-
-/**
- * What the toolbar has to say, filling the space left over by the buttons.
- *
- * It is always present, even when there is nothing to report, so the toolbar keeps one height and
- * the content below it never moves.
- */
-function ToolbarStatus({ muted, tone, children }: ToolbarStatusProps): React.JSX.Element {
-	return (
-		<div
-			className={classNames('toolbar-status', { 'toolbar-status-muted': muted, [`toolbar-status-${tone}`]: tone })}
-			role="status"
-		>
-			{children}
-		</div>
-	)
 }
 
 export const Toolbar = {
@@ -132,6 +105,5 @@ export const Toolbar = {
 	Button: ToolbarButton,
 	Separator: ToolbarSeparator,
 	Group: ToolbarGroup,
-	Status: ToolbarStatus,
 	Tail: ToolbarTail,
 }

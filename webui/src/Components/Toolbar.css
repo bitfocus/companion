@@ -148,67 +148,13 @@
 		font-size: 0.875rem;
 	}
 
-	/* Fills whatever the buttons leave, so the toolbar is one full-width bar rather than a huddle of
-	   buttons, and so it keeps one height whether or not there is anything to report */
-	/* A fixed basis rather than its content width: below this much room the whole tail drops to its own
-	   row and gets the full width, and above it it stretches to fill. Sizing from the content instead
-	   would move the message between rows as the message changed, so the toolbar's height would depend
-	   on what it happened to be saying. */
 	.toolbar-tail {
-		flex: 1 1 14rem;
-		min-width: 0;
+		flex: 0 0 auto;
+		margin-inline-start: auto;
 
 		display: flex;
 		align-items: center;
-		align-self: stretch;
 		gap: 2px;
-	}
-
-	.toolbar-status {
-		flex: 1 1 auto;
-		min-width: 0;
-
-		padding: 0 10px;
-
-		color: var(--color-toolbar-fg);
-		font-size: 0.875rem;
-
-		/* It is the flexible item, so it is what gives when the buttons need the room. Clipping the tail
-		   of a sentence beats pushing the buttons out of the bar. */
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-
-		&.toolbar-status-muted {
-			color: color-mix(in srgb, var(--color-toolbar-fg) 55%, transparent);
-		}
-
-		&.toolbar-status-danger {
-			display: flex;
-			align-items: center;
-			gap: 8px;
-
-			align-self: stretch;
-			border-radius: 3px;
-
-			/* Tonal rather than solid: the active danger button beside it already carries the solid red */
-			background-color: var(--color-danger-bg-subtle);
-			color: var(--color-danger-text-emphasis);
-			box-shadow: inset 0 0 0 1px var(--color-danger-border-subtle);
-
-			/* Laying it out as a flex row would otherwise stop it shrinking, and the toolbar would grow a
-			   second row the moment press mode was entered - the exact jump this status exists to avoid */
-			> * {
-				min-width: 0;
-				overflow: hidden;
-				white-space: nowrap;
-				text-overflow: ellipsis;
-			}
-
-			> svg {
-				flex: 0 0 auto;
-			}
-		}
 	}
 
 	/* Wraps a disabled button so its tooltip can still fire on hover */
