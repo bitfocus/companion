@@ -42,7 +42,9 @@ export function CustomElementUsesEditor({ controlId }: CustomElementUsesEditorPr
 		<div className="building-block-uses">
 			<ListHeading
 				heading="Uses"
-				subheading={<p className="text-sm text-muted">The elements which use this custom element.</p>}
+				subheading={
+					<p className="text-sm text-muted">The buttons and custom elements which use this custom element.</p>
+				}
 				actions={null}
 				collapse={null}
 			/>
@@ -51,7 +53,10 @@ export function CustomElementUsesEditor({ controlId }: CustomElementUsesEditorPr
 
 			{uses &&
 				(uses.length === 0 ? (
-					<NonIdealState icon={faLink} text="Nothing uses this custom element yet" />
+					<NonIdealState
+						icon={faLink}
+						text="Nothing uses this custom element yet. Add it to a button from the Add element list in its Style tab."
+					/>
 				) : (
 					<ul className="building-block-uses-list">
 						{uses.map((use) => (
