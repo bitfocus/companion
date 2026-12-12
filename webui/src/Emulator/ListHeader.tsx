@@ -5,7 +5,7 @@ interface EmulatorListHeaderProps {
 }
 
 export function EmulatorListHeader({ installName }: EmulatorListHeaderProps): React.JSX.Element {
-	const title = installName && installName.length > 0 ? installName : 'Emulator Chooser'
+	const title = installName && installName.length > 0 ? installName : 'Companion Emulators'
 
 	return (
 		<header className="emulator-list-header">
