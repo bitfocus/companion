@@ -696,10 +696,11 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 		}
 		if (this.#compositeElementDefinitions[connectionId] !== undefined) {
 			this.#logger.silly('Updating composite elements for connection ' + labelTo)
+			// A copy, as the stored definitions are compared with the new ones to find which changed
 			this.#updateVariablePrefixesAndStoreCompositeElements(
 				connectionId,
 				labelTo,
-				this.#compositeElementDefinitions[connectionId]
+				structuredClone(this.#compositeElementDefinitions[connectionId])
 			)
 		}
 	}
