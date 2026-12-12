@@ -19,7 +19,13 @@
 }
 
 .table-cell-version {
+	display: flex;
 	max-width: 100px;
+}
+@container list-rows (max-width: 40rem) {
+	.table-cell-version {
+		display: none;
+	}
 }
 
 /* Off-scale sizes for dialogs and log/entity cells. As above, Tailwind has no utility at these sizes

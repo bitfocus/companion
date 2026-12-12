@@ -13,7 +13,11 @@ export const InstanceTableStatusCell = observer(function InstanceTableStatusCell
 	status,
 }: InstanceTableStatusCellProps) {
 	if (!isEnabled) {
-		return <StatusBadge tone="disabled">Disabled</StatusBadge>
+		return (
+			<StatusBadge tone="disabled" title="Disabled">
+				Disabled
+			</StatusBadge>
+		)
 	}
 
 	// The module's own status message is the only explanation of *why* a connection is failing, and it

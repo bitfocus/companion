@@ -365,11 +365,11 @@ const TriggersTableRow = observer(function TriggersTableRow2({ item }: TriggersT
 				onClick={doEdit}
 				onKeyDown={doEditKey}
 			>
-				<div className="truncate text-sm font-semibold text-body flex items-center gap-2">
-					<span>{item.name}</span>
+				<div className="text-sm font-semibold text-body flex items-center gap-2 min-w-0">
+					<span className="truncate">{item.name}</span>
 					{item.isRateLimited && (
 						<span
-							className="text-tone-warning-text font-normal text-xs flex items-center gap-1"
+							className="text-tone-warning-text font-normal text-xs flex items-center gap-1 shrink-0"
 							title="This trigger is firing very rapidly and is being rate-limited."
 						>
 							<FontAwesomeIcon icon={faTriangleExclamation} /> Rate limited
@@ -386,11 +386,13 @@ const TriggersTableRow = observer(function TriggersTableRow2({ item }: TriggersT
 
 			<div onClick={doEdit} className="shrink-0 flex items-center justify-center">
 				{triggerOrCollectionDisabled ? (
-					<StatusBadge tone="disabled" title={collectionDisabled ? 'Disabled by its collection' : undefined}>
+					<StatusBadge tone="disabled" title={collectionDisabled ? 'Disabled by its collection' : 'Disabled'}>
 						Disabled
 					</StatusBadge>
 				) : (
-					<StatusBadge tone="good">Active</StatusBadge>
+					<StatusBadge tone="good" title="Active">
+						Active
+					</StatusBadge>
 				)}
 			</div>
 

@@ -114,7 +114,7 @@ export const InstancesListTableRow = observer(function InstancesListTableRow<TMe
 			<div
 				onClick={doEdit}
 				className={classNames(
-					'hidden lg:flex shrink-0 items-center justify-end gap-1 text-2xs text-muted/70 font-mono tabular-nums whitespace-nowrap table-cell-version',
+					'shrink-0 items-center justify-end gap-1 text-2xs text-muted/70 font-mono tabular-nums whitespace-nowrap table-cell-version',
 					{ 'opacity-60': !showAsEnabled }
 				)}
 			>
