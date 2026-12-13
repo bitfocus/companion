@@ -400,6 +400,16 @@ describe('VariablesCustomVariable', () => {
 			expect(definitionChanged).toHaveBeenCalledWith('var_a', null)
 			expect(definitionChanged).toHaveBeenCalledWith('var_b', null)
 		})
+
+		test('clears the runtime values of removed variables', () => {
+			const { custom, values } = createCustomVariables({ var_a: makeDef() })
+			custom.init()
+			custom.setValue('var_a', 'runtime value')
+
+			custom.reset()
+
+			expect(values.getCustomVariableValue('var_a')).toBeUndefined()
+		})
 	})
 
 	describe('setOrder', () => {

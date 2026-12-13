@@ -361,6 +361,10 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 
 		this.#custom_variables = Object.create(null)
 		this.#dbTable.clear()
+		this.#variableValues.setVariableValues(
+			CUSTOM_LABEL,
+			namesBefore.map((id) => ({ id, value: undefined }))
+		)
 
 		if (this.#events.listenerCount('update') > 0 && namesBefore.length > 0) {
 			this.#events.emit(

@@ -208,6 +208,37 @@ describe('previewPlacements', () => {
 		)
 	})
 
+	it('previews overlapping swaps as a rotation of every touched cell', () => {
+		const pairs = [
+			{ fromLocation: at(0, 0), toLocation: at(0, 1) },
+			{ fromLocation: at(0, 1), toLocation: at(0, 2) },
+		]
+
+		expect(previewPlacements('swap', pairs)).toEqual(
+			new Map([
+				['1/0/1', at(0, 0)],
+				['1/0/2', at(0, 1)],
+				['1/0/0', at(0, 2)],
+			])
+		)
+	})
+
+	it('previews every cell in a closed swap cycle', () => {
+		const pairs = [
+			{ fromLocation: at(0, 0), toLocation: at(0, 1) },
+			{ fromLocation: at(0, 1), toLocation: at(0, 2) },
+			{ fromLocation: at(0, 2), toLocation: at(0, 0) },
+		]
+
+		expect(previewPlacements('swap', pairs)).toEqual(
+			new Map([
+				['1/0/0', at(0, 2)],
+				['1/0/1', at(0, 0)],
+				['1/0/2', at(0, 1)],
+			])
+		)
+	})
+
 	it('covers every cell of a region', () => {
 		const sources = [at(1, 1), at(1, 2)]
 		const plan = planGridDrop(at(1, 1), at(3, 1), sources, GRID_SIZE, occupiedAt(...sources), EVERY_CELL)!
