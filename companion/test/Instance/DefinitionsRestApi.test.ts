@@ -45,19 +45,23 @@ function definition(label: string, props: Partial<ActionDefinition> = {}): Actio
 	} as unknown as ActionDefinition
 }
 
-function createService() {
+function createService(
+	extraActions: Record<string, ActionDefinition> = {},
+	extraComposites: Record<string, CompositeElementDefinition> = {}
+) {
 	const definitions = mockDeep<InstanceDefinitions>()
 	definitions.getAllActionDefinitions.mockReturnValue({
 		conn1: {
 			program: definition('Set program'),
 			broken: definition('Broken', { hiddenFromPicker: true }),
+			...extraActions,
 		},
 		internal: {
 			button_text: definition('Set button text', { hasLearn: true, actionHasResult: true }),
 		},
 	})
 	definitions.getAllCompositeElementDefinitions.mockReturnValue({
-		conn2: { meter: compositeDefinition('meter', 'Meter') },
+		conn2: { meter: compositeDefinition('meter', 'Meter'), ...extraComposites },
 		conn1: {
 			tally: compositeDefinition('tally', 'Tally'),
 			clock: { ...compositeDefinition('clock', 'Clock'), description: 'Time of day' },
@@ -122,6 +126,14 @@ describe('REST API action definitions', () => {
 		expect(res.body.data.map((d: any) => d.id)).toEqual(['button_text'])
 	})
 
+	test('omits an action that does not fit the schema, and lists the rest', async () => {
+		const bad = definition('Bad', { options: [{ type: 'number', label: 'No id' }] as any })
+		const res = await supertest(createService({ bad })).get(ACTIONS_PATH).set('Authorization', `Bearer ${readToken}`)
+
+		expect(res.status).toBe(200)
+		expect(res.body.data.map((d: any) => d.id)).toEqual(['program', 'button_text'])
+	})
+
 	test('needs a token', async () => {
 		const res = await supertest(createService()).get(ACTIONS_PATH)
 		expect(res.status).toBe(401)
@@ -162,6 +174,21 @@ describe('REST API element definitions', () => {
 			},
 		])
 		expect(res.body.meta.total).toBe(res.body.data.length)
+	})
+
+	test('omits a composite element that does not fit the schema, and lists the rest', async () => {
+		const bad = { ...compositeDefinition('bad', 'Bad'), options: [{ id: 'level', type: 'number' }] }
+		const res = await supertest(createService({}, { bad: bad as unknown as CompositeElementDefinition }))
+			.get(ELEMENTS_PATH)
+			.set('Authorization', `Bearer ${readToken}`)
+
+		expect(res.status).toBe(200)
+		const composites = res.body.data.filter((d: any) => d.type === 'composite')
+		expect(composites.map((d: any) => `${d.connectionId}/${d.elementId}`)).toEqual([
+			'conn1/clock',
+			'conn1/tally',
+			'conn2/meter',
+		])
 	})
 
 	test('needs a token', async () => {

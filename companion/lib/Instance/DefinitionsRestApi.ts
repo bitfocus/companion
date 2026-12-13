@@ -4,6 +4,8 @@ import z from 'zod'
 import { elementSchemas, type ElementSchemaSection } from '@companion-app/shared/Graphics/ElementPropertiesSchemas.js'
 import type { ClientActionDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { SomeButtonGraphicsElementSchema } from '@companion-app/shared/Model/StyleLayersModel.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import LogController from '../Log/Controller.js'
 import { collectionResponse, createCollectionSchema, errorResponses } from '../Service/RestApi/schemas/common.js'
 import {
 	createRestEndpointSpecFactory,
@@ -15,6 +17,8 @@ import type { CompositeElementDefinition, InstanceDefinitions } from './Definiti
 
 export const DEFINITIONS_API_BASE_PATH = '/definitions/v1'
 const DEFINITIONS_API_TAGS = ['Definitions']
+
+const logger = LogController.createLogger('Instance/DefinitionsRestApi')
 
 /**
  * An input field of an action or a style element. These are the same fields the web UI renders, so only the common
@@ -233,7 +237,12 @@ const definitionsEndpointSpecs: RestEndpointSpec<DefinitionsRestContext>[] = [
 					for (const [id, definition] of Object.entries(connectionDefinitions)) {
 						// Placeholders for actions that failed to load can not be added
 						if (definition.hiddenFromPicker) continue
-						result.push(buildActionDefinitionResponse(connectionId, id, definition))
+						try {
+							result.push(buildActionDefinitionResponse(connectionId, id, definition))
+						} catch (e) {
+							// Leave out one definition that does not fit the schema, rather than failing the whole list
+							logger.warn(`Omitting action "${id}" of connection "${connectionId}": ${stringifyError(e, true)}`)
+						}
 					}
 				}
 				result.sort((a, b) => a.connectionId.localeCompare(b.connectionId) || a.id.localeCompare(b.id))
@@ -269,7 +278,17 @@ const definitionsEndpointSpecs: RestEndpointSpec<DefinitionsRestContext>[] = [
 					.flatMap(([connectionId, connectionDefinitions]) =>
 						Object.values(connectionDefinitions)
 							.sort((a, b) => a.id.localeCompare(b.id))
-							.map((definition) => buildCompositeElementDefinitionResponse(connectionId, definition))
+							.flatMap((definition) => {
+								try {
+									return [buildCompositeElementDefinitionResponse(connectionId, definition)]
+								} catch (e) {
+									// Leave out one definition that does not fit the schema, rather than failing the whole list
+									logger.warn(
+										`Omitting composite element "${definition.id}" of connection "${connectionId}": ${stringifyError(e, true)}`
+									)
+									return []
+								}
+							})
 					)
 
 				const result = [...BUILTIN_ELEMENT_TYPES.map(buildBuiltinElementDefinitionResponse), ...composites]
