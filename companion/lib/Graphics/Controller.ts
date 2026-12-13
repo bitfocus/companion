@@ -78,6 +78,7 @@ import { RenderQuarantine, renderQuarantineKey, type RenderQuarantineStore } fro
 import {
 	collectDrawnTexts,
 	RENDER_TASK_TIMEOUT_MS,
+	RENDER_THREAD_READY_TIMEOUT_MS,
 	RenderTaskStalledError,
 	stringifyDrawStyleForLog,
 } from './RenderTaskTimeout.js'
@@ -242,6 +243,7 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 						minWorkers: 2,
 						maxWorkers: RENDER_POOL_MAX_WORKERS,
 						workerType: 'thread',
+						workerReadyTimeout: RENDER_THREAD_READY_TIMEOUT_MS,
 						...hooks,
 					}),
 				RENDER_TASK_TIMEOUT_MS,

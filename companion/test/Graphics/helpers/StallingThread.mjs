@@ -1,5 +1,18 @@
 import { execFileSync } from 'node:child_process'
+import { workerData } from 'node:worker_threads'
 import workerPool from 'workerpool'
+
+// Like a thread which is slow to start up
+if (workerData?.bootDelayMs) {
+	const start = Date.now()
+	while (Date.now() - start < workerData.bootDelayMs) {
+		// Busy
+	}
+}
+// Like a thread which is stuck in native code as it starts up, where it can't be terminated, until it returns
+if (workerData?.bootNativeStallMs) {
+	execFileSync(process.execPath, ['-e', `setTimeout(() => {}, ${workerData.bootNativeStallMs})`])
+}
 
 workerPool.worker({
 	stall: () => {

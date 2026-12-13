@@ -160,6 +160,14 @@ export class RenderPool<TMethods extends PoolMethods> extends EventEmitter<Rende
 				return this.exec(key, args, attempts)
 			}
 
+			// The thread didn't start up, which isn't the fault of the task, so it is run again in a new pool
+			if (e instanceof workerPool.WorkerReadyTimeoutError) {
+				this.#logger.error(`A render thread didn't start up in time, so its pool is being replaced`)
+				this.#abandonStalledPool(pool)
+				if (attempts > 1) return this.exec(key, args, attempts - 1)
+				throw e
+			}
+
 			const isTermination =
 				e instanceof workerPool.TerminateError || (e instanceof Error && e.message.includes('Worker is terminated'))
 			if (!isTermination) throw e
@@ -196,8 +204,8 @@ export class RenderPool<TMethods extends PoolMethods> extends EventEmitter<Rende
 	}
 
 	/**
-	 * Replace a pool which had a task stall, and terminate it. Those of its stalled threads which don't stop in time
-	 * are lost, until they do
+	 * Replace a pool which had a task stall or a thread not start up, and terminate it. Those of its stalled threads which
+	 * don't stop in time are lost, until they do
 	 */
 	#abandonStalledPool(pool: WorkerPool): void {
 		let abandoned = this.#abandoned.get(pool)

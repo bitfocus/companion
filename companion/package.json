@@ -101,7 +101,7 @@
     "udev-generator": "^1.1.0",
     "usb": "^3.3.1",
     "uuid": "^14.0.3",
-    "workerpool": "^10.0.3",
+    "workerpool": "patch:workerpool@npm%3A10.0.3#~/.yarn/patches/workerpool-npm-10.0.3-f46b7d27f0.patch",
     "ws": "^8.23.1",
     "yaml": "^2.9.1",
     "yazl": "^3.3.1",
