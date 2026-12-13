@@ -128,7 +128,8 @@ export function useGridToolActions({
 			}
 
 			// Overwriting is confirmed inside `transfer`, so a cut is only spent once the paste has
-			// actually happened, and is given back if it then fails, to try again
+			// actually happened, and is given back if it then fails, to try again - unless something has
+			// been cut or copied since
 			transfer(
 				operation,
 				pairs,
@@ -136,7 +137,7 @@ export function useGridToolActions({
 					if (clipboard.mode === 'cut') store.clearClipboard()
 				},
 				() => {
-					if (clipboard.mode === 'cut') store.setClipboard(clipboard.locations, 'cut')
+					if (clipboard.mode === 'cut' && !store.clipboard) store.setClipboard(clipboard.locations, 'cut')
 				}
 			)
 		},

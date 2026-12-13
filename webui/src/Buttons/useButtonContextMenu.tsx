@@ -136,7 +136,10 @@ export function useButtonContextMenu({
 								store.clearClipboard()
 								setTabResetToken(nanoid())
 							},
-							() => store.setClipboard(clipboard.locations, clipboard.mode)
+							// Given back to try again, unless something has been cut or copied since
+							() => {
+								if (!store.clipboard) store.setClipboard(clipboard.locations, clipboard.mode)
+							}
 						)
 					},
 				},

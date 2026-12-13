@@ -342,6 +342,20 @@ describe('pasting the clipboard', () => {
 		errors.mockRestore()
 	})
 
+	it('leaves a newer cut or copy alone when an earlier paste fails', async () => {
+		mutationsFail = true
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+		const { store, actions } = setup({ occupied: (l) => l.row === 1 })
+		act(() => store.setClipboard([at(1, 1)], 'cut'))
+
+		act(() => actions().pasteAt(at(2, 4)))
+		act(() => store.setClipboard([at(3, 3)], 'copy'))
+
+		await vi.waitFor(() => expect(errors).toHaveBeenCalled())
+		expect(store.clipboard).toEqual({ locations: [at(3, 3)], mode: 'copy' })
+		errors.mockRestore()
+	})
+
 	it('does nothing with an empty clipboard', () => {
 		const { actions } = setup()
 

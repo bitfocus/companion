@@ -244,6 +244,22 @@ describe('useButtonContextMenu', () => {
 			expect(store.clipboard).toBeNull()
 		})
 
+		it('gives the clipboard back when the swap fails, unless something newer was copied', () => {
+			const { actions, store, openAt, item } = setup()
+			act(() => store.setClipboard([at(1, 1)], 'copy'))
+			openAt(at(2, 2))
+			act(() => item('Swap here').do())
+			const [, , onApplied, onFailed] = vi.mocked(actions.transfer).mock.calls[0]
+
+			act(() => onApplied())
+			act(() => onFailed())
+			expect(store.clipboard).toEqual({ locations: [at(1, 1)], mode: 'copy' })
+
+			act(() => store.setClipboard([at(3, 3)], 'copy'))
+			act(() => onFailed())
+			expect(store.clipboard).toEqual({ locations: [at(3, 3)], mode: 'copy' })
+		})
+
 		it('places a reference to the copied button, rather than a copy of it', async () => {
 			const { store, openAt, item } = setup()
 			act(() => store.setClipboard([at(1, 1)], 'copy'))
