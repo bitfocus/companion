@@ -54,6 +54,31 @@ describe('execWithStallTimeout', () => {
 		await expect(stalled).rejects.toBeInstanceOf(RenderTaskStalledError)
 		await expect(queued).resolves.toBe(2)
 	})
+
+	test("doesn't count time waiting for a new thread to start up", async () => {
+		pool = workerPool.pool(THREAD_PATH, {
+			minWorkers: 0,
+			maxWorkers: 1,
+			workerType: 'thread',
+			workerThreadOpts: { workerData: { bootDelayMs: 500 } },
+			workerReadyTimeout: 5000,
+		})
+
+		await expect(execWithStallTimeout(pool, 'add', [1, 2], 200)).resolves.toBe(3)
+	})
+
+	test("rejects a task as terminated, so that it is run again, when its thread doesn't start up in time", async () => {
+		pool = workerPool.pool(THREAD_PATH, {
+			minWorkers: 0,
+			maxWorkers: 1,
+			workerType: 'thread',
+			workerThreadOpts: { workerData: { bootDelayMs: 1000 } },
+			workerReadyTimeout: 200,
+			workerTerminateTimeout: 100,
+		})
+
+		await expect(execWithStallTimeout(pool, 'add', [1, 2], 5000)).rejects.toBeInstanceOf(workerPool.TerminateError)
+	})
 })
 
 describe('stringifyDrawStyleForLog', () => {

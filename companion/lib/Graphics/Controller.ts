@@ -54,6 +54,7 @@ import {
 	collectDrawnTexts,
 	execWithStallTimeout,
 	RENDER_TASK_TIMEOUT_MS,
+	RENDER_THREAD_READY_TIMEOUT_MS,
 	RenderTaskStalledError,
 	stringifyDrawStyleForLog,
 } from './RenderTaskTimeout.js'
@@ -126,6 +127,8 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 				minWorkers: 2,
 				maxWorkers: Math.max(4, Math.floor(os.cpus().length * 0.67)), // Use 2/3 of available CPUs, at least 4
 				workerType: 'thread',
+				// A thread which doesn't start up in time is terminated, and what it was given is run again
+				workerReadyTimeout: RENDER_THREAD_READY_TIMEOUT_MS,
 				onCreateWorker: () => {
 					this.#logger.info('Render worker created')
 					return undefined

@@ -1,0 +1,299 @@
+diff --git a/README.md b/README.md
+index 53818ec2d87a5cb799a79f591c5f49cc5d208334..1e0f5b12e937c8f68aae46f4786c8ac96f93dbed 100644
+--- a/README.md
++++ b/README.md
+@@ -203,6 +203,7 @@ The following options are available:
+   - In case of `'process'`, `child_process` will be used. Only available in a node.js environment.
+   - In case of `'thread'`, `worker_threads` will be used. If `worker_threads` are not available, an error is thrown. Only available in a node.js environment.
+ - `workerTerminateTimeout: number`. The timeout in milliseconds to wait for a worker to cleanup it's resources on termination before stopping it forcefully. Default value is `1000`.
++- `workerReadyTimeout: number`. The timeout in milliseconds to wait for a worker to start up and become ready. A worker which isn't ready in time is terminated, and the tasks given to it are rejected with a `WorkerReadyTimeoutError`. When set, the timeout of a task given to a worker which is still starting up only starts once the worker is ready. By default there is no timeout, and the timeout of a task includes the time its worker takes to start up.
+ - `abortListenerTimeout: number`. The timeout in milliseconds to wait for abort listener's before stopping it forcefully, triggering cleanup. Default value is `1000`.
+ - `forkArgs: String[]`. For `process` worker type. An array passed as `args` to [child_process.fork](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options)
+ - `forkOpts: Object`. For `process` worker type. An object passed as `options` to [child_process.fork](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options). See nodejs documentation for available options.
+@@ -264,7 +265,7 @@ The function `Pool.exec` and the proxy functions all return a `Promise`. The pro
+   A running task can be cancelled. The worker executing the task is enforced to terminate immediately.
+   The promise will be rejected with a `Promise.CancellationError`.
+ - `Promise.timeout(delay: number) : Promise<any, Error>`<br>
+-  Cancel a running task when it is not resolved or rejected within given delay in milliseconds. The timer will start when the task is actually started, not when the task is created and queued.
++  Cancel a running task when it is not resolved or rejected within given delay in milliseconds. The timer will start when the task is actually started, not when the task is created and queued. Unless the pool has a `workerReadyTimeout`, this includes the time the worker takes to start up.
+   The worker executing the task is enforced to terminate immediately.
+   The promise will be rejected with a `Promise.TimeoutError`.
+ 
+diff --git a/src/Pool.js b/src/Pool.js
+index ab84273812b4393eed4d5c2e369c4898a20f68cb..a01ad4daa35c9c7d1e21dd2d0266f4347f3d55cf 100644
+--- a/src/Pool.js
++++ b/src/Pool.js
+@@ -51,6 +51,8 @@ function Pool(script, options) {
+   this.maxQueueSize = options.maxQueueSize || Infinity;
+   /** @readonly */
+   this.workerTerminateTimeout = options.workerTerminateTimeout || 1000;
++  /** @readonly */
++  this.workerReadyTimeout = options.workerReadyTimeout;
+ 
+   /** @readonly */
+   this.onCreateWorker = options.onCreateWorker || (() => null);
+@@ -140,18 +142,17 @@ Pool.prototype.exec = function (method, params, options) {
+       params: params,
+       resolver: resolver,
+       timeout: null,
++      started: false,
+       options: options,
+     };
+     this.taskQueue.push(task);
+ 
+     // replace the timeout method of the Promise with our own,
+     // which starts the timer as soon as the task is actually started
+-    // TODO: how can i find if the task is still in the queue?
+     var originalTimeout = resolver.promise.timeout;
+-    var taskQueue = this.taskQueue;
+     resolver.promise.timeout = function timeout(delay) {
+-      if (taskQueue.contains(task)) {
+-        // task is still queued -> start the timer later on
++      if (!task.started) {
++        // task is still queued, or waiting for its worker to be ready -> start the timer later on
+         task.timeout = delay;
+         return resolver.promise;
+       } else {
+@@ -230,9 +231,19 @@ Pool.prototype._next = function () {
+ 
+       // check if the task is still pending (and not cancelled -> promise rejected)
+       if (task.resolver.promise.pending) {
+-        // send the request to the worker
++        // with a workerReadyTimeout, start the timer once the worker has the task, as a
++        // worker which is still starting up holds on to it until it is ready. Without one,
++        // a worker which never becomes ready would hold the task forever, so the timer
++        // starts now, and covers the worker starting up
++        var startWhenSent = typeof me.workerReadyTimeout === "number";
++        var startTimer = function () {
++          task.started = true;
++          if (typeof task.timeout === "number") {
++            task.resolver.promise.timeout(task.timeout);
++          }
++        };
+         var promise = worker
+-          .exec(task.method, task.params, task.resolver, task.options)
++          .exec(task.method, task.params, task.resolver, task.options, startWhenSent ? startTimer : undefined)
+           .then(me._boundNext)
+           .catch(function () {
+             // if the worker crashed and terminated, remove it from the pool
+@@ -244,9 +255,8 @@ Pool.prototype._next = function () {
+             me._next(); // trigger next task in the queue
+           });
+ 
+-        // start queued timer now
+-        if (typeof task.timeout === "number") {
+-          promise.timeout(task.timeout);
++        if (!startWhenSent) {
++          startTimer();
+         }
+       } else {
+         // The task taken was already complete (either rejected or resolved), so just trigger next task in the queue
+@@ -442,6 +452,7 @@ Pool.prototype._createWorkerHandler = function () {
+     ),
+     workerType: this.workerType,
+     workerTerminateTimeout: this.workerTerminateTimeout,
++    workerReadyTimeout: this.workerReadyTimeout,
+     emitStdStreams: this.emitStdStreams,
+   });
+ };
+diff --git a/src/WorkerHandler.js b/src/WorkerHandler.js
+index b765a7516f303eb7131b69b09e72570c34ced589..34912cbcbc453fc5e12035489fd1a5fe3e80afa9 100644
+--- a/src/WorkerHandler.js
++++ b/src/WorkerHandler.js
+@@ -256,6 +256,19 @@ function WorkerHandler(script, _options) {
+   // queue for requests that are received before the worker is ready
+   this.requestQueue = [];
+ 
++  // give up on a worker which doesn't become ready in time, eg as it is stuck starting up
++  this.readyTimeoutId = null;
++  if (!this.worker.ready && typeof options.workerReadyTimeout === 'number') {
++    this.readyTimeoutId = setTimeout(function () {
++      me.readyTimeoutId = null;
++      if (me.worker && !me.worker.ready && !me.terminated) {
++        onError(new WorkerReadyTimeoutError(
++          'Workerpool Worker did not become ready within ' + options.workerReadyTimeout + ' ms'
++        ));
++      }
++    }, options.workerReadyTimeout);
++  }
++
+   this.worker.on("stdout", function (data) {
+     handleEmittedStdPayload(me, {"stdout": data.toString()})
+   })
+@@ -269,6 +282,8 @@ function WorkerHandler(script, _options) {
+     }
+     if (typeof response === 'string' && response === 'ready') {
+       me.worker.ready = true;
++      clearTimeout(me.readyTimeoutId);
++      me.readyTimeoutId = null;
+       dispatchQueuedRequests();
+     } else {
+       // find the task from the processing queue, and run the tasks callback
+@@ -329,14 +344,18 @@ function WorkerHandler(script, _options) {
+   // reject all running tasks on worker error
+   function onError(error) {
+     me.terminated = true;
++    clearTimeout(me.readyTimeoutId);
++    me.readyTimeoutId = null;
+ 
+-    for (var id in me.processing) {
+-      if (me.processing[id] !== undefined) {
+-        me.processing[id].resolver.reject(error);
++    // cleared first, as rejecting a task can terminate the worker, which waits while it is busy
++    var processing = me.processing;
++    me.processing = Object.create(null);
++
++    for (var id in processing) {
++      if (processing[id] !== undefined) {
++        processing[id].resolver.reject(error);
+       }
+     }
+-
+-    me.processing = Object.create(null);
+   }
+ 
+   // send all queued requests to worker
+@@ -344,6 +363,7 @@ function WorkerHandler(script, _options) {
+   {
+     for(const request of me.requestQueue.splice(0)) {
+       me.worker.send(request.message, request.transfer);
++      if (request.onSent) request.onSent();
+     }
+   }
+ 
+@@ -392,9 +412,11 @@ WorkerHandler.prototype.methods = function () {
+  * @param {Array} [params]
+  * @param {{resolve: Function, reject: Function}} [resolver]
+  * @param {import('./types.js').ExecOptions}  [options]
++ * @param {Function} [onSent]   Called once the request has been sent to the worker,
++ *                              which is delayed until the worker is ready
+  * @return {Promise.<*, Error>} result
+  */
+-WorkerHandler.prototype.exec = function(method, params, resolver, options) {
++WorkerHandler.prototype.exec = function(method, params, resolver, options, onSent) {
+   if (!resolver) {
+     resolver = Promise.defer();
+   }
+@@ -416,7 +438,8 @@ WorkerHandler.prototype.exec = function(method, params, resolver, options) {
+       method: method,
+       params: params
+     },
+-    transfer: options && options.transfer
++    transfer: options && options.transfer,
++    onSent: onSent
+   };
+ 
+   if (this.terminated) {
+@@ -424,6 +447,7 @@ WorkerHandler.prototype.exec = function(method, params, resolver, options) {
+   } else if (this.worker.ready) {
+     // send the request to the worker
+     this.worker.send(request.message, request.transfer);
++    if (onSent) onSent();
+   } else {
+     this.requestQueue.push(request);
+   }
+@@ -543,6 +567,8 @@ WorkerHandler.prototype.terminate = function (force, callback) {
+     var cleanup = function(err) {
+       me.terminated = true;
+       me.cleaning = false;
++      clearTimeout(me.readyTimeoutId);
++      me.readyTimeoutId = null;
+ 
+       if (me.worker != null && me.worker.removeAllListeners) {
+         // removeAllListeners is only available for child_process
+@@ -659,4 +685,15 @@ module.exports._setupProcessWorker = setupProcessWorker;
+ module.exports._setupBrowserWorker = setupBrowserWorker;
+ module.exports._setupWorkerThreadWorker = setupWorkerThreadWorker;
+ module.exports.ensureWorkerThreads = ensureWorkerThreads;
++class WorkerReadyTimeoutError extends TerminateError {
++  /**
++   * Create an error for a worker which didn't become ready in time
++   * @param {String} [message]
++   */
++  constructor(message) {
++    super(message || 'worker did not become ready in time');
++  }
++}
++
+ module.exports.TerminateError = TerminateError
++module.exports.WorkerReadyTimeoutError = WorkerReadyTimeoutError
+diff --git a/src/index.js b/src/index.js
+index f68ff1c82218229c218d31aeaf537eb3c24b787b..34f45f4229415bcd68a0c48315e47bb550904b4f 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -1,5 +1,5 @@
+ const {platform, isMainThread, cpus} = require('./environment');
+-const {TerminateError} = require('./WorkerHandler');
++const {TerminateError, WorkerReadyTimeoutError} = require('./WorkerHandler');
+ 
+ /** @typedef {import("./Pool")} Pool */
+ /** @typedef {import("./types.js").WorkerPoolOptions} WorkerPoolOptions */
+@@ -59,4 +59,5 @@ exports.Transfer = require('./transfer');
+ exports.platform = platform;
+ exports.isMainThread = isMainThread;
+ exports.cpus = cpus;
++exports.WorkerReadyTimeoutError = WorkerReadyTimeoutError;
+ exports.TerminateError = TerminateError;
+\ No newline at end of file
+diff --git a/src/types.js b/src/types.js
+index 96c51fc150a4d662b6c54aa59d837391cb7443ca..a0b3078e3cfc901179160899da2652f51591efe5 100644
+--- a/src/types.js
++++ b/src/types.js
+@@ -51,6 +51,7 @@
+  *  - A custom queue object can be provided as well, as long as it implements the `TaskQueue` interface.
+  * @property {string} [script] The path to the worker script. By default, an internal worker script is used that can be used in combination with `pool.exec()`, `pool.proxy()` and `pool.worker()`. A custom worker script can be used to create a pool of workers that are initialized with a custom script. See the documentation for more information and examples.
+  * @property {number} [workerTerminateTimeout] The timeout in milliseconds to wait for a worker to clean up it's resources on termination before stopping it forcefully. Default value is `1000`.
++ * @property {number} [workerReadyTimeout] The timeout in milliseconds to wait for a worker to start up and become ready. A worker which isn't ready in time is terminated, and the tasks given to it are rejected with a `WorkerReadyTimeoutError`. When set, the timeout of a task given to a worker which is still starting up only starts once the worker is ready. By default there is no timeout, and the timeout of a task includes the time its worker takes to start up.
+  * @property {string[]} [forkArgs] For `process` worker type. An array passed as `args` to [child_process.fork](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options)
+  * @property {import('child_process').ForkOptions} [forkOpts] For `process` worker type. An object passed as `options` to [child_process.fork](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options). * @property {WorkerOptions} [workerOpts] For `web` worker type. An object passed to the [constructor of the web worker](https://html.spec.whatwg.org/multipage/workers.html#dom-worker). See [WorkerOptions specification](https://html.spec.whatwg.org/multipage/workers.html#workeroptions) for available options.
+  * @property {import('worker_threads').WorkerOptions} [workerThreadOpts] Object`. For `worker` worker type. An object passed to [worker_threads.options](https://nodejs.org/api/worker_threads.html#new-workerfilename-options).
+diff --git a/types/WorkerHandler.d.ts b/types/WorkerHandler.d.ts
+index 178ade41a61c26496b08f36e1079e606318aef4e..f86c735e21abb33f34f59f72fc36afb2597c6964 100644
+--- a/types/WorkerHandler.d.ts
++++ b/types/WorkerHandler.d.ts
+@@ -78,7 +78,7 @@ declare class WorkerHandler {
+     terminateAndNotify(force?: boolean, timeout?: number): Promise<WorkerHandler, Error>;
+ }
+ declare namespace WorkerHandler {
+-    export { tryRequireWorkerThreads as _tryRequireWorkerThreads, setupProcessWorker as _setupProcessWorker, setupBrowserWorker as _setupBrowserWorker, setupWorkerThreadWorker as _setupWorkerThreadWorker, ensureWorkerThreads, TerminateError };
++    export { tryRequireWorkerThreads as _tryRequireWorkerThreads, setupProcessWorker as _setupProcessWorker, setupBrowserWorker as _setupBrowserWorker, setupWorkerThreadWorker as _setupWorkerThreadWorker, ensureWorkerThreads, TerminateError, WorkerReadyTimeoutError };
+ }
+ import { Promise } from "./Promise";
+ declare function tryRequireWorkerThreads(): any;
+@@ -95,3 +95,10 @@ declare class TerminateError extends Error {
+     constructor(message?: string, cause?: Error | undefined);
+     cause: Error | undefined;
+ }
++declare class WorkerReadyTimeoutError extends TerminateError {
++    /**
++     * Create an error for a worker which didn't become ready in time
++     * @param {String} [message]
++     */
++    constructor(message?: string);
++}
+diff --git a/types/index.d.ts b/types/index.d.ts
+index bcb059cacd38f83d408d5d2c46f89976c7a90728..520ef6473fd79d6fd2dff1b7d15cff2a713e88bf 100644
+--- a/types/index.d.ts
++++ b/types/index.d.ts
+@@ -41,4 +41,5 @@ import { platform } from "./environment";
+ import { isMainThread } from "./environment";
+ import { cpus } from "./environment";
+ import { TerminateError } from "./WorkerHandler";
+-export { Promise, platform, isMainThread, cpus, TerminateError };
++import { WorkerReadyTimeoutError } from "./WorkerHandler";
++export { Promise, platform, isMainThread, cpus, TerminateError, WorkerReadyTimeoutError };
+diff --git a/types/types.d.ts b/types/types.d.ts
+index 974335a9a534b22d5db86bf1c5af559556f22ad1..c19c412038a32b49b8fe45c99e37bff328554def 100644
+--- a/types/types.d.ts
++++ b/types/types.d.ts
+@@ -113,6 +113,10 @@ export type WorkerPoolOptions = {
+      * The timeout in milliseconds to wait for a worker to clean up it's resources on termination before stopping it forcefully. Default value is `1000`.
+      */
+     workerTerminateTimeout?: number | undefined;
++    /**
++     * The timeout in milliseconds to wait for a worker to start up and become ready. A worker which isn't ready in time is terminated, and the tasks given to it are rejected with a `WorkerReadyTimeoutError`. When set, the timeout of a task given to a worker which is still starting up only starts once the worker is ready. By default there is no timeout, and the timeout of a task includes the time its worker takes to start up.
++     */
++    workerReadyTimeout?: number | undefined;
+     /**
+      * For `process` worker type. An array passed as `args` to [child_process.fork](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options)
+      */

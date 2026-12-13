@@ -1,4 +1,13 @@
+import { workerData } from 'node:worker_threads'
 import workerPool from 'workerpool'
+
+// Like a thread which is slow to start up
+if (workerData?.bootDelayMs) {
+	const start = Date.now()
+	while (Date.now() - start < workerData.bootDelayMs) {
+		// Busy
+	}
+}
 
 workerPool.worker({
 	stall: () => {
