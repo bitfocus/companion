@@ -7,7 +7,7 @@ const meta = {
 	component: EditPanelSaveFooter,
 	decorators: [
 		(Story) => (
-			<div style={{ width: 520, background: 'var(--color-surface)' }}>
+			<div className="w-130">
 				<Story />
 			</div>
 		),

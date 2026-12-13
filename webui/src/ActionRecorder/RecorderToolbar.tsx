@@ -125,6 +125,7 @@ export const RecorderToolbar = observer(function RecorderToolbar({
 						Connections
 					</FormLabel>
 					<MultiDropdownInputField
+						className="recorder-toolbar-connections-picker"
 						htmlName={connectionsFieldId}
 						placeholder="Choose connections to record from…"
 						value={sessionInfo.connectionIds}

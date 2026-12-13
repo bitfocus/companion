@@ -8,7 +8,7 @@ const meta = {
 	component: PageToolbar,
 	decorators: [
 		(Story) => (
-			<div style={{ padding: 24, maxWidth: 640, background: 'var(--color-surface)' }}>
+			<div className="p-6 max-w-160">
 				<Story />
 			</div>
 		),

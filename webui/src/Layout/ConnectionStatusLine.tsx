@@ -9,9 +9,10 @@ export function ConnectionStatusLine(): React.JSX.Element {
 	const now = useNow(1000)
 
 	return (
-		<div className="connection-status-line" role="status">
+		<div className="connection-status-line">
 			<span className="connection-status-line-dot" />
-			<span>
+			{/* Only the message is the live region, so the ticking timer is not announced every second */}
+			<span role="status">
 				Trying to reach <span className="font-mono">{window.location.host}</span>
 			</span>
 			<span className="connection-status-line-elapsed">{formatElapsed(now - startedAt)}</span>

@@ -182,7 +182,10 @@ const TransportEditForm = observer(function TransportEditForm({
 	}, [form])
 	useSaveShortcut(doSave)
 
-	const handleDiscard = useCallback(() => form.reset(), [form])
+	const handleDiscard = useCallback(() => {
+		setSaveError(null)
+		form.reset()
+	}, [form])
 
 	const labelFieldId = useId()
 

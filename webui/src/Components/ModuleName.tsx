@@ -1,3 +1,4 @@
+import { observer } from 'mobx-react-lite'
 import { getModuleNameParts, type ModuleNameInfo } from './moduleNameParts.js'
 import './ModuleName.css'
 
@@ -10,7 +11,12 @@ interface ModuleNameProps {
 }
 
 /** A module's name: a custom name as it is, or the manufacturer, one product and a count of the rest */
-export function ModuleName({ info, leadProduct, showManufacturer }: ModuleNameProps): React.JSX.Element {
+/** An observer, as a dev module's reload updates its name in place */
+export const ModuleName = observer(function ModuleName({
+	info,
+	leadProduct,
+	showManufacturer,
+}: ModuleNameProps): React.JSX.Element {
 	const { title, product, otherProducts } = getModuleNameParts(info, leadProduct)
 	const showTitle = !product || (showManufacturer && !!info.manufacturer)
 
@@ -25,4 +31,4 @@ export function ModuleName({ info, leadProduct, showManufacturer }: ModuleNamePr
 			)}
 		</span>
 	)
-}
+})

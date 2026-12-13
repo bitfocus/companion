@@ -470,6 +470,28 @@ describe('ButtonGridStore', () => {
 			expect(store.clipboard).toBeNull()
 		})
 
+		it('says what the next escape does, in the same order as going back', () => {
+			store.selectWithModifiers(at(2, 2), NO_MODIFIERS)
+			store.setClipboard([at(1, 1)], 'copy')
+			expect(store.backStep(actions)?.label).toBe('Deselect')
+
+			store.goBack(actions)
+			expect(store.backStep(actions)?.kind).toBe('clipboard')
+
+			store.goBack(actions)
+			expect(store.backStep(actions)).toBeNull()
+		})
+
+		it('is forgotten before press mode is left', () => {
+			store.setTool('press', actions)
+			store.setClipboard([at(1, 1)], 'copy')
+			expect(store.backStep(actions)?.kind).toBe('clipboard')
+
+			store.goBack(actions)
+			expect(store.activeToolId).toBe('press')
+			expect(store.backStep(actions)?.label).toBe('Exit')
+		})
+
 		it('stops marking them once cleared', () => {
 			store.setClipboard([at(1, 1)], 'copy')
 			store.clearClipboard()

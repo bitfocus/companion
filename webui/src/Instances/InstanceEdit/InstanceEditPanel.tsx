@@ -102,6 +102,11 @@ export const InstanceGenericEditPanel = observer(function InstanceGenericEditPan
 
 	useSaveShortcut(performSave)
 
+	const discardChanges = useCallback(() => {
+		setSaveError(null)
+		panelStore.discardChanges()
+	}, [panelStore])
+
 	return (
 		<>
 			<Form
@@ -146,7 +151,7 @@ export const InstanceGenericEditPanel = observer(function InstanceGenericEditPan
 					<DangerZoneSection panelStore={panelStore} isSaving={isSaving.get()} />
 				</div>
 
-				<InstanceFormButtons panelStore={panelStore} isSaving={isSaving.get()} />
+				<InstanceFormButtons panelStore={panelStore} isSaving={isSaving.get()} onDiscard={discardChanges} />
 			</Form>
 		</>
 	)
@@ -455,9 +460,11 @@ const InstanceConfigFields = observer(function InstanceConfigFields<TConfig exte
 const InstanceFormButtons = observer(function InstanceFormButtons<TConfig extends ClientInstanceConfigBase>({
 	panelStore,
 	isSaving,
+	onDiscard,
 }: {
 	panelStore: InstanceEditPanelStore<TConfig>
 	isSaving: boolean
+	onDiscard: () => void
 }): React.JSX.Element {
 	return (
 		<EditPanelSaveFooter
@@ -465,7 +472,7 @@ const InstanceFormButtons = observer(function InstanceFormButtons<TConfig extend
 			isValid={panelStore.isValid()}
 			isSaving={isSaving}
 			isBusy={panelStore.isLoading}
-			onDiscard={panelStore.discardChanges}
+			onDiscard={onDiscard}
 		/>
 	)
 })

@@ -7,6 +7,14 @@ export type GridToolId = 'select' | 'multi-select' | 'press' | 'arrange' | 'copy
 /** The operations that move button content from one place to another */
 export type GridTransferOperation = 'copy' | 'move' | 'swap'
 
+/** What Escape (or the toolbar's cancel) would do next, as the grid hint describes it */
+export interface GridBackStep {
+	/** A tool's own step, dropping a pending cut or copy, or leaving the tool for the default one */
+	kind: 'tool' | 'clipboard' | 'leave-tool'
+	label: string
+	title: string
+}
+
 export interface GridTransferPair {
 	fromLocation: ControlLocation
 	toLocation: ControlLocation
@@ -122,10 +130,12 @@ export interface GridTool {
 	onRotate(ctx: GridToolContext, location: ControlLocation, delta: number): void
 
 	/**
-	 * Unwind one step. Returning false means there was nothing left to unwind, and the grid should
-	 * fall back to the default tool.
+	 * The step onBack would unwind, or null when there is nothing left to unwind and the grid should
+	 * fall back to the default tool. Returns a constant, as it is read as a store snapshot.
 	 */
-	onBack(ctx: GridToolContext): boolean
+	backStep(ctx: GridToolContext): GridBackStep | null
+	/** Unwind the step backStep describes */
+	onBack(ctx: GridToolContext): void
 
 	onPageChanged(ctx: GridToolContext, pageNumber: number): void
 }
@@ -189,8 +199,12 @@ export abstract class GridToolBase implements GridTool {
 		// nothing by default
 	}
 
-	onBack(_ctx: GridToolContext): boolean {
-		return false
+	backStep(_ctx: GridToolContext): GridBackStep | null {
+		return null
+	}
+
+	onBack(_ctx: GridToolContext): void {
+		// nothing by default
 	}
 
 	onPageChanged(_ctx: GridToolContext, _pageNumber: number): void {

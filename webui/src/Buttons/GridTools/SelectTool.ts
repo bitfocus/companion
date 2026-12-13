@@ -1,7 +1,9 @@
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { GridButtonModifiers } from '../GridButtonPreview.js'
 import { pendingChanges } from '../GridGeometry.js'
-import { GridToolBase, type GridToolContext, type GridToolId } from './types.js'
+import { GridToolBase, type GridBackStep, type GridToolContext, type GridToolId } from './types.js'
+
+const DESELECT_STEP: GridBackStep = { kind: 'tool', label: 'Deselect', title: 'Drop the selection' }
 
 /**
  * The default tool: tapping a button selects it and opens the editor.
@@ -76,11 +78,12 @@ export class SelectTool extends GridToolBase {
 		ctx.store.setPendingChanges(null)
 	}
 
-	override onBack(ctx: GridToolContext): boolean {
-		if (ctx.store.selectionCount === 0) return false
+	override backStep(ctx: GridToolContext): GridBackStep | null {
+		return ctx.store.selectionCount > 0 ? DESELECT_STEP : null
+	}
 
+	override onBack(ctx: GridToolContext): void {
 		ctx.store.clearSelection()
-		return true
 	}
 
 	override onPageChanged(ctx: GridToolContext, pageNumber: number): void {

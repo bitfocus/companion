@@ -131,11 +131,12 @@
 	.edit-button-summary-step {
 		min-width: 0;
 		padding-block: 0;
-	}
 
-	.edit-button-summary-step-label {
-		overflow: hidden;
-		text-overflow: ellipsis;
+		.status-badge-label {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
 	}
 }
 

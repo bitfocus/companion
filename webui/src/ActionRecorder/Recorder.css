@@ -34,6 +34,13 @@
 			min-width: 0;
 		}
 
+		/* Each chosen connection adds a pill. Past a few rows they scroll, rather than growing the toolbar until it
+		   pushes Save and the recorded actions off the page */
+		.recorder-toolbar-connections-picker .dropdown-field-multi-input-group {
+			max-height: 6.5rem;
+			overflow-y: auto;
+		}
+
 		/* Nothing is recorded until a connection is chosen, so draw the eye to the picker until one is */
 		&.recorder-toolbar-connections-empty .form-input:not(:focus-within) {
 			/* The focus colours, softer than primary (near black in the light theme) */

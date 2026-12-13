@@ -13,14 +13,7 @@ import {
 import { memo, useCallback } from 'react'
 import { Toolbar } from '~/Components/Toolbar.js'
 import { PRIMARY_MODIFIER_LABEL } from '~/util/platform.js'
-import {
-	useButtonGridView,
-	useGridActiveToolId,
-	useGridClipboard,
-	useGridHint,
-	useGridPressMode,
-	useGridSelectionCount,
-} from './ButtonGridViewContext.js'
+import { useButtonGridView, useGridActiveToolId, useGridBackStep } from './ButtonGridViewContext.js'
 import type { GridToolId } from './GridTools/index.js'
 
 interface ToolDefinition {
@@ -64,10 +57,9 @@ const TRANSFER_TOOLS: ToolDefinition[] = [
 export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.Element {
 	const { store, actions } = useButtonGridView()
 	const activeToolId = useGridActiveToolId()
-	const pressMode = useGridPressMode()
-	const hint = useGridHint()
-	const selectionCount = useGridSelectionCount()
-	const clipboard = useGridClipboard()
+	// Something to unwind, which Escape does too, so the button that means the same thing is greyed out only when
+	// Escape has nothing to do
+	const backStep = useGridBackStep()
 
 	const selectTool = useCallback(
 		(id: GridToolId) => {
@@ -97,11 +89,6 @@ export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.El
 		)
 	}
 
-	// Something to unwind: a tool part-way through, a selection to drop, press mode to leave, or a cut
-	// or copy waiting to be pasted. Escape unwinds all of them, so the button that means the same
-	// thing should not be greyed out for any of them.
-	const canCancel = hint !== null || selectionCount > 0 || pressMode || clipboard !== null
-
 	return (
 		<div className="button-grid-toolbar">
 			<Toolbar.Root orientation="horizontal">
@@ -118,7 +105,7 @@ export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.El
 						title="Stop what the grid is in the middle of"
 						ariaLabel="Cancel"
 						onClick={cancel}
-						disabled={!canCancel}
+						disabled={!backStep}
 					/>
 				</Toolbar.Tail>
 			</Toolbar.Root>

@@ -11,6 +11,7 @@ import { IS_APPLE_PLATFORM } from '~/util/platform.js'
 import type { GridClipboard } from './ButtonGridStore.js'
 import {
 	useButtonGridView,
+	useGridBackStep,
 	useGridClipboard,
 	useGridFocus,
 	useGridHint,
@@ -18,7 +19,7 @@ import {
 	useGridSelectionCount,
 	useGridSelectionPageNumber,
 } from './ButtonGridViewContext.js'
-import type { GridToolActions } from './GridTools/index.js'
+import type { GridBackStep, GridToolActions } from './GridTools/index.js'
 
 interface GridHintMessage {
 	text: string
@@ -32,6 +33,8 @@ interface GridHintState {
 	clipboard: GridClipboard | null
 	selectionCount: number
 	selectionPageNumber: number | null
+	/** What Escape does next */
+	backStep: GridBackStep | null
 }
 
 /** What the grid is in the middle of, in a sentence, or null when it is in nothing worth saying */
@@ -85,37 +88,38 @@ function withModifier(key: string): string {
 
 /** The keyboard shortcuts that mean something right now, mirroring useGridKeyboard */
 function gridShortcuts(state: GridHintState, focus: ControlLocation | null, actions: GridToolActions): GridShortcut[] {
-	if (state.pressMode) {
-		return [{ keys: 'Esc', label: 'Exit', title: 'Leave press mode', run: null, disabled: false }]
-	}
+	const shortcuts: GridShortcut[] = []
 
-	if (state.hint) {
-		return [{ keys: 'Esc', label: 'Cancel', title: 'Go back a step', run: null, disabled: false }]
-	}
-
-	if (state.clipboard) {
-		return [
-			{
-				keys: withModifier('V'),
-				label: 'Paste',
-				title: focus ? `Paste at ${formatLocation(focus)}` : 'Select where to paste first',
-				run: () => focus && actions.pasteAt(focus),
-				disabled: !focus,
-			},
-			{ keys: 'Esc', label: 'Cancel', title: 'Forget the cut or copy', run: null, disabled: false },
-		]
-	}
-
-	if (state.selectionCount > 1) {
-		return [
+	if (state.pressMode || state.hint) {
+		// The tool has the grid; only Escape applies
+	} else if (state.clipboard) {
+		shortcuts.push({
+			keys: withModifier('V'),
+			label: 'Paste',
+			title: focus ? `Paste at ${formatLocation(focus)}` : 'Select where to paste first',
+			run: () => focus && actions.pasteAt(focus),
+			disabled: !focus,
+		})
+	} else if (state.selectionCount > 1) {
+		shortcuts.push(
 			{ keys: withModifier('C'), label: 'Copy', title: 'Copy, to paste elsewhere', run: null, disabled: false },
 			{ keys: withModifier('X'), label: 'Cut', title: 'Cut, to paste elsewhere', run: null, disabled: false },
-			{ keys: IS_APPLE_PLATFORM ? '⌫' : 'Del', label: 'Clear', title: 'Clear them', run: null, disabled: false },
-			{ keys: 'Esc', label: 'Deselect', title: 'Drop the selection', run: null, disabled: false },
-		]
+			{ keys: IS_APPLE_PLATFORM ? '⌫' : 'Del', label: 'Clear', title: 'Clear them', run: null, disabled: false }
+		)
 	}
 
-	return []
+	// Only shown beside something else to do: a lone selection needs no words (see gridHintMessage)
+	if (state.backStep && (shortcuts.length > 0 || state.pressMode || state.hint)) {
+		shortcuts.push({
+			keys: 'Esc',
+			label: state.backStep.label,
+			title: state.backStep.title,
+			run: null,
+			disabled: false,
+		})
+	}
+
+	return shortcuts
 }
 
 /**
@@ -143,6 +147,7 @@ export const GridHint = memo(function GridHint(): React.JSX.Element {
 		clipboard: useGridClipboard(),
 		selectionCount: useGridSelectionCount(),
 		selectionPageNumber: useGridSelectionPageNumber(),
+		backStep: useGridBackStep(),
 	}
 	const focus = useGridFocus()
 

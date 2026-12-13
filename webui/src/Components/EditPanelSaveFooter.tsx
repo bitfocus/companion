@@ -1,4 +1,5 @@
 import { Button } from './Button.js'
+import './EditPanelSaveFooter.css'
 import { StatusBadge } from './StatusBadge.js'
 
 interface EditPanelSaveFooterProps {
@@ -23,19 +24,17 @@ export function EditPanelSaveFooter({
 	onDiscard,
 }: EditPanelSaveFooterProps): React.JSX.Element {
 	return (
-		<div className="shrink-0 bg-surface border-t border-border px-3 py-2 z-10">
-			<div className="max-w-readable flex items-center justify-between gap-3">
-				<div className="flex items-center gap-2">
+		<div className="edit-panel-save-footer">
+			<div className="edit-panel-save-footer-content">
+				<div className="edit-panel-save-footer-group">
 					{isDirty ? (
-						<StatusBadge tone="warning" className="select-none">
-							Unsaved changes
-						</StatusBadge>
+						<StatusBadge tone="warning">Unsaved changes</StatusBadge>
 					) : (
-						<span className="text-xs text-muted select-none">No unsaved changes</span>
+						<span className="edit-panel-save-footer-status">No unsaved changes</span>
 					)}
 				</div>
 
-				<div className="flex items-center gap-2">
+				<div className="edit-panel-save-footer-group">
 					{isDirty && (
 						<Button color="secondary" size="sm" onClick={onDiscard} disabled={isSaving || isBusy}>
 							Discard changes

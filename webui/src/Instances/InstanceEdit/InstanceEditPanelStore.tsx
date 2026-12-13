@@ -45,6 +45,14 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 	/** The working copy of the config/secret values the user is editing */
 	#config = observable.box<CompanionOptionValues>({})
 	#secrets = observable.box<CompanionOptionValues>({})
+	/**
+	 * The last values known to be saved, which edits are compared against. A successful save moves it to the working
+	 * copy straight away, as the subscription can still report the previous config for a moment.
+	 */
+	#saved = observable.box<{ config: CompanionOptionValues; secrets: CompanionOptionValues }>({
+		config: {},
+		secrets: {},
+	})
 	/** The ids of fields the user has edited but not yet saved */
 	#dirtyFields = observable.set<string>()
 	/** Set when a config update arrives from elsewhere while the user has unsaved edits */
@@ -128,10 +136,12 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 			}
 			this.#config.set(mergedConfig)
 			this.#secrets.set(mergedSecrets)
+			this.#saved.set({ config: incomingConfig, secrets: incomingSecrets })
 		} else {
 			// Not running / error - drop the working copy and any edits
 			this.#config.set({})
 			this.#secrets.set({})
+			this.#saved.set({ config: {}, secrets: {} })
 			this.#dirtyFields.clear()
 			this.#externalChangeWarning.set(false)
 		}
@@ -142,18 +152,17 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 	 * Called after a successful save; the working copy already holds the saved values.
 	 */
 	markSaved = action(() => {
+		this.#saved.set({ config: this.#config.get(), secrets: this.#secrets.get() })
 		this.#basicChanges.set({})
 		this.#dirtyFields.clear()
 		this.#externalChangeWarning.set(false)
 	})
 
-	/** Throw away the user's edits, going back to the last values the backend reported */
+	/** Throw away the user's edits, going back to the last saved values */
 	discardChanges = action(() => {
-		const state = this.#state.get()
-		if (state?.type === 'config') {
-			this.#config.set((state.config ?? {}) as CompanionOptionValues)
-			this.#secrets.set((state.secrets ?? {}) as CompanionOptionValues)
-		}
+		const saved = this.#saved.get()
+		this.#config.set(saved.config)
+		this.#secrets.set(saved.secrets)
 		this.markSaved()
 	})
 
@@ -262,7 +271,8 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 		}
 
 		// Putting a field back to its saved value undoes the edit, rather than leaving the form dirty
-		const savedValue = ((isSecret ? state.secrets : state.config) as CompanionOptionValues | undefined)?.[fieldId]
+		const saved = this.#saved.get()
+		const savedValue = (isSecret ? saved.secrets : saved.config)[fieldId]
 		if (isEqual(value, savedValue)) {
 			this.#dirtyFields.delete(fieldId)
 		} else {

@@ -19,13 +19,15 @@ describe('ConnectionLostOverlay', () => {
 		expect(screen.getByRole('status')).toHaveTextContent(`Trying to reach ${window.location.host}`)
 	})
 
-	it('counts how long the connection has been lost', () => {
+	it('counts how long the connection has been lost, outside the status so it is not announced every second', () => {
 		render(<ConnectionLostOverlay />)
-		expect(screen.getByRole('status')).toHaveTextContent('0s')
+		const dialog = screen.getByRole('alertdialog')
+		expect(dialog).toHaveTextContent('0s')
 
 		act(() => {
 			vi.advanceTimersByTime(65_000)
 		})
-		expect(screen.getByRole('status')).toHaveTextContent('1m 05s')
+		expect(dialog).toHaveTextContent('1m 05s')
+		expect(screen.getByRole('status')).not.toHaveTextContent('1m 05s')
 	})
 })

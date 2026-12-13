@@ -38,7 +38,7 @@ export function LiveStepLabel({ steps, currentStepId }: LiveStepLabelProps): Rea
 			title={`Live step: ${name ? `${name}, ` : ''}step ${index + 1} of ${stepIds.length}`}
 			className="edit-button-summary-step"
 		>
-			<span className="edit-button-summary-step-label">{name ? `${name} · ${position}` : `Step ${position}`}</span>
+			{name ? `${name} · ${position}` : `Step ${position}`}
 		</StatusBadge>
 	)
 }

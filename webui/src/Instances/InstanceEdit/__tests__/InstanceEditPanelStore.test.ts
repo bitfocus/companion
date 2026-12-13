@@ -60,4 +60,28 @@ describe('InstanceEditPanelStore', () => {
 		expect(store.configAndSecrets?.config).toEqual({ poll: 100 })
 		expect(store.configAndSecrets?.secrets).toEqual({ password: 'hunter2' })
 	})
+
+	it('compares edits made after a save with the saved values, before the subscription catches up', () => {
+		const store = makeStore()
+
+		store.setConfigValue('poll', 101)
+		store.markSaved()
+
+		store.setConfigValue('poll', 100)
+		expect(store.isDirty()).toBe(true)
+
+		store.setConfigValue('poll', 101)
+		expect(store.isDirty()).toBe(false)
+	})
+
+	it('discards back to the last save, before the subscription catches up', () => {
+		const store = makeStore()
+
+		store.setConfigValue('poll', 101)
+		store.markSaved()
+		store.setConfigValue('poll', 250)
+		store.discardChanges()
+
+		expect(store.configAndSecrets?.config).toEqual({ poll: 101 })
+	})
 })

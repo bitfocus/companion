@@ -8,13 +8,21 @@ import {
 	previewPlacements,
 	withoutEmptySources,
 } from '../GridGeometry.js'
-import { GridToolBase, type GridToolContext, type GridToolId, type GridTransferOperation } from './types.js'
+import {
+	GridToolBase,
+	type GridBackStep,
+	type GridToolContext,
+	type GridToolId,
+	type GridTransferOperation,
+} from './types.js'
 
 const VERBS: Record<GridTransferOperation, string> = {
 	copy: 'copy',
 	move: 'move',
 	swap: 'swap',
 }
+
+const RELEASE_SOURCES_STEP: GridBackStep = { kind: 'tool', label: 'Cancel', title: 'Put the picked buttons back' }
 
 /**
  * Copy, move and swap: pick what to act on, then pick where it goes.
@@ -285,8 +293,12 @@ export class TransferTool extends GridToolBase {
 		ctx.store.setPendingChanges(null)
 	}
 
-	override onBack(ctx: GridToolContext): boolean {
-		if (!this.#sources) return false
+	override backStep(_ctx: GridToolContext): GridBackStep | null {
+		return this.#sources ? RELEASE_SOURCES_STEP : null
+	}
+
+	override onBack(ctx: GridToolContext): void {
+		if (!this.#sources) return
 
 		// Put them back where they came from rather than dropping them entirely. Backing out of a
 		// misclicked tool should not cost you the selection you built up to use it.
@@ -296,6 +308,5 @@ export class TransferTool extends GridToolBase {
 		ctx.store.setDragPreview(null)
 		ctx.store.setPendingChanges(null)
 		ctx.store.setSelection(released)
-		return true
 	}
 }
