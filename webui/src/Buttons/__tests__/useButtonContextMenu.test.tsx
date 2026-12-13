@@ -235,6 +235,7 @@ describe('useButtonContextMenu', () => {
 			expect(actions.transfer).toHaveBeenCalledWith(
 				'swap',
 				[{ fromLocation: at(1, 1), toLocation: at(2, 2) }],
+				expect.any(Function),
 				expect.any(Function)
 			)
 			// The clipboard is only spent when the transfer reports back

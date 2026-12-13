@@ -287,7 +287,12 @@ describe('what the tools are told about the grid', () => {
 		expect(editButtonMounts).toBe(1)
 
 		act(() => {
-			view.actions.transfer('move', [{ fromLocation: at(1, 1, 2), toLocation: at(2, 2, 2) }], () => undefined)
+			view.actions.transfer(
+				'move',
+				[{ fromLocation: at(1, 1, 2), toLocation: at(2, 2, 2) }],
+				() => undefined,
+				() => undefined
+			)
 		})
 
 		// Editing a button that has just been moved away would be editing nothing
@@ -299,7 +304,12 @@ describe('what the tools are told about the grid', () => {
 		act(() => view.actions.openEditor(at(1, 1, 2)))
 
 		act(() => {
-			view.actions.transfer('move', [{ fromLocation: at(1, 1, 2), toLocation: at(2, 2, 2) }], () => undefined)
+			view.actions.transfer(
+				'move',
+				[{ fromLocation: at(1, 1, 2), toLocation: at(2, 2, 2) }],
+				() => undefined,
+				() => undefined
+			)
 		})
 
 		// Left behind, it would show the empty cell while the selection sits on the button
@@ -312,7 +322,12 @@ describe('what the tools are told about the grid', () => {
 		act(() => view.actions.openEditor(at(1, 1, 2)))
 
 		act(() => {
-			view.actions.transfer('copy', [{ fromLocation: at(1, 1, 2), toLocation: at(2, 2, 2) }], () => undefined)
+			view.actions.transfer(
+				'copy',
+				[{ fromLocation: at(1, 1, 2), toLocation: at(2, 2, 2) }],
+				() => undefined,
+				() => undefined
+			)
 		})
 
 		// Left on the original, edits would land on a button that is no longer highlighted
@@ -325,7 +340,12 @@ describe('what the tools are told about the grid', () => {
 		act(() => view.actions.openEditor(at(1, 3, 2)))
 
 		act(() => {
-			view.actions.transfer('move', [{ fromLocation: at(1, 1, 2), toLocation: at(2, 2, 2) }], () => undefined)
+			view.actions.transfer(
+				'move',
+				[{ fromLocation: at(1, 1, 2), toLocation: at(2, 2, 2) }],
+				() => undefined,
+				() => undefined
+			)
 		})
 
 		expect(editButtonProps.location).toEqual(at(1, 3, 2))

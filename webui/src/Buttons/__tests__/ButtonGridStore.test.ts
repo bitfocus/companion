@@ -590,6 +590,7 @@ describe('ButtonGridStore', () => {
 			expect(actions.transfer).toHaveBeenCalledWith(
 				'copy',
 				[{ fromLocation: at(1, 1), toLocation: at(2, 2) }],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})
@@ -660,6 +661,7 @@ describe('ButtonGridStore', () => {
 					{ fromLocation: at(1, 1), toLocation: at(2, 2) },
 					{ fromLocation: at(1, 2), toLocation: at(2, 3) },
 				],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})
@@ -679,6 +681,7 @@ describe('ButtonGridStore', () => {
 			expect(actions.transfer).toHaveBeenCalledWith(
 				'copy',
 				[{ fromLocation: at(3, 3), toLocation: at(2, 2) }],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})
@@ -698,6 +701,7 @@ describe('ButtonGridStore', () => {
 					{ fromLocation: at(2, 1), toLocation: at(1, 5) },
 					{ fromLocation: at(2, 2), toLocation: at(1, 6) },
 				],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})
@@ -715,6 +719,7 @@ describe('ButtonGridStore', () => {
 			expect(actions.transfer).toHaveBeenCalledWith(
 				'copy',
 				[{ fromLocation: at(1, 1, 1), toLocation: at(1, 1, 2) }],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})
@@ -1420,6 +1425,7 @@ describe('ButtonGridStore', () => {
 					{ fromLocation: at(1, 1), toLocation: at(3, 4) },
 					{ fromLocation: at(1, 2), toLocation: at(3, 5) },
 				],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})

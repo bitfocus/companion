@@ -257,8 +257,10 @@ function useInstanceEditPanelService(
 			} else if (err) {
 				return `Unable to save connection config: "${err}"`
 			} else {
-				// The subscription will deliver the freshly saved config; just clear the dirty tracking
-				panelStore.markSaved()
+				// The subscription will deliver the freshly saved config, but edits are compared with it from now
+				panelStore.markSaved(
+					configAndSecrets ? { config: configAndSecrets.config, secrets: configAndSecrets.secrets } : null
+				)
 
 				return null
 			}

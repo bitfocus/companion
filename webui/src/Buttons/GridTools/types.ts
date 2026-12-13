@@ -33,7 +33,13 @@ export interface GridToolActions {
 	 * Move buttons about. Refuses a placement that would fall off the grid and asks before replacing
 	 * anything, so `onApplied` runs only once the transfer has actually been sent.
 	 */
-	transfer: (operation: GridTransferOperation, pairs: GridTransferPair[], onApplied: () => void) => void
+	transfer: (
+		operation: GridTransferOperation,
+		pairs: GridTransferPair[],
+		onApplied: () => void,
+		/** The server refused it or the request failed, after `onApplied` had already run */
+		onFailed: () => void
+	) => void
 	/** Asks the user to confirm, then clears */
 	clearButtons: (locations: ControlLocation[]) => void
 	/** Whether there is a button here at all */

@@ -65,7 +65,7 @@ describe('InstanceEditPanelStore', () => {
 		const store = makeStore()
 
 		store.setConfigValue('poll', 101)
-		store.markSaved()
+		store.markSaved({ config: { poll: 101 }, secrets: null })
 
 		store.setConfigValue('poll', 100)
 		expect(store.isDirty()).toBe(true)
@@ -78,10 +78,25 @@ describe('InstanceEditPanelStore', () => {
 		const store = makeStore()
 
 		store.setConfigValue('poll', 101)
-		store.markSaved()
+		store.markSaved({ config: { poll: 101 }, secrets: null })
 		store.setConfigValue('poll', 250)
 		store.discardChanges()
 
 		expect(store.configAndSecrets?.config).toEqual({ poll: 101 })
+	})
+
+	it('keeps an edit made while saving dirty, and discards back to what was sent', () => {
+		const store = makeStore()
+
+		store.setConfigValue('poll', 101)
+		const submitted = { config: store.configAndSecrets!.config, secrets: store.configAndSecrets!.secrets }
+		store.setConfigValue('poll', 250)
+		store.markSaved(submitted)
+
+		expect(store.isDirty()).toBe(true)
+
+		store.discardChanges()
+		expect(store.configAndSecrets?.config).toEqual({ poll: 101 })
+		expect(store.isDirty()).toBe(false)
 	})
 })

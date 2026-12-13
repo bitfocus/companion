@@ -175,14 +175,19 @@ export class TransferTool extends GridToolBase {
 		// should leave the buttons still in hand rather than dropped somewhere unasked for.
 		//
 		// The selection is left to follow the buttons to their destination, which `transfer` handles
-		ctx.actions.transfer(this.#operation, pairs, () => {
-			// Ready for the next one
-			this.#sources = null
-			this.#rangeAnchor = null
-			ctx.store.setDragPreview(null)
-			ctx.store.setPendingChanges(null)
-			ctx.store.notifyToolChanged()
-		})
+		ctx.actions.transfer(
+			this.#operation,
+			pairs,
+			() => {
+				// Ready for the next one
+				this.#sources = null
+				this.#rangeAnchor = null
+				ctx.store.setDragPreview(null)
+				ctx.store.setPendingChanges(null)
+				ctx.store.notifyToolChanged()
+			},
+			() => undefined
+		)
 	}
 
 	/**

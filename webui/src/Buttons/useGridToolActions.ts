@@ -55,7 +55,7 @@ export function useGridToolActions({
 	)
 
 	const transfer = useCallback<GridToolActions['transfer']>(
-		(operation, pairs: GridTransferPair[], onApplied: () => void) => {
+		(operation, pairs: GridTransferPair[], onApplied: () => void, onFailed: () => void) => {
 			const request = planGridTransferRequest(operation, pairs, { isOccupied, fitsOnGrid })
 			// Nothing to carry, or it would land off the grid. `pasteAt` explains the latter, since a
 			// keyboard paste has no ghost to have shown it coming; everywhere else it is a no-op.
@@ -67,7 +67,15 @@ export function useGridToolActions({
 				// as it was before anything moved, and a rejection leaves nothing half-applied
 				gridBatchTransferMutation
 					.mutateAsync({ operation, pairs: carrying })
-					.catch((e) => console.error(`${operation} failed: ${stringifyError(e)}`))
+					.then((ok) => {
+						if (ok) return
+						console.error(`${operation} was refused`)
+						onFailed()
+					})
+					.catch((e) => {
+						console.error(`${operation} failed: ${stringifyError(e)}`)
+						onFailed()
+					})
 
 				// Follow the buttons to where they landed. Leaving the old positions selected points at
 				// where they used to be, which is no use for whatever you want to do next.
@@ -120,10 +128,17 @@ export function useGridToolActions({
 			}
 
 			// Overwriting is confirmed inside `transfer`, so a cut is only spent once the paste has
-			// actually happened
-			transfer(operation, pairs, () => {
-				if (clipboard.mode === 'cut') store.clearClipboard()
-			})
+			// actually happened, and is given back if it then fails, to try again
+			transfer(
+				operation,
+				pairs,
+				() => {
+					if (clipboard.mode === 'cut') store.clearClipboard()
+				},
+				() => {
+					if (clipboard.mode === 'cut') store.setClipboard(clipboard.locations, 'cut')
+				}
+			)
 		},
 		[store, gridSize, isOccupied, fitsOnGrid, confirmRef, transfer]
 	)

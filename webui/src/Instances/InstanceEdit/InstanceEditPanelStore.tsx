@@ -17,6 +17,12 @@ export interface InstanceBasicInfoChanges {
 	versionId?: string | null
 	updatePolicy?: InstanceVersionUpdatePolicy
 }
+/** The values a save sent, captured before the request. `secrets` is null when they were not sent */
+export interface SubmittedInstanceConfig {
+	config: CompanionOptionValues
+	secrets: CompanionOptionValues | null
+}
+
 export interface InstanceConfigAndSecrets {
 	fields: Array<SomeCompanionInputField>
 
@@ -148,13 +154,29 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 	})
 
 	/**
-	 * Mark the current config as saved: clear the dirty tracking so the form is no longer considered dirty.
-	 * Called after a successful save; the working copy already holds the saved values.
+	 * Record a successful save of what was submitted (null when no config was sent). A field edited again while it
+	 * was saving differs from what was sent, so it stays dirty.
 	 */
-	markSaved = action(() => {
-		this.#saved.set({ config: this.#config.get(), secrets: this.#secrets.get() })
+	markSaved = action((submitted: SubmittedInstanceConfig | null) => {
+		const saved = this.#saved.get()
+		const nextSaved = {
+			config: submitted?.config ?? saved.config,
+			secrets: submitted?.secrets ?? saved.secrets,
+		}
+		this.#saved.set(nextSaved)
+
+		const config = this.#config.get()
+		const secrets = this.#secrets.get()
+		for (const fieldId of [...this.#dirtyFields]) {
+			if (
+				isEqual(config[fieldId], nextSaved.config[fieldId]) &&
+				isEqual(secrets[fieldId], nextSaved.secrets[fieldId])
+			) {
+				this.#dirtyFields.delete(fieldId)
+			}
+		}
+
 		this.#basicChanges.set({})
-		this.#dirtyFields.clear()
 		this.#externalChangeWarning.set(false)
 	})
 
@@ -163,7 +185,9 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 		const saved = this.#saved.get()
 		this.#config.set(saved.config)
 		this.#secrets.set(saved.secrets)
-		this.markSaved()
+		this.#basicChanges.set({})
+		this.#dirtyFields.clear()
+		this.#externalChangeWarning.set(false)
 	})
 
 	isDirty = computedFn((): boolean => {
