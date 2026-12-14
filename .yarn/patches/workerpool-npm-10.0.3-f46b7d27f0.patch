@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index 53818ec2d87a5cb799a79f591c5f49cc5d208334..1e0f5b12e937c8f68aae46f4786c8ac96f93dbed 100644
+index 53818ec2d87a5cb799a79f591c5f49cc5d208334..f6699945616f954a8d7a7d33b4ae9e1a8a110fe7 100644
 --- a/README.md
 +++ b/README.md
 @@ -203,6 +203,7 @@ The following options are available:
@@ -15,7 +15,7 @@ index 53818ec2d87a5cb799a79f591c5f49cc5d208334..1e0f5b12e937c8f68aae46f4786c8ac9
    The promise will be rejected with a `Promise.CancellationError`.
  - `Promise.timeout(delay: number) : Promise<any, Error>`<br>
 -  Cancel a running task when it is not resolved or rejected within given delay in milliseconds. The timer will start when the task is actually started, not when the task is created and queued.
-+  Cancel a running task when it is not resolved or rejected within given delay in milliseconds. The timer will start when the task is actually started, not when the task is created and queued. Unless the pool has a `workerReadyTimeout`, this includes the time the worker takes to start up.
++  Cancel a running task when it is not resolved or rejected within given delay in milliseconds. The timer will start when the task is actually started, not when the task is created and queued. Unless the pool has a `workerReadyTimeout`, this includes the time the worker takes to start up. A result which arrived in time wins over the timeout, even when the event loop was blocked until after the timer was due.
    The worker executing the task is enforced to terminate immediately.
    The promise will be rejected with a `Promise.TimeoutError`.
  
@@ -96,6 +96,45 @@ index ab84273812b4393eed4d5c2e369c4898a20f68cb..a01ad4daa35c9c7d1e21dd2d0266f434
      emitStdStreams: this.emitStdStreams,
    });
  };
+diff --git a/src/Promise.js b/src/Promise.js
+index dc3ceef0edbebebb4ea36aded5d689794df5e645..81613f089c0a826efe400250a3e4bd304ff71037 100644
+--- a/src/Promise.js
++++ b/src/Promise.js
+@@ -146,7 +146,12 @@ function Promise(handler, parent) {
+     }
+     else {
+       var timer = setTimeout(function () {
+-        _reject(new TimeoutError('Promise timed out after ' + delay + ' ms'));
++        // When the event loop was blocked, the timer can fire before a result
++        // which arrived in time (eg a message from a worker) is processed, so
++        // that is given a turn of the event loop to win
++        _defer(function () {
++          _reject(new TimeoutError('Promise timed out after ' + delay + ' ms'));
++        });
+       }, delay);
+ 
+       me.always(function () {
+@@ -165,6 +170,20 @@ function Promise(handler, parent) {
+   });
+ }
+ 
++/**
++ * Run a callback after the pending events (eg messages from workers) are processed
++ * @param {Function} callback
++ * @private
++ */
++function _defer(callback) {
++  if (typeof setImmediate === 'function') {
++    setImmediate(callback);
++  }
++  else {
++    setTimeout(callback, 0);
++  }
++}
++
+ /**
+  * Execute given callback, then call resolve/reject based on the returned result
+  * @param {Function} callback
 diff --git a/src/WorkerHandler.js b/src/WorkerHandler.js
 index b765a7516f303eb7131b69b09e72570c34ced589..34912cbcbc453fc5e12035489fd1a5fe3e80afa9 100644
 --- a/src/WorkerHandler.js

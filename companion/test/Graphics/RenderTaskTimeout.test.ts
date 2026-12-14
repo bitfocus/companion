@@ -55,6 +55,23 @@ describe('execWithStallTimeout', () => {
 		await expect(queued).resolves.toBe(2)
 	})
 
+	test("doesn't count a task as stalled when the main thread was blocked until after its timeout", async () => {
+		pool = workerPool.pool(THREAD_PATH, { minWorkers: 1, maxWorkers: 1, workerType: 'thread' })
+		// Start the thread first, so that only the task is timed
+		await execWithStallTimeout(pool, 'add', [1, 1], 1000)
+
+		const task = execWithStallTimeout(pool, 'busy', [10], 50)
+		// From before the thread replies until after the timeout, so that the timer is due before the reply is handled
+		setImmediate(() => {
+			const start = Date.now()
+			while (Date.now() - start < 200) {
+				// Busy
+			}
+		})
+
+		await expect(task).resolves.toBe(10)
+	})
+
 	test("doesn't count time waiting for a new thread to start up", async () => {
 		pool = workerPool.pool(THREAD_PATH, {
 			minWorkers: 0,
