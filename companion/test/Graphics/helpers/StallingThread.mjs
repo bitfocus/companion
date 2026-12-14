@@ -16,4 +16,12 @@ workerPool.worker({
 		}
 	},
 	add: (a, b) => a + b,
+	// Takes a while, like a draw
+	busy: (ms) => {
+		const start = Date.now()
+		while (Date.now() - start < ms) {
+			// Busy
+		}
+		return ms
+	},
 })

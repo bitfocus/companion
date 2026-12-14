@@ -24218,8 +24218,8 @@ __metadata:
 
 "workerpool@patch:workerpool@npm%3A10.0.3#~/.yarn/patches/workerpool-npm-10.0.3-f46b7d27f0.patch":
   version: 10.0.3
-  resolution: "workerpool@patch:workerpool@npm%3A10.0.3#~/.yarn/patches/workerpool-npm-10.0.3-f46b7d27f0.patch::version=10.0.3&hash=476d2e"
-  checksum: 10c0/be90ac8929419a25de2a121750f10845bb328983e58a1ae3a89bef2471396fa4383a1d9715a81f406cf9d96d2919fa3417757ba515db1d1a7b1da7c2df1bd809
+  resolution: "workerpool@patch:workerpool@npm%3A10.0.3#~/.yarn/patches/workerpool-npm-10.0.3-f46b7d27f0.patch::version=10.0.3&hash=c1b050"
+  checksum: 10c0/1ad0d0473187a421d221062e95bcbdb4a7117effb8c8e7bfefd8a4d8983754e3a6f96b8ddd4c42a06f690e074fe6af87110d2f180928bd7b82b33da5ad8125cc
   languageName: node
   linkType: hard
 
