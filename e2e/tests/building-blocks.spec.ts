@@ -82,6 +82,52 @@ test('a custom action can be test run from the list', async ({ page }) => {
 	expect(errors).toEqual([])
 })
 
+test('a custom element is built with an input, used on a button, and lists that use', async ({ page }) => {
+	const errors = watchConsoleErrors(page)
+
+	await gotoApp(page, '/custom-elements')
+	await clickListPageAdd(page, 'Add Custom Element', 'Add your first custom element')
+	const editor = page.locator('.secondary-panel')
+	await editor.getByRole('textbox', { name: 'Name' }).fill('e2e badge')
+
+	// An input, whose id follows its label
+	await editor.getByRole('tab', { name: /^Inputs/ }).click()
+	await editor.getByPlaceholder('+ Add input').click()
+	await page.getByRole('option', { name: 'Text', exact: true }).click()
+	await editor.getByLabel('Label', { exact: true }).fill('Caption')
+	await expect(editor.getByText('Use as $(options:caption)')).toBeVisible()
+
+	// A text drawing the input
+	await editor.getByRole('tab', { name: /^Elements/ }).click()
+	await clickAddElement(page, editor, 'Text')
+	await editor.getByRole('textbox', { name: 'Button text string' }).fill('$(options:caption)')
+
+	// Offered to a button, under Custom, with the input among its properties
+	await gotoApp(page, '/buttons')
+	await page.getByTitle('1/0/1', { exact: true }).click()
+	await page.getByRole('button', { name: 'Regular button' }).click()
+	await page.getByRole('tab', { name: 'Style' }).click()
+	await page.getByTitle('Add element').click()
+	const menu = page.locator('.popover2-positioner')
+	await menu.getByRole('button', { name: 'Custom', exact: true }).click()
+	await menu.getByText('e2e badge', { exact: true }).click()
+	await expect(page.getByText('Custom: e2e badge')).toBeVisible()
+	await page.getByRole('textbox', { name: 'Caption', exact: true }).fill('Hello')
+
+	await gotoApp(page, '/custom-elements')
+	await page.getByText('e2e badge', { exact: true }).click()
+	await page.locator('.secondary-panel').getByRole('tab', { name: /^Uses/ }).click()
+	await expect(page.locator('.secondary-panel').getByText('1/0/1')).toBeVisible()
+
+	expect(errors).toEqual([])
+})
+
+/** Add an element of a type from the Add element menu of a style editor */
+async function clickAddElement(page: Page, within: Locator, label: string): Promise<void> {
+	await within.getByTitle('Add element').click()
+	await page.locator('.popover2-positioner').getByText(label, { exact: true }).click()
+}
+
 test('the tabs move between the kinds of building block', async ({ page }) => {
 	await gotoApp(page, '/custom-actions')
 	const tabs = page.locator('.page-tabs')
