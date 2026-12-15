@@ -90,7 +90,7 @@ Check the documentation on [expressions](../../4_expressions/index.md) for more 
 
 Since Companion 4.1, there has been limited support for Local Variables. These are variables local to a button, trigger or expression variable.
 
-The value of them cannot be accessed from outside of their parent. They can be accessed in any supported field with the `$(local:` naming scheme. Support for using these is indicated by the globe icon.
+The value of them cannot be accessed from outside of their parent. They can be accessed in any supported field with the `$(local:` naming scheme. To see if a field accepts them, type `$(` into it: its suggestions include the local variables only when the field supports them. Or you can check the tooltip of its dollar ($) icon.
 
 Pages can have local variables too. These are shared by every button on the page, and are used with the `$(page:` naming scheme. See [Page variables](./buttons/pages.md#page-variables) for more.
 

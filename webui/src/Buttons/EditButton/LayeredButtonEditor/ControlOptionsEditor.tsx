@@ -116,7 +116,7 @@ export const ControlOptionsEditor = observer(function ControlOptionsEditor({
 				{options.stepProgression === 'expression' && (
 					<>
 						<FormLabel htmlFor={stepExpressionId} sm={4} column="sm">
-							Step Progression Expression <InputFeatureIcons variables local />
+							Step Progression Expression <InputFeatureIcons variables="all" />
 						</FormLabel>
 						<Grid.Col sm={8}>
 							<ExpressionInputField

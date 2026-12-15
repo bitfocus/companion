@@ -44,7 +44,7 @@ function localVariablesFor(option: any, actionContext: EntityListActionContext):
 					value={''}
 					setValue={() => {}}
 					localVariablesStore={store}
-					features={{ local: !!option.useVariables, variables: true }}
+					features={{ variables: option.useVariables ? 'all' : 'global' }}
 				/>
 			</EntityEditorContextProvider>
 		</RootAppStoreContext.Provider>

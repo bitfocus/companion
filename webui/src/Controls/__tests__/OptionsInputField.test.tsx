@@ -1,4 +1,4 @@
-import { faDollarSign, faGlobe } from '@fortawesome/free-solid-svg-icons'
+import { faDollarSign } from '@fortawesome/free-solid-svg-icons'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { JsonValue } from 'type-fest'
@@ -169,16 +169,22 @@ describe('OptionsInputField', () => {
 			expect(screen.getByText('Describes the field')).toHaveClass('form-text')
 		})
 
-		it('renders the variable feature icons of a textinput', () => {
-			const { container } = renderField({ ...textOption, useVariables: CompanionFieldVariablesSupport.InternalParser })
-			expect(hasIcon(container, faDollarSign)).toBe(true)
-			expect(hasIcon(container, faGlobe)).toBe(true)
+		it('renders the variables icon for a textinput with variables', () => {
+			for (const [useVariables, variables] of [
+				[CompanionFieldVariablesSupport.InternalParser, 'all'],
+				[CompanionFieldVariablesSupport.LocalVariables, 'all'],
+				[CompanionFieldVariablesSupport.Basic, 'global'],
+			] as const) {
+				const { container, unmount } = renderField({ ...textOption, useVariables })
+				expect(hasIcon(container, faDollarSign)).toBe(true)
+				expect(captured.control.at(-1).features).toEqual({ variables })
+				unmount()
+			}
 		})
 
 		it('renders no feature icons for a plain field', () => {
 			const { container } = renderField(textOption)
 			expect(hasIcon(container, faDollarSign)).toBe(false)
-			expect(hasIcon(container, faGlobe)).toBe(false)
 		})
 
 		it('hides the label and control when not visible', () => {
@@ -200,7 +206,7 @@ describe('OptionsInputField', () => {
 			const props = captured.control.at(-1)
 			expect(props.value).toBe('abc')
 			expect(props.option).toBe(option)
-			expect(props.features).toEqual({ variables: true, local: true })
+			expect(props.features).toEqual({ variables: 'all' })
 			expect(props.readonly).toBe(true)
 		})
 
@@ -352,7 +358,6 @@ describe('OptionsInputField', () => {
 		it('shows the expression feature icons in place of the field features', () => {
 			const { container } = renderField(textOption, { value: expr('1'), fieldSupportsExpression: true })
 			expect(hasIcon(container, faDollarSign)).toBe(true)
-			expect(hasIcon(container, faGlobe)).toBe(true)
 		})
 
 		it('prefers the expression description', () => {
