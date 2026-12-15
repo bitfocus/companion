@@ -446,7 +446,9 @@ export class PreviewElementStream {
 		// Elements drawn in isolation (eg those of a custom element) see only their own variables, as when they are used
 		const isolatedVariables = control.layeredStyleIsolatedVariableValues()
 		const parser = isolatedVariables
-			? this.#controlsController.createVariablesAndExpressionParser(null).createIsolatedChildParser(isolatedVariables)
+			? this.#controlsController
+					.createVariablesAndExpressionParser(null)
+					.createIsolatedChildParser(isolatedVariables.values)
 			: this.#controlsController.createVariablesAndExpressionParser(controlId)
 
 		const controlLocation = this.#pageStore.getLocationOfControlId(controlId)
@@ -498,7 +500,10 @@ export class PreviewElementStream {
 					pathElements: fromPath?.elements ?? [],
 					dependsOnElementIds: new Set(rawPath ? collectRawIds(rawPath) : [elementId]),
 				},
-				referencedVariableIds: references.variables.drawn,
+				// The variables which the isolated values were worked out from change them too
+				referencedVariableIds: isolatedVariables
+					? references.variables.drawn.union(isolatedVariables.usedVariables)
+					: references.variables.drawn,
 				referencedCompositeElements: references.compositeElements.drawn,
 				referencedLocations: references.referencedLocations.drawn,
 				clockCycleMs: references.clockCycleMs,

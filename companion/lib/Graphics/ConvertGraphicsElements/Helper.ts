@@ -229,16 +229,6 @@ export class ElementExpressionHelper<T> {
 		return result.value
 	}
 
-	/**
-	 * Evaluate the default of a field which is always an expression, for an element which has no value of its own for
-	 * it, as {@link getExpressionFieldValue} would if the element stored the default as its own value
-	 * @returns The value, or the expression itself if it fails
-	 */
-	evaluateDefaultExpression(expression: string): VariableValue | undefined {
-		const result = this.executeExpressionAndTrackVariables(expression, undefined)
-		return result.ok ? result.value : expression
-	}
-
 	getUnknown(propertyName: keyof T, defaultValue: VariableValue): VariableValue | undefined {
 		const { value, variableOverrides, undefinedFallback } = this.#getValue(propertyName)
 

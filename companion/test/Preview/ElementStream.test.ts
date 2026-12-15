@@ -229,7 +229,11 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		layeredStyleGetElementById: (id: string) => findElement(state.elements, id),
 		layeredStyleGetElements: () => state.elements,
 		drawing: null,
-		layeredStyleIsolatedVariableValues: () => ({ 'options:label': 'Preview' }),
+		// The default of its input is worked out from a variable, as `$(custom:label)` would be
+		layeredStyleIsolatedVariableValues: () => ({
+			values: { 'options:label': state.variables.custom?.label ?? 'Preview' },
+			usedVariables: new Set(['custom:label']),
+		}),
 	}
 
 	const controlsController = {
@@ -435,6 +439,20 @@ describe('PreviewElementStream.watchElement', () => {
 
 			await sub.expectValue({ ok: true, element: null })
 			expect(unraster((await sub.next()).element)).toMatchObject({ id: 'text1', text: 'Preview/$NA' })
+
+			await sub.cleanup()
+		})
+
+		it('re-evaluates an element of an isolated control when a variable its inputs were worked out from changes', async () => {
+			const harness = createHarness([makeTextEl({ text: expr('$(options:label)') })], { custom: { label: 'One' } })
+			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
+			await sub.next()
+			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'One' })
+
+			harness.state.variables = { custom: { label: 'Two' } }
+			harness.stream.onVariablesChanged(new Set(['custom:label']), null)
+
+			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'Two' })
 
 			await sub.cleanup()
 		})

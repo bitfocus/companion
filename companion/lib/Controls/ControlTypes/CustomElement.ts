@@ -18,9 +18,11 @@ import {
 	type ButtonStyleProperties,
 	type CompositeElementOptionKey,
 } from '@companion-app/shared/Model/StyleModel.js'
-import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
-import { resolveCompositeElementDefaultOptions } from '../../Graphics/ConvertGraphicsElements.js'
+import {
+	resolveCompositeElementDefaultOptions,
+	type ResolvedCompositeElementOptions,
+} from '../../Graphics/ConvertGraphicsElements.js'
 import type { CompositeElementDefinition } from '../../Instance/Definitions.js'
 import { VisitorReferencesCollector } from '../../Resources/Visitors/ReferencesCollector.js'
 import { VisitorReferencesUpdater } from '../../Resources/Visitors/ReferencesUpdater.js'
@@ -278,7 +280,7 @@ export class ControlCustomElement
 		return this.#tree.renameCompositeOption(connectionId, elementId, fromKey, toKey).size > 0
 	}
 
-	layeredStyleIsolatedVariableValues(): VariableValues {
+	layeredStyleIsolatedVariableValues(): ResolvedCompositeElementOptions {
 		// Its elements see only its inputs, as when it is used, so are previewed with their defaults, resolved as for a use
 		// which sets none of them
 		const parser = this.deps.variableValues.createVariablesAndExpressionParser(null, null, null, null)

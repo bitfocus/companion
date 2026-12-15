@@ -69,7 +69,11 @@ import {
 	type ExpressionReferences,
 	type ParseElementsContext,
 } from './ConvertGraphicsElements/Helper.js'
-import { collectContentHashes, computeElementContentHash } from './ConvertGraphicsElements/Util.js'
+import {
+	collectContentHashes,
+	computeElementContentHash,
+	withCompositeOptionDefaults,
+} from './ConvertGraphicsElements/Util.js'
 import type { ElementConversionCache, ElementConversionCacheEntry } from './ElementConversionCache.js'
 import type { ImageResult } from './ImageResult.js'
 
@@ -525,20 +529,29 @@ function stripDisallowedCompositeExpressions(
 	return result ?? element
 }
 
+/** The values the options of a use of a composite element give to its children */
+export interface ResolvedCompositeElementOptions {
+	readonly values: VariableValues
+	/** The variables read to resolve them, a change to which changes them */
+	readonly usedVariables: ReadonlySet<string>
+}
+
 /**
- * The values a use of a composite element which sets none of its options gives to its children, resolved as they are
- * when one is drawn. Such as to preview the elements of a custom element with the defaults of its inputs
+ * The values a new use of a composite element gives to its children, resolved as they are when one is drawn. Such as
+ * to preview the elements of a custom element with the defaults of its inputs
  * @param parser The parser to evaluate the defaults with
  * @param options The options of the composite element
  */
 export function resolveCompositeElementDefaultOptions(
 	parser: VariablesAndExpressionParser,
 	options: CompositeElementDefinition['options']
-): VariableValues {
-	// A use with no values of its own. The helper reads only the options of it
-	const use = { id: '' } as ButtonGraphicsCompositeElement
-	const helper = new ElementExpressionHelper(parser, createElementReferences(), use, undefined)
-	return parseCompositeElementChildOptions(helper, options, use)
+): ResolvedCompositeElementOptions {
+	// A new use stores the default of each option. The helper reads only the options of it
+	const use = withCompositeOptionDefaults({ id: '' } as ButtonGraphicsCompositeElement, options)
+	const references = createElementReferences()
+	const helper = new ElementExpressionHelper(parser, references, use, undefined)
+	const values = parseCompositeElementChildOptions(helper, options, use)
+	return { values, usedVariables: references.usedVariables }
 }
 
 function parseCompositeElementChildOptions(
@@ -567,9 +580,7 @@ function parseCompositeElementChildOptions(
 
 			case 'textinput':
 				// Read through the helper, so that a feedback can override it like any other property
-				if (!helper.hasValue(optionKey)) {
-					overrideValue = option.default ?? ''
-				} else if (option.useVariables) {
+				if (option.useVariables) {
 					overrideValue = helper.getParsedString(optionKey, option.default ?? '')
 				} else {
 					overrideValue = helper.getUnknown(optionKey, option.default ?? '') ?? option.default ?? ''
@@ -577,10 +588,7 @@ function parseCompositeElementChildOptions(
 				break
 
 			case 'expression':
-				// The default is an expression too, as it is when a new use stores it as its own value
-				overrideValue = helper.hasValue(optionKey)
-					? helper.getExpressionFieldValue(optionKey, option.default ?? '')
-					: helper.evaluateDefaultExpression(option.default ?? '')
+				overrideValue = helper.getExpressionFieldValue(optionKey, option.default ?? '')
 				break
 
 			case 'number':
@@ -597,23 +605,18 @@ function parseCompositeElementChildOptions(
 
 			case 'colorpicker':
 				if (option.returnType === 'string') {
-					// getString passes a missing value through, rather than using the default
-					overrideValue = helper.hasValue(optionKey)
-						? helper.getString(optionKey, String(option.default))
-						: String(option.default)
+					overrideValue = helper.getString(optionKey, String(option.default))
 				} else {
 					overrideValue = helper.getNumber(optionKey, Number(option.default) || 0, 1)
 				}
 				break
 
 			case 'multidropdown':
-				overrideValue = helper.hasValue(optionKey)
-					? helper.getEnumArray(
-							optionKey,
-							option.choices.map((c) => c.id),
-							[]
-						)
-					: (option.default ?? [])
+				overrideValue = helper.getEnumArray(
+					optionKey,
+					option.choices.map((c) => c.id),
+					[]
+				)
 				break
 
 			case 'internal:connection_collection':
@@ -671,7 +674,12 @@ async function convertCompositeElementForDrawing(
 	idPrefix: string
 ): Promise<ElementConversionCacheEntry> {
 	const childElement = context.resolveCompositeElement(element.connectionId, element.elementId)
-	if (childElement) element = stripDisallowedCompositeExpressions(element, childElement)
+	if (childElement) {
+		element = withCompositeOptionDefaults(
+			stripDisallowedCompositeExpressions(element, childElement),
+			childElement.options
+		)
+	}
 
 	const { helper, references } = context.createHelper(element)
 

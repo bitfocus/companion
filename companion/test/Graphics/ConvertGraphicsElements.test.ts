@@ -2118,6 +2118,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 	describe('composite element with options', () => {
 		/** Convert a composite whose child shows one option, used with the given values and feedback overrides */
 		async function convertWithOption(
+			parser: VariablesAndExpressionParser,
 			option: CompositeElementDefinition['options'][number],
 			childText: string,
 			values: Record<CompositeElementOptionKey, ExpressionOrValue<any>>,
@@ -2158,7 +2159,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 
 			const result = await ConvertSomeButtonGraphicsElementForDrawing(
 				instanceDefs,
-				createMockParser(),
+				parser,
 				mockDrawPixelBuffers,
 				elements,
 				new Map([['comp1', overrides]]),
@@ -2176,27 +2177,33 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			const option = { id: 'label', type: 'textinput', label: 'Label', default: 'Default' } as const
 			const overrides = new Map([['opt:label', { value: val('Overridden'), thisContext: null }]])
 
-			expect(await convertWithOption(option, '$(options:label)', { 'opt:label': val('Own') }, overrides)).toBe(
-				'Overridden'
-			)
+			expect(
+				await convertWithOption(createMockParser(), option, '$(options:label)', { 'opt:label': val('Own') }, overrides)
+			).toBe('Overridden')
 			// Even one the use has no value of its own for
-			expect(await convertWithOption(option, '$(options:label)', {}, overrides)).toBe('Overridden')
-			expect(await convertWithOption(option, '$(options:label)', {}, new Map())).toBe('Default')
+			expect(await convertWithOption(createMockParser(), option, '$(options:label)', {}, overrides)).toBe('Overridden')
+			expect(await convertWithOption(createMockParser(), option, '$(options:label)', {}, new Map())).toBe('Default')
 		})
 
 		test('a feedback can override an expression option, which is evaluated', async () => {
 			const option = { id: 'sum', type: 'expression', label: 'Sum', default: '0' } as const
 			const overrides = new Map([['opt:sum', { value: val('2 * 21'), thisContext: null }]])
 
-			expect(await convertWithOption(option, '$(options:sum)', { 'opt:sum': val('1 + 1') }, new Map())).toBe('2')
-			expect(await convertWithOption(option, '$(options:sum)', { 'opt:sum': val('1 + 1') }, overrides)).toBe('42')
+			expect(
+				await convertWithOption(createMockParser(), option, '$(options:sum)', { 'opt:sum': val('1 + 1') }, new Map())
+			).toBe('2')
+			expect(
+				await convertWithOption(createMockParser(), option, '$(options:sum)', { 'opt:sum': val('1 + 1') }, overrides)
+			).toBe('42')
 		})
 
 		test('evaluates the default of an expression option, as when a use stores it as its own value', async () => {
 			const option = { id: 'sum', type: 'expression', label: 'Sum', default: '2 + 3' } as const
 
-			expect(await convertWithOption(option, '$(options:sum)', {}, new Map())).toBe('5')
-			expect(await convertWithOption(option, '$(options:sum)', { 'opt:sum': val('2 + 3') }, new Map())).toBe('5')
+			expect(await convertWithOption(createMockParser(), option, '$(options:sum)', {}, new Map())).toBe('5')
+			expect(
+				await convertWithOption(createMockParser(), option, '$(options:sum)', { 'opt:sum': val('2 + 3') }, new Map())
+			).toBe('5')
 		})
 
 		test('uses the default of a css colour option the use has no value for', async () => {
@@ -2209,10 +2216,70 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				returnType: 'string',
 			} as const
 
-			expect(await convertWithOption(option, '$(options:color)', {}, new Map())).toBe('#cc0000')
-			expect(await convertWithOption(option, '$(options:color)', { 'opt:color': val('#00ff00') }, new Map())).toBe(
-				'#00ff00'
-			)
+			expect(await convertWithOption(createMockParser(), option, '$(options:color)', {}, new Map())).toBe('#cc0000')
+			expect(
+				await convertWithOption(
+					createMockParser(),
+					option,
+					'$(options:color)',
+					{ 'opt:color': val('#00ff00') },
+					new Map()
+				)
+			).toBe('#00ff00')
+		})
+
+		test('parses the default of a text option which supports variables, as when a use stores it as its own value', async () => {
+			const option = {
+				id: 'label',
+				type: 'textinput',
+				label: 'Label',
+				default: '$(test:x)',
+				useVariables: CompanionFieldVariablesSupport.InternalParser,
+			} as const
+			const parser = createMockParser({ test: { x: 'Hello' } })
+
+			expect(await convertWithOption(parser, option, '$(options:label)', {}, new Map())).toBe('Hello')
+			expect(
+				await convertWithOption(parser, option, '$(options:label)', { 'opt:label': val('$(test:x)') }, new Map())
+			).toBe('Hello')
+			// An empty value of its own is kept
+			expect(await convertWithOption(parser, option, '$(options:label)', { 'opt:label': val('') }, new Map())).toBe('')
+		})
+
+		describe('a feedback which declines to override an option the use has no value for leaves its default', () => {
+			// A value-feedback override whose transform gives undefined
+			const declined = (key: string) =>
+				new Map<string, ResolvedFeedbackStyleOverride>([
+					[key, { value: expr('$(this:value)'), thisContext: { value: undefined } }],
+				])
+
+			test('an expression option', async () => {
+				const option = { id: 'sum', type: 'expression', label: 'Sum', default: '2 + 3' } as const
+				expect(await convertWithOption(createMockParser(), option, '$(options:sum)', {}, declined('opt:sum'))).toBe('5')
+			})
+
+			test('a multidropdown option', async () => {
+				const option: CompositeElementDefinition['options'][number] = {
+					id: 'tags',
+					type: 'multidropdown',
+					label: 'Tags',
+					default: ['a'],
+					choices: [
+						{ id: 'a', label: 'A' },
+						{ id: 'b', label: 'B' },
+					],
+				}
+				expect(
+					await convertWithOption(createMockParser(), option, 'join($(options:tags), ",")', {}, declined('opt:tags'))
+				).toBe('a')
+			})
+
+			test('a checkbox option', async () => {
+				const option = { id: 'on', type: 'checkbox', label: 'On', default: true } as const
+				expect(
+					await convertWithOption(createMockParser(), option, '$(options:on) ? "yes" : "no"', {}, declined('opt:on'))
+				).toBe('yes')
+			})
 		})
 
 		test('injects the selected choices of a multidropdown option', async () => {
@@ -2230,10 +2297,12 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			const join = 'join($(options:tags), ",")'
 
 			// Only the known choices are kept
-			expect(await convertWithOption(option, join, { 'opt:tags': val(['b', 'c', 'nope']) }, new Map())).toBe('b,c')
-			expect(await convertWithOption(option, join, {}, new Map())).toBe('a')
+			expect(
+				await convertWithOption(createMockParser(), option, join, { 'opt:tags': val(['b', 'c', 'nope']) }, new Map())
+			).toBe('b,c')
+			expect(await convertWithOption(createMockParser(), option, join, {}, new Map())).toBe('a')
 			const overrides = new Map([['opt:tags', { value: val(['c']), thisContext: null }]])
-			expect(await convertWithOption(option, join, { 'opt:tags': val(['b']) }, overrides)).toBe('c')
+			expect(await convertWithOption(createMockParser(), option, join, { 'opt:tags': val(['b']) }, overrides)).toBe('c')
 		})
 
 		test('injects textinput option value into composite child', async () => {

@@ -365,19 +365,6 @@ describe('ElementExpressionHelper', () => {
 		})
 	})
 
-	describe('evaluateDefaultExpression', () => {
-		test('evaluates the default as an expression', () => {
-			const { helper, usedVariables } = makeHelper(makeEl(), { ns: { count: 5 } })
-			expect(helper.evaluateDefaultExpression('$(ns:count) * 2')).toBe(10)
-			expect(usedVariables).toEqual(new Set(['ns:count']))
-		})
-
-		test('returns the expression itself when it fails, as for a stored default', () => {
-			const { helper } = makeHelper(makeEl())
-			expect(helper.evaluateDefaultExpression('1 +')).toBe('1 +')
-		})
-	})
-
 	describe('getNumber', () => {
 		test('returns Number() of plain value', () => {
 			const { helper } = makeHelper(makeEl({ numProp: val(42) }))

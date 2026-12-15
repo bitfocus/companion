@@ -179,7 +179,7 @@ describe('custom elements', () => {
 			value: exprExpr('`${$(options:label)} ${$(options:calc)}`'),
 		})
 
-		expect(customElement.layeredStyleIsolatedVariableValues()).toEqual({
+		expect(customElement.layeredStyleIsolatedVariableValues().values).toEqual({
 			'options:label': 'Default',
 			'options:calc': 5,
 			'options:color': '#cc0000',

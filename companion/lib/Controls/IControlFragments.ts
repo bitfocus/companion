@@ -11,8 +11,8 @@ import type {
 	ButtonStyleProperties,
 	CompositeElementOptionKey,
 } from '@companion-app/shared/Model/StyleModel.js'
-import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
+import type { ResolvedCompositeElementOptions } from '../Graphics/ConvertGraphicsElements.js'
 import type { BuildingBlockInputs } from './BuildingBlocks/BuildingBlockInputs.js'
 import type { ControlBase, SomeControlJson } from './ControlBase.js'
 import type { SomeStepManager } from './Entities/ControlActionSetAndStepsManager.js'
@@ -158,7 +158,7 @@ export interface ControlWithLayeredStyle extends ControlBase<SomeControlId, Some
 	 * The only variables the elements can see, when they are drawn in isolation like those of a composite element (eg
 	 * the default values of the inputs of a custom element), or null if they see all the variables of the control
 	 */
-	layeredStyleIsolatedVariableValues(): VariableValues | null
+	layeredStyleIsolatedVariableValues(): ResolvedCompositeElementOptions | null
 }
 
 export interface ControlWithEntities extends ControlBase<SomeControlId, SomeControlJson, SomeControlRuntimeProps> {
