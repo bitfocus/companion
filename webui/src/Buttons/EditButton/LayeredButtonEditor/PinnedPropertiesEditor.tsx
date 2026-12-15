@@ -162,7 +162,7 @@ const PinnedSectionHeader = observer(function PinnedSectionHeader({
 			{/* A real button, a sibling of the trigger rather than nested in it, so it is keyboard-operable */}
 			<Button
 				type="button"
-				variant="inline"
+				variant="icon"
 				className="pinned-section-open"
 				title="Edit all properties"
 				aria-label="Edit all properties"

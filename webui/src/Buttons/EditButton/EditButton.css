@@ -669,16 +669,9 @@
 	   without needing one of its own */
 	.pinned-section-open {
 		position: absolute;
-		inset-block: 0;
+		top: 50%;
 		inset-inline-end: 1.75rem;
-		display: flex;
-		align-items: center;
-		color: var(--color-text-faint);
-
-		&:hover,
-		&:focus-visible {
-			color: var(--color-text-strong);
-		}
+		transform: translateY(-50%);
 	}
 }
 
