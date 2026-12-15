@@ -507,3 +507,50 @@ describe('Satellite control events', () => {
 		expect(closed.events()).toHaveLength(0)
 	})
 })
+
+describe('SurfaceController enabled', () => {
+	let controller: SurfaceController
+	let db: TestDatabase
+
+	beforeEach(() => {
+		;({ controller, db } = createController())
+	})
+
+	test('disables and enables an offline surface', () => {
+		db.getTableView('surfaces').set('offline1', makeStoredConfig({ integrationType: 'usb' }))
+		const refresh = vi.spyOn(controller, 'triggerRefreshDevices').mockResolvedValue(undefined)
+		const onEnabled = vi.fn()
+		controller.on('surface-enabled', onEnabled)
+
+		controller.setSurfaceEnabled('offline1', false)
+		expect(controller.isSurfaceEnabled('offline1')).toBe(false)
+		expect(db.getTableView('surfaces').get('offline1')?.enabled).toBe(false)
+		expect(onEnabled).toHaveBeenLastCalledWith('offline1', false)
+
+		controller.setSurfaceEnabled('offline1', true)
+		expect(controller.isSurfaceEnabled('offline1')).toBe(true)
+		expect(onEnabled).toHaveBeenLastCalledWith('offline1', true)
+		// Nothing has a cached opener for it, so it is looked for again
+		expect(refresh).toHaveBeenCalledOnce()
+	})
+
+	test('treats a surface stored without the enabled field as enabled', () => {
+		db.getTableView('surfaces').set('old1', makeStoredConfig({ enabled: undefined }))
+
+		expect(controller.isSurfaceEnabled('old1')).toBe(true)
+	})
+
+	test('an unknown surface is not enabled, and cannot be changed', () => {
+		expect(controller.isSurfaceEnabled('missing')).toBe(false)
+		expect(() => controller.setSurfaceEnabled('missing', true)).toThrow(/Surface not found/)
+	})
+
+	test('refuses to disable a connected satellite surface', () => {
+		const device = controller.addSatelliteDevice(satelliteDeviceInfo())
+		const surfaceId = device.info.surfaceId
+
+		expect(() => controller.setSurfaceEnabled(surfaceId, false)).toThrow(/can't be enabled or disabled/)
+		expect(controller.isSurfaceEnabled(surfaceId)).toBe(true)
+		expect(controller.isSurfaceConnected(surfaceId, false)).toBe(true)
+	})
+})

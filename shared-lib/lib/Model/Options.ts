@@ -276,6 +276,11 @@ export const InternalInputFieldOutboundSurfaceIdSchema = z.object(
 )
 export type InternalInputFieldOutboundSurfaceId = z.infer<typeof InternalInputFieldOutboundSurfaceIdSchema>
 
+export const InternalInputFieldSurfaceIntegrationIdSchema = z.object(
+	fieldShape('internal:surface_integration_id', NoValueSchema, false)
+)
+export type InternalInputFieldSurfaceIntegrationId = z.infer<typeof InternalInputFieldSurfaceIntegrationIdSchema>
+
 export const InternalInputFieldPageSchema = z.object({
 	...fieldShape('internal:page', z.number(), true),
 	includeStartup: z.boolean(),
@@ -507,6 +512,7 @@ const InternalInputFieldSimpleSchemas = [
 	InternalInputFieldConnectionCollectionSchema,
 	InternalInputFieldSurfaceSerialSchema,
 	InternalInputFieldOutboundSurfaceIdSchema,
+	InternalInputFieldSurfaceIntegrationIdSchema,
 	InternalInputFieldPageSchema,
 	InternalInputFieldHorizontalAlignmentSchema,
 	InternalInputFieldVerticalAlignmentSchema,

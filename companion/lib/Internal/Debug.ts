@@ -77,6 +77,12 @@ const ALL_FIELDS: SomeCompanionInputField[] = [
 		id: 'outbound_surface_id',
 		disableAutoExpression: true,
 	},
+	{
+		type: 'internal:surface_integration_id',
+		label: 'Surface integration',
+		id: 'surface_integration_id',
+		disableAutoExpression: true,
+	},
 	{ type: 'internal:page', label: 'Page', id: 'page', includeStartup: false, includeDirection: false, default: 0 },
 	{ type: 'internal:time', label: 'Time', id: 'time' },
 	{ type: 'internal:date', label: 'Date', id: 'date' },

@@ -603,6 +603,7 @@ function parseCompositeElementChildOptions(
 			case 'internal:image-file':
 			case 'internal:surface_serial':
 			case 'internal:outbound_surface_id':
+			case 'internal:surface_integration_id':
 			case 'internal:vertical-alignment':
 			case 'internal:text-styles':
 			case 'internal:trigger':

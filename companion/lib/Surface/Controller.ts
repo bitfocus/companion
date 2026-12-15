@@ -100,6 +100,7 @@ export interface SurfaceControllerEvents {
 
 	'surface-in-group': [surfaceId: string, groupId: string | null]
 	'surface-config': [surfaceId: string, config: SurfacePanelConfig | null]
+	'surface-enabled': [surfaceId: string, enabled: boolean]
 
 	group_name: [groupId: string, name: string]
 	group_page: [groupId: string, pageId: string]
@@ -985,47 +986,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 					})
 				)
 				.mutation(async ({ input }) => {
-					const surfaceConfig = this.#dbTableSurfaces.get(input.surfaceId)
-					if (!surfaceConfig) {
-						throw new Error(`Surface not found: ${input.surfaceId}`)
-					}
-
-					// Update the enabled field
-					surfaceConfig.enabled = input.enabled
-					this.#dbTableSurfaces.set(input.surfaceId, surfaceConfig)
-
-					// If enabling a surface that is not currently open, try to open it directly
-					if (input.enabled && !this.#surfaceHandlers.has(input.surfaceId)) {
-						// Check if we have cached opener info for this surface
-						const openerInfo = this.#discoveredSurfaceRegistry.getOpenerInfo(input.surfaceId)
-						if (openerInfo) {
-							// Directly open the surface using the cached handler
-							this.#logger.debug(`Enabling surface ${input.surfaceId}, opening directly via cached handler`)
-							openerInfo.opener.openDiscoveredSurface(openerInfo.surface, input.surfaceId).catch((e: unknown) => {
-								this.#logger.warn(`Error opening enabled surface ${input.surfaceId}: ${stringifyError(e)}`)
-								// If direct open failed, fall back to a full refresh
-								this.triggerRefreshDevices().catch(() => {
-									this.#logger.warn('Device refresh after enable failed')
-								})
-							})
-						} else {
-							// No cached info (module-discovered surface), trigger a rescan to find it
-							this.#logger.debug(`Enabling surface ${input.surfaceId}, triggering rescan (module-discovered surface)`)
-							this.triggerRefreshDevices().catch(() => {
-								this.#logger.warn('Device refresh after enable failed')
-							})
-						}
-					}
-
-					// If disabling a connected surface, close it
-					if (!input.enabled) {
-						const handler = this.#surfaceHandlers.get(input.surfaceId)
-						if (handler) {
-							this.removeDevice(input.surfaceId)
-						}
-					}
-
-					this.triggerUpdateDevicesList()
+					this.setSurfaceEnabled(input.surfaceId, input.enabled)
 				}),
 		})
 	}
@@ -1118,6 +1079,75 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 		return exists
 	}
 
+	/**
+	 * Enable or disable a surface. A disabled surface is closed, and is not opened when discovered
+	 */
+	setSurfaceEnabled(surfaceId: string, enabled: boolean): void {
+		const surfaceConfig = this.#dbTableSurfaces.get(surfaceId)
+		if (!surfaceConfig) {
+			throw new Error(`Surface not found: ${surfaceId}`)
+		}
+		if (!this.#canChangeSurfaceEnabled(surfaceConfig, this.#surfaceHandlers.get(surfaceId) ?? null)) {
+			throw new Error(`Surface can't be enabled or disabled: ${surfaceId}`)
+		}
+
+		// Update the enabled field
+		surfaceConfig.enabled = enabled
+		this.#dbTableSurfaces.set(surfaceId, surfaceConfig)
+
+		// If enabling a surface that is not currently open, try to open it directly
+		if (enabled && !this.#surfaceHandlers.has(surfaceId)) {
+			// Check if we have cached opener info for this surface
+			const openerInfo = this.#discoveredSurfaceRegistry.getOpenerInfo(surfaceId)
+			if (openerInfo) {
+				// Directly open the surface using the cached handler
+				this.#logger.debug(`Enabling surface ${surfaceId}, opening directly via cached handler`)
+				openerInfo.opener.openDiscoveredSurface(openerInfo.surface, surfaceId).catch((e: unknown) => {
+					this.#logger.warn(`Error opening enabled surface ${surfaceId}: ${stringifyError(e)}`)
+					// If direct open failed, fall back to a full refresh
+					this.triggerRefreshDevices().catch(() => {
+						this.#logger.warn('Device refresh after enable failed')
+					})
+				})
+			} else {
+				// No cached info (module-discovered surface), trigger a rescan to find it
+				this.#logger.debug(`Enabling surface ${surfaceId}, triggering rescan (module-discovered surface)`)
+				this.triggerRefreshDevices().catch(() => {
+					this.#logger.warn('Device refresh after enable failed')
+				})
+			}
+		}
+
+		// If disabling a connected surface, close it
+		if (!enabled) {
+			const handler = this.#surfaceHandlers.get(surfaceId)
+			if (handler) {
+				this.removeDevice(surfaceId)
+			}
+		}
+
+		this.emit('surface-enabled', surfaceId, enabled)
+		this.triggerUpdateDevicesList()
+	}
+
+	/**
+	 * Whether a surface is enabled. An unknown surface is not
+	 */
+	isSurfaceEnabled(surfaceId: string): boolean {
+		const surfaceConfig = this.#dbTableSurfaces.get(surfaceId)
+		return !!surfaceConfig && surfaceConfig.enabled !== false
+	}
+
+	/**
+	 * Whether the enabled setting of a surface can be changed. Remote and satellite surfaces open themselves
+	 */
+	#canChangeSurfaceEnabled(config: SurfaceConfig, surfaceHandler: SurfaceHandler | null): boolean {
+		if (!surfaceHandler) return true
+		if (surfaceHandler.panel.info.isRemote) return false
+		if (surfaceHandler.panel.info.location && config.integrationType === 'satellite') return false
+		return true
+	}
+
 	getDevicesList(): ClientDevicesListItem[] {
 		const translateSurfaceConfig = (
 			id: string,
@@ -1136,7 +1166,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				location: null,
 				locked: false,
 				enabled: config?.enabled !== false, // Default to true if not specified
-				canChangeEnabled: !surfaceHandler?.panel.info.isRemote,
+				canChangeEnabled: this.#canChangeSurfaceEnabled(config, surfaceHandler),
 				hasFirmwareUpdates: null,
 				lastSeen: config.lastSeen ?? null,
 
@@ -1149,9 +1179,6 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 			if (surfaceHandler) {
 				let location = surfaceHandler.panel.info.location
 				if (location && location.startsWith('::ffff:')) location = location.substring(7)
-
-				// Satellite-connected surfaces cannot be disabled
-				if (location && config?.integrationType === 'satellite') surfaceInfo.canChangeEnabled = false
 
 				surfaceInfo.location = location || null
 				surfaceInfo.configFields = surfaceHandler.panel.info.configFields || []
