@@ -165,6 +165,8 @@ class PresetDefinitionConverter {
 				}
 
 				const convertedGroups = presetGroups.map((grp, i) => this.convertGroup(grp, i)).filter((v) => !!v)
+				if (convertedGroups.length === 0) return null
+
 				uiSection.definitions = Object.fromEntries(convertedGroups.map((g) => [g.id, g]))
 
 				return uiSection
@@ -180,6 +182,7 @@ class PresetDefinitionConverter {
 				const convertedDefinitions = presetDefinitions
 					.map((presetRef, i) => this.resolvePreset(presetRef, i))
 					.filter((v) => !!v)
+				if (convertedDefinitions.length === 0) return null
 
 				// Wrap in a group, for ui simplicity
 				uiSection.definitions = {
@@ -236,7 +239,7 @@ class PresetDefinitionConverter {
 			}
 			case 'template': {
 				const uiDefinition = this.resolvePreset(group.presetId, 0)
-				if (!uiDefinition) return null
+				if (!uiDefinition || group.templateValues.length === 0) return null
 
 				return {
 					type: 'template',
