@@ -208,6 +208,8 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		compositeDefinition: makeCompositeDefinition('composite text'),
 		renders: new Map<string, ImageResult>(),
 		feedbackOverrides: new Map<string, ReadonlyMap<string, ResolvedFeedbackStyleOverride>>(),
+		/** The clock cycle of the defaults the isolated control's inputs were worked out from */
+		isolatedClockCycleMs: 0,
 		/** Throw from the next evaluation, to test error handling */
 		failNextEvaluation: false,
 	}
@@ -233,6 +235,7 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		layeredStyleIsolatedVariableValues: () => ({
 			values: { 'options:label': state.variables.custom?.label ?? 'Preview' },
 			usedVariables: new Set(['custom:label']),
+			clockCycleMs: state.isolatedClockCycleMs,
 		}),
 	}
 
@@ -451,6 +454,22 @@ describe('PreviewElementStream.watchElement', () => {
 
 			harness.state.variables = { custom: { label: 'Two' } }
 			harness.stream.onVariablesChanged(new Set(['custom:label']), null)
+
+			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'Two' })
+
+			await sub.cleanup()
+		})
+
+		it('re-evaluates an element of an isolated control on each tick when its inputs were worked out from the clock', async () => {
+			const harness = createHarness([makeTextEl({ text: expr('$(options:label)') })], { custom: { label: 'One' } })
+			harness.state.isolatedClockCycleMs = 1000
+			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
+			await sub.next()
+			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'One' })
+
+			// Change the variable without notifying, so only the tick picks it up
+			harness.state.variables = { custom: { label: 'Two' } }
+			harness.tickClock()
 
 			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'Two' })
 

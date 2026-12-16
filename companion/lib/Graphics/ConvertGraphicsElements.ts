@@ -534,6 +534,8 @@ export interface ResolvedCompositeElementOptions {
 	readonly values: VariableValues
 	/** The variables read to resolve them, a change to which changes them */
 	readonly usedVariables: ReadonlySet<string>
+	/** How long until the expressions they were worked out from which depend on the render clock repeat, or 0 */
+	readonly clockCycleMs: number
 }
 
 /**
@@ -551,7 +553,7 @@ export function resolveCompositeElementDefaultOptions(
 	const references = createElementReferences()
 	const helper = new ElementExpressionHelper(parser, references, use, undefined)
 	const values = parseCompositeElementChildOptions(helper, options, use)
-	return { values, usedVariables: references.usedVariables }
+	return { values, usedVariables: references.usedVariables, clockCycleMs: references.clockCycleMs }
 }
 
 function parseCompositeElementChildOptions(

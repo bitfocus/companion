@@ -184,6 +184,14 @@ describe('custom elements', () => {
 			'options:calc': 5,
 			'options:color': '#cc0000',
 		})
+		expect(customElement.layeredStyleIsolatedVariableValues().clockCycleMs).toBe(0)
+
+		// A default which reads the clock makes the preview follow it
+		await app.trpc().controls.buildingBlockInputs.add({
+			controlId,
+			field: { type: 'expression', id: 'wave', label: 'Wave', default: 'oscillate(1000)' },
+		})
+		expect(customElement.layeredStyleIsolatedVariableValues().clockCycleMs).toBe(1000)
 
 		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
 		await addUse(button, elementId)

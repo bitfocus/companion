@@ -3,6 +3,7 @@ import { aborted } from 'node:util'
 import isEqual from 'fast-deep-equal'
 import z from 'zod'
 import { formatLocation, zodSomeControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
+import { combineClockCycles } from '@companion-app/shared/Graphics/AnimationTiming.js'
 import { RASTERISED_ELEMENT_TYPES, type ElementRasterCanvas } from '@companion-app/shared/Graphics/ElementRaster.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type {
@@ -506,7 +507,9 @@ export class PreviewElementStream {
 					: references.variables.drawn,
 				referencedCompositeElements: references.compositeElements.drawn,
 				referencedLocations: references.referencedLocations.drawn,
-				clockCycleMs: references.clockCycleMs,
+				clockCycleMs: isolatedVariables
+					? combineClockCycles(references.clockCycleMs, isolatedVariables.clockCycleMs)
+					: references.clockCycleMs,
 			}
 		} catch (error) {
 			this.#logger.error('Error evaluating element:', error)
