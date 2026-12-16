@@ -148,15 +148,7 @@ function ConnectionRecentLog({ connectionId }: { connectionId: string }) {
 				<VirtualLogList
 					lines={lines}
 					header={<LogNoticeLine message="Only lines generated since opening this tab are shown here" />}
-					renderLine={(line) => (
-						<LogLine
-							line={line}
-							timeFormat="HH:mm:ss"
-							timeClassName=""
-							sourceClassName="log-source-cell text-2xs pt-0.5"
-							alwaysReserveSource={false}
-						/>
-					)}
+					renderLine={(line) => <LogLine line={line} timeFormat="HH:mm:ss" />}
 					estimateSize={28}
 					autoScroll
 					className="w-full h-full overflow-auto font-mono text-xs select-text scrollbar-thin"

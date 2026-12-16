@@ -75,40 +75,85 @@ interface BadgeProps {
 	children: string
 }
 
-/** A badge at the start of a header, such as the connection of an action */
+/** A tag at the start of a header, such as the type of an input field */
 function Badge({ children }: BadgeProps): React.JSX.Element {
 	return (
 		<span
-			className="px-1.5 py-0.5 rounded text-3xs font-semibold tracking-wide uppercase bg-primary/10 text-primary border border-primary/20 shrink-0 truncate cell-connection-label"
+			className="px-1.5 py-0.5 rounded text-3xs font-semibold tracking-wide uppercase bg-primary/10 text-primary border border-primary/20 shrink-0 truncate"
 			title={children}
 		>
 			{children}
+		</span>
+	)
+}
+
+/** What a row belongs to, such as the connection of an action, shown in front of its name as `parent › name` */
+export interface EditorRowParent {
+	label: string
+	/** Shown before the label, such as the connection's status */
+	indicator: React.ReactNode
+}
+
+interface PathLineProps {
+	parent: EditorRowParent | null
+	children: string
+	/** Keep it to one line. The parent keeps up to half of it, so the name is cut short first */
+	singleLine: boolean
+	className: string
+}
+
+/**
+ * A row's `parent › name`, cut short to one line, or wrapping between the parent and the name before it breaks
+ * either of them up
+ */
+function PathLine({ parent, children, singleLine, className }: PathLineProps): React.JSX.Element {
+	return (
+		<span
+			className={classNames(
+				className,
+				'flex items-baseline min-w-0',
+				singleLine ? null : 'flex-wrap whitespace-normal break-words'
+			)}
+			title={parent ? `${parent.label} › ${children}` : children}
+		>
+			{parent && (
+				<span
+					className={classNames(
+						'font-medium text-muted',
+						singleLine ? 'flex shrink-0 max-w-1/2 min-w-0' : 'min-w-0 max-w-full'
+					)}
+				>
+					<span className={classNames({ truncate: singleLine })}>
+						{parent.indicator}
+						{parent.label}
+					</span>
+					<span className="mx-1 shrink-0" aria-hidden="true">
+						›
+					</span>
+				</span>
+			)}
+			<span className={classNames('min-w-0', singleLine ? 'truncate' : 'max-w-full')}>{children}</span>
 		</span>
 	)
 }
 
 interface TitleProps {
 	children: string
+	/** What the row belongs to, or null for none */
+	parent: EditorRowParent | null
 	/** A collapsed row is kept to one line */
 	isCollapsed: boolean
 }
 
 /** The name of what a row is */
-function Title({ children, isCollapsed }: TitleProps): React.JSX.Element {
+function Title({ children, parent, isCollapsed }: TitleProps): React.JSX.Element {
 	return (
-		<span
-			className={classNames('font-semibold text-xs text-body leading-tight', {
-				truncate: isCollapsed,
-				'whitespace-normal break-words': !isCollapsed,
-			})}
-			title={children}
-		>
+		<PathLine parent={parent} singleLine={isCollapsed} className="font-semibold text-xs text-body leading-tight">
 			{children}
-		</span>
+		</PathLine>
 	)
 }
 
-/** Whether the note of a row is being edited, shared by its `Name` and its `ClearNoteButton` */
 export interface NoteEditor {
 	editing: boolean
 	setEditing: (editing: boolean) => void
@@ -135,6 +180,8 @@ export function useNoteEditor(): NoteEditor {
 interface NameProps {
 	/** What the row is */
 	title: string
+	/** What the row belongs to, shown in front of `title`, or null for none */
+	parent: EditorRowParent | null
 	headline: string | undefined
 	/** Change the headline, or null when it can't be changed */
 	setHeadline: ((headline: string) => void) | null
@@ -152,6 +199,7 @@ interface NameProps {
  */
 function Name({
 	title,
+	parent,
 	headline,
 	setHeadline,
 	note,
@@ -160,16 +208,22 @@ function Name({
 	readonly,
 }: NameProps): React.JSX.Element {
 	const editing = note.editing && !isCollapsed && !!setHeadline
-	if (!editing && !headline) return <Title isCollapsed={isCollapsed}>{title}</Title>
+	if (!editing && !headline)
+		return (
+			<Title parent={parent} isCollapsed={isCollapsed}>
+				{title}
+			</Title>
+		)
 
 	const wrapClass = isCollapsed ? 'truncate' : 'whitespace-normal break-words'
 
 	return (
 		<>
 			{editing ? (
-				<div ref={note.inputRef} className="px-0.5 py-0.5" onBlur={note.onBlur}>
+				<div ref={note.inputRef} onBlur={note.onBlur}>
 					<TextInputFieldSimple
 						id={undefined}
+						className="form-input-sm font-semibold"
 						value={headline ?? ''}
 						placeholder={placeholder}
 						setValue={setHeadline}
@@ -193,9 +247,9 @@ function Name({
 					{headline}
 				</Button>
 			)}
-			<span className={classNames('text-3xs text-muted leading-snug', wrapClass)} title={title}>
+			<PathLine parent={parent} singleLine={isCollapsed} className="text-3xs text-muted leading-snug">
 				{title}
-			</span>
+			</PathLine>
 		</>
 	)
 }
@@ -287,6 +341,48 @@ function RemoveButton({ itemLabel, disabled, onClick }: ControlButtonProps): Rea
 	)
 }
 
+interface NoteControlsProps {
+	/** What the row is, such as `action`, for the titles */
+	itemLabel: string
+	note: NoteEditor
+	headline: string | undefined
+	/** Change the headline, or null when it can't be changed */
+	setHeadline: ((headline: string) => void) | null
+	isCollapsed: boolean
+	readonly: boolean
+	/** The row's other controls, hidden while the note is edited so its field has the header's width */
+	children: React.ReactNode
+}
+
+/** The header controls of a row with a note: the note's button, then the row's other controls */
+function NoteControls({
+	itemLabel,
+	note,
+	headline,
+	setHeadline,
+	isCollapsed,
+	readonly,
+	children,
+}: NoteControlsProps): React.JSX.Element {
+	if (setHeadline && !isCollapsed && note.editing) {
+		return <ClearNoteButton note={note} setHeadline={setHeadline} disabled={readonly || !headline} />
+	}
+
+	return (
+		<>
+			{setHeadline && !isCollapsed && (
+				<NoteButton
+					itemLabel={itemLabel}
+					hasNote={!!headline}
+					disabled={readonly}
+					onClick={() => note.setEditing(true)}
+				/>
+			)}
+			{children}
+		</>
+	)
+}
+
 interface EnabledSwitchProps {
 	itemLabel: string
 	enabled: boolean
@@ -338,9 +434,9 @@ export const EditorRow = {
 	Header,
 	Badge,
 	Title,
+	PathLine,
 	Name,
-	NoteButton,
-	ClearNoteButton,
+	NoteControls,
 	DuplicateButton,
 	RemoveButton,
 	EnabledSwitch,

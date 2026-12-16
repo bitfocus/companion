@@ -14,7 +14,7 @@ import {
 	COMPANION_EXPRESSION_THEME_LIGHT,
 } from '~/Resources/Expression.monarch'
 import { RootAppStoreContext } from '~/Stores/RootAppStore'
-import { themeStore } from '~/Theme/ThemeState.js'
+import { colorModeStore } from '~/Theme/ColorModeState.js'
 
 // WebKit (Safari, and all browsers on iOS) paints the native CSS `resize` grabber underneath child
 // content, so the Monaco editor permanently covers it and the handle can't be dragged. Only there do
@@ -170,7 +170,9 @@ export const ExpressionInputField = observer(function ExpressionInputField({
 					onChange={storeValue2}
 					defaultLanguage={COMPANION_EXPRESSION_LANGUAGE_ID}
 					onMount={handleEditorDidMount}
-					theme={themeStore.resolved === 'dark' ? COMPANION_EXPRESSION_THEME_DARK : COMPANION_EXPRESSION_THEME_LIGHT}
+					theme={
+						colorModeStore.resolved === 'dark' ? COMPANION_EXPRESSION_THEME_DARK : COMPANION_EXPRESSION_THEME_LIGHT
+					}
 					options={{
 						readOnly: disabled,
 						minimap: { enabled: false },

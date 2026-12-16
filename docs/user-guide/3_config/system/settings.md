@@ -15,9 +15,9 @@ way as when Companion was first installed.
 
 ### Appearance
 
-Choose a **Light** or **Dark** theme for the web interface, or **System** to follow your device's light or dark setting (the default). The choice is saved in each browser, so different stations can use different themes. You can also switch it from the theme button in the top bar, or by searching "theme" in the command palette.
+Choose a **Light** or **Dark** color mode for the web interface, or **System** to follow your device's light or dark setting (the default). The choice is saved in each browser, so different stations can use different modes. You can also switch it from the color mode button in the top bar, or by searching "color mode" in the command palette.
 
-The button grid, button previews, the emulator and the web buttons page stay dark in both themes, to match the hardware.
+The button grid, button previews, the emulator and the web buttons page stay dark in both modes, to match the hardware.
 
 ### Installation Settings
 

@@ -5,6 +5,7 @@ import { ButtonGridStore } from '../ButtonGridStore.js'
 import { ButtonGridToolbar } from '../ButtonGridToolbar.js'
 import { ButtonGridViewProvider, type ButtonGridView } from '../ButtonGridViewContext.js'
 import { locationsInRectangle } from '../GridGeometry.js'
+import { GridHint } from '../GridHint.js'
 import type { GridToolActions } from '../GridTools/index.js'
 
 function at(row: number, column: number, pageNumber = 1): ControlLocation {
@@ -12,8 +13,8 @@ function at(row: number, column: number, pageNumber = 1): ControlLocation {
 }
 
 /**
- * The toolbar reports the grid's state as well as changing it, so what is worth checking is that
- * arming a tool, stepping through it and cancelling all show up in what it says.
+ * The toolbar changes the grid's state and the hint over the grid reports it, so what is worth checking
+ * is that arming a tool, stepping through it and cancelling all show up in what the hint says.
  */
 function setup() {
 	const store = new ButtonGridStore()
@@ -33,6 +34,7 @@ function setup() {
 	const utils = render(
 		<ButtonGridViewProvider value={view}>
 			<ButtonGridToolbar />
+			<GridHint />
 		</ButtonGridViewProvider>
 	)
 
@@ -213,18 +215,39 @@ describe('the grid toolbar', () => {
 		expect(store.clipboard).toBeNull()
 	})
 
-	it('names the current mode when it has nothing else to report', () => {
-		setup()
-
-		// An empty status reads as a gap in the bar rather than as part of it
-		expect(screen.getByText('Select tool')).toBeInTheDocument()
-	})
-
-	it('carries the press mode warning itself, rather than a banner that shoves the grid down', () => {
+	it('warns of press mode under the grid, rather than in a banner that shoves the grid down', () => {
 		setup()
 
 		fireEvent.click(screen.getByRole('button', { name: 'Press' }))
 
 		expect(screen.getByText(/clicking a button will run its actions/)).toBeInTheDocument()
+	})
+
+	it('teaches Escape while a tool is part-way through, leaving the button to the toolbar', () => {
+		setup()
+
+		fireEvent.click(screen.getByRole('button', { name: /Copy/ }))
+
+		expect(screen.getByText('Esc')).toBeInTheDocument()
+		expect(screen.getAllByRole('button', { name: /Cancel/ })).toHaveLength(1)
+	})
+
+	it('pastes a pending copy at the focused button', () => {
+		const { store, actions } = setup()
+		act(() => store.selectWithModifiers(at(2, 2), { range: false, toggle: false }))
+		act(() => store.setClipboard([at(1, 1)], 'copy'))
+
+		fireEvent.click(screen.getByRole('button', { name: /Paste/ }))
+
+		expect(actions.pasteAt).toHaveBeenCalledWith(at(2, 2))
+	})
+
+	it('teaches the clipboard keys for a selection without adding buttons for them', () => {
+		const { store } = setup()
+		act(() => store.selectLocations(locationsInRectangle(at(1, 1), at(1, 2)), at(1, 1), false))
+
+		expect(screen.getByText('Cut')).toBeInTheDocument()
+		expect(screen.queryByRole('button', { name: /Cut/ })).not.toBeInTheDocument()
+		expect(screen.getByText('Deselect')).toBeInTheDocument()
 	})
 })

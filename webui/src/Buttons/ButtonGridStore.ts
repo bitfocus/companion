@@ -6,11 +6,16 @@ import { locationsInRectangle, type GridPendingChange } from './GridGeometry.js'
 import {
 	createGridTool,
 	DEFAULT_GRID_TOOL_ID,
+	type GridBackStep,
 	type GridTool,
 	type GridToolActions,
 	type GridToolContext,
 	type GridToolId,
 } from './GridTools/index.js'
+
+const FORGET_CLIPBOARD_STEP: GridBackStep = { kind: 'clipboard', label: 'Cancel', title: 'Forget the cut or copy' }
+const LEAVE_PRESS_MODE_STEP: GridBackStep = { kind: 'leave-tool', label: 'Exit', title: 'Leave press mode' }
+const LEAVE_TOOL_STEP: GridBackStep = { kind: 'leave-tool', label: 'Cancel', title: 'Go back to selecting' }
 
 /**
  * Interaction state for one grid: what is selected, and which tool is active.
@@ -367,16 +372,30 @@ export class ButtonGridStore {
 	 * unexpected.
 	 */
 	goBack(actions: GridToolActions): void {
-		if (this.#activeTool.onBack(this.#context(actions))) return
+		switch (this.backStep(actions)?.kind) {
+			case 'tool':
+				this.#activeTool.onBack(this.#context(actions))
+				return
+			case 'clipboard':
+				this.clearClipboard()
+				return
+			case 'leave-tool':
+				this.setTool(DEFAULT_GRID_TOOL_ID, actions)
+				return
+		}
+	}
+
+	/** What goBack would do now, or null when there is nothing to unwind */
+	backStep(actions: GridToolActions): GridBackStep | null {
+		const toolStep = this.#activeTool.backStep(this.#context(actions))
+		if (toolStep) return toolStep
 
 		// A pending cut or copy is every bit as much "something in progress" as a half-finished tool -
 		// it holds buttons, it marks them on the grid, and until this it had no way out at all
-		if (this.#clipboard) {
-			this.clearClipboard()
-			return
-		}
+		if (this.#clipboard) return FORGET_CLIPBOARD_STEP
 
-		this.setTool(DEFAULT_GRID_TOOL_ID, actions)
+		if (this.#activeTool.id === DEFAULT_GRID_TOOL_ID) return null
+		return this.#activeTool.pressMode ? LEAVE_PRESS_MODE_STEP : LEAVE_TOOL_STEP
 	}
 
 	/** The grid is now showing a different page */

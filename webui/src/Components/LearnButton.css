@@ -1,9 +1,14 @@
 .learn-button {
+	white-space: nowrap;
+
+	/* Both states share one grid cell, so the button keeps its width when switching */
 	.labels {
 		display: inline-grid;
 
+		/* Plain inline content, not flex, so the icon keeps the baseline offset the row's other icons have */
 		> * {
 			grid-area: 1 / 1;
+			text-align: center;
 		}
 
 		> .inactive {

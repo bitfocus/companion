@@ -20,7 +20,7 @@ import { LoadingRetryOrError } from '~/Resources/Loading.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import '~/Controls/BuildingBlockUses.css'
-import { formatElapsed } from './formatElapsed.js'
+import { formatElapsed } from '~/util/formatElapsed.js'
 
 interface CustomActionUsesEditorProps {
 	controlId: CustomActionControlId

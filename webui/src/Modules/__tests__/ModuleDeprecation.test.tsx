@@ -43,6 +43,7 @@ function makeStoreEntry(overrides: Partial<ModuleStoreListCacheEntry>): ModuleSt
 	return {
 		id: MODULE_ID,
 		name: 'My Module',
+		hasCustomName: true,
 		shortname: 'mine',
 		manufacturer: 'Acme',
 		products: ['Thing'],

@@ -19,13 +19,14 @@ import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ParseControlId } from '@companion-app/shared/ControlId.js'
 import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
+import { Kbd } from '~/Components/Kbd.js'
 import { Modal } from '~/Components/Modal'
 import { SearchBox } from '~/Components/SearchBox.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { makeAbsolutePath, useComputed } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { THEME_CHOICES } from '~/Theme/themeChoices.js'
-import { themeStore } from '~/Theme/ThemeState.js'
+import { COLOR_MODE_CHOICES } from '~/Theme/colorModeChoices.js'
+import { colorModeStore } from '~/Theme/ColorModeState.js'
 import { fuzzySearchByKeys } from '~/util/fuzzy.js'
 import { isTypingTarget } from '~/util/isTypingTarget.js'
 import { commandPaletteOpen } from './CommandPaletteState.js'
@@ -147,15 +148,15 @@ const CommandPaletteContents = observer(function CommandPaletteContents() {
 			},
 		})
 
-		for (const choice of THEME_CHOICES) {
+		for (const choice of COLOR_MODE_CHOICES) {
 			items.push({
-				id: `action:theme-${choice.id}`,
+				id: `action:color-mode-${choice.id}`,
 				category: 'Quick Actions',
 				title: `Color mode: ${choice.label}`,
 				subtitle: choice.description,
 				icon: choice.icon,
 				onSelect: () => {
-					themeStore.setPreference(choice.id)
+					colorModeStore.setPreference(choice.id)
 					closePalette()
 				},
 			})
@@ -369,9 +370,9 @@ const CommandPaletteContents = observer(function CommandPaletteContents() {
 									onKeyDown={handleKeyDown}
 									autoFocus
 								/>
-								<kbd className="hidden sm:inline-flex items-center px-2 py-0.5 text-3xs font-semibold text-muted bg-surface-muted border border-border/70 rounded-md">
-									ESC
-								</kbd>
+								<span className="hidden sm:inline-flex text-muted">
+									<Kbd>Esc</Kbd>
+								</span>
 							</div>
 
 							{/* Results List */}
@@ -436,18 +437,14 @@ const CommandPaletteContents = observer(function CommandPaletteContents() {
 							<div className="p-2.5 px-4 bg-surface-muted/50 border-t border-border/70 flex items-center justify-between text-3xs text-muted">
 								<div className="flex items-center gap-3">
 									<span>
-										<kbd className="font-sans px-1 py-0.5 bg-surface border border-border/70 rounded">↑</kbd>{' '}
-										<kbd className="font-sans px-1 py-0.5 bg-surface border border-border/70 rounded">↓</kbd> to
-										navigate
+										<Kbd>↑</Kbd> <Kbd>↓</Kbd> to navigate
 									</span>
 									<span>
-										<kbd className="font-sans px-1.5 py-0.5 bg-surface border border-border/70 rounded">↵</kbd> to
-										select
+										<Kbd>↵</Kbd> to select
 									</span>
 								</div>
 								<span>
-									Press <kbd className="font-sans px-1.5 py-0.5 bg-surface border border-border/70 rounded">ESC</kbd> to
-									close
+									Press <Kbd>Esc</Kbd> to close
 								</span>
 							</div>
 						</Modal.Popup>

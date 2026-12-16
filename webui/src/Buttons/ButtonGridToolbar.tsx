@@ -10,20 +10,10 @@ import {
 	faUpDownLeftRight,
 	faXmark,
 } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { memo, useCallback } from 'react'
 import { Toolbar } from '~/Components/Toolbar.js'
 import { PRIMARY_MODIFIER_LABEL } from '~/util/platform.js'
-import type { GridClipboard } from './ButtonGridStore.js'
-import {
-	useButtonGridView,
-	useGridActiveToolId,
-	useGridClipboard,
-	useGridHint,
-	useGridPressMode,
-	useGridSelectionCount,
-	useGridSelectionPageNumber,
-} from './ButtonGridViewContext.js'
+import { useButtonGridView, useGridActiveToolId, useGridBackStep } from './ButtonGridViewContext.js'
 import type { GridToolId } from './GridTools/index.js'
 
 interface ToolDefinition {
@@ -64,16 +54,12 @@ const TRANSFER_TOOLS: ToolDefinition[] = [
 	{ id: 'delete', label: 'Delete', icon: faTrash, title: 'Clear a button', dangerous: true },
 ]
 
-const ALL_TOOLS = [...NAVIGATION_TOOLS, ...TRANSFER_TOOLS]
-
 export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.Element {
 	const { store, actions } = useButtonGridView()
 	const activeToolId = useGridActiveToolId()
-	const pressMode = useGridPressMode()
-	const hint = useGridHint()
-	const selectionCount = useGridSelectionCount()
-	const selectionPageNumber = useGridSelectionPageNumber()
-	const clipboard = useGridClipboard()
+	// Something to unwind, which Escape does too, so the button that means the same thing is greyed out only when
+	// Escape has nothing to do
+	const backStep = useGridBackStep()
 
 	const selectTool = useCallback(
 		(id: GridToolId) => {
@@ -103,11 +89,6 @@ export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.El
 		)
 	}
 
-	// Something to unwind: a tool part-way through, a selection to drop, press mode to leave, or a cut
-	// or copy waiting to be pasted. Escape unwinds all of them, so the button that means the same
-	// thing should not be greyed out for any of them.
-	const canCancel = hint !== null || selectionCount > 0 || pressMode || clipboard !== null
-
 	return (
 		<div className="button-grid-toolbar">
 			<Toolbar.Root orientation="horizontal">
@@ -117,88 +98,17 @@ export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.El
 				<Toolbar.Separator />
 				<Toolbar.Group>{TRANSFER_TOOLS.map(renderTool)}</Toolbar.Group>
 
-				{/* Kept together, so a bar too narrow to hold them beside the tools moves both to the next
-				    row rather than stranding the button on its own */}
+				{/* What the tool wants is said under the grid (GridHint), which has room for it */}
 				<Toolbar.Tail>
-					<GridToolbarStatus
-						pressMode={pressMode}
-						hint={hint}
-						selectionCount={selectionCount}
-						selectionPageNumber={selectionPageNumber}
-						clipboard={clipboard}
-						activeToolId={activeToolId}
-					/>
-
 					<Toolbar.Button
 						icon={faXmark}
 						title="Stop what the grid is in the middle of"
 						ariaLabel="Cancel"
 						onClick={cancel}
-						disabled={!canCancel}
+						disabled={!backStep}
 					/>
 				</Toolbar.Tail>
 			</Toolbar.Root>
 		</div>
 	)
 })
-
-interface GridToolbarStatusProps {
-	pressMode: boolean
-	hint: string | null
-	selectionCount: number
-	selectionPageNumber: number | null
-	clipboard: GridClipboard | null
-	activeToolId: GridToolId
-}
-
-/**
- * The toolbar always says what it is doing, even when that is nothing in particular. Left empty the
- * space reads as a gap rather than as part of the bar.
- */
-function GridToolbarStatus({
-	pressMode,
-	hint,
-	selectionCount,
-	selectionPageNumber,
-	clipboard,
-	activeToolId,
-}: GridToolbarStatusProps): React.JSX.Element {
-	// Press mode runs real actions on real hardware, so the toolbar itself carries the warning rather
-	// than a banner appearing above it and shoving the grid down the page
-	if (pressMode) {
-		return (
-			<Toolbar.Status tone="danger">
-				<FontAwesomeIcon icon={faHandPointer} />
-				<span>Press mode &mdash; clicking a button will run its actions</span>
-			</Toolbar.Status>
-		)
-	}
-
-	if (hint) return <Toolbar.Status>{hint}</Toolbar.Status>
-
-	// Ahead of the selection count: a pending cut or copy is an operation waiting to happen, where a
-	// selection is only a highlight. It is also the half that was invisible, which is how buttons
-	// ended up marked on the grid with nothing saying why.
-	if (clipboard) {
-		const count = clipboard.locations.length === 1 ? '1 button' : `${clipboard.locations.length} buttons`
-		return (
-			<Toolbar.Status>
-				{count} {clipboard.mode === 'cut' ? 'cut' : 'copied'} &mdash; paste to place{' '}
-				{clipboard.locations.length === 1 ? 'it' : 'them'}
-			</Toolbar.Status>
-		)
-	}
-
-	if (selectionCount > 1) {
-		return (
-			<Toolbar.Status>
-				{selectionCount} buttons selected
-				{selectionPageNumber !== null && ` on page ${selectionPageNumber}`}
-			</Toolbar.Status>
-		)
-	}
-
-	// Every tool id has an entry, so this always finds one
-	const activeTool = ALL_TOOLS.find((tool) => tool.id === activeToolId)!
-	return <Toolbar.Status muted>{`${activeTool.label} tool`}</Toolbar.Status>
-}

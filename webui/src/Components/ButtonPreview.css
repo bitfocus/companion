@@ -72,6 +72,12 @@
 		height: 72px;
 	}
 
+	/* A percentage padding is circular in a shrink-to-fit parent (like an `auto` grid column): WebKit
+	   sizes the parent without it, so the preview overflows until something forces a relayout. */
+	&.fixed-100 {
+		padding: 5px;
+	}
+
 	&.fixed-100 .button-border {
 		width: 100px;
 		height: 100px;

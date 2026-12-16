@@ -47,6 +47,7 @@ interface RenderOptions {
 	disabled?: boolean
 	onBlur?: () => void
 	checkValid?: (v: DropdownChoiceId[]) => boolean
+	placeholder?: string | null
 }
 
 function ControlledMultiDropdown({
@@ -59,6 +60,7 @@ function ControlledMultiDropdown({
 		<MenuPortalContext.Provider value={document.body}>
 			<MultiDropdownInputField
 				choices={CHOICES}
+				placeholder={null}
 				{...rest}
 				htmlName={undefined}
 				value={value}
@@ -98,6 +100,16 @@ describe('Rendering (static)', () => {
 		const labels = Array.from(pills).map((el) => el.textContent)
 		expect(labels).toContain('Apple')
 		expect(labels).toContain('Banana')
+	})
+
+	it('shows the placeholder while nothing is selected', () => {
+		const { input } = renderField({ initialValue: [], placeholder: 'Pick some fruit' })
+		expect(input).toHaveAttribute('placeholder', 'Pick some fruit')
+	})
+
+	it('hides the placeholder once something is selected', () => {
+		const { input } = renderField({ initialValue: ['apple'], placeholder: 'Pick some fruit' })
+		expect(input).not.toHaveAttribute('placeholder')
 	})
 
 	it('shows no pills when selection is empty', () => {

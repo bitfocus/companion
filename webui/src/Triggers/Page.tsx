@@ -35,6 +35,7 @@ import { useActivateOnKey } from '~/Hooks/useActivateOnKey.js'
 import { useTwoPanelMode } from '~/Hooks/useLayoutMode'
 import type { PageEmptyStateProps } from '~/Layout/PageEmptyState.js'
 import { PageHeader } from '~/Layout/PageHeader'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { PanelHeader } from '~/Layout/PanelHeader.js'
 import { CloseButton, ContextHelpButton } from '~/Layout/PanelIcons'
 import { SplitPanels } from '~/Layout/SplitPanels.js'
@@ -165,8 +166,7 @@ export const TriggersPage = observer(function Triggers() {
 			>
 				<SplitPanels.Primary>
 					<div className="flex flex-col h-full min-h-0 gap-2">
-						{/* Top Header Card: Toolbar & Search */}
-						<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg flex flex-col gap-2.5 shrink-0">
+						<PageToolbar>
 							<div className="flex items-center justify-between gap-2 flex-wrap">
 								<div className="flex flex-wrap items-center gap-2">
 									<Button color="primary" onClick={doAddNew} size="sm">
@@ -186,7 +186,7 @@ export const TriggersPage = observer(function Triggers() {
 								setFilter={setFilter}
 								className="w-full h-9"
 							/>
-						</div>
+						</PageToolbar>
 
 						{/* Triggers Table Container */}
 						<div className="flex-1 min-h-0 scrollable-content list-card">
@@ -354,7 +354,7 @@ const TriggersTableRow = observer(function TriggersTableRow2({ item }: TriggersT
 	return (
 		<div
 			className={classnames(
-				'list-row group flex flex-row items-center gap-3 py-2 pe-3',
+				'list-row list-row-crowded group flex flex-row items-center gap-3 py-2 pe-3',
 				isSelected ? 'list-row-selected' : 'hover:bg-surface-muted/60'
 			)}
 		>
@@ -365,11 +365,11 @@ const TriggersTableRow = observer(function TriggersTableRow2({ item }: TriggersT
 				onClick={doEdit}
 				onKeyDown={doEditKey}
 			>
-				<div className="truncate text-sm font-semibold text-body flex items-center gap-2">
-					<span>{item.name}</span>
+				<div className="text-sm font-semibold text-body flex items-center gap-2 min-w-0">
+					<span className="truncate">{item.name}</span>
 					{item.isRateLimited && (
 						<span
-							className="text-tone-warning-text font-normal text-xs flex items-center gap-1"
+							className="text-tone-warning-text font-normal text-xs flex items-center gap-1 shrink-0"
 							title="This trigger is firing very rapidly and is being rate-limited."
 						>
 							<FontAwesomeIcon icon={faTriangleExclamation} /> Rate limited
@@ -386,11 +386,13 @@ const TriggersTableRow = observer(function TriggersTableRow2({ item }: TriggersT
 
 			<div onClick={doEdit} className="shrink-0 flex items-center justify-center">
 				{triggerOrCollectionDisabled ? (
-					<StatusBadge tone="disabled" title={collectionDisabled ? 'Disabled by its collection' : undefined}>
+					<StatusBadge tone="disabled" title={collectionDisabled ? 'Disabled by its collection' : 'Disabled'}>
 						Disabled
 					</StatusBadge>
 				) : (
-					<StatusBadge tone="good">Active</StatusBadge>
+					<StatusBadge tone="good" title="Active">
+						Active
+					</StatusBadge>
 				)}
 			</div>
 

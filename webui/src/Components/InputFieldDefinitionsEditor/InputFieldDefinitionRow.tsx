@@ -135,7 +135,9 @@ export const InputFieldDefinitionRow = observer(function InputFieldDefinitionRow
 				}
 			>
 				<EditorRow.Badge>{spec?.label ?? field.type}</EditorRow.Badge>
-				<EditorRow.Title isCollapsed={isCollapsed}>{field.label || field.id}</EditorRow.Title>
+				<EditorRow.Title parent={null} isCollapsed={isCollapsed}>
+					{field.label || field.id}
+				</EditorRow.Title>
 			</EditorRow.Header>
 
 			{!isCollapsed && (

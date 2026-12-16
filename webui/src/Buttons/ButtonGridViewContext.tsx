@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useSyncExternalStore } from 're
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { ButtonGridStore, GridClipboard } from './ButtonGridStore.js'
 import type { GridPendingChange } from './GridGeometry.js'
-import type { GridToolActions, GridToolId } from './GridTools/index.js'
+import type { GridBackStep, GridToolActions, GridToolId } from './GridTools/index.js'
 
 /**
  * Everything a cell on the main editing grid needs in order to interpret a gesture.
@@ -143,6 +143,15 @@ export function useGridFocus(): ControlLocation | null {
 const selectClipboard = (store: ButtonGridStore) => store.clipboard
 export function useGridClipboard(): GridClipboard | null {
 	return useGridStoreValue(selectClipboard)
+}
+
+/** What Escape would do next, if anything */
+export function useGridBackStep(): GridBackStep | null {
+	const { store, actions } = useButtonGridView()
+	return useSyncExternalStore(
+		store.subscribe,
+		useCallback(() => store.backStep(actions), [store, actions])
+	)
 }
 
 /** What the grid should be telling the user right now, if anything */

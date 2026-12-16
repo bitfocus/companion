@@ -128,13 +128,15 @@ describe('the live step in the editor header', () => {
 	it('says which step of how many the button is on', () => {
 		render(<LiveStepLabel steps={makeSteps(undefined, undefined, undefined)} currentStepId="1" />)
 
-		expect(screen.getByText('Step 2 of 3')).toBeInTheDocument()
+		expect(screen.getByText('Step 2/3')).toBeInTheDocument()
+		expect(screen.getByTitle('Live step: step 2 of 3')).toBeInTheDocument()
 	})
 
 	it('uses the name of a named step', () => {
 		render(<LiveStepLabel steps={makeSteps('Off', 'On')} currentStepId="1" />)
 
-		expect(screen.getByText('On · step 2 of 2')).toBeInTheDocument()
+		expect(screen.getByText('On · 2/2')).toBeInTheDocument()
+		expect(screen.getByTitle('Live step: On, step 2 of 2')).toBeInTheDocument()
 	})
 
 	it('says nothing when the live step is not one it knows of yet', () => {

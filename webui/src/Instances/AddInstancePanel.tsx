@@ -21,6 +21,7 @@ import { Badge } from '~/Components/Badge.js'
 import { Button, LinkButton } from '~/Components/Button.js'
 import { SimpleDropdownInputField } from '~/Components/DropdownInputFieldSimple.js'
 import { Form, FormLabel } from '~/Components/Form.js'
+import { ModuleName } from '~/Components/ModuleName.js'
 import { NonIdealState } from '~/Components/NonIdealState.js'
 import { SearchBox } from '~/Components/SearchBox.js'
 import { StatusFilterPill } from '~/Components/StatusFilterPill.js'
@@ -29,7 +30,7 @@ import { TextInputField } from '~/Components/TextInputField.js'
 import { filterProducts, useAllModuleProducts, type FuzzyProduct } from '~/Hooks/useFilteredProducts.js'
 import { LastUpdatedTimestamp } from '~/Modules/LastUpdatedTimestamp.js'
 import {
-	getModuleCatalogName,
+	getModuleCatalogNameInfo,
 	getModuleProductEntries,
 	getModuleProducts,
 	groupModuleCatalog,
@@ -228,8 +229,12 @@ const AddInstanceEntry = observer(function AddInstanceEntry({ moduleInfo, addIns
 			<span className="inline-flex shrink-0 items-center justify-center w-7 h-7 rounded-md bg-surface-muted text-muted text-xs">
 				<FontAwesomeIcon icon={moduleInfo.moduleType === ModuleInstanceType.Connection ? faPlug : faGamepad} />
 			</span>
-			<span className="min-w-0 flex-1 break-words text-sm font-semibold text-body-strong">
-				{getModuleCatalogName(moduleInfo)}
+			<span className="min-w-0 flex-1 text-sm font-semibold text-body-strong">
+				<ModuleName
+					info={getModuleCatalogNameInfo(moduleInfo)}
+					leadProduct={moduleInfo.product}
+					showManufacturer={false}
+				/>
 			</span>
 			<span className="add-module-status flex min-w-0 items-center justify-end gap-2">
 				{versionLabel && (
