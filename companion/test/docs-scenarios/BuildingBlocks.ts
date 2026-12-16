@@ -6,7 +6,7 @@ import type { TestApp } from '../integration/TestApp.js'
 import { addElement, createButtonWithText, prepareDocsApp, waitFor } from './Helpers.js'
 
 /**
- * The examples of the custom actions, custom feedbacks and custom elements pages of the user guide
+ * The examples of the building blocks pages of the user guide: custom actions, custom feedbacks and custom elements
  * (docs/user-guide/3_config/program/building-blocks/custom-actions.md, custom-feedbacks.md and custom-elements.md), for
  * their screenshots.
  *

@@ -3,7 +3,7 @@ import { expect, gotoApp, test } from '../support/fixtures.js'
 import { clickWithCursor, gridClip, shoot, shootPanel, unionClip, withViewport } from './shoot.js'
 
 // docs/user-guide/3_config/program/building-blocks/custom-elements.md
-test.use({ scenario: 'companion/test/docs-scenarios/CustomActionsAndFeedbacks.ts' })
+test.use({ scenario: 'companion/test/docs-scenarios/BuildingBlocks.ts' })
 
 const IMAGES = '3_config/program/building-blocks/images/custom-elements'
 
