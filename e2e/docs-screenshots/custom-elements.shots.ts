@@ -38,6 +38,14 @@ test('custom elements', async ({ page }) => {
 	await openTab(page, 'Uses')
 	await expect(page.getByText('1/2/2')).toBeVisible()
 	await shootEditPanel(page, `${IMAGES}/uses`)
+
+	// The room it gets along the bottom of a square button with a top bar
+	await openTab(page, 'Elements')
+	await page.getByTitle('1:1 (Square)').click()
+	await page.getByTitle('Show the top bar of a button, to see the room it leaves').click()
+	await withViewport(page, { width: 1800, height: 1100 }, async () => {
+		await shoot(page, page.locator('.button-layer-canvas-section'), `${IMAGES}/preview-top-bar`)
+	})
 })
 
 test('using a custom element', async ({ page }) => {

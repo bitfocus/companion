@@ -11,6 +11,7 @@ import type {
 	SomeButtonGraphicsDrawElement,
 	SomeButtonGraphicsElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
+import { ButtonGraphicsDecorationType } from '@companion-app/shared/Model/StyleModel.js'
 import type { ControlCommonEvents } from '../Controls/ControlDependencies.js'
 import type { ControlsController } from '../Controls/Controller.js'
 import type { RenderClock } from '../Controls/RenderClock.js'
@@ -41,6 +42,11 @@ export const ElementRasterCanvasSchema = z
 		height: z.number().int().min(1).max(MAX_RASTER_CANVAS_SIZE),
 		paddingX: z.number().int().min(0),
 		paddingY: z.number().int().min(0),
+		defaultDecoration: z.enum([
+			ButtonGraphicsDecorationType.TopBar,
+			ButtonGraphicsDecorationType.Border,
+			ButtonGraphicsDecorationType.None,
+		]),
 	})
 	.refine((canvas) => canvas.paddingX * 2 < canvas.width && canvas.paddingY * 2 < canvas.height, {
 		message: 'Canvas padding must leave room for the button',
@@ -649,7 +655,7 @@ function isSameEvaluation(a: EvaluatedElement, b: EvaluatedElement): boolean {
 }
 
 function canvasKey(canvas: ElementRasterCanvas): string {
-	return `${canvas.width}x${canvas.height}::${canvas.paddingX}x${canvas.paddingY}`
+	return `${canvas.width}x${canvas.height}::${canvas.paddingX}x${canvas.paddingY}::${canvas.defaultDecoration}`
 }
 
 /** The ids of an element and its content (eg of a composite or reference) to rasterise */

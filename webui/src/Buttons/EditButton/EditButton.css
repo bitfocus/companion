@@ -332,6 +332,13 @@
 		.button-layer-canvas-wrapper {
 			position: relative;
 			display: inline-block;
+
+			/* Over a top bar drawn only to show the room a button leaves, as it isn't one of the elements */
+			.button-layer-canvas-top-bar-dim {
+				position: absolute;
+				pointer-events: none;
+				background-color: color-mix(in srgb, var(--color-canvas-workspace) 70%, transparent);
+			}
 		}
 
 		.button-layer-canvas {

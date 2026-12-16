@@ -7,6 +7,11 @@ import type {
 	SomeButtonGraphicsDrawElement,
 	SomeButtonGraphicsElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
+import {
+	ButtonGraphicsDecorationType,
+	ButtonGraphicsElementUsage,
+	type ResolvedButtonGraphicsDecoration,
+} from '@companion-app/shared/Model/StyleModel.js'
 import type { ControlButtonLayered } from '../../lib/Controls/ControlTypes/Button/Layered.js'
 import { ControlCustomElement } from '../../lib/Controls/ControlTypes/CustomElement.js'
 import { createMockTrpcContext } from '../Util.js'
@@ -196,6 +201,43 @@ describe('custom elements', () => {
 		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
 		await addUse(button, elementId)
 		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Default 5'))
+	})
+
+	test('its editor preview has text drawn for the room it shows, with or without a top bar', async () => {
+		// A custom element has no canvas, so the decoration is whatever the preview draws, not that of the buttons
+		app.registry.userconfig.setKey('buttons_decoration', ButtonGraphicsDecorationType.Border)
+
+		const text: SomeButtonGraphicsDrawElement = {
+			id: 'text',
+			usage: ButtonGraphicsElementUsage.Automatic,
+			enabled: true,
+			opacity: 1,
+			contentHash: '',
+			type: 'text',
+			x: 0,
+			y: 0,
+			width: 1,
+			height: 1,
+			rotation: 0,
+			text: 'Label',
+			fontsize: 20,
+			fontsizeAllowShrink: true,
+			font: 'companion-sans',
+			weight: 'normal',
+			styles: [],
+			color: 0xffffff,
+			outlineColor: 0,
+			halign: 'center',
+			valign: 'center',
+		}
+		const canvas = { width: 92, height: 92, paddingX: 10, paddingY: 10 }
+		const renderedAt = async (defaultDecoration: ResolvedButtonGraphicsDecoration) =>
+			(await app.registry.graphics.renderElementRaster([text], 'text', { ...canvas, defaultDecoration }))?.renderedAt
+				.bounds
+
+		// It fills the whole button, or what the top bar leaves of it
+		expect(await renderedAt(ButtonGraphicsDecorationType.None)).toEqual({ x: 10, y: 10, width: 72, height: 72 })
+		expect(await renderedAt(ButtonGraphicsDecorationType.TopBar)).toEqual({ x: 10, y: 24, width: 72, height: 58 })
 	})
 
 	test('renaming a connection renames its variables in the defaults of the inputs, and publishes them', async () => {

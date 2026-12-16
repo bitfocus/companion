@@ -27,7 +27,11 @@ The editor has three tabs: **Elements**, **Inputs** and **Uses**.
 
 This is the same editor as the **Style** tab of a button: a preview, the list of elements, and the properties of the selected one. You can use any element, including groups, the composite elements of your connections, and other custom elements.
 
-A custom element has no canvas. It is drawn inside the bounds that each button gives it, so the preview draws it without a top bar, and its positions and sizes are a percentage of those bounds. Use the aspect ratio picker under the preview to see how it looks in different shapes.
+A custom element has no canvas. It is drawn inside the bounds that each button gives it, and its positions and sizes are a percentage of those bounds. The preview shows it filling them. Use the aspect ratio picker under the preview to see how it looks in different shapes.
+
+To see the room it gets on a button with a top bar, turn on the top bar with the button beside the aspect ratios, and pick the shape of the button. The top bar is dimmed, as it isn't part of the custom element. This shows a use that fills the button. For a use given smaller bounds, pick the shape of those bounds instead.
+
+![The preview of a custom element, with the top bar of a button](images/custom-elements/preview-top-bar.png)
 
 The preview draws each input with its default value.
 

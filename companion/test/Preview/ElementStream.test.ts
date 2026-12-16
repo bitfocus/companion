@@ -19,7 +19,7 @@ import type {
 	SomeButtonGraphicsDrawElement,
 	SomeButtonGraphicsElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
-import { ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleModel.js'
+import { ButtonGraphicsDecorationType, ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleModel.js'
 import type { ControlCommonEvents } from '../../lib/Controls/ControlDependencies.js'
 import type { ControlsController } from '../../lib/Controls/Controller.js'
 import type { RenderClock } from '../../lib/Controls/RenderClock.js'
@@ -195,7 +195,13 @@ const CONTROL_ID = CreateBankControlId('control1')
 /** A control with elements but no entities, as a custom element is */
 const NO_ENTITIES_CONTROL_ID = CreateCustomElementControlId('element1')
 const CONTROL_LOCATION: ControlLocation = { pageNumber: 1, row: 0, column: 0 }
-const DEFAULT_CANVAS: ElementRasterCanvas = { width: 92, height: 92, paddingX: 10, paddingY: 10 }
+const DEFAULT_CANVAS: ElementRasterCanvas = {
+	width: 92,
+	height: 92,
+	paddingX: 10,
+	paddingY: 10,
+	defaultDecoration: ButtonGraphicsDecorationType.TopBar,
+}
 
 /**
  * A real PreviewElementStream, over mocked collaborators whose state each test can change.
@@ -1050,11 +1056,19 @@ describe('pruneRawElementsToTarget', () => {
 })
 
 describe('ElementRasterCanvasSchema', () => {
-	const valid = (canvas: Record<string, number>) => ElementRasterCanvasSchema.safeParse(canvas).success
+	const valid = (canvas: Record<string, number | string>) =>
+		ElementRasterCanvasSchema.safeParse({ defaultDecoration: ButtonGraphicsDecorationType.TopBar, ...canvas }).success
 
 	test('accepts a canvas with room for the button', () => {
 		expect(valid({ width: 92, height: 92, paddingX: 10, paddingY: 10 })).toBe(true)
 		expect(valid({ width: 3, height: 3, paddingX: 1, paddingY: 1 })).toBe(true)
+	})
+
+	test('accepts a decoration a button can be drawn with, but not one to follow the default', () => {
+		const canvas = { width: 92, height: 92, paddingX: 10, paddingY: 10 }
+		expect(valid({ ...canvas, defaultDecoration: ButtonGraphicsDecorationType.None })).toBe(true)
+		expect(valid({ ...canvas, defaultDecoration: ButtonGraphicsDecorationType.Border })).toBe(true)
+		expect(valid({ ...canvas, defaultDecoration: ButtonGraphicsDecorationType.FollowDefault })).toBe(false)
 	})
 
 	test('rejects padding that leaves no room for the button', () => {
@@ -1222,12 +1236,29 @@ describe('PreviewElementStream rasters', () => {
 		await sub.next()
 		expect(parseRaster((await sub.next()).element).canvas).toEqual(DEFAULT_CANVAS)
 
-		const small = { width: 50, height: 50, paddingX: 5, paddingY: 5 }
+		const small: ElementRasterCanvas = { ...DEFAULT_CANVAS, width: 50, height: 50, paddingX: 5, paddingY: 5 }
 		await harness.setCanvas(small)
 
 		// The next value is the raster for the new canvas, not an empty element
 		expect(parseRaster((await sub.next()).element).canvas).toEqual(small)
 		expect(harness.evaluationCount()).toBe(1)
+
+		await sub.cleanup()
+	})
+
+	it('re-renders for a canvas which differs only in the decoration it is drawn with', async () => {
+		const harness = createHarness([makeTextEl()])
+		const sub = await harness.watch('text1')
+		await sub.next()
+		await sub.next()
+
+		const withoutTopBar: ElementRasterCanvas = {
+			...DEFAULT_CANVAS,
+			defaultDecoration: ButtonGraphicsDecorationType.None,
+		}
+		await harness.setCanvas(withoutTopBar)
+
+		expect(parseRaster((await sub.next()).element).canvas).toEqual(withoutTopBar)
 
 		await sub.cleanup()
 	})

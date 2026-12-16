@@ -1,4 +1,5 @@
 import type { SomeButtonGraphicsDrawElement } from '../Model/StyleLayersModel.js'
+import type { ResolvedButtonGraphicsDecoration } from '../Model/StyleModel.js'
 
 /**
  * Element types the backend rasterises for the editor preview, sending it a `raster` element in their place, as
@@ -13,6 +14,11 @@ export interface ElementRasterCanvas {
 	height: number
 	paddingX: number
 	paddingY: number
+	/**
+	 * The decoration the preview draws a button whose canvas follows the default with, which sets the space left for
+	 * its elements
+	 */
+	defaultDecoration: ResolvedButtonGraphicsDecoration
 }
 
 /**
