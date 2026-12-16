@@ -19,8 +19,7 @@ import { ElementsList } from './ElementsList.js'
 import { PinnedPropertiesEditor } from './PinnedPropertiesEditor.js'
 import { LayeredButtonPreviewRenderer } from './Preview/LayeredButtonPreviewRenderer.js'
 import { LayeredStyleStore } from './StyleStore.js'
-// Also shown outside the button editor (eg for a custom element), so brings its own styles
-import '../EditButton.css'
+import './LayeredButtonEditorStyle.css'
 
 export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 	config,
