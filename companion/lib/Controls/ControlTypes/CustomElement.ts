@@ -304,7 +304,9 @@ export class ControlCustomElement
 			foundConnectionLabels,
 			foundVariables,
 			undefined
-		).visitDrawElements(this.#elements)
+		)
+			.visitDrawElements(this.#elements)
+			.visitInputFieldDefaults(this.buildingBlockInputs.fields)
 	}
 
 	/**
@@ -380,10 +382,13 @@ export class ControlCustomElement
 			undefined,
 			undefined
 		)
-		updater.visitDrawElements(this.#elements)
+		updater.visitDrawElements(this.#elements).visitInputFieldDefaults(this.buildingBlockInputs.fields)
 
 		// 'redraw' if needed and save changes
-		this.commitChange(updater.hasChanges())
+		const changed = updater.hasChanges()
+		this.commitChange(changed)
+		// The preview of every element is drawn with the defaults of the inputs, which may have changed
+		if (changed) this.#emitAllElementsChanged()
 	}
 
 	/**

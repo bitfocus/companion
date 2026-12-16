@@ -258,7 +258,9 @@ export class ControlCustomFeedback
 			foundConnectionLabels,
 			foundVariables,
 			undefined
-		).visitEntityInstances(this.entities.getAllEntities())
+		)
+			.visitEntityInstances(this.entities.getAllEntities())
+			.visitInputFieldDefaults(this.buildingBlockInputs.fields)
 	}
 
 	/**
@@ -332,6 +334,7 @@ export class ControlCustomFeedback
 		)
 			.visitEntityInstances(this.entities.getAllEntities())
 			.recheckChangedFeedbacks()
+			.visitInputFieldDefaults(this.buildingBlockInputs.fields)
 			.hasChanges()
 
 		// 'redraw' if needed and save changes

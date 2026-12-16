@@ -190,6 +190,30 @@ describe('custom elements', () => {
 		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Default 5'))
 	})
 
+	test('renaming a connection renames its variables in the defaults of the inputs, and publishes them', async () => {
+		const { controlId, elementId } = await createLabelCustomElement()
+		await app.trpc().controls.buildingBlockInputs.add({
+			controlId,
+			field: { type: 'expression', id: 'level', label: 'Level', default: '$(old:level) * 2' },
+		})
+
+		const customElement = app.registry.controls.getControl(controlId) as ControlCustomElement
+		customElement.renameVariables('old', 'new')
+
+		expect(customElement.buildingBlockInputs.fields.find((field) => field.id === 'level')).toMatchObject({
+			default: '$(new:level) * 2',
+		})
+		await vi.waitFor(() => {
+			const definition = app.registry.instance.definitions.getCompositeElementDefinition(
+				CUSTOM_CONNECTION_ID,
+				elementId
+			)
+			expect(definition?.options.find((option) => option.id === 'level')).toMatchObject({
+				default: '$(new:level) * 2',
+			})
+		})
+	})
+
 	test('its elements see only its inputs, not the variables of the button or any others', async () => {
 		const { controlId, elementId } = await createLabelCustomElement()
 		app.createCustomVariable('shared', 'Shared')

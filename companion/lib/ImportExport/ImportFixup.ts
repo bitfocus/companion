@@ -149,7 +149,9 @@ export function fixupCustomActionControl(
 		outputs: structuredClone(control.outputs),
 	}
 
-	referencesUpdater.visitEntityModels([...result.localVariables, ...result.actions])
+	referencesUpdater
+		.visitEntityModels([...result.localVariables, ...result.actions])
+		.visitInputFieldDefaults(result.inputs)
 
 	return result
 }
@@ -176,7 +178,9 @@ export function fixupCustomFeedbackControl(
 		),
 	}
 
-	referencesUpdater.visitEntityModels([...result.localVariables, ...result.feedbacks])
+	referencesUpdater
+		.visitEntityModels([...result.localVariables, ...result.feedbacks])
+		.visitInputFieldDefaults(result.inputs)
 
 	return result
 }
@@ -198,7 +202,7 @@ export function fixupCustomElementControl(
 		elements: structuredClone(withoutCanvases(control.elements || [])),
 	}
 
-	referencesUpdater.visitDrawElements(result.elements)
+	referencesUpdater.visitDrawElements(result.elements).visitInputFieldDefaults(result.inputs)
 
 	return result
 }
