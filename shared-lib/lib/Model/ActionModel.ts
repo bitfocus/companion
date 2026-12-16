@@ -51,10 +51,12 @@ export const DurationActionSetModelSchema = z.object({
 export type DurationActionSetModel = z.output<typeof DurationActionSetModelSchema>
 
 /** The actions run when the encoder is rotated in one direction */
-export const RotateActionSetModelSchema = z.object({
-	type: z.literal('rotate'),
-	actions: actionSetEntitiesSchema,
-})
+export const RotateActionSetModelSchema = z
+	.object({
+		type: z.literal('rotate'),
+		actions: actionSetEntitiesSchema,
+	})
+	.meta({ id: 'RotateActionSet' })
 export type RotateActionSetModel = z.output<typeof RotateActionSetModelSchema>
 
 export type SomeActionSetModel =

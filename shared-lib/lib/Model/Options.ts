@@ -49,13 +49,15 @@ export const ExpressionableOptionsObjectSchema: z.ZodType<ExpressionableOptionsO
 	ExpressionOrJsonValueSchema.optional()
 )
 
-export const CompanionColorPresetValueSchema = z.union([
-	z.string(),
-	z.object({
-		color: z.string(),
-		title: z.string(),
-	}),
-])
+export const CompanionColorPresetValueSchema = z
+	.union([
+		z.string(),
+		z.object({
+			color: z.string(),
+			title: z.string(),
+		}),
+	])
+	.meta({ id: 'ColorPreset' })
 export type CompanionColorPresetValue = z.infer<typeof CompanionColorPresetValueSchema>
 
 export enum CompanionFieldVariablesSupport {
@@ -67,27 +69,34 @@ export enum CompanionFieldVariablesSupport {
 	Basic = 'basic',
 }
 
-export const DropdownChoiceSchema: z.ZodType<DropdownChoice> = z.object({
-	id: z.union([z.string(), z.number()]),
-	label: z.string(),
-	disabled: z.boolean().optional(),
-})
+// The id DropdownChoice is taken, by the satellite protocol's schema
+export const DropdownChoiceSchema: z.ZodType<DropdownChoice> = z
+	.object({
+		id: z.union([z.string(), z.number()]),
+		label: z.string(),
+		disabled: z.boolean().optional(),
+	})
+	.meta({ id: 'InputFieldChoice' })
 
-export const IsVisibleUiFnSchema = z.object({
-	type: z.enum(['function', 'expression']),
-	fn: z.string(),
-	data: z.any().optional(),
-})
+export const IsVisibleUiFnSchema = z
+	.object({
+		type: z.enum(['function', 'expression']),
+		fn: z.string(),
+		data: z.any().optional(),
+	})
+	.meta({ id: 'IsVisibleUiFn' })
 export type IsVisibleUiFn = z.infer<typeof IsVisibleUiFnSchema>
 
-export const ContextVariableResolutionSchema = z.discriminatedUnion('type', [
-	z.object({ type: z.literal('localVariable'), locationFieldId: z.string(), nameFieldId: z.string() }),
-	z.object({ type: z.literal('pageVariable'), pageFieldId: z.string(), nameFieldId: z.string() }),
-	z.object({ type: z.literal('customVariable'), nameFieldId: z.string() }),
-])
+export const ContextVariableResolutionSchema = z
+	.discriminatedUnion('type', [
+		z.object({ type: z.literal('localVariable'), locationFieldId: z.string(), nameFieldId: z.string() }),
+		z.object({ type: z.literal('pageVariable'), pageFieldId: z.string(), nameFieldId: z.string() }),
+		z.object({ type: z.literal('customVariable'), nameFieldId: z.string() }),
+	])
+	.meta({ id: 'ContextVariableResolution' })
 export type ContextVariableResolution = z.infer<typeof ContextVariableResolutionSchema>
 
-const ControlIdKindSchema = z.enum(ALL_CONTROL_ID_KINDS)
+const ControlIdKindSchema = z.enum(ALL_CONTROL_ID_KINDS).meta({ id: 'ControlIdKind' })
 
 /**
  * The properties shared by every input field, except for `type`, `default` and `defaultForControlType`

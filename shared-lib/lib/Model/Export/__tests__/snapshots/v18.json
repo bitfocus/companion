@@ -29,25 +29,7 @@
 					}
 				},
 				"triggers": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV17Trigger"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18Triggers"
 				},
 				"customVariables": {
 					"type": "object",
@@ -425,26 +407,7 @@
 					}
 				},
 				"connections": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": {},
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV18Instance"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18InstancesSection"
 				},
 				"surfaces": {
 					"type": "object",
@@ -615,45 +578,10 @@
 					}
 				},
 				"surfaceInstances": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": {},
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV18Instance"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18InstancesSection"
 				},
 				"imageLibrary": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/ExportV17Image"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EmptyCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18ImageLibrary"
 				}
 			},
 			"required": [
@@ -682,48 +610,13 @@
 					"$ref": "#/$defs/ExportV18PageContent"
 				},
 				"connections": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": {},
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV18Instance"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18InstancesSection"
 				},
 				"oldPageNumber": {
 					"type": "number"
 				},
 				"imageLibrary": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/ExportV17Image"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EmptyCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18ImageLibrary"
 				}
 			},
 			"required": [
@@ -750,66 +643,13 @@
 					"const": "trigger_list"
 				},
 				"triggers": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV17Trigger"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18Triggers"
 				},
 				"connections": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": {},
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV18Instance"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18InstancesSection"
 				},
 				"imageLibrary": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/ExportV17Image"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EmptyCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18ImageLibrary"
 				}
 			},
 			"required": [
@@ -1549,40 +1389,10 @@
 							]
 						},
 						"rotate_left": {
-							"type": "object",
-							"properties": {
-								"type": {
-									"type": "string",
-									"const": "rotate"
-								},
-								"actions": {
-									"type": "array",
-									"items": {
-										"$ref": "#/$defs/EntityModel"
-									}
-								}
-							},
-							"required": [
-								"type"
-							]
+							"$ref": "#/$defs/RotateActionSet"
 						},
 						"rotate_right": {
-							"type": "object",
-							"properties": {
-								"type": {
-									"type": "string",
-									"const": "rotate"
-								},
-								"actions": {
-									"type": "array",
-									"items": {
-										"$ref": "#/$defs/EntityModel"
-									}
-								}
-							},
-							"required": [
-								"type"
-							]
+							"$ref": "#/$defs/RotateActionSet"
 						}
 					},
 					"additionalProperties": {
@@ -1622,6 +1432,24 @@
 					}
 				}
 			}
+		},
+		"RotateActionSet": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"const": "rotate"
+				},
+				"actions": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EntityModel"
+					}
+				}
+			},
+			"required": [
+				"type"
+			]
 		},
 		"LayeredButtonOptions": {
 			"type": "object",
@@ -2352,32 +2180,7 @@
 						"isExpression": false,
 						"value": "inside"
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string",
-									"enum": [
-										"inside",
-										"center",
-										"outside"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"$ref": "#/$defs/Expression"
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBorderPosition"
 				}
 			},
 			"required": [
@@ -2398,6 +2201,34 @@
 				"borderWidth",
 				"borderColor",
 				"borderPosition"
+			]
+		},
+		"ExpressionOrBorderPosition": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"type": "string",
+							"enum": [
+								"inside",
+								"center",
+								"outside"
+							]
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"value",
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
+				}
 			]
 		},
 		"ButtonGraphicsLineElement": {
@@ -2776,32 +2607,7 @@
 						"isExpression": false,
 						"value": "inside"
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string",
-									"enum": [
-										"inside",
-										"center",
-										"outside"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"$ref": "#/$defs/Expression"
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBorderPosition"
 				},
 				"borderOnlyArc": {
 					"default": {
@@ -3553,24 +3359,7 @@
 							"type": "string"
 						},
 						"isVisibleUi": {
-							"type": "object",
-							"properties": {
-								"type": {
-									"type": "string",
-									"enum": [
-										"function",
-										"expression"
-									]
-								},
-								"fn": {
-									"type": "string"
-								},
-								"data": {}
-							},
-							"required": [
-								"type",
-								"fn"
-							]
+							"$ref": "#/$defs/IsVisibleUiFn"
 						},
 						"width": {
 							"type": "number"
@@ -3585,79 +3374,12 @@
 							"type": "boolean"
 						},
 						"contextVariableResolution": {
-							"oneOf": [
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "localVariable"
-										},
-										"locationFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"locationFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "pageVariable"
-										},
-										"pageFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"pageFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "customVariable"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"nameFieldId"
-									]
-								}
-							]
+							"$ref": "#/$defs/ContextVariableResolution"
 						},
 						"disabledForControlTypes": {
 							"type": "array",
 							"items": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							}
 						},
 						"type": {
@@ -3670,17 +3392,7 @@
 						"defaultForControlType": {
 							"type": "object",
 							"propertyNames": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							},
 							"additionalProperties": {
 								"type": "string"
@@ -3738,24 +3450,7 @@
 							"type": "string"
 						},
 						"isVisibleUi": {
-							"type": "object",
-							"properties": {
-								"type": {
-									"type": "string",
-									"enum": [
-										"function",
-										"expression"
-									]
-								},
-								"fn": {
-									"type": "string"
-								},
-								"data": {}
-							},
-							"required": [
-								"type",
-								"fn"
-							]
+							"$ref": "#/$defs/IsVisibleUiFn"
 						},
 						"width": {
 							"type": "number"
@@ -3770,79 +3465,12 @@
 							"type": "boolean"
 						},
 						"contextVariableResolution": {
-							"oneOf": [
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "localVariable"
-										},
-										"locationFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"locationFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "pageVariable"
-										},
-										"pageFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"pageFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "customVariable"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"nameFieldId"
-									]
-								}
-							]
+							"$ref": "#/$defs/ContextVariableResolution"
 						},
 						"disabledForControlTypes": {
 							"type": "array",
 							"items": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							}
 						},
 						"type": {
@@ -3858,17 +3486,7 @@
 						"defaultForControlType": {
 							"type": "object",
 							"propertyNames": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							},
 							"additionalProperties": {
 								"type": [
@@ -3880,25 +3498,7 @@
 						"choices": {
 							"type": "array",
 							"items": {
-								"type": "object",
-								"properties": {
-									"id": {
-										"type": [
-											"string",
-											"number"
-										]
-									},
-									"label": {
-										"type": "string"
-									},
-									"disabled": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"id",
-									"label"
-								]
+								"$ref": "#/$defs/InputFieldChoice"
 							}
 						},
 						"allowCustom": {
@@ -3935,24 +3535,7 @@
 							"type": "string"
 						},
 						"isVisibleUi": {
-							"type": "object",
-							"properties": {
-								"type": {
-									"type": "string",
-									"enum": [
-										"function",
-										"expression"
-									]
-								},
-								"fn": {
-									"type": "string"
-								},
-								"data": {}
-							},
-							"required": [
-								"type",
-								"fn"
-							]
+							"$ref": "#/$defs/IsVisibleUiFn"
 						},
 						"width": {
 							"type": "number"
@@ -3967,79 +3550,12 @@
 							"type": "boolean"
 						},
 						"contextVariableResolution": {
-							"oneOf": [
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "localVariable"
-										},
-										"locationFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"locationFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "pageVariable"
-										},
-										"pageFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"pageFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "customVariable"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"nameFieldId"
-									]
-								}
-							]
+							"$ref": "#/$defs/ContextVariableResolution"
 						},
 						"disabledForControlTypes": {
 							"type": "array",
 							"items": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							}
 						},
 						"type": {
@@ -4058,17 +3574,7 @@
 						"defaultForControlType": {
 							"type": "object",
 							"propertyNames": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							},
 							"additionalProperties": {
 								"type": "array",
@@ -4083,25 +3589,7 @@
 						"choices": {
 							"type": "array",
 							"items": {
-								"type": "object",
-								"properties": {
-									"id": {
-										"type": [
-											"string",
-											"number"
-										]
-									},
-									"label": {
-										"type": "string"
-									},
-									"disabled": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"id",
-									"label"
-								]
+								"$ref": "#/$defs/InputFieldChoice"
 							}
 						},
 						"minSelection": {
@@ -4147,24 +3635,7 @@
 							"type": "string"
 						},
 						"isVisibleUi": {
-							"type": "object",
-							"properties": {
-								"type": {
-									"type": "string",
-									"enum": [
-										"function",
-										"expression"
-									]
-								},
-								"fn": {
-									"type": "string"
-								},
-								"data": {}
-							},
-							"required": [
-								"type",
-								"fn"
-							]
+							"$ref": "#/$defs/IsVisibleUiFn"
 						},
 						"width": {
 							"type": "number"
@@ -4179,79 +3650,12 @@
 							"type": "boolean"
 						},
 						"contextVariableResolution": {
-							"oneOf": [
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "localVariable"
-										},
-										"locationFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"locationFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "pageVariable"
-										},
-										"pageFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"pageFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "customVariable"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"nameFieldId"
-									]
-								}
-							]
+							"$ref": "#/$defs/ContextVariableResolution"
 						},
 						"disabledForControlTypes": {
 							"type": "array",
 							"items": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							}
 						},
 						"type": {
@@ -4267,17 +3671,7 @@
 						"defaultForControlType": {
 							"type": "object",
 							"propertyNames": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							},
 							"additionalProperties": {
 								"type": [
@@ -4342,24 +3736,7 @@
 							"type": "string"
 						},
 						"isVisibleUi": {
-							"type": "object",
-							"properties": {
-								"type": {
-									"type": "string",
-									"enum": [
-										"function",
-										"expression"
-									]
-								},
-								"fn": {
-									"type": "string"
-								},
-								"data": {}
-							},
-							"required": [
-								"type",
-								"fn"
-							]
+							"$ref": "#/$defs/IsVisibleUiFn"
 						},
 						"width": {
 							"type": "number"
@@ -4374,79 +3751,12 @@
 							"type": "boolean"
 						},
 						"contextVariableResolution": {
-							"oneOf": [
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "localVariable"
-										},
-										"locationFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"locationFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "pageVariable"
-										},
-										"pageFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"pageFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "customVariable"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"nameFieldId"
-									]
-								}
-							]
+							"$ref": "#/$defs/ContextVariableResolution"
 						},
 						"disabledForControlTypes": {
 							"type": "array",
 							"items": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							}
 						},
 						"type": {
@@ -4459,17 +3769,7 @@
 						"defaultForControlType": {
 							"type": "object",
 							"propertyNames": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							},
 							"additionalProperties": {
 								"type": "boolean"
@@ -4505,24 +3805,7 @@
 							"type": "string"
 						},
 						"isVisibleUi": {
-							"type": "object",
-							"properties": {
-								"type": {
-									"type": "string",
-									"enum": [
-										"function",
-										"expression"
-									]
-								},
-								"fn": {
-									"type": "string"
-								},
-								"data": {}
-							},
-							"required": [
-								"type",
-								"fn"
-							]
+							"$ref": "#/$defs/IsVisibleUiFn"
 						},
 						"width": {
 							"type": "number"
@@ -4537,79 +3820,12 @@
 							"type": "boolean"
 						},
 						"contextVariableResolution": {
-							"oneOf": [
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "localVariable"
-										},
-										"locationFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"locationFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "pageVariable"
-										},
-										"pageFieldId": {
-											"type": "string"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"pageFieldId",
-										"nameFieldId"
-									]
-								},
-								{
-									"type": "object",
-									"properties": {
-										"type": {
-											"type": "string",
-											"const": "customVariable"
-										},
-										"nameFieldId": {
-											"type": "string"
-										}
-									},
-									"required": [
-										"type",
-										"nameFieldId"
-									]
-								}
-							]
+							"$ref": "#/$defs/ContextVariableResolution"
 						},
 						"disabledForControlTypes": {
 							"type": "array",
 							"items": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							}
 						},
 						"type": {
@@ -4625,17 +3841,7 @@
 						"defaultForControlType": {
 							"type": "object",
 							"propertyNames": {
-								"type": "string",
-								"enum": [
-									"bank",
-									"trigger",
-									"expression-variable",
-									"custom-action",
-									"custom-feedback",
-									"custom-element",
-									"page",
-									"preset"
-								]
+								"$ref": "#/$defs/ControlIdKind"
 							},
 							"additionalProperties": {
 								"type": [
@@ -4657,26 +3863,7 @@
 						"presetColors": {
 							"type": "array",
 							"items": {
-								"anyOf": [
-									{
-										"type": "string"
-									},
-									{
-										"type": "object",
-										"properties": {
-											"color": {
-												"type": "string"
-											},
-											"title": {
-												"type": "string"
-											}
-										},
-										"required": [
-											"color",
-											"title"
-										]
-									}
-								]
+								"$ref": "#/$defs/ColorPreset"
 							}
 						}
 					},
@@ -4690,6 +3877,163 @@
 					]
 				}
 			]
+		},
+		"IsVisibleUiFn": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"enum": [
+						"function",
+						"expression"
+					]
+				},
+				"fn": {
+					"type": "string"
+				},
+				"data": {}
+			},
+			"required": [
+				"type",
+				"fn"
+			]
+		},
+		"ContextVariableResolution": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string",
+							"const": "localVariable"
+						},
+						"locationFieldId": {
+							"type": "string"
+						},
+						"nameFieldId": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"type",
+						"locationFieldId",
+						"nameFieldId"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string",
+							"const": "pageVariable"
+						},
+						"pageFieldId": {
+							"type": "string"
+						},
+						"nameFieldId": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"type",
+						"pageFieldId",
+						"nameFieldId"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string",
+							"const": "customVariable"
+						},
+						"nameFieldId": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"type",
+						"nameFieldId"
+					]
+				}
+			]
+		},
+		"ControlIdKind": {
+			"type": "string",
+			"enum": [
+				"bank",
+				"trigger",
+				"expression-variable",
+				"custom-action",
+				"custom-feedback",
+				"custom-element",
+				"page",
+				"preset"
+			]
+		},
+		"InputFieldChoice": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": [
+						"string",
+						"number"
+					]
+				},
+				"label": {
+					"type": "string"
+				},
+				"disabled": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"id",
+				"label"
+			]
+		},
+		"ColorPreset": {
+			"anyOf": [
+				{
+					"type": "string"
+				},
+				{
+					"type": "object",
+					"properties": {
+						"color": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"color",
+						"title"
+					]
+				}
+			]
+		},
+		"ExportV18Triggers": {
+			"type": "object",
+			"properties": {
+				"items": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"$ref": "#/$defs/ExportV17Trigger"
+					}
+				},
+				"collections": {
+					"default": [],
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EnabledCollection"
+					}
+				}
+			}
 		},
 		"ExportV17Trigger": {
 			"type": "object",
@@ -5022,25 +4366,7 @@
 						"choices": {
 							"type": "array",
 							"items": {
-								"type": "object",
-								"properties": {
-									"id": {
-										"type": [
-											"string",
-											"number"
-										]
-									},
-									"label": {
-										"type": "string"
-									},
-									"disabled": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"id",
-									"label"
-								]
+								"$ref": "#/$defs/InputFieldChoice"
 							}
 						},
 						"allowCustom": {
@@ -5089,25 +4415,7 @@
 						"choices": {
 							"type": "array",
 							"items": {
-								"type": "object",
-								"properties": {
-									"id": {
-										"type": [
-											"string",
-											"number"
-										]
-									},
-									"label": {
-										"type": "string"
-									},
-									"disabled": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"id",
-									"label"
-								]
+								"$ref": "#/$defs/InputFieldChoice"
 							}
 						},
 						"minSelection": {
@@ -5165,26 +4473,7 @@
 						"presetColors": {
 							"type": "array",
 							"items": {
-								"anyOf": [
-									{
-										"type": "string"
-									},
-									{
-										"type": "object",
-										"properties": {
-											"color": {
-												"type": "string"
-											},
-											"title": {
-												"type": "string"
-											}
-										},
-										"required": [
-											"color",
-											"title"
-										]
-									}
-								]
+								"$ref": "#/$defs/ColorPreset"
 							}
 						}
 					},
@@ -5259,6 +4548,28 @@
 					]
 				}
 			]
+		},
+		"ExportV18InstancesSection": {
+			"type": "object",
+			"properties": {
+				"items": {
+					"default": {},
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"$ref": "#/$defs/ExportV18Instance"
+					}
+				},
+				"collections": {
+					"default": [],
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EnabledCollection"
+					}
+				}
+			}
 		},
 		"ExportV18Instance": {
 			"oneOf": [
@@ -5818,6 +5129,25 @@
 			],
 			"description": "How a control is drawn.",
 			"title": "SurfaceControlShape"
+		},
+		"ExportV18ImageLibrary": {
+			"type": "object",
+			"properties": {
+				"items": {
+					"default": [],
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ExportV17Image"
+					}
+				},
+				"collections": {
+					"default": [],
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EmptyCollection"
+					}
+				}
+			}
 		},
 		"ExportV17Image": {
 			"type": "object",

@@ -63,15 +63,16 @@ const ExportV18InstancesSchema = z.record(z.string(), ExportV18InstanceSchema)
 const ExportV18TriggersSchema = exportV18Section(
 	z.record(z.string(), ExportV17TriggerContentSchema).default(() => ({})),
 	ExportV17EnabledCollectionsSchema.default(() => [])
-)
-const ExportV18ConnectionsSchema = exportV18Section(
+).meta({ id: 'ExportV18Triggers' })
+/** The connections, or the surface instances */
+const ExportV18InstancesSectionSchema = exportV18Section(
 	ExportV18InstancesSchema.default(() => ({})),
 	ExportV17EnabledCollectionsSchema.default(() => [])
-)
+).meta({ id: 'ExportV18InstancesSection' })
 const ExportV18ImageLibrarySchema = exportV18Section(
 	ExportV17ImageLibrarySchema.default(() => []),
 	ExportV17EmptyCollectionsSchema.default(() => [])
-)
+).meta({ id: 'ExportV18ImageLibrary' })
 
 /** A control on a page */
 const ExportV18ControlSchema = SomeButtonModelSchema
@@ -114,14 +115,11 @@ export const ExportV18FullSchema = z.object({
 		z.record(z.string(), CustomElementModelSchema).default(() => ({})),
 		ExportV17EmptyCollectionsSchema.default(() => [])
 	).optional(),
-	connections: ExportV18ConnectionsSchema.optional(),
+	connections: ExportV18InstancesSectionSchema.optional(),
 	surfaces: z.record(z.string(), ExportV17SurfaceSchema).optional(),
 	surfaceGroups: z.record(z.string(), ExportV17SurfaceGroupConfigSchema).optional(),
 	remoteSurfaces: z.record(z.string(), ExportV17RemoteSurfaceSchema).optional(),
-	surfaceInstances: exportV18Section(
-		ExportV18InstancesSchema.default(() => ({})),
-		ExportV17EnabledCollectionsSchema.default(() => [])
-	).optional(),
+	surfaceInstances: ExportV18InstancesSectionSchema.optional(),
 	imageLibrary: ExportV18ImageLibrarySchema.optional(),
 })
 
@@ -129,7 +127,7 @@ export const ExportV18PageModelSchema = z.object({
 	...exportV18Base,
 	type: z.literal('page'),
 	page: ExportV18PageContentSchema,
-	connections: ExportV18ConnectionsSchema.optional(),
+	connections: ExportV18InstancesSectionSchema.optional(),
 	/** The number of the page it was exported from */
 	oldPageNumber: z.number().optional(),
 	imageLibrary: ExportV18ImageLibrarySchema.optional(),
@@ -139,7 +137,7 @@ export const ExportV18TriggersListSchema = z.object({
 	...exportV18Base,
 	type: z.literal('trigger_list'),
 	triggers: ExportV18TriggersSchema.default(() => ({ items: {}, collections: [] })),
-	connections: ExportV18ConnectionsSchema.optional(),
+	connections: ExportV18InstancesSectionSchema.optional(),
 	imageLibrary: ExportV18ImageLibrarySchema.optional(),
 })
 

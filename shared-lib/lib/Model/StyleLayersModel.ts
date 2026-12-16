@@ -210,6 +210,9 @@ const ExpressionOrVerticalAlignmentSchema = createExpressionOrValueSchema(z.lite
 const ExpressionOrTextStylesSchema = createExpressionOrValueSchema(
 	z.array(z.literal(['italic', 'underline', 'strikethrough']))
 ).meta({ id: 'ExpressionOrTextStyles' })
+const ExpressionOrBorderPositionSchema = createExpressionOrValueSchema(z.literal(['inside', 'center', 'outside'])).meta(
+	{ id: 'ExpressionOrBorderPosition' }
+)
 
 export const ButtonGraphicsElementBaseSchema = z.object({
 	id: z.string(),
@@ -235,7 +238,7 @@ export type ButtonGraphicsBounds = z.output<typeof ButtonGraphicsBoundsSchema>
 export const ButtonGraphicsBorderSchema = z.object({
 	borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 	borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
-	borderPosition: createExpressionOrValueSchema(z.literal(['inside', 'center', 'outside'])).catch(() => ({
+	borderPosition: ExpressionOrBorderPositionSchema.catch(() => ({
 		isExpression: false as const,
 		value: 'inside' as const,
 	})),
@@ -354,7 +357,7 @@ const buttonGraphicsBoxElementObjectSchema = z
 		cornerRadius: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 		borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 		borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
-		borderPosition: createExpressionOrValueSchema(z.literal(['inside', 'center', 'outside'])).catch(() => ({
+		borderPosition: ExpressionOrBorderPositionSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'inside' as const,
 		})),
@@ -445,7 +448,7 @@ const buttonGraphicsCircleElementObjectSchema = z
 		drawSlice: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
 		borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 		borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
-		borderPosition: createExpressionOrValueSchema(z.literal(['inside', 'center', 'outside'])).catch(() => ({
+		borderPosition: ExpressionOrBorderPositionSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'inside' as const,
 		})),
