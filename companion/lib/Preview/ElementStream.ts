@@ -443,7 +443,7 @@ export class PreviewElementStream {
 		const control = this.#controlsController.getControl(controlId)
 		if (!control || !control.supportsLayeredStyle) return emptyResult
 
-		const elementDef = control.layeredStyleGetElementById(elementId)
+		const elementDef = control.elementTree?.getElementById(elementId)
 		if (!elementDef) return emptyResult
 
 		// A control without entities (eg a custom element) has no feedbacks to override its elements

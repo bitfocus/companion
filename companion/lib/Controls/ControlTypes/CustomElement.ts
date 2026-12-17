@@ -1,4 +1,3 @@
-import type { JsonValue } from 'type-fest'
 import type z from 'zod'
 import { isCustomConnectionId } from '@companion-app/shared/ConnectionId.js'
 import type { CustomElementControlId } from '@companion-app/shared/ControlId.js'
@@ -11,7 +10,6 @@ import {
 	type CustomElementModel,
 	type CustomElementOptions,
 } from '@companion-app/shared/Model/CustomElementModel.js'
-import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
 import {
 	ButtonGraphicsElementUsage,
@@ -104,7 +102,7 @@ export class ControlCustomElement
 	 */
 	#useAnalysis: { analysis: NestedCallAnalysis; problem: string | null } | null = null
 
-	readonly #tree: ElementTreeEditor
+	readonly elementTree: ElementTreeEditor
 
 	readonly buildingBlockInputs: BuildingBlockInputs
 
@@ -145,7 +143,7 @@ export class ControlCustomElement
 		}
 
 		const self = this
-		this.#tree = new ElementTreeEditor({
+		this.elementTree = new ElementTreeEditor({
 			get elements() {
 				return self.#elements
 			},
@@ -209,49 +207,9 @@ export class ControlCustomElement
 		visit(this.#elements)
 	}
 
-	layeredStyleAddElement(type: string, afterElementId: string | null): string {
-		return this.#tree.addElement(type, afterElementId)
-	}
-
-	layeredStyleRemoveElement(id: string): boolean {
-		return this.#tree.removeElement(id)
-	}
-
-	layeredStyleDuplicateElement(id: string): string | false {
-		return this.#tree.duplicateElement(id)
-	}
-
-	layeredStyleMoveElement(id: string, parentElementId: string | null, newIndex: number): boolean {
-		return this.#tree.moveElement(id, parentElementId, newIndex)
-	}
-
-	layeredStyleSetElementName(id: string, name: string): boolean {
-		return this.#tree.setElementName(id, name)
-	}
-
-	layeredStyleSetElementUsage(id: string, usage: ButtonGraphicsElementUsage): boolean {
-		return this.#tree.setElementUsage(id, usage)
-	}
-
-	layeredStyleSetElementPropertyPinned(id: string, property: string, pinned: boolean): boolean {
-		return this.#tree.setElementPropertyPinned(id, property, pinned)
-	}
-
-	layeredStyleUpdateOption(id: string, key: string, value: ExpressionOrValue<JsonValue | undefined>): boolean {
-		return this.#tree.updateOption(id, key, value)
-	}
-
-	layeredStyleUpdateOptions(id: string, values: Record<string, ExpressionOrValue<JsonValue | undefined>>): boolean {
-		return this.#tree.updateOptions(id, values)
-	}
-
 	layeredStyleUpdateFromLegacyProperties(_diff: Partial<ButtonStyleProperties>): boolean {
 		// The legacy properties are those of a button
 		return false
-	}
-
-	layeredStyleGetElementById(id: string): SomeButtonGraphicsElement | undefined {
-		return this.#tree.getElementById(id)
 	}
 
 	layeredStyleGetElements(): readonly SomeButtonGraphicsElement[] {
@@ -276,7 +234,7 @@ export class ControlCustomElement
 		toKey: CompositeElementOptionKey | null
 	): boolean {
 		// A custom element has no feedbacks, so nothing overrides the options of the uses in it
-		return this.#tree.renameCompositeOption(connectionId, elementId, fromKey, toKey).size > 0
+		return this.elementTree.renameCompositeOption(connectionId, elementId, fromKey, toKey).size > 0
 	}
 
 	layeredStyleIsolatedVariableValues(): ResolvedCompositeElementOptions {

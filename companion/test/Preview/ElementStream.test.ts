@@ -224,7 +224,7 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 	const control = {
 		supportsLayeredStyle: true,
 		supportsEntities: true,
-		layeredStyleGetElementById: (id: string) => findElement(state.elements, id),
+		elementTree: { getElementById: (id: string) => findElement(state.elements, id) },
 		layeredStyleGetElements: () => state.elements,
 		entities: { getFeedbackStyleOverrides: () => state.feedbackOverrides },
 		drawing: { resolveDefaultNoTopBar: () => false },
@@ -235,7 +235,7 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 	const noEntitiesControl = {
 		supportsLayeredStyle: true,
 		supportsEntities: false,
-		layeredStyleGetElementById: (id: string) => findElement(state.elements, id),
+		elementTree: { getElementById: (id: string) => findElement(state.elements, id) },
 		layeredStyleGetElements: () => state.elements,
 		drawing: null,
 		// The default of its input is worked out from a variable, as `$(custom:label)` would be

@@ -4,7 +4,6 @@ import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { SomeButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
 import type { SomeControlRuntimeProps } from '@companion-app/shared/Model/Controls.js'
 import type { EventInstance } from '@companion-app/shared/Model/EventModel.js'
-import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
 import type {
 	ButtonGraphicsElementUsage,
@@ -15,6 +14,7 @@ import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import type { ResolvedCompositeElementOptions } from '../Graphics/ConvertGraphicsElements.js'
 import type { BuildingBlockInputs } from './BuildingBlocks/BuildingBlockInputs.js'
 import type { ControlBase, SomeControlJson } from './ControlBase.js'
+import type { ElementTreeEditor } from './ControlTypes/Button/ElementTreeEditor.js'
 import type { SomeStepManager } from './Entities/ControlActionSetAndStepsManager.js'
 import type { SomeEntityPool } from './Entities/EntityListPoolEditingMixin.js'
 
@@ -41,77 +41,10 @@ export interface ControlWithLayeredStyle extends ControlBase<SomeControlId, Some
 	readonly supportsLayeredStyle: true
 
 	/**
-	 * Add an element to the layered style
-	 * @param type Element type to add
-	 * @param index Index to insert the element at, or null to append
+	 * The editor of the tree of elements, or null if they can't be edited (eg those of a preset, which are drawn from
+	 * its definition)
 	 */
-	layeredStyleAddElement(type: string, afterElementId: string | null): string
-
-	/**
-	 * Remove an element from the layered style
-	 * @param id Element id to remove
-	 * @returns true if the element was removed
-	 */
-	layeredStyleRemoveElement(id: string): boolean
-
-	/**
-	 * Duplicate an element in the layered style, inserting the copy immediately after the original
-	 * @param id Element id to duplicate
-	 * @returns the new element's id, or false if not possible
-	 */
-	layeredStyleDuplicateElement(id: string): string | false
-
-	/**
-	 * Move an element in the layered style
-	 * @param id Element id to move
-	 * @param parentElementId Parent element id to move the element to
-	 * @param newIndex New index of the element
-	 * @returns true if the element was moved
-	 */
-	layeredStyleMoveElement(id: string, parentElementId: string | null, newIndex: number): boolean
-
-	/**
-	 * Update the name of an element in the layered style
-	 * @param id Element id to update
-	 * @param name New name for the element
-	 * @returns true if the element was updated
-	 */
-	layeredStyleSetElementName(id: string, name: string): boolean
-
-	/**
-	 * Update the usage of an element in the layered style
-	 * @param id Element id to update
-	 * @param usage New usage for the element
-	 * @returns true if the element was updated
-	 */
-	layeredStyleSetElementUsage(id: string, name: ButtonGraphicsElementUsage): boolean
-
-	/**
-	 * Pin or unpin a property of an element in the layered style, controlling whether it appears in the
-	 * button's pinned view
-	 * @param id Element id to update
-	 * @param property Property id to pin or unpin
-	 * @param pinned Whether the property should be pinned
-	 * @returns true if the element was updated
-	 */
-	layeredStyleSetElementPropertyPinned(id: string, property: string, pinned: boolean): boolean
-
-	/**
-	 * Update an option on an element from the layered style
-	 * @param id Element id to update
-	 * @param key Option key to update
-	 * @param value New ExpressionOrValue for the option
-	 * @returns true if any changes were made
-	 */
-	layeredStyleUpdateOption(id: string, key: string, value: ExpressionOrValue<JsonValue | undefined>): boolean
-
-	/**
-	 * Update several options on an element from the layered style, as a single commit
-	 * @param id Element id to update
-	 * @param values New ExpressionOrValue for each option key
-	 * @returns true if any changes were made
-	 */
-	layeredStyleUpdateOptions(id: string, values: Record<string, ExpressionOrValue<JsonValue | undefined>>): boolean
+	readonly elementTree: ElementTreeEditor | null
 
 	/**
 	 * Update the style from legacy properties
@@ -120,13 +53,6 @@ export interface ControlWithLayeredStyle extends ControlBase<SomeControlId, Some
 	 * @returns true if any changes were made
 	 */
 	layeredStyleUpdateFromLegacyProperties(diff: Partial<ButtonStyleProperties>): boolean
-
-	/**
-	 * Get an element from the layered style by ID
-	 * @param id Element ID to find
-	 * @returns The element if found, undefined otherwise
-	 */
-	layeredStyleGetElementById(id: string): SomeButtonGraphicsElement | undefined
 
 	/**
 	 * Get every element of the layered style, as a tree

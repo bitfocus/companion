@@ -1,4 +1,3 @@
-import type { JsonValue } from 'type-fest'
 import { CreatePresetControlId, type PresetControlId } from '@companion-app/shared/ControlId.js'
 import {
 	LayeredButtonOptionsSchema,
@@ -7,7 +6,6 @@ import {
 	type NormalButtonRuntimeProps,
 	type PresetButtonModel,
 } from '@companion-app/shared/Model/ButtonModel.js'
-import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
 import {
 	ButtonGraphicsElementUsage,
@@ -70,6 +68,8 @@ export class ControlButtonPreset
 	readonly supportsConvert = false
 
 	readonly entities: ControlEntityListPoolButton
+	// Drawn from its definition, so its elements can't be edited
+	readonly elementTree = null
 
 	readonly #drawing: LayeredButtonDrawer
 	override get drawing(): LayeredButtonDrawer {
@@ -278,63 +278,27 @@ export class ControlButtonPreset
 	/**
 	 * Add an element to the layered style
 	 */
-	layeredStyleAddElement(_type: string, _afterElementId: string | null): string {
-		throw new Error('ControlButtonPreset does not support mutations')
-	}
-
 	/**
 	 * Remove an element from the layered style
 	 */
-	layeredStyleRemoveElement(_id: string): boolean {
-		throw new Error('ControlButtonPreset does not support mutations')
-	}
-
-	layeredStyleDuplicateElement(_id: string): string | false {
-		throw new Error('ControlButtonPreset does not support mutations')
-	}
-
 	/**
 	 * Move an element in the layered style
 	 */
-	layeredStyleMoveElement(_id: string, _parentElementId: string | null, _newIndex: number): boolean {
-		throw new Error('ControlButtonPreset does not support mutations')
-	}
-
 	/**
 	 * Update the name of an element in the layered style
 	 */
-	layeredStyleSetElementName(_id: string, _name: string): boolean {
-		throw new Error('ControlButtonPreset does not support mutations')
-	}
-
 	/**
 	 * Update the usage of an element in the layered style
 	 */
-	layeredStyleSetElementUsage(_id: string, _name: ButtonGraphicsElementUsage): boolean {
-		throw new Error('ControlButtonPreset does not support mutations')
-	}
-
 	/**
 	 * Pin or unpin a property of an element in the layered style
 	 */
-	layeredStyleSetElementPropertyPinned(_id: string, _property: string, _pinned: boolean): boolean {
-		throw new Error('ControlButtonPreset does not support mutations')
-	}
-
 	/**
 	 * Update an option on an element from the layered style
 	 */
-	layeredStyleUpdateOption(_id: string, _key: string, _value: ExpressionOrValue<JsonValue | undefined>): boolean {
-		throw new Error('ControlButtonPreset does not support mutations')
-	}
-
 	/**
 	 * Update several options on an element from the layered style
 	 */
-	layeredStyleUpdateOptions(_id: string, _values: Record<string, ExpressionOrValue<JsonValue | undefined>>): boolean {
-		throw new Error('ControlButtonPreset does not support mutations')
-	}
-
 	/**
 	 * Update the style from legacy properties
 	 */
@@ -345,11 +309,6 @@ export class ControlButtonPreset
 	/**
 	 * Get an element from the layered style by ID
 	 */
-	layeredStyleGetElementById(_id: string): SomeButtonGraphicsElement | undefined {
-		// Streaming elements is not supported
-		return undefined
-	}
-
 	layeredStyleGetElements(): readonly SomeButtonGraphicsElement[] {
 		// Streaming elements is not supported
 		return []

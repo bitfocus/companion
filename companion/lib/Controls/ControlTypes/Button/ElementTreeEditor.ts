@@ -95,6 +95,12 @@ export class ElementTreeEditor {
 		return newElement
 	}
 
+	/**
+	 * Add an element
+	 * @param type The type of element to add
+	 * @param afterElementId Insert it immediately above this element, or null to add it at the top
+	 * @returns The id of the new element
+	 */
 	addElement(type: string, afterElementId: string | null): string {
 		const newElement = this.#createElement(type)
 
@@ -114,6 +120,10 @@ export class ElementTreeEditor {
 		return newElement.id
 	}
 
+	/**
+	 * Remove an element
+	 * @returns true if the element was removed
+	 */
 	removeElement(id: string): boolean {
 		const currentElementLocation = this.findElement(id)
 		if (!currentElementLocation) return false
@@ -132,6 +142,10 @@ export class ElementTreeEditor {
 		return true
 	}
 
+	/**
+	 * Duplicate an element, inserting the copy immediately after the original
+	 * @returns The id of the copy, or false if not possible
+	 */
 	duplicateElement(id: string): string | false {
 		const currentElementLocation = this.findElement(id)
 		if (!currentElementLocation) return false
@@ -152,6 +166,10 @@ export class ElementTreeEditor {
 		return clone.id
 	}
 
+	/**
+	 * Rename an element
+	 * @returns true if the element was updated
+	 */
 	setElementName(id: string, name: string): boolean {
 		const currentElementLocation = this.findElement(id)
 		if (!currentElementLocation) return false
@@ -163,6 +181,10 @@ export class ElementTreeEditor {
 		return true
 	}
 
+	/**
+	 * Change what an element is used for, by the legacy properties of a button
+	 * @returns true if the element was updated
+	 */
 	setElementUsage(id: string, usage: ButtonGraphicsElementUsage): boolean {
 		const currentElementLocation = this.findElement(id)
 		if (!currentElementLocation) return false
@@ -202,10 +224,20 @@ export class ElementTreeEditor {
 		return true
 	}
 
+	/**
+	 * Find an element anywhere in the tree
+	 * @returns The element, or undefined if there is none with that id
+	 */
 	getElementById(id: string): SomeButtonGraphicsElement | undefined {
 		return this.findElement(id)?.element
 	}
 
+	/**
+	 * Move an element
+	 * @param parentElementId The group to move it into, or null for the top level
+	 * @param newIndex Its index within its new parent
+	 * @returns true if the element was moved
+	 */
 	moveElement(id: string, parentElementId: string | null, newIndex: number): boolean {
 		const currentElementLocation = this.findElement(id)
 		if (!currentElementLocation) return false
@@ -257,6 +289,10 @@ export class ElementTreeEditor {
 		)
 	}
 
+	/**
+	 * Change an option of an element
+	 * @returns true if any changes were made
+	 */
 	updateOption(id: string, key: string, newVal: ExpressionOrValue<JsonValue | undefined>): boolean {
 		return this.updateOptions(id, { [key]: newVal })
 	}
