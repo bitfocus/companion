@@ -86,13 +86,46 @@ export function planGridTransfer(
 	// Resolve the plan in terms of what ends up at each location
 	const placementByKey = new Map<string, GridPlacement>()
 
-	for (const { fromLocation, toLocation } of carryingPairs) {
-		const fromControlId = occupantBefore.get(formatLocation(fromLocation)) ?? null
+	if (operation === 'swap') {
+		const pairsBySource = new Map(carryingPairs.map((pair) => [formatLocation(pair.fromLocation), pair]))
+		const destinationKeys = new Set(carryingPairs.map((pair) => formatLocation(pair.toLocation)))
 
-		switch (operation) {
-			// Both of these only ever see a source with something in it - an empty one was filtered out
-			// above - so there is no case here that empties a destination
-			case 'copy':
+		for (const { fromLocation, toLocation } of carryingPairs) {
+			const fromControlId = occupantBefore.get(formatLocation(fromLocation)) ?? null
+			placementByKey.set(
+				formatLocation(toLocation),
+				fromControlId
+					? { location: toLocation, kind: 'existing', controlId: fromControlId }
+					: { location: toLocation, kind: 'empty' }
+			)
+		}
+
+		// A closed cycle already places every touched cell. Close each open path by moving its
+		// terminal occupant back to the first source, so overlapping regions rotate without loss.
+		for (const { fromLocation, toLocation } of carryingPairs) {
+			const startKey = formatLocation(fromLocation)
+			if (destinationKeys.has(startKey)) continue
+
+			let terminalLocation = toLocation
+			let nextPair = pairsBySource.get(formatLocation(terminalLocation))
+			while (nextPair) {
+				terminalLocation = nextPair.toLocation
+				nextPair = pairsBySource.get(formatLocation(terminalLocation))
+			}
+
+			const terminalControlId = occupantBefore.get(formatLocation(terminalLocation)) ?? null
+			placementByKey.set(
+				startKey,
+				terminalControlId
+					? { location: fromLocation, kind: 'existing', controlId: terminalControlId }
+					: { location: fromLocation, kind: 'empty' }
+			)
+		}
+	} else {
+		for (const { fromLocation, toLocation } of carryingPairs) {
+			const fromControlId = occupantBefore.get(formatLocation(fromLocation)) ?? null
+
+			if (operation === 'copy') {
 				if (fromControlId) {
 					placementByKey.set(formatLocation(toLocation), {
 						location: toLocation,
@@ -100,34 +133,12 @@ export function planGridTransfer(
 						sourceControlId: fromControlId,
 					})
 				}
-				break
-
-			case 'move':
-				if (fromControlId) {
-					placementByKey.set(formatLocation(toLocation), {
-						location: toLocation,
-						kind: 'existing',
-						controlId: fromControlId,
-					})
-				}
-				break
-
-			case 'swap': {
-				const toControlId = occupantBefore.get(formatLocation(toLocation)) ?? null
-
-				placementByKey.set(
-					formatLocation(toLocation),
-					fromControlId
-						? { location: toLocation, kind: 'existing', controlId: fromControlId }
-						: { location: toLocation, kind: 'empty' }
-				)
-				placementByKey.set(
-					formatLocation(fromLocation),
-					toControlId
-						? { location: fromLocation, kind: 'existing', controlId: toControlId }
-						: { location: fromLocation, kind: 'empty' }
-				)
-				break
+			} else if (fromControlId) {
+				placementByKey.set(formatLocation(toLocation), {
+					location: toLocation,
+					kind: 'existing',
+					controlId: fromControlId,
+				})
 			}
 		}
 	}
