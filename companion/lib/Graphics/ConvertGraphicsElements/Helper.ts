@@ -180,7 +180,7 @@ export class ElementExpressionHelper<T> {
 	 * returned `variableOverrides`, so nothing is evaluated for a property that is never read.
 	 */
 	#getValue(propertyName: keyof T): ResolvedElementValue {
-		const base = ((this.#element as any)[propertyName] as ExpressionOrValue<JsonValue | undefined>) ?? {
+		const base = (this.#element[propertyName] as ExpressionOrValue<JsonValue | undefined>) ?? {
 			isExpression: false,
 			value: undefined,
 		}
@@ -207,7 +207,7 @@ export class ElementExpressionHelper<T> {
 	 * its default, rather than be parsed as empty
 	 */
 	hasValue(propertyName: keyof T): boolean {
-		return (this.#element as any)[propertyName] !== undefined || !!this.#elementOverrides?.has(String(propertyName))
+		return this.#element[propertyName] !== undefined || !!this.#elementOverrides?.has(String(propertyName))
 	}
 
 	/**
