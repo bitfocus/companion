@@ -585,7 +585,7 @@ function parseCompositeElementChildOptions(
 				if (option.useVariables) {
 					overrideValue = helper.getParsedString(optionKey, option.default ?? '')
 				} else {
-					overrideValue = helper.getUnknown(optionKey, option.default ?? '') ?? option.default ?? ''
+					overrideValue = helper.getString(optionKey, option.default ?? '') ?? option.default ?? ''
 				}
 				break
 

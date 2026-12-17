@@ -2190,6 +2190,24 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			expect(await convertWithOption(createMockParser(), option, '$(options:label)', {}, new Map())).toBe('Default')
 		})
 
+		test('a textinput option is always a string, whatever the use stores or an expression gives', async () => {
+			const option = { id: 'label', type: 'textinput', label: 'Label', default: 'Default' } as const
+			// Strictly equal to the number only if it were passed on as one
+			const childText = '$(options:label) === 5'
+
+			expect(await convertWithOption(createMockParser(), option, childText, { 'opt:label': val(5) }, new Map())).toBe(
+				'false'
+			)
+			expect(
+				await convertWithOption(createMockParser(), option, childText, { 'opt:label': expr('2 + 3') }, new Map())
+			).toBe('false')
+
+			const withVariables = { ...option, useVariables: CompanionFieldVariablesSupport.InternalParser } as const
+			expect(
+				await convertWithOption(createMockParser(), withVariables, childText, { 'opt:label': expr('2 + 3') }, new Map())
+			).toBe('false')
+		})
+
 		test('a feedback can override an expression option, which is evaluated', async () => {
 			const option = { id: 'sum', type: 'expression', label: 'Sum', default: '0' } as const
 			const overrides = new Map([['opt:sum', { value: val('2 * 21'), thisContext: null }]])
