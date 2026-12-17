@@ -72,7 +72,7 @@ Some things to know:
 
 Custom presets and their collections are included when you export your full configuration, and you can choose to import, keep or reset them on their own, like the other building blocks.
 
-A linked button keeps a copy of how its custom preset looked, so exporting a page keeps how its linked buttons look. They only stay linked when their custom presets are imported too.
+A linked button keeps a copy of how its custom preset looked, so exporting a page keeps how its linked buttons look. When they are imported, they follow their custom preset if it is there: when you import a page back into the installation it came from, or import the custom presets with it. If it isn't there, they keep how they looked when they were exported. Renaming a custom preset doesn't affect this.
 
 ## Example: Record and talkback
 
