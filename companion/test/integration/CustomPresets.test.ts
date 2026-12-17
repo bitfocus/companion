@@ -125,6 +125,64 @@ describe('custom presets', () => {
 		expect(await readUses(controlId)).toEqual([])
 	})
 
+	test('a linked button keeps its step when its custom preset is edited', async () => {
+		const { controlId, presetId } = await createCustomPreset('Before')
+		await app.trpc().controls.steps.add({ controlId })
+
+		const location = { pageNumber: 1, row: 0, column: 0 }
+		await vi.waitFor(() => {
+			expect(
+				Object.keys(
+					app.registry.instance.definitions.convertPresetToControlModel(CUSTOM_CONNECTION_ID, presetId, null)?.steps ??
+						{}
+				)
+			).toHaveLength(2)
+		})
+		await app.trpc().controls.importPreset({
+			connectionId: CUSTOM_CONNECTION_ID,
+			presetId,
+			location,
+			variableValues: null,
+			mode: 'reference',
+		})
+		const linkedId = app.registry.page.store.getControlIdAt(location)
+		const stepOf = () => app.registry.controls.getControl(linkedId!)?.toRuntimeJSON()
+
+		// A press and release moves it on to its second step
+		app.pressButton(location, true)
+		app.pressButton(location, false)
+		const pressedStep = stepOf()
+		expect(pressedStep).not.toEqual({ current_step_id: '0' })
+
+		await setText(controlId, 'After')
+		await vi.waitFor(() => expect(getButton(location)).toEqual({ type: 'preset-reference', text: 'After' }))
+		expect(stepOf()).toEqual(pressedStep)
+	})
+
+	test('custom presets, and the buttons linked to them, survive a restart', async () => {
+		const { controlId, presetId } = await createCustomPreset('Saved')
+
+		const location = { pageNumber: 1, row: 0, column: 0 }
+		await app.trpc().controls.importPreset({
+			connectionId: CUSTOM_CONNECTION_ID,
+			presetId,
+			location,
+			variableValues: null,
+			mode: 'reference',
+		})
+
+		const { configDir } = app
+		await app.close()
+		app = await createTestApp({ configDir, extraModulePath: null })
+
+		await vi.waitFor(() => expect(getPresetText(presetId)).toBe('Saved'))
+		expect(getButton(location)).toEqual({ type: 'preset-reference', text: 'Saved' })
+
+		// It still follows the custom preset
+		await setText(controlId, 'Changed')
+		await vi.waitFor(() => expect(getButton(location)).toEqual({ type: 'preset-reference', text: 'Changed' }))
+	})
+
 	test('a linked custom preset keeps how it looks when the custom preset is deleted', async () => {
 		const { controlId, presetId } = await createCustomPreset('Kept')
 

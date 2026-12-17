@@ -1,3 +1,5 @@
+import isEqual from 'fast-deep-equal'
+import type { JsonValue } from 'type-fest'
 import type { BankControlId } from '@companion-app/shared/ControlId.js'
 import {
 	LayeredButtonOptionsSchema,
@@ -6,6 +8,7 @@ import {
 	type NormalButtonRuntimeProps,
 	type PresetReferenceButtonModel,
 } from '@companion-app/shared/Model/ButtonModel.js'
+import { getCustomPresetOfReference } from '@companion-app/shared/Model/CustomPresetModel.js'
 import type { PresetLocalVariableInputField } from '@companion-app/shared/Model/Options.js'
 import type { VariableValue, VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
@@ -13,6 +16,7 @@ import { VisitorReferencesCollector } from '../../../Resources/Visitors/Referenc
 import { VisitorReferencesUpdater } from '../../../Resources/Visitors/ReferencesUpdater.js'
 import type { ControlDependencies } from '../../ControlDependencies.js'
 import type { ControlStepsRuntimeManager } from '../../Entities/ControlActionSetAndStepsManager.js'
+import { isInternalUserValueFeedback } from '../../Entities/EntityInstance.js'
 import type { ControlEntityListChangeProps } from '../../Entities/EntityListPoolBase.js'
 import { ControlEntityListPoolButton } from '../../Entities/EntityListPoolButton.js'
 import type {
@@ -188,13 +192,16 @@ export class ControlButtonPresetReference
 		// so we don't needlessly discard cached feedback values and re-subscribe.
 		if (updatedModel.checksum !== undefined && updatedModel.checksum === this.#lastPresetChecksum) return
 
-		this.#applyUpdatedModel(updatedModel)
+		// A custom preset is rebuilt on every edit of it, so its buttons carry on as they were. A module's preset
+		// changing can mean their state no longer fits it, so they start afresh
+		this.#applyUpdatedModel(updatedModel, getCustomPresetOfReference(updatedModel.presetRef) !== null)
 	}
 
 	/**
 	 * Replace the cached data with a freshly built model and persist+redraw
+	 * @param keepRuntimeState Whether to carry the current step and local variable values over, where they still apply
 	 */
-	#applyUpdatedModel(updatedModel: PresetReferenceButtonModel): void {
+	#applyUpdatedModel(updatedModel: PresetReferenceButtonModel, keepRuntimeState: boolean): void {
 		// Keep the reference metadata in sync (module-id, and connection-id when switched).
 		this.#connectionId = updatedModel.presetRef.connectionId
 		this.#moduleId = updatedModel.presetRef.moduleId
@@ -207,16 +214,52 @@ export class ControlButtonPresetReference
 		this.options = Object.assign(this.options, updatedModel.options || {})
 		this.options.notes = userNotes
 		this.entities.setupRotaryActionSets(!!this.options.rotaryActions, true)
+		const runtimeState = keepRuntimeState ? this.#captureRuntimeState() : null
 		// Load as a clone, to generate new entity ids. Subscribed below, once the step expression is updated
 		this.entities.loadStorage(updatedModel, true)
 		this.entities.stepExpressionUpdate(this.options)
 		this.entities.resubscribeEntities()
+		if (runtimeState) this.#restoreRuntimeState(runtimeState)
 
 		// Record the checksum we just rebuilt from, so the next identical `updatePresets` is ignored.
 		this.#lastPresetChecksum = updatedModel.checksum ?? null
 
 		this.commitChange(true)
 		this.sendRuntimePropsChange()
+	}
+
+	/**
+	 * What the button is doing, which a rebuild from the preset would otherwise reset: the current step, and the values
+	 * of its user value local variables, by name, with the startup value they started from
+	 */
+	#captureRuntimeState(): PresetReferenceRuntimeState {
+		const userValues = new Map<string, { startupValue: unknown; value: JsonValue | undefined }>()
+		for (const entity of this.entities.getLocalVariableEntities()) {
+			const name = entity.rawLocalVariableName
+			if (!name || !isInternalUserValueFeedback(entity)) continue
+			userValues.set(name, { startupValue: entity.rawOptions['startup_value'], value: entity.getUserValue() })
+		}
+
+		return { stepId: this.entities.currentStepId, userValues }
+	}
+
+	/**
+	 * Carry the runtime state over a rebuild, where it still applies. A variable whose startup value changed (eg a
+	 * template variable was edited) takes the new one, and a step which is gone is not returned to
+	 */
+	#restoreRuntimeState(state: PresetReferenceRuntimeState): void {
+		for (const entity of this.entities.getLocalVariableEntities()) {
+			const name = entity.rawLocalVariableName
+			const previous = name ? state.userValues.get(name) : undefined
+			if (!previous || !isInternalUserValueFeedback(entity)) continue
+			if (!isEqual(previous.startupValue, entity.rawOptions['startup_value'])) continue
+
+			this.entities.entitySetVariableValue('local-variables', entity.id, previous.value)
+		}
+
+		if (state.stepId !== this.entities.currentStepId && this.entities.getStepIds().includes(state.stepId)) {
+			this.entities.stepSelectCurrent(state.stepId)
+		}
 	}
 
 	/**
@@ -243,7 +286,7 @@ export class ControlButtonPresetReference
 			this.#variableValues
 		)
 		if (updatedModel) {
-			this.#applyUpdatedModel(updatedModel)
+			this.#applyUpdatedModel(updatedModel, false)
 		} else {
 			// Source preset is gone - persist the new override anyway so it isn't lost
 			this.commitChange(true)
@@ -270,7 +313,7 @@ export class ControlButtonPresetReference
 		if (!updatedModel) return false
 		if (updatedModel.presetRef.moduleId !== this.#moduleId) return false
 
-		this.#applyUpdatedModel(updatedModel)
+		this.#applyUpdatedModel(updatedModel, false)
 
 		return true
 	}
@@ -392,4 +435,9 @@ export class ControlButtonPresetReference
 			current_step_id: this.entities.currentStepId,
 		}
 	}
+}
+
+interface PresetReferenceRuntimeState {
+	stepId: string
+	userValues: Map<string, { startupValue: unknown; value: JsonValue | undefined }>
 }
