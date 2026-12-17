@@ -1068,8 +1068,8 @@ describe('ElementExpressionHelper', () => {
 				undefined
 			)
 
-			expect(() => helper.getNumber('numProp' as any, 0)).not.toThrow()
-			expect(helper.getNumber('numProp' as any, 0)).toBe(0)
+			expect(() => helper.getNumber('numProp', 0)).not.toThrow()
+			expect(helper.getNumber('numProp', 0)).toBe(0)
 			expect(helper.getEnum('enumProp' as any, ['a', 'b'], 'a')).toBe('a')
 			// getString follows val(undefined) contract: returns undefined, not defaultValue
 			expect(helper.getString('strProp' as any, 'fallback')).toBeUndefined()
