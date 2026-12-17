@@ -57,7 +57,7 @@
     "node": ">=26.15.1 <27"
   },
   "devDependencies": {
-    "@companion-module/tools": "^3.1.1",
+    "@companion-module/tools": "^3.2.2",
     "@eslint/js": "^10.0.1",
     "@ianvs/prettier-plugin-sort-imports": "patch:@ianvs/prettier-plugin-sort-imports@npm%3A4.7.1#~/.yarn/patches/@ianvs-prettier-plugin-sort-imports-npm-4.7.1-0d71bdf6a7.patch",
     "@playwright/test": "^1.64.0",
@@ -101,7 +101,7 @@
     "bare-path": "npm:empty-npm-package@1.0.0",
     "@sentry/node/@sentry/bundler-plugins": "npm:empty-npm-package@1.0.0",
     "@types/express-serve-static-core": "^5.1.0",
-    "node-gyp": "^12.3.0",
+    "node-gyp": "^13.2.0",
     "serialize-javascript": "^7.0.3",
     "webpack-bundle-analyzer": "^5.0.0"
   },
