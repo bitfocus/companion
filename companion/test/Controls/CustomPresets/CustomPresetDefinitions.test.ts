@@ -3,6 +3,7 @@ import type { LayeredButtonModel } from '@companion-app/shared/Model/ButtonModel
 import type { CustomPresetCollection } from '@companion-app/shared/Model/CustomPresetModel.js'
 import {
 	buildCustomPresetDefinitions,
+	customPresetCollectionSectionId,
 	UNGROUPED_CUSTOM_PRESETS_SECTION_ID,
 	type CustomPresetSource,
 } from '../../../lib/Controls/CustomPresets/CustomPresetDefinitions.js'
@@ -105,12 +106,12 @@ describe('buildCustomPresetDefinitions', () => {
 
 		const ordered = Object.values(sections).sort((a, b) => a.order - b.order)
 		expect(ordered.map((section) => [section.id, section.name])).toEqual([
-			['first', 'First'],
-			['child', 'First / Child'],
-			['second', 'Second'],
+			['collection:first', 'First'],
+			['collection:child', 'First / Child'],
+			['collection:second', 'Second'],
 			[UNGROUPED_CUSTOM_PRESETS_SECTION_ID, 'Ungrouped'],
 		])
-		const childGroup = sections.child.definitions.presets
+		const childGroup = sections['collection:child'].definitions.presets
 		expect(childGroup.type === 'simple' && Object.keys(childGroup.presets)).toEqual(['in-child'])
 	})
 
@@ -123,6 +124,30 @@ describe('buildCustomPresetDefinitions', () => {
 	test('an empty collection has no section', () => {
 		const { sections } = buildCustomPresetDefinitions([makePreset('a')], [makeCollection('empty', 'Empty', 0)])
 
-		expect(sections.empty).toBeUndefined()
+		expect(sections['collection:empty']).toBeUndefined()
+	})
+
+	test('a collection with the id of the ungrouped section is a section of its own', () => {
+		const { sections } = buildCustomPresetDefinitions(
+			[makePreset('loose'), makePreset('collected', { collectionId: UNGROUPED_CUSTOM_PRESETS_SECTION_ID })],
+			[makeCollection(UNGROUPED_CUSTOM_PRESETS_SECTION_ID, 'Mine', 0)]
+		)
+
+		const collectionSection = sections[customPresetCollectionSectionId(UNGROUPED_CUSTOM_PRESETS_SECTION_ID)]
+		expect(collectionSection.name).toBe('Mine')
+		expect(Object.keys((collectionSection.definitions.presets as any).presets)).toEqual(['collected'])
+		expect(Object.keys((sections[UNGROUPED_CUSTOM_PRESETS_SECTION_ID].definitions.presets as any).presets)).toEqual([
+			'loose',
+		])
+	})
+
+	test('ids which are names of object properties are kept as sections and presets', () => {
+		const { sections } = buildCustomPresetDefinitions(
+			[makePreset('__proto__', { collectionId: '__proto__' })],
+			[makeCollection('__proto__', 'Odd', 0)]
+		)
+
+		expect(Object.keys(sections)).toEqual(['collection:__proto__'])
+		expect(Object.keys((sections['collection:__proto__'].definitions.presets as any).presets)).toEqual(['__proto__'])
 	})
 })
