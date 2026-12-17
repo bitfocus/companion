@@ -36,6 +36,11 @@ interface ElementPropertiesEditorProps {
 	elementProps: SomeButtonGraphicsElement
 	localVariablesStore: LocalVariablesStore
 	isPropertyOverridden: IsPropertyOverridden
+	/**
+	 * Whether an element can be picked for a usage of the button, such as its text on a surface without a full display.
+	 * The elements of a custom element can't, as it is drawn inside the button rather than being it
+	 */
+	hasExternalUsage: boolean
 }
 
 export const ElementPropertiesEditor = observer(function ElementPropertiesEditor({
@@ -43,6 +48,7 @@ export const ElementPropertiesEditor = observer(function ElementPropertiesEditor
 	elementProps,
 	localVariablesStore,
 	isPropertyOverridden,
+	hasExternalUsage,
 }: ElementPropertiesEditorProps) {
 	return (
 		<ElementPropertiesProvider
@@ -52,7 +58,7 @@ export const ElementPropertiesEditor = observer(function ElementPropertiesEditor
 			isPinnedView={false}
 		>
 			<Form row className="gap-2 property-inspector" onSubmit={PreventDefaultHandler}>
-				<ElementCommonProperties elementProps={elementProps} />
+				<ElementCommonProperties elementProps={elementProps} hasExternalUsage={hasExternalUsage} />
 
 				<ElementPropertiesEditorSchemaVersion elementProps={elementProps} />
 			</Form>

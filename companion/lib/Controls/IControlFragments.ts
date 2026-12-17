@@ -6,8 +6,13 @@ import type { SomeControlRuntimeProps } from '@companion-app/shared/Model/Contro
 import type { EventInstance } from '@companion-app/shared/Model/EventModel.js'
 import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
-import type { ButtonGraphicsElementUsage, ButtonStyleProperties } from '@companion-app/shared/Model/StyleModel.js'
+import type {
+	ButtonGraphicsElementUsage,
+	ButtonStyleProperties,
+	CompositeElementOptionKey,
+} from '@companion-app/shared/Model/StyleModel.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
+import type { ResolvedCompositeElementOptions } from '../Graphics/ConvertGraphicsElements.js'
 import type { BuildingBlockInputs } from './BuildingBlocks/BuildingBlockInputs.js'
 import type { ControlBase, SomeControlJson } from './ControlBase.js'
 import type { SomeStepManager } from './Entities/ControlActionSetAndStepsManager.js'
@@ -132,6 +137,28 @@ export interface ControlWithLayeredStyle extends ControlBase<SomeControlId, Some
 	 * Get the selected element IDs for each usage in the layered style
 	 */
 	layeredStyleSelectedElementIds(): { [usage in ButtonGraphicsElementUsage]: string | undefined }
+
+	/**
+	 * Rename or remove the value of an option of every use of a composite element in the layered style, and the style
+	 * overrides which target it, after the option has been renamed or removed from the composite element
+	 * @param connectionId The connection of the composite element
+	 * @param elementId The id of the composite element
+	 * @param fromKey The old key of the option
+	 * @param toKey The new key of the option, or null if it was removed
+	 * @returns true if any changes were made
+	 */
+	layeredStyleRenameCompositeOption(
+		connectionId: string,
+		elementId: string,
+		fromKey: CompositeElementOptionKey,
+		toKey: CompositeElementOptionKey | null
+	): boolean
+
+	/**
+	 * The only variables the elements can see, when they are drawn in isolation like those of a composite element (eg
+	 * the default values of the inputs of a custom element), or null if they see all the variables of the control
+	 */
+	layeredStyleIsolatedVariableValues(): ResolvedCompositeElementOptions | null
 }
 
 export interface ControlWithEntities extends ControlBase<SomeControlId, SomeControlJson, SomeControlRuntimeProps> {

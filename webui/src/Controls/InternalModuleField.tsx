@@ -17,6 +17,7 @@ import VariableInputGroup from '~/Components/VariableInputGroup.js'
 import { unwrapPastedVariableReference } from '~/Components/variablePaste.js'
 import { VariablePickerField } from '~/Components/VariablePickerField.js'
 import { groupItemsByCollection } from '~/Helpers/CollectionGrouping.js'
+import { useGlobalVariableDefinitions } from '~/Hooks/useGlobalVariableDefinitions.js'
 import { useComputed } from '~/Resources/util.js'
 import type { GenericCollectionsStore } from '~/Stores/GenericCollectionsStore'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
@@ -433,9 +434,7 @@ const InternalVariableDropdown = observer(function InternalVariableDropdown({
 	supportsLocal,
 	localVariablesStore,
 }: Readonly<InternalVariableDropdownProps>) {
-	const { variablesStore } = useContext(RootAppStoreContext)
-
-	const baseVariableDefinitions = variablesStore.allVariableDefinitions.get()
+	const baseVariableDefinitions = useGlobalVariableDefinitions()
 	const localVariableDefinitions = supportsLocal
 		? localVariablesStore?.getOptions({
 				entityType: null,

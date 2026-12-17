@@ -1,4 +1,5 @@
 import EventEmitter from 'node:events'
+import isEqual from 'fast-deep-equal'
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { ElementRasterCanvas } from '@companion-app/shared/Graphics/ElementRaster.js'
 
@@ -83,12 +84,7 @@ export class PreviewContexts {
 		if (!entry) return false
 
 		const { context } = entry
-		if (
-			context.canvas.width !== canvas.width ||
-			context.canvas.height !== canvas.height ||
-			context.canvas.paddingX !== canvas.paddingX ||
-			context.canvas.paddingY !== canvas.paddingY
-		) {
+		if (!isEqual(context.canvas, canvas)) {
 			context.canvas = canvas
 			context.events.emit('canvasChanged')
 		}

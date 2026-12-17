@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
 import type { CustomActionModel } from '@companion-app/shared/Model/CustomActionModel.js'
+import type { CustomElementModel } from '@companion-app/shared/Model/CustomElementModel.js'
 import type { CustomFeedbackModel } from '@companion-app/shared/Model/CustomFeedbackModel.js'
 import {
 	EntityModelType,
@@ -9,10 +10,11 @@ import {
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionVariableModel } from '@companion-app/shared/Model/ExpressionVariableModel.js'
-import { exprVal } from '@companion-app/shared/Model/Options.js'
+import { exprVal, type AuthorableInputField } from '@companion-app/shared/Model/Options.js'
 import {
 	fixupButtonReferenceControl,
 	fixupCustomActionControl,
+	fixupCustomElementControl,
 	fixupCustomFeedbackControl,
 	fixupEntitiesRecursive,
 	fixupExpressionVariableControl,
@@ -495,6 +497,52 @@ describe('fixupCustomFeedbackControl', () => {
 			['text', 'First'],
 			['n', 'N'],
 		])
+	})
+})
+
+describe('the defaults of the inputs of a building block', () => {
+	/** An input whose default is parsed for variables, and one whose default is plain text */
+	function inputs(): AuthorableInputField[] {
+		return [
+			{ type: 'expression', id: 'expr', label: 'Expr', default: '$(OldLabel:x) + 1' },
+			{ type: 'textinput', id: 'plain', label: 'Plain', default: '$(OldLabel:y)' },
+		]
+	}
+	const expected = ['$(NewLabel:x) + 1', '$(OldLabel:y)']
+	const defaults = (fields: AuthorableInputField[]) =>
+		fields.map((field) => ('default' in field ? field.default : null))
+
+	test('of a custom action have their label references remapped', () => {
+		const control: CustomActionModel = {
+			type: 'custom-action',
+			options: { name: 'Custom', description: '', sortOrder: 0, notes: '' },
+			inputs: inputs(),
+			actions: [],
+			localVariables: [],
+			outputs: [],
+		}
+		expect(defaults(fixupCustomActionControl(control, makeUpdater(standardMap())).inputs)).toEqual(expected)
+	})
+
+	test('of a custom feedback have their label references remapped', () => {
+		const control: CustomFeedbackModel = {
+			type: 'custom-feedback',
+			options: { name: 'Custom', description: '', sortOrder: 0, notes: '' },
+			inputs: inputs(),
+			feedbacks: [],
+			localVariables: [],
+		}
+		expect(defaults(fixupCustomFeedbackControl(control, makeUpdater(standardMap())).inputs)).toEqual(expected)
+	})
+
+	test('of a custom element have their label references remapped', () => {
+		const control: CustomElementModel = {
+			type: 'custom-element',
+			options: { name: 'Custom', description: '', sortOrder: 0, notes: '' },
+			inputs: inputs(),
+			elements: [],
+		}
+		expect(defaults(fixupCustomElementControl(control, makeUpdater(standardMap())).inputs)).toEqual(expected)
 	})
 })
 

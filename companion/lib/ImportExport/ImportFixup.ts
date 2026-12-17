@@ -14,12 +14,14 @@ import {
 	type PresetReferenceButtonModel,
 } from '@companion-app/shared/Model/ButtonModel.js'
 import type { CustomActionModel } from '@companion-app/shared/Model/CustomActionModel.js'
+import type { CustomElementModel } from '@companion-app/shared/Model/CustomElementModel.js'
 import type { CustomFeedbackModel } from '@companion-app/shared/Model/CustomFeedbackModel.js'
 import type { SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExportTriggerContent } from '@companion-app/shared/Model/Export/Latest.js'
 import type { ExpressionVariableModel } from '@companion-app/shared/Model/ExpressionVariableModel.js'
 import { isExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type { TriggerModel } from '@companion-app/shared/Model/TriggerModel.js'
+import { withoutCanvases } from '../Controls/ControlTypes/Button/LayerUtils.js'
 import type { InternalController } from '../Internal/Controller.js'
 import type { Logger } from '../Log/Controller.js'
 import { VisitorReferencesUpdater } from '../Resources/Visitors/ReferencesUpdater.js'
@@ -147,7 +149,9 @@ export function fixupCustomActionControl(
 		outputs: structuredClone(control.outputs),
 	}
 
-	referencesUpdater.visitEntityModels([...result.localVariables, ...result.actions])
+	referencesUpdater
+		.visitEntityModels([...result.localVariables, ...result.actions])
+		.visitInputFieldDefaults(result.inputs)
 
 	return result
 }
@@ -174,7 +178,31 @@ export function fixupCustomFeedbackControl(
 		),
 	}
 
-	referencesUpdater.visitEntityModels([...result.localVariables, ...result.feedbacks])
+	referencesUpdater
+		.visitEntityModels([...result.localVariables, ...result.feedbacks])
+		.visitInputFieldDefaults(result.inputs)
+
+	return result
+}
+
+export function fixupCustomElementControl(
+	control: CustomElementModel,
+	referencesUpdater: ImportReferencesUpdater
+): CustomElementModel {
+	const result: CustomElementModel = {
+		type: 'custom-element',
+		options: structuredClone(control.options),
+		// Inputs of the same id would share one value from each use, so only the first is kept
+		inputs: structuredClone(
+			(control.inputs || []).filter(
+				(input, index, inputs) => inputs.findIndex((other) => other.id === input.id) === index
+			)
+		),
+		// It is drawn inside the bounds of its use, so never has a canvas
+		elements: structuredClone(withoutCanvases(control.elements || [])),
+	}
+
+	referencesUpdater.visitDrawElements(result.elements).visitInputFieldDefaults(result.inputs)
 
 	return result
 }

@@ -1,3 +1,4 @@
+import './ElementPickerModal.css'
 import { faPlus } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import type React from 'react'
