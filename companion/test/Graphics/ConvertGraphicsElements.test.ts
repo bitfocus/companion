@@ -1262,6 +1262,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						id: 'myComposite',
 						name: 'My Composite',
 						sortKey: null,
+						warning: null,
 						description: undefined,
 						elements: [makeTextEl({ id: 'inner-text', text: val('inner') })],
 						options: [],
@@ -1384,6 +1385,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						id: 'myComposite',
 						name: 'My Composite',
 						sortKey: null,
+						warning: null,
 						description: undefined,
 						elements: compositeElements,
 						options: [],
@@ -1646,6 +1648,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'composite1',
 				name: 'Test Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [],
 				elements: [makeTextEl({ id: 'child1', text: val('Inside Composite') })],
@@ -1719,7 +1722,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 		}
 
 		function makeDefinition(id: string, elements: SomeButtonGraphicsElement[]): CompositeElementDefinition {
-			return { id, name: id, sortKey: null, description: '', options: [], elements }
+			return { id, name: id, sortKey: null, description: '', options: [], elements, warning: null }
 		}
 
 		async function convert(
@@ -1899,6 +1902,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'composite1',
 				name: 'Test Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [],
 				elements: [makeTextEl({ id: 'inner1', text: val('Inside Composite') })],
@@ -2130,6 +2134,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						id: 'optionComposite',
 						name: 'Option Composite',
 						sortKey: null,
+						warning: null,
 						description: '',
 						options: [option],
 						elements: [makeTextEl({ id: 'label', text: { isExpression: true, value: childText } })],
@@ -2310,6 +2315,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'labelComposite',
 				name: 'Label Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2370,6 +2376,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'labelComposite',
 				name: 'Label Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2429,6 +2436,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'labelComposite',
 				name: 'Label Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [],
 				// Authored by the module - must NOT be able to reach global variables
@@ -2482,6 +2490,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'innerComposite',
 				name: 'Inner Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2502,6 +2511,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'outerComposite',
 				name: 'Outer Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2588,6 +2598,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'simpleComposite',
 				name: 'Simple',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [],
 				elements: [makeBoxEl({ id: 'child', color: val(0xff0000) })],
@@ -2765,6 +2776,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'checkboxComposite',
 				name: 'Checkbox Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2824,6 +2836,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'numberComposite',
 				name: 'Number Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2884,6 +2897,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'dropdownComposite',
 				name: 'Dropdown Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2948,6 +2962,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			id: 'shapeComposite',
 			name: 'Shape Composite',
 			sortKey: null,
+			warning: null,
 			description: '',
 			options: [
 				{

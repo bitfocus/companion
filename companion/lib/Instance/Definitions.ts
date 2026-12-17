@@ -127,8 +127,8 @@ export interface CompositeElementDefinition {
 	description: string | undefined
 	options: SomeCompanionInputField[]
 	elements: SomeButtonGraphicsElement[]
-	/** Why some of the uses of it can't be drawn, for the user. Only a custom element can have one, so none by default */
-	warning?: string
+	/** Why some of the uses of it can't be drawn (eg a custom element which uses itself), for the user. Null when they all can */
+	warning: string | null
 }
 
 type InstanceDefinitionsEvents = {
@@ -671,7 +671,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 				sortKey: definition.sortKey,
 				description: definition.description,
 				options: definition.options.map((opt) => ({ ...opt, id: `opt:${opt.id}` })),
-				warning: definition.warning ?? null,
+				warning: definition.warning,
 			} satisfies Complete<UICompositeElementDefinition>
 		}
 

@@ -208,7 +208,7 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 					1 // Crop off the canvas element
 				),
 				// Only a custom element can have one
-				warning: undefined,
+				warning: null,
 			} satisfies Complete<CompositeElementDefinition>)
 		}
 

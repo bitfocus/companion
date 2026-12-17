@@ -453,6 +453,7 @@ describe('InstanceDefinitions', () => {
 				description: undefined,
 				options: [],
 				elements: [makeTextLayer('t', text)],
+				warning: null,
 			}
 		}
 

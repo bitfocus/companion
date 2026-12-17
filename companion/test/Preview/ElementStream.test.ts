@@ -169,6 +169,7 @@ function makeCompositeDefinition(text: string): CompositeElementDefinition {
 		description: undefined,
 		elements: [makeTextEl({ id: 'inner-text', text: val(text) })],
 		options: [],
+		warning: null,
 	}
 }
 

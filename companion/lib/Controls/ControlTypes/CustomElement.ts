@@ -188,7 +188,6 @@ export class ControlCustomElement
 	 * @param id The id of the custom element
 	 */
 	toCompositeElementDefinition(id: string): CompositeElementDefinition {
-		const problem = this.#useAnalysis?.problem
 		return {
 			id,
 			name: this.options.name || 'Custom element',
@@ -196,7 +195,7 @@ export class ControlCustomElement
 			description: this.options.description || undefined,
 			options: this.buildingBlockInputs.toCompanionInputFields(),
 			elements: this.#elements,
-			...(problem ? { warning: problem } : {}),
+			warning: this.#useAnalysis?.problem ?? null,
 		}
 	}
 

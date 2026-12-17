@@ -417,7 +417,7 @@ describe('custom elements', () => {
 	const TOO_DEEP_WARNING = `Its uses of other custom elements are nested more than ${MAX_CUSTOM_ELEMENT_DEPTH} deep. The deepest are drawn as a placeholder.`
 
 	/** The warning on the uses of a custom element, once its definition has been published */
-	function getWarning(elementId: string): string | undefined {
+	function getWarning(elementId: string): string | null | undefined {
 		return app.registry.instance.definitions.getCompositeElementDefinition(CUSTOM_CONNECTION_ID, elementId)?.warning
 	}
 
@@ -476,7 +476,7 @@ describe('custom elements', () => {
 			key: 'enabled',
 			value: exprVal(false),
 		})
-		await vi.waitFor(() => expect(getWarning(outermost)).toBeUndefined())
+		await vi.waitFor(() => expect(getWarning(outermost)).toBeNull())
 	})
 
 	test('a loop too long to come back round is reported as nested too deeply, not as drawn as ∞', async () => {
