@@ -26,6 +26,7 @@ import type {
 } from '../../Variables/VariablesAndExpressionParser.js'
 import { ControlActionRunner } from '../ActionRunner.js'
 import { BuildingBlockInputs, entityInputReferences } from '../BuildingBlocks/BuildingBlockInputs.js'
+import type { NestedCallAnalysis } from '../BuildingBlocks/NestedCalls.js'
 import type { ControlPressSource } from '../ButtonPressEvents.js'
 import { ControlBase } from '../ControlBase.js'
 import type { ControlDependencies } from '../ControlDependencies.js'
@@ -34,7 +35,7 @@ import {
 	type CustomActionRunFrame,
 	type CustomActionValues,
 } from '../CustomActionRunFrame.js'
-import type { CustomActionCallAnalysis, CustomActionCalls } from '../CustomActions/CustomActionCalls.js'
+import type { CustomActionCalls } from '../CustomActions/CustomActionCalls.js'
 import { isInternalUserValueFeedback, type ControlEntityInstance } from '../Entities/EntityInstance.js'
 import type { ControlEntityListChangeProps } from '../Entities/EntityListPoolBase.js'
 import { ControlEntityListPoolCustomAction } from '../Entities/EntityListPoolCustomAction.js'
@@ -116,7 +117,7 @@ export class ControlCustomAction
 	/**
 	 * What it calls through the other custom actions, and why some of those calls can't run, if they can't
 	 */
-	#callAnalysis: { analysis: CustomActionCallAnalysis; problem: string | null } | null = null
+	#callAnalysis: { analysis: NestedCallAnalysis; problem: string | null } | null = null
 
 	readonly buildingBlockInputs: BuildingBlockInputs
 
@@ -450,7 +451,7 @@ export class ControlCustomAction
 	 * @param analysis What it calls
 	 * @param problem Why some of those calls can't run, for the user, or null if they all can
 	 */
-	setCallAnalysis(analysis: CustomActionCallAnalysis, problem: string | null): void {
+	setCallAnalysis(analysis: NestedCallAnalysis, problem: string | null): void {
 		this.#callAnalysis = { analysis, problem }
 
 		this.#sendClientJsonChange()

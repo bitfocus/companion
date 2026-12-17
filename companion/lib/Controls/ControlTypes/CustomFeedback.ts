@@ -21,11 +21,11 @@ import type {
 	VariablesAndExpressionParser,
 } from '../../Variables/VariablesAndExpressionParser.js'
 import { BuildingBlockInputs, entityInputReferences } from '../BuildingBlocks/BuildingBlockInputs.js'
+import type { NestedCallAnalysis } from '../BuildingBlocks/NestedCalls.js'
 import type { ControlPressSource } from '../ButtonPressEvents.js'
 import { ControlBase } from '../ControlBase.js'
 import type { ControlDependencies } from '../ControlDependencies.js'
 import { buildCustomActionInputVariables } from '../CustomActionRunFrame.js'
-import type { CustomActionCallAnalysis } from '../CustomActions/CustomActionCalls.js'
 import type { CustomFeedbackValues } from '../CustomFeedbacks/CustomFeedbackCopy.js'
 import type { ControlEntityInstance } from '../Entities/EntityInstance.js'
 import type { ControlEntityListChangeProps } from '../Entities/EntityListPoolBase.js'
@@ -93,7 +93,7 @@ export class ControlCustomFeedback
 	/**
 	 * What it uses through the other custom feedbacks, and why some of those uses can't work, if they can't
 	 */
-	#callAnalysis: { analysis: CustomActionCallAnalysis; problem: string | null } | null = null
+	#callAnalysis: { analysis: NestedCallAnalysis; problem: string | null } | null = null
 
 	readonly buildingBlockInputs: BuildingBlockInputs
 
@@ -312,7 +312,7 @@ export class ControlCustomFeedback
 	 * @param analysis What it uses
 	 * @param problem Why some of those uses can't work, for the user, or null if they all can
 	 */
-	setCallAnalysis(analysis: CustomActionCallAnalysis, problem: string | null): void {
+	setCallAnalysis(analysis: NestedCallAnalysis, problem: string | null): void {
 		this.#callAnalysis = { analysis, problem }
 
 		this.#sendClientJsonChange()

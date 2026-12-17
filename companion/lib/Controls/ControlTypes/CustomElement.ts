@@ -28,10 +28,10 @@ import { VisitorReferencesCollector } from '../../Resources/Visitors/ReferencesC
 import { VisitorReferencesUpdater } from '../../Resources/Visitors/ReferencesUpdater.js'
 import { VisitorVariableRenamer } from '../../Resources/Visitors/VariableRenamer.js'
 import { BuildingBlockInputs } from '../BuildingBlocks/BuildingBlockInputs.js'
+import type { NestedCallAnalysis } from '../BuildingBlocks/NestedCalls.js'
 import type { ControlPressSource } from '../ButtonPressEvents.js'
 import { ControlBase } from '../ControlBase.js'
 import type { ControlDependencies } from '../ControlDependencies.js'
-import type { CustomActionCallAnalysis } from '../CustomActions/CustomActionCalls.js'
 import type {
 	ControlWithBuildingBlockInputs,
 	ControlWithLayeredStyle,
@@ -102,7 +102,7 @@ export class ControlCustomElement
 	/**
 	 * What it uses through the other custom elements, and why some of those uses can't be drawn, if they can't
 	 */
-	#useAnalysis: { analysis: CustomActionCallAnalysis; problem: string | null } | null = null
+	#useAnalysis: { analysis: NestedCallAnalysis; problem: string | null } | null = null
 
 	readonly #tree: ElementTreeEditor
 
@@ -363,7 +363,7 @@ export class ControlCustomElement
 	 * @param analysis What it uses
 	 * @param problem Why some of those uses can't be drawn, for the user, or null if they all can
 	 */
-	setUseAnalysis(analysis: CustomActionCallAnalysis, problem: string | null): void {
+	setUseAnalysis(analysis: NestedCallAnalysis, problem: string | null): void {
 		this.#useAnalysis = { analysis, problem }
 
 		this.#sendClientJsonChange()

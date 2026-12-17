@@ -58,6 +58,7 @@ import type {
 } from '../Variables/VariablesAndExpressionParser.js'
 import { createActionSetsTrpcRouter } from './ActionSetsTrpcRouter.js'
 import { createBuildingBlockInputsTrpcRouter } from './BuildingBlocks/BuildingBlockInputsTrpcRouter.js'
+import { analyseNestedCalls, type NestedCallAnalysis } from './BuildingBlocks/NestedCalls.js'
 import type { ControlPressSource } from './ButtonPressEvents.js'
 import type { ControlChangeEvents, ControlCommonEvents, ControlExternalDependencies } from './ControlDependencies.js'
 import type { ControlStore } from './ControlStore.js'
@@ -80,11 +81,7 @@ import {
 	pruneCustomActionOutputTargetsInCallers,
 	renameCustomActionOutputInCallers,
 } from './CustomActions/CustomActionCallers.js'
-import {
-	analyseCustomCalls,
-	analyseNestedCalls,
-	type CustomActionCallAnalysis,
-} from './CustomActions/CustomActionCalls.js'
+import { analyseCustomCalls } from './CustomActions/CustomActionCalls.js'
 import { createCustomActionTrpcRouter } from './CustomActionTrpcRouter.js'
 import { CustomElementCollections } from './CustomElementCollections.js'
 import { createCustomElementTrpcRouter } from './CustomElementTrpcRouter.js'
@@ -1170,7 +1167,7 @@ export class ControlsController {
  */
 function describeCallProblem(
 	customActions: ReadonlyMap<string, ControlCustomAction>,
-	analysis: CustomActionCallAnalysis
+	analysis: NestedCallAnalysis
 ): string | null {
 	if (analysis.loop) {
 		const through = analysis.loop
@@ -1192,7 +1189,7 @@ function describeCallProblem(
  */
 function describeUseProblem(
 	customFeedbacks: ReadonlyMap<string, ControlCustomFeedback>,
-	analysis: CustomActionCallAnalysis
+	analysis: NestedCallAnalysis
 ): string | null {
 	if (analysis.loop) {
 		const through = analysis.loop
@@ -1214,7 +1211,7 @@ function describeUseProblem(
  */
 function describeElementUseProblem(
 	customElements: ReadonlyMap<string, ControlCustomElement>,
-	analysis: CustomActionCallAnalysis
+	analysis: NestedCallAnalysis
 ): string | null {
 	// A loop is only drawn as ∞ if it comes back round before it is nested too deep
 	if (analysis.loop && analysis.loop.length - 1 <= MAX_CUSTOM_ELEMENT_DEPTH) {
