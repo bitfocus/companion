@@ -3120,6 +3120,11 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			expect((groupElement.children[1] as { text: string }).text).toBe('y|7')
 		})
 
+		test('reads an option the use has no value for as its default, when hiding others', async () => {
+			// The shape defaults to a circle, so the width is hidden
+			expect(await convertShapeComposite({ 'opt:radius': val(5), 'opt:width': val(30) })).toBe('circle|5|null')
+		})
+
 		test('nulls options hidden by their isVisible expression', async () => {
 			expect(
 				await convertShapeComposite({ 'opt:shape': val('circle'), 'opt:radius': val(5), 'opt:width': val(30) })

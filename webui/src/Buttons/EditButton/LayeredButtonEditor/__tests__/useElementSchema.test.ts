@@ -92,6 +92,10 @@ describe('getHiddenCompositeOptionFields', () => {
 		expect(getHiddenCompositeOptionFields(composite({ 'opt:shape': 'rect' }), OPTIONS)).toEqual(new Set(['opt:radius']))
 	})
 
+	test('reads an option the use has no value for as its default, as it is drawn', () => {
+		expect(getHiddenCompositeOptionFields(composite({}), OPTIONS)).toEqual(new Set(['opt:width']))
+	})
+
 	test('an expression referencing an option which can be an expression leaves the field visible', () => {
 		const hidden = getHiddenCompositeOptionFields(composite({ 'opt:shape': 'circle', 'opt:size': 5 }), OPTIONS)
 		expect(hidden.has('opt:label')).toBe(false)
