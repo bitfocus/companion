@@ -21,6 +21,7 @@ import { UserConfigStore } from '~/Stores/UserConfigStore.js'
 import { useForceDarkTheme } from '~/Theme/ThemeState.js'
 import { ButtonsBlock, ButtonWrapper, SectionOfButtons, type TabletGridSize } from './ButtonsFromPage.js'
 import { ConfigurePanel } from './ConfigurePanel.js'
+import { applyTabletManifest } from './tabletManifest.js'
 
 export const TabletView = observer(function TabletView() {
 	const navigate = useNavigate({ from: '/tablet' })
@@ -61,6 +62,16 @@ export const TabletView = observer(function TabletView() {
 			parsedQuery,
 			orderedPages: pagesRange,
 		}
+	}, [queryUrl])
+
+	// Keep the web app manifest pointing at this view, so 'Add to Home Screen' opens it with the
+	// same query parameters instead of the default tablet page
+	useEffect(() => {
+		const startUrl = new URL(window.location.href)
+		startUrl.search = queryUrl
+		applyTabletManifest(startUrl, document).catch((e) => {
+			console.warn(`Failed to update web app manifest: ${stringifyError(e)}`)
+		})
 	}, [queryUrl])
 
 	const pagesStore = useMemo(() => new PagesStore(), [])
