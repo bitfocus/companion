@@ -947,11 +947,15 @@ export class GraphicsLayeredButtonRenderer {
 					const cap: CanvasLineCap = element.roundedEnds ? 'round' : 'butt'
 					// The marker follows the value: its leading edge(s). In symmetric mode that's both
 					// fill edges; otherwise the single value position.
-					const range = max - min
+					const markerMin = finite(element.min, 0)
+					const markerMax = finite(element.max, 100)
+					const range = markerMax - markerMin
 					const toPosition = (value: number): number =>
-						range === 0 ? 0 : Math.max(0, Math.min(100, ((value - min) / range) * 100))
+						range === 0 ? 0 : Math.max(0, Math.min(100, ((value - markerMin) / range) * 100))
 					const markerPos = toPosition(finite(element.markerValue, finite(element.value, 0)))
-					const markerOrigin = toPosition(element.origin === null ? min : finite(element.origin, min))
+					const markerOrigin = toPosition(
+						element.origin === null ? markerMin : finite(element.origin, markerMin)
+					)
 					const positions = symmetric
 						? [
 								Math.max(0, Math.min(100, markerOrigin - markerPos / 2)),

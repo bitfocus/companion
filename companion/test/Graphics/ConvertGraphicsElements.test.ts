@@ -3709,6 +3709,14 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			expect(el.origin).toBe(-100)
 		})
 
+		test('legacy gauge marker follows the gauge value when markerValue is absent', async () => {
+			const element = makeGaugeEl({ value: val(73) })
+			delete (element as Partial<ButtonGraphicsGaugeElement>).markerValue
+
+			const el = gaugeDrawEl(await convertGauge(element))
+			expect(el.markerValue).toBe(73)
+		})
+
 		test('origin resolves an empty/"auto" value to null (grow from minimum), keeping real numbers', async () => {
 			// null (the new default) and an empty string both mean "auto" and pass through as null.
 			expect(gaugeDrawEl(await convertGauge(makeGaugeEl({ origin: val(null) }))).origin).toBe(null)

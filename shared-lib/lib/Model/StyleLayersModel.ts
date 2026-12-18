@@ -583,7 +583,8 @@ const buttonGraphicsGaugeElementObjectSchema = z
 			],
 		})),
 		markerEnabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
-		markerValue: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		// Keep this optional so older saved gauges can continue to follow their main value for the marker.
+		markerValue: ExpressionOrNumberSchema.optional(),
 		markerColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 16777215 })),
 		markerWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 15 })),
 		trackStyle: createExpressionOrValueSchema(z.literal(['transparent', 'dimmed'])).catch(() => ({
