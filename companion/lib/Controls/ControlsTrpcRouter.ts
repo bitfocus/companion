@@ -137,6 +137,23 @@ export function createControlsTrpcRouter(
 				return control.setReferencedConnection(input.connectionId)
 			}),
 
+		resetPresetReference: publicProcedure
+			.input(
+				z.object({
+					location: zodLocation,
+				})
+			)
+			.mutation(async ({ input }) => {
+				const controlId = pageStore.getControlIdAt(input.location)
+				if (!controlId) return false
+
+				const control = controlsMap.get(controlId)
+				if (!(control instanceof ControlButtonPresetReference)) return false
+
+				control.resetToDefaults()
+				return true
+			}),
+
 		convertControl: publicProcedure
 			.input(
 				z.object({
