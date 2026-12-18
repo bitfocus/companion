@@ -291,7 +291,15 @@ describe('HostContext setCompositeElementDefinitions', () => {
 
 		const { definitions } = lastPayloadFor(sendWithNoCb, 'setCompositeElementDefinitions')
 		expect(definitions).toEqual([
-			{ id: 'widget', name: 'Widget', sortKey: null, description: 'A widget', options: [], elements: [] },
+			{
+				id: 'widget',
+				name: 'Widget',
+				sortKey: null,
+				description: 'A widget',
+				options: [],
+				elements: [],
+				warning: null,
+			},
 		])
 	})
 

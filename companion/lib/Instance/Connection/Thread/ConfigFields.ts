@@ -13,6 +13,7 @@ import {
 	type CompanionInputFieldSecretExtended,
 	type CompanionInputFieldStaticTextExtended,
 	type CompanionInputFieldTextInputExtended,
+	type PresetLocalVariableInputField,
 	type SomeCompanionInputField,
 } from '@companion-app/shared/Model/Options.js'
 import { assertNever } from '@companion-app/shared/Util.js'
@@ -26,6 +27,8 @@ import type {
 	CompanionInputFieldNumber,
 	CompanionInputFieldStaticText,
 	CompanionInputFieldTextInput,
+	CompanionPresetLocalVariableInputField,
+	CompanionVariableValue,
 	Complete,
 	SomeCompanionActionInputField,
 	SomeCompanionConfigField,
@@ -116,6 +119,53 @@ export function translateEntityInputFields(
 					return generateUnsupportedField(o, 0)
 			}
 		})
+}
+
+/**
+ * Translate the input field of a preset local variable. It has no id or default of its own, as those are the
+ * name and startup value of the variable
+ */
+export function translatePresetLocalVariableInputField(
+	input: CompanionPresetLocalVariableInputField,
+	variableName: string,
+	startupValue: CompanionVariableValue
+): PresetLocalVariableInputField | null {
+	switch (input.type) {
+		case 'textinput':
+			return translateTextInputField(
+				{ ...input, id: variableName, default: startupValue as CompanionInputFieldTextInput['default'] },
+				0,
+				false
+			)
+		case 'checkbox':
+			return translateCheckboxField(
+				{ ...input, id: variableName, default: startupValue as CompanionInputFieldCheckbox['default'] },
+				0
+			)
+		case 'colorpicker':
+			return translateColorPickerField(
+				{ ...input, id: variableName, default: startupValue as CompanionInputFieldColor['default'] },
+				0
+			)
+		case 'number':
+			return translateNumberField(
+				{ ...input, id: variableName, default: startupValue as CompanionInputFieldNumber['default'] },
+				0
+			)
+		case 'dropdown':
+			return translateDropdownField(
+				{ ...input, id: variableName, default: startupValue as CompanionInputFieldDropdown['default'] },
+				0
+			)
+		case 'multidropdown':
+			return translateMultiDropdownField(
+				{ ...input, id: variableName, default: startupValue as CompanionInputFieldMultiDropdown['default'] },
+				0
+			)
+		default:
+			assertNever(input)
+			return null
+	}
 }
 
 function generateUnsupportedField<T extends CompanionInputFieldBase>(

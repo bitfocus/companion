@@ -22,6 +22,7 @@ import { NonIdealState } from '~/Components/NonIdealState'
 import { SwitchInputField } from '~/Components/SwitchInputField'
 import { TextInputFieldSimple } from '~/Components/TextInputField.js'
 import { InternalPageIdDropdown } from '~/Controls/InternalModuleField.js'
+import { usePlainOptionsVisibility } from '~/Hooks/useOptionsAndIsVisible.js'
 import { PanelHeader } from '~/Layout/PanelHeader.js'
 import { CloseButton } from '~/Layout/PanelIcons.js'
 import { LoadingRetryOrError } from '~/Resources/Loading.js'
@@ -218,6 +219,8 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 
 	const surfaceConfig = useSurfaceConfig(surfaceId)
 	const groupConfig = useGroupConfig(groupId)
+
+	const configFieldsVisibility = usePlainOptionsVisibility(surfaceInfo?.configFields, surfaceConfig.config)
 
 	const surfaceConfigReset = surfaceConfig.reset
 	const groupConfigReset = groupConfig.reset
@@ -509,7 +512,7 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 							definition={field}
 							value={surfaceConfig.config?.[field.id]}
 							setValue={setSurfaceConfigValue}
-							isVisible
+							isVisible={configFieldsVisibility.get(field.id) ?? true}
 						/>
 					))}
 

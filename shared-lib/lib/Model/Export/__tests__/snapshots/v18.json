@@ -29,25 +29,7 @@
 					}
 				},
 				"triggers": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV17Trigger"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18Triggers"
 				},
 				"customVariables": {
 					"type": "object",
@@ -349,7 +331,7 @@
 						}
 					}
 				},
-				"connections": {
+				"customElements": {
 					"type": "object",
 					"properties": {
 						"items": {
@@ -359,17 +341,73 @@
 								"type": "string"
 							},
 							"additionalProperties": {
-								"$ref": "#/$defs/ExportV18Instance"
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "custom-element"
+									},
+									"options": {
+										"default": {
+											"name": "New custom element",
+											"description": "",
+											"sortOrder": 0,
+											"notes": ""
+										},
+										"type": "object",
+										"properties": {
+											"name": {
+												"default": "New custom element",
+												"type": "string"
+											},
+											"description": {
+												"default": "",
+												"type": "string"
+											},
+											"sortOrder": {
+												"default": 0,
+												"type": "number"
+											},
+											"collectionId": {
+												"type": "string"
+											},
+											"notes": {
+												"default": "",
+												"type": "string"
+											}
+										}
+									},
+									"inputs": {
+										"default": [],
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/AuthorableInputField"
+										}
+									},
+									"elements": {
+										"default": [],
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/ButtonGraphicsElement"
+										}
+									}
+								},
+								"required": [
+									"type"
+								]
 							}
 						},
 						"collections": {
 							"default": [],
 							"type": "array",
 							"items": {
-								"$ref": "#/$defs/EnabledCollection"
+								"$ref": "#/$defs/EmptyCollection"
 							}
 						}
 					}
+				},
+				"connections": {
+					"$ref": "#/$defs/ExportV18InstancesSection"
 				},
 				"surfaces": {
 					"type": "object",
@@ -540,45 +578,10 @@
 					}
 				},
 				"surfaceInstances": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": {},
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV18Instance"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18InstancesSection"
 				},
 				"imageLibrary": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/ExportV17Image"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EmptyCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18ImageLibrary"
 				}
 			},
 			"required": [
@@ -607,48 +610,13 @@
 					"$ref": "#/$defs/ExportV18PageContent"
 				},
 				"connections": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": {},
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV18Instance"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18InstancesSection"
 				},
 				"oldPageNumber": {
 					"type": "number"
 				},
 				"imageLibrary": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/ExportV17Image"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EmptyCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18ImageLibrary"
 				}
 			},
 			"required": [
@@ -675,66 +643,13 @@
 					"const": "trigger_list"
 				},
 				"triggers": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV17Trigger"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18Triggers"
 				},
 				"connections": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": {},
-							"type": "object",
-							"propertyNames": {
-								"type": "string"
-							},
-							"additionalProperties": {
-								"$ref": "#/$defs/ExportV18Instance"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EnabledCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18InstancesSection"
 				},
 				"imageLibrary": {
-					"type": "object",
-					"properties": {
-						"items": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/ExportV17Image"
-							}
-						},
-						"collections": {
-							"default": [],
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/EmptyCollection"
-							}
-						}
-					}
+					"$ref": "#/$defs/ExportV18ImageLibrary"
 				}
 			},
 			"required": [
@@ -950,6 +865,16 @@
 												"moduleId",
 												"presetId"
 											]
+										},
+										"localVariableInputs": {
+											"default": {},
+											"type": "object",
+											"propertyNames": {
+												"type": "string"
+											},
+											"additionalProperties": {
+												"$ref": "#/$defs/PresetLocalVariableInputField"
+											}
 										},
 										"checksum": {
 											"type": "string"
@@ -1464,40 +1389,10 @@
 							]
 						},
 						"rotate_left": {
-							"type": "object",
-							"properties": {
-								"type": {
-									"type": "string",
-									"const": "rotate"
-								},
-								"actions": {
-									"type": "array",
-									"items": {
-										"$ref": "#/$defs/EntityModel"
-									}
-								}
-							},
-							"required": [
-								"type"
-							]
+							"$ref": "#/$defs/RotateActionSet"
 						},
 						"rotate_right": {
-							"type": "object",
-							"properties": {
-								"type": {
-									"type": "string",
-									"const": "rotate"
-								},
-								"actions": {
-									"type": "array",
-									"items": {
-										"$ref": "#/$defs/EntityModel"
-									}
-								}
-							},
-							"required": [
-								"type"
-							]
+							"$ref": "#/$defs/RotateActionSet"
 						}
 					},
 					"additionalProperties": {
@@ -1537,6 +1432,24 @@
 					}
 				}
 			}
+		},
+		"RotateActionSet": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"const": "rotate"
+				},
+				"actions": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EntityModel"
+					}
+				}
+			},
+			"required": [
+				"type"
+			]
 		},
 		"LayeredButtonOptions": {
 			"type": "object",
@@ -2267,32 +2180,7 @@
 						"isExpression": false,
 						"value": "inside"
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string",
-									"enum": [
-										"inside",
-										"center",
-										"outside"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"$ref": "#/$defs/Expression"
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBorderPosition"
 				}
 			},
 			"required": [
@@ -2313,6 +2201,34 @@
 				"borderWidth",
 				"borderColor",
 				"borderPosition"
+			]
+		},
+		"ExpressionOrBorderPosition": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"type": "string",
+							"enum": [
+								"inside",
+								"center",
+								"outside"
+							]
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"value",
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
+				}
 			]
 		},
 		"ButtonGraphicsLineElement": {
@@ -2691,32 +2607,7 @@
 						"isExpression": false,
 						"value": "inside"
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string",
-									"enum": [
-										"inside",
-										"center",
-										"outside"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"$ref": "#/$defs/Expression"
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBorderPosition"
 				},
 				"borderOnlyArc": {
 					"default": {
@@ -3447,6 +3338,703 @@
 				"trackWidth"
 			]
 		},
+		"PresetLocalVariableInputField": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						},
+						"tooltip": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"expressionDescription": {
+							"type": "string"
+						},
+						"isVisibleUi": {
+							"$ref": "#/$defs/IsVisibleUiFn"
+						},
+						"width": {
+							"type": "number"
+						},
+						"disableAutoExpression": {
+							"type": "boolean"
+						},
+						"allowInvalidValues": {
+							"type": "boolean"
+						},
+						"deferParsing": {
+							"type": "boolean"
+						},
+						"contextVariableResolution": {
+							"$ref": "#/$defs/ContextVariableResolution"
+						},
+						"disabledForControlTypes": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ControlIdKind"
+							}
+						},
+						"type": {
+							"type": "string",
+							"const": "textinput"
+						},
+						"default": {
+							"type": "string"
+						},
+						"defaultForControlType": {
+							"type": "object",
+							"propertyNames": {
+								"$ref": "#/$defs/ControlIdKind"
+							},
+							"additionalProperties": {
+								"type": "string"
+							}
+						},
+						"minLength": {
+							"type": "number"
+						},
+						"regex": {
+							"type": "string"
+						},
+						"useVariables": {
+							"type": "string",
+							"enum": [
+								"internalParser",
+								"local",
+								"basic"
+							]
+						},
+						"placeholder": {
+							"type": "string"
+						},
+						"multiline": {
+							"type": "boolean"
+						},
+						"disableSanitisation": {
+							"type": "boolean"
+						},
+						"unwrapPastedVariableNamespace": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"id",
+						"label",
+						"type"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						},
+						"tooltip": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"expressionDescription": {
+							"type": "string"
+						},
+						"isVisibleUi": {
+							"$ref": "#/$defs/IsVisibleUiFn"
+						},
+						"width": {
+							"type": "number"
+						},
+						"disableAutoExpression": {
+							"type": "boolean"
+						},
+						"allowInvalidValues": {
+							"type": "boolean"
+						},
+						"deferParsing": {
+							"type": "boolean"
+						},
+						"contextVariableResolution": {
+							"$ref": "#/$defs/ContextVariableResolution"
+						},
+						"disabledForControlTypes": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ControlIdKind"
+							}
+						},
+						"type": {
+							"type": "string",
+							"const": "dropdown"
+						},
+						"default": {
+							"type": [
+								"string",
+								"number"
+							]
+						},
+						"defaultForControlType": {
+							"type": "object",
+							"propertyNames": {
+								"$ref": "#/$defs/ControlIdKind"
+							},
+							"additionalProperties": {
+								"type": [
+									"string",
+									"number"
+								]
+							}
+						},
+						"choices": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/InputFieldChoice"
+							}
+						},
+						"allowCustom": {
+							"type": "boolean"
+						},
+						"regex": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"id",
+						"label",
+						"type",
+						"default",
+						"choices"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						},
+						"tooltip": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"expressionDescription": {
+							"type": "string"
+						},
+						"isVisibleUi": {
+							"$ref": "#/$defs/IsVisibleUiFn"
+						},
+						"width": {
+							"type": "number"
+						},
+						"disableAutoExpression": {
+							"type": "boolean"
+						},
+						"allowInvalidValues": {
+							"type": "boolean"
+						},
+						"deferParsing": {
+							"type": "boolean"
+						},
+						"contextVariableResolution": {
+							"$ref": "#/$defs/ContextVariableResolution"
+						},
+						"disabledForControlTypes": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ControlIdKind"
+							}
+						},
+						"type": {
+							"type": "string",
+							"const": "multidropdown"
+						},
+						"default": {
+							"type": "array",
+							"items": {
+								"type": [
+									"string",
+									"number"
+								]
+							}
+						},
+						"defaultForControlType": {
+							"type": "object",
+							"propertyNames": {
+								"$ref": "#/$defs/ControlIdKind"
+							},
+							"additionalProperties": {
+								"type": "array",
+								"items": {
+									"type": [
+										"string",
+										"number"
+									]
+								}
+							}
+						},
+						"choices": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/InputFieldChoice"
+							}
+						},
+						"minSelection": {
+							"type": "number"
+						},
+						"maxSelection": {
+							"type": "number"
+						},
+						"sortSelection": {
+							"type": "boolean"
+						},
+						"allowCustom": {
+							"type": "boolean"
+						},
+						"regex": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"id",
+						"label",
+						"type",
+						"default",
+						"choices"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						},
+						"tooltip": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"expressionDescription": {
+							"type": "string"
+						},
+						"isVisibleUi": {
+							"$ref": "#/$defs/IsVisibleUiFn"
+						},
+						"width": {
+							"type": "number"
+						},
+						"disableAutoExpression": {
+							"type": "boolean"
+						},
+						"allowInvalidValues": {
+							"type": "boolean"
+						},
+						"deferParsing": {
+							"type": "boolean"
+						},
+						"contextVariableResolution": {
+							"$ref": "#/$defs/ContextVariableResolution"
+						},
+						"disabledForControlTypes": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ControlIdKind"
+							}
+						},
+						"type": {
+							"type": "string",
+							"const": "number"
+						},
+						"default": {
+							"type": [
+								"number",
+								"null"
+							]
+						},
+						"defaultForControlType": {
+							"type": "object",
+							"propertyNames": {
+								"$ref": "#/$defs/ControlIdKind"
+							},
+							"additionalProperties": {
+								"type": [
+									"number",
+									"null"
+								]
+							}
+						},
+						"min": {
+							"type": "number"
+						},
+						"max": {
+							"type": "number"
+						},
+						"step": {
+							"type": "number"
+						},
+						"range": {
+							"type": "boolean"
+						},
+						"showMinAsNegativeInfinity": {
+							"type": "boolean"
+						},
+						"showMaxAsPositiveInfinity": {
+							"type": "boolean"
+						},
+						"clampValues": {
+							"type": "boolean"
+						},
+						"asInteger": {
+							"type": "boolean"
+						},
+						"allowNull": {
+							"type": "boolean"
+						}
+					},
+					"required": [
+						"id",
+						"label",
+						"type",
+						"default",
+						"min",
+						"max"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						},
+						"tooltip": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"expressionDescription": {
+							"type": "string"
+						},
+						"isVisibleUi": {
+							"$ref": "#/$defs/IsVisibleUiFn"
+						},
+						"width": {
+							"type": "number"
+						},
+						"disableAutoExpression": {
+							"type": "boolean"
+						},
+						"allowInvalidValues": {
+							"type": "boolean"
+						},
+						"deferParsing": {
+							"type": "boolean"
+						},
+						"contextVariableResolution": {
+							"$ref": "#/$defs/ContextVariableResolution"
+						},
+						"disabledForControlTypes": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ControlIdKind"
+							}
+						},
+						"type": {
+							"type": "string",
+							"const": "checkbox"
+						},
+						"default": {
+							"type": "boolean"
+						},
+						"defaultForControlType": {
+							"type": "object",
+							"propertyNames": {
+								"$ref": "#/$defs/ControlIdKind"
+							},
+							"additionalProperties": {
+								"type": "boolean"
+							}
+						},
+						"displayToggle": {
+							"type": "boolean"
+						}
+					},
+					"required": [
+						"id",
+						"label",
+						"type",
+						"default"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						},
+						"tooltip": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"expressionDescription": {
+							"type": "string"
+						},
+						"isVisibleUi": {
+							"$ref": "#/$defs/IsVisibleUiFn"
+						},
+						"width": {
+							"type": "number"
+						},
+						"disableAutoExpression": {
+							"type": "boolean"
+						},
+						"allowInvalidValues": {
+							"type": "boolean"
+						},
+						"deferParsing": {
+							"type": "boolean"
+						},
+						"contextVariableResolution": {
+							"$ref": "#/$defs/ContextVariableResolution"
+						},
+						"disabledForControlTypes": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ControlIdKind"
+							}
+						},
+						"type": {
+							"type": "string",
+							"const": "colorpicker"
+						},
+						"default": {
+							"type": [
+								"string",
+								"number"
+							]
+						},
+						"defaultForControlType": {
+							"type": "object",
+							"propertyNames": {
+								"$ref": "#/$defs/ControlIdKind"
+							},
+							"additionalProperties": {
+								"type": [
+									"string",
+									"number"
+								]
+							}
+						},
+						"enableAlpha": {
+							"type": "boolean"
+						},
+						"returnType": {
+							"type": "string",
+							"enum": [
+								"string",
+								"number"
+							]
+						},
+						"presetColors": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ColorPreset"
+							}
+						}
+					},
+					"required": [
+						"id",
+						"label",
+						"type",
+						"default",
+						"enableAlpha",
+						"returnType"
+					]
+				}
+			]
+		},
+		"IsVisibleUiFn": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"enum": [
+						"function",
+						"expression"
+					]
+				},
+				"fn": {
+					"type": "string"
+				},
+				"data": {}
+			},
+			"required": [
+				"type",
+				"fn"
+			]
+		},
+		"ContextVariableResolution": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string",
+							"const": "localVariable"
+						},
+						"locationFieldId": {
+							"type": "string"
+						},
+						"nameFieldId": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"type",
+						"locationFieldId",
+						"nameFieldId"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string",
+							"const": "pageVariable"
+						},
+						"pageFieldId": {
+							"type": "string"
+						},
+						"nameFieldId": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"type",
+						"pageFieldId",
+						"nameFieldId"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"type": {
+							"type": "string",
+							"const": "customVariable"
+						},
+						"nameFieldId": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"type",
+						"nameFieldId"
+					]
+				}
+			]
+		},
+		"ControlIdKind": {
+			"type": "string",
+			"enum": [
+				"bank",
+				"trigger",
+				"expression-variable",
+				"custom-action",
+				"custom-feedback",
+				"custom-element",
+				"page",
+				"preset"
+			]
+		},
+		"InputFieldChoice": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": [
+						"string",
+						"number"
+					]
+				},
+				"label": {
+					"type": "string"
+				},
+				"disabled": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"id",
+				"label"
+			]
+		},
+		"ColorPreset": {
+			"anyOf": [
+				{
+					"type": "string"
+				},
+				{
+					"type": "object",
+					"properties": {
+						"color": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"color",
+						"title"
+					]
+				}
+			]
+		},
+		"ExportV18Triggers": {
+			"type": "object",
+			"properties": {
+				"items": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"$ref": "#/$defs/ExportV17Trigger"
+					}
+				},
+				"collections": {
+					"default": [],
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EnabledCollection"
+					}
+				}
+			}
+		},
 		"ExportV17Trigger": {
 			"type": "object",
 			"properties": {
@@ -3778,25 +4366,7 @@
 						"choices": {
 							"type": "array",
 							"items": {
-								"type": "object",
-								"properties": {
-									"id": {
-										"type": [
-											"string",
-											"number"
-										]
-									},
-									"label": {
-										"type": "string"
-									},
-									"disabled": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"id",
-									"label"
-								]
+								"$ref": "#/$defs/InputFieldChoice"
 							}
 						},
 						"allowCustom": {
@@ -3845,25 +4415,7 @@
 						"choices": {
 							"type": "array",
 							"items": {
-								"type": "object",
-								"properties": {
-									"id": {
-										"type": [
-											"string",
-											"number"
-										]
-									},
-									"label": {
-										"type": "string"
-									},
-									"disabled": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"id",
-									"label"
-								]
+								"$ref": "#/$defs/InputFieldChoice"
 							}
 						},
 						"minSelection": {
@@ -3921,26 +4473,7 @@
 						"presetColors": {
 							"type": "array",
 							"items": {
-								"anyOf": [
-									{
-										"type": "string"
-									},
-									{
-										"type": "object",
-										"properties": {
-											"color": {
-												"type": "string"
-											},
-											"title": {
-												"type": "string"
-											}
-										},
-										"required": [
-											"color",
-											"title"
-										]
-									}
-								]
+								"$ref": "#/$defs/ColorPreset"
 							}
 						}
 					},
@@ -4015,6 +4548,28 @@
 					]
 				}
 			]
+		},
+		"ExportV18InstancesSection": {
+			"type": "object",
+			"properties": {
+				"items": {
+					"default": {},
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"$ref": "#/$defs/ExportV18Instance"
+					}
+				},
+				"collections": {
+					"default": [],
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EnabledCollection"
+					}
+				}
+			}
 		},
 		"ExportV18Instance": {
 			"oneOf": [
@@ -4574,6 +5129,25 @@
 			],
 			"description": "How a control is drawn.",
 			"title": "SurfaceControlShape"
+		},
+		"ExportV18ImageLibrary": {
+			"type": "object",
+			"properties": {
+				"items": {
+					"default": [],
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ExportV17Image"
+					}
+				},
+				"collections": {
+					"default": [],
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/EmptyCollection"
+					}
+				}
+			}
 		},
 		"ExportV17Image": {
 			"type": "object",

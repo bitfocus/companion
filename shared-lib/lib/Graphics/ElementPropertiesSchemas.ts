@@ -18,7 +18,7 @@ import { ButtonGraphicsDecorationType, ButtonGraphicsShowStatusIcons } from '../
 export const FONTSIZE_SHRINK_DEFAULT = 100
 
 // Type-safe constants for border position values
-const LINE_ORIENTATION_CHOICES = [
+export const LINE_ORIENTATION_CHOICES = [
 	{ id: 'inside', label: 'Inside' },
 	{ id: 'center', label: 'Center' },
 	{ id: 'outside', label: 'Outside' },

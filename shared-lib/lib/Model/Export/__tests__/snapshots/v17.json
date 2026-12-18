@@ -2134,32 +2134,7 @@
 						"isExpression": false,
 						"value": "inside"
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string",
-									"enum": [
-										"inside",
-										"center",
-										"outside"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"$ref": "#/$defs/Expression"
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBorderPosition"
 				}
 			},
 			"required": [
@@ -2180,6 +2155,34 @@
 				"borderWidth",
 				"borderColor",
 				"borderPosition"
+			]
+		},
+		"ExpressionOrBorderPosition": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"value": {
+							"type": "string",
+							"enum": [
+								"inside",
+								"center",
+								"outside"
+							]
+						},
+						"isExpression": {
+							"type": "boolean",
+							"const": false
+						}
+					},
+					"required": [
+						"value",
+						"isExpression"
+					]
+				},
+				{
+					"$ref": "#/$defs/Expression"
+				}
 			]
 		},
 		"ButtonGraphicsLineElement": {
@@ -2558,32 +2561,7 @@
 						"isExpression": false,
 						"value": "inside"
 					},
-					"anyOf": [
-						{
-							"type": "object",
-							"properties": {
-								"value": {
-									"type": "string",
-									"enum": [
-										"inside",
-										"center",
-										"outside"
-									]
-								},
-								"isExpression": {
-									"type": "boolean",
-									"const": false
-								}
-							},
-							"required": [
-								"value",
-								"isExpression"
-							]
-						},
-						{
-							"$ref": "#/$defs/Expression"
-						}
-					]
+					"$ref": "#/$defs/ExpressionOrBorderPosition"
 				},
 				"borderOnlyArc": {
 					"default": {
@@ -3645,25 +3623,7 @@
 						"choices": {
 							"type": "array",
 							"items": {
-								"type": "object",
-								"properties": {
-									"id": {
-										"type": [
-											"string",
-											"number"
-										]
-									},
-									"label": {
-										"type": "string"
-									},
-									"disabled": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"id",
-									"label"
-								]
+								"$ref": "#/$defs/InputFieldChoice"
 							}
 						},
 						"allowCustom": {
@@ -3712,25 +3672,7 @@
 						"choices": {
 							"type": "array",
 							"items": {
-								"type": "object",
-								"properties": {
-									"id": {
-										"type": [
-											"string",
-											"number"
-										]
-									},
-									"label": {
-										"type": "string"
-									},
-									"disabled": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"id",
-									"label"
-								]
+								"$ref": "#/$defs/InputFieldChoice"
 							}
 						},
 						"minSelection": {
@@ -3788,26 +3730,7 @@
 						"presetColors": {
 							"type": "array",
 							"items": {
-								"anyOf": [
-									{
-										"type": "string"
-									},
-									{
-										"type": "object",
-										"properties": {
-											"color": {
-												"type": "string"
-											},
-											"title": {
-												"type": "string"
-											}
-										},
-										"required": [
-											"color",
-											"title"
-										]
-									}
-								]
+								"$ref": "#/$defs/ColorPreset"
 							}
 						}
 					},
@@ -3879,6 +3802,49 @@
 						"label",
 						"type",
 						"value"
+					]
+				}
+			]
+		},
+		"InputFieldChoice": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": [
+						"string",
+						"number"
+					]
+				},
+				"label": {
+					"type": "string"
+				},
+				"disabled": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"id",
+				"label"
+			]
+		},
+		"ColorPreset": {
+			"anyOf": [
+				{
+					"type": "string"
+				},
+				{
+					"type": "object",
+					"properties": {
+						"color": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"color",
+						"title"
 					]
 				}
 			]

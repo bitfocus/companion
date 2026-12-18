@@ -194,6 +194,7 @@ export class ImportExportController {
 			expressionVariables: hasEntries(full?.expressionVariables?.items),
 			customActions: hasEntries(full?.customActions?.items),
 			customFeedbacks: hasEntries(full?.customFeedbacks?.items),
+			customElements: hasEntries(full?.customElements?.items),
 			surfacesKnown: hasEntries(full?.surfaces) || hasEntries(full?.surfaceGroups),
 			surfacesInstances: hasEntries(full?.surfaceInstances?.items),
 			surfacesRemote: hasEntries(full?.remoteSurfaces),
@@ -677,6 +678,11 @@ export class ImportExportController {
 		if (shouldReset(config.customFeedbacks)) {
 			this.#controlsController.replaceCustomFeedbackCollections([])
 			await this.#controlsController.deleteAllControlsOfType('custom-feedback')
+		}
+
+		if (shouldReset(config.customElements)) {
+			this.#controlsController.replaceCustomElementCollections([])
+			await this.#controlsController.deleteAllControlsOfType('custom-element')
 		}
 
 		if (shouldReset(config.userconfig)) {

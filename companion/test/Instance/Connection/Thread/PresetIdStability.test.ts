@@ -216,6 +216,20 @@ describe('preset checksum, end to end from the raw preset', () => {
 
 		expect(reportAndGetChecksum(defs, makeRawPresets('two'))).not.toBe(first)
 	})
+
+	test('a change to only the input of a local variable does change the checksum', () => {
+		const defs = createDefinitions()
+
+		const withInput = (label: string) => {
+			const raw = makeRawPresets('one') as any
+			raw.p1.localVariables[0].input = { type: 'number', label, min: 0, max: 1000 }
+			return raw
+		}
+
+		const first = reportAndGetChecksum(defs, withInput('Delay'))
+
+		expect(reportAndGetChecksum(defs, withInput('Duration'))).not.toBe(first)
+	})
 })
 
 describe('legacy preset conversion id stability', () => {

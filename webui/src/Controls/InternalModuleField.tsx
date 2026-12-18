@@ -17,6 +17,7 @@ import VariableInputGroup from '~/Components/VariableInputGroup.js'
 import { unwrapPastedVariableReference } from '~/Components/variablePaste.js'
 import { VariablePickerField } from '~/Components/VariablePickerField.js'
 import { groupItemsByCollection } from '~/Helpers/CollectionGrouping.js'
+import { useGlobalVariableDefinitions } from '~/Hooks/useGlobalVariableDefinitions.js'
 import { useComputed } from '~/Resources/util.js'
 import type { GenericCollectionsStore } from '~/Stores/GenericCollectionsStore'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
@@ -100,6 +101,8 @@ export function InternalModuleField(
 			)
 		case 'internal:outbound_surface_id':
 			return <OutboundSurfaceDropdown id={id} disabled={readonly} value={value} setValue={setValue} />
+		case 'internal:surface_integration_id':
+			return <SurfaceIntegrationDropdown id={id} disabled={readonly} value={value} setValue={setValue} />
 		case 'internal:trigger':
 			return (
 				<InternalTriggerDropdown
@@ -431,9 +434,7 @@ const InternalVariableDropdown = observer(function InternalVariableDropdown({
 	supportsLocal,
 	localVariablesStore,
 }: Readonly<InternalVariableDropdownProps>) {
-	const { variablesStore } = useContext(RootAppStoreContext)
-
-	const baseVariableDefinitions = variablesStore.allVariableDefinitions.get()
+	const baseVariableDefinitions = useGlobalVariableDefinitions()
 	const localVariableDefinitions = supportsLocal
 		? localVariablesStore?.getOptions({
 				entityType: null,
@@ -546,6 +547,42 @@ const InternalSurfaceBySerialDropdown = observer(function InternalSurfaceBySeria
 
 		return choices
 	}, [surfaces, isLocatedInGrid, includeSelf, listMode])
+
+	return (
+		<DropdownInputField
+			htmlName={id}
+			disabled={disabled}
+			value={optionValueAsChoiceId(value)}
+			choices={choices}
+			setValue={setValue}
+		/>
+	)
+})
+
+interface SurfaceIntegrationDropdownProps {
+	id: string | undefined
+	value: JsonValue | undefined
+	setValue: (value: JsonValue | undefined) => void
+	disabled: boolean
+}
+
+const SurfaceIntegrationDropdown = observer(function SurfaceIntegrationDropdown({
+	id,
+	value,
+	setValue,
+	disabled,
+}: Readonly<SurfaceIntegrationDropdownProps>) {
+	const { surfaceInstances } = useContext(RootAppStoreContext)
+
+	const choices = useComputed(
+		(): DropdownChoicesOrGroups =>
+			groupItemsByCollection(
+				surfaceInstances.rootCollections(),
+				Array.from(surfaceInstances.instances.values()),
+				(config): DropdownChoice => ({ id: config.id, label: config.label || config.id })
+			),
+		[surfaceInstances]
+	)
 
 	return (
 		<DropdownInputField

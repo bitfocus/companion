@@ -1,4 +1,3 @@
-import type { JsonValue } from 'type-fest'
 import type { BankControlId } from '@companion-app/shared/ControlId.js'
 import {
 	FONTSIZE_SHRINK_DEFAULT,
@@ -10,13 +9,13 @@ import {
 	type LayeredButtonOptions,
 	type NormalButtonRuntimeProps,
 } from '@companion-app/shared/Model/ButtonModel.js'
-import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
 import {
 	ButtonGraphicsDecorationType,
 	ButtonGraphicsElementUsage,
 	ButtonGraphicsShowStatusIcons,
 	type ButtonStyleProperties,
+	type CompositeElementOptionKey,
 } from '@companion-app/shared/Model/StyleModel.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import { VisitorReferencesCollector } from '../../../Resources/Visitors/ReferencesCollector.js'
@@ -31,6 +30,7 @@ import type {
 	ControlWithoutEvents,
 } from '../../IControlFragments.js'
 import { ButtonControlBase } from './Base.js'
+import type { ElementTreeEditor } from './ElementTreeEditor.js'
 import { LayeredButtonStyleEditor } from './LayeredButtonStyleEditor.js'
 
 /**
@@ -130,6 +130,10 @@ export class ControlButtonLayered
 		return this.#drawing
 	}
 
+	get elementTree(): ElementTreeEditor {
+		return this.#drawing.tree
+	}
+
 	get actionSets(): ControlActionSetAndStepsEditor {
 		return this.entities
 	}
@@ -216,34 +220,6 @@ export class ControlButtonLayered
 		this.drawing.visit(collector)
 	}
 
-	layeredStyleAddElement(type: string, afterElementId: string | null): string {
-		return this.drawing.addElement(type, afterElementId)
-	}
-
-	layeredStyleRemoveElement(id: string): boolean {
-		return this.drawing.removeElement(id)
-	}
-
-	layeredStyleDuplicateElement(id: string): string | false {
-		return this.drawing.duplicateElement(id)
-	}
-
-	layeredStyleSetElementName(id: string, name: string): boolean {
-		return this.drawing.setElementName(id, name)
-	}
-
-	layeredStyleSetElementUsage(id: string, usage: ButtonGraphicsElementUsage): boolean {
-		return this.drawing.setElementUsage(id, usage)
-	}
-
-	layeredStyleSetElementPropertyPinned(id: string, property: string, pinned: boolean): boolean {
-		return this.drawing.setElementPropertyPinned(id, property, pinned)
-	}
-
-	layeredStyleGetElementById(id: string): SomeButtonGraphicsElement | undefined {
-		return this.drawing.getElementById(id)
-	}
-
 	layeredStyleGetElements(): readonly SomeButtonGraphicsElement[] {
 		return this.drawing.drawElements
 	}
@@ -252,16 +228,21 @@ export class ControlButtonLayered
 		return this.drawing.selectedElementIds()
 	}
 
-	layeredStyleMoveElement(id: string, parentElementId: string | null, newIndex: number): boolean {
-		return this.drawing.moveElement(id, parentElementId, newIndex)
+	layeredStyleRenameCompositeOption(
+		connectionId: string,
+		elementId: string,
+		fromKey: CompositeElementOptionKey,
+		toKey: CompositeElementOptionKey | null
+	): boolean {
+		const useIds = this.drawing.tree.renameCompositeOption(connectionId, elementId, fromKey, toKey)
+		// The feedbacks of the button can override the option of a use, so must follow it too
+		const overridesChanged = this.entities.styleOverridesRenameProperty(useIds, fromKey, toKey)
+		return useIds.size > 0 || overridesChanged
 	}
 
-	layeredStyleUpdateOption(id: string, key: string, newVal: ExpressionOrValue<JsonValue | undefined>): boolean {
-		return this.drawing.updateOption(id, key, newVal)
-	}
-
-	layeredStyleUpdateOptions(id: string, values: Record<string, ExpressionOrValue<JsonValue | undefined>>): boolean {
-		return this.drawing.updateOptions(id, values)
+	layeredStyleIsolatedVariableValues(): null {
+		// The elements are drawn with the variables of the button
+		return null
 	}
 
 	layeredStyleUpdateFromLegacyProperties(diff: Partial<ButtonStyleProperties>): boolean {

@@ -86,7 +86,8 @@ const ExportV17ControlSchema = z.discriminatedUnion('type', [
 	PageUpButtonModelSchema,
 	PageDownButtonModelSchema,
 	LayeredButtonModelSchema.extend({ steps: ExportV17ButtonStepsSchema }),
-	PresetReferenceButtonModelSchema.extend({ steps: ExportV17ButtonStepsSchema }),
+	// Without the fields added since v17 was sealed
+	PresetReferenceButtonModelSchema.omit({ localVariableInputs: true }).extend({ steps: ExportV17ButtonStepsSchema }),
 	ButtonReferenceButtonModelSchema,
 	LinkButtonModelSchema,
 ])

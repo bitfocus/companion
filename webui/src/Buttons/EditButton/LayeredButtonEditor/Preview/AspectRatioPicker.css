@@ -28,6 +28,14 @@
 		flex: 0 0 auto;
 	}
 
+	/* Sets the top bar toggle apart from the ratios */
+	.button-layer-footer-divider {
+		align-self: stretch;
+		width: 1px;
+		margin-block: 3px;
+		background-color: var(--color-border);
+	}
+
 	.button-layer-aspect-option {
 		display: flex;
 		align-items: center;

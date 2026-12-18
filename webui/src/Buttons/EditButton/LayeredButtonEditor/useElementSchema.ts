@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import type { JsonValue } from 'type-fest'
 import { elementSchemas, type ElementSchemaSection } from '@companion-app/shared/Graphics/ElementPropertiesSchemas.js'
 import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import type {
@@ -38,7 +39,8 @@ export function getElementSchemaSections(
 }
 
 /**
- * The ids of a composite element's options which are hidden by their `isVisible` logic.
+ * The ids of a composite element's options which are hidden by their `isVisible` logic. An option the use has no value
+ * for reads as its default, as it is drawn.
  *
  * Follows the same rules as entity options: an `isVisible` expression may only read sibling options which can't be
  * expressions (`disableAutoExpression`). The option ids are `opt:` prefixed in the ui definition, but the expressions
@@ -51,15 +53,17 @@ export function getHiddenCompositeOptionFields(
 	const hiddenFields = new Set<string>()
 
 	const allowedReferences = new Set<string>()
+	const defaults = new Map<string, JsonValue | undefined>()
 	for (const option of options) {
-		if (option.disableAutoExpression && option.type !== 'expression')
-			allowedReferences.add(stripCompositeOptionPrefix(option.id))
+		const id = stripCompositeOptionPrefix(option.id)
+		if (option.disableAutoExpression && option.type !== 'expression') allowedReferences.add(id)
+		defaults.set(id, 'default' in option ? option.default : undefined)
 	}
 
-	const getOptionValue = createRestrictedGetOptionValue(
-		allowedReferences,
-		(optionId) => elementProps[`opt:${optionId}`]?.value
-	)
+	const getOptionValue = createRestrictedGetOptionValue(allowedReferences, (optionId) => {
+		const value = elementProps[`opt:${optionId}`]
+		return value !== undefined ? value.value : defaults.get(optionId)
+	})
 
 	for (const option of options) {
 		const isVisibleFn = parseIsVisibleFn(option)

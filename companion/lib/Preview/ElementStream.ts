@@ -3,6 +3,7 @@ import { aborted } from 'node:util'
 import isEqual from 'fast-deep-equal'
 import z from 'zod'
 import { formatLocation, zodSomeControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
+import { combineClockCycles } from '@companion-app/shared/Graphics/AnimationTiming.js'
 import { RASTERISED_ELEMENT_TYPES, type ElementRasterCanvas } from '@companion-app/shared/Graphics/ElementRaster.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type {
@@ -10,6 +11,7 @@ import type {
 	SomeButtonGraphicsDrawElement,
 	SomeButtonGraphicsElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
+import { ButtonGraphicsDecorationType } from '@companion-app/shared/Model/StyleModel.js'
 import type { ControlCommonEvents } from '../Controls/ControlDependencies.js'
 import type { ControlsController } from '../Controls/Controller.js'
 import type { RenderClock } from '../Controls/RenderClock.js'
@@ -40,6 +42,11 @@ export const ElementRasterCanvasSchema = z
 		height: z.number().int().min(1).max(MAX_RASTER_CANVAS_SIZE),
 		paddingX: z.number().int().min(0),
 		paddingY: z.number().int().min(0),
+		defaultDecoration: z.enum([
+			ButtonGraphicsDecorationType.TopBar,
+			ButtonGraphicsDecorationType.Border,
+			ButtonGraphicsDecorationType.None,
+		]),
 	})
 	.refine((canvas) => canvas.paddingX * 2 < canvas.width && canvas.paddingY * 2 < canvas.height, {
 		message: 'Canvas padding must leave room for the button',
@@ -434,13 +441,22 @@ export class PreviewElementStream {
 		}
 
 		const control = this.#controlsController.getControl(controlId)
-		if (!control || !control.supportsLayeredStyle || !control.supportsEntities) return emptyResult
+		if (!control || !control.supportsLayeredStyle) return emptyResult
 
-		const elementDef = control.layeredStyleGetElementById(elementId)
+		const elementDef = control.elementTree?.getElementById(elementId)
 		if (!elementDef) return emptyResult
 
-		const feedbackOverrides = control.entities.getFeedbackStyleOverrides(control.drawing?.resolveDefaultNoTopBar())
-		const parser = this.#controlsController.createVariablesAndExpressionParser(controlId)
+		// A control without entities (eg a custom element) has no feedbacks to override its elements
+		const feedbackOverrides = control.supportsEntities
+			? control.entities.getFeedbackStyleOverrides(control.drawing?.resolveDefaultNoTopBar())
+			: new Map()
+		// Elements drawn in isolation (eg those of a custom element) see only their own variables, as when they are used
+		const isolatedVariables = control.layeredStyleIsolatedVariableValues()
+		const parser = isolatedVariables
+			? this.#controlsController
+					.createVariablesAndExpressionParser(null)
+					.createIsolatedChildParser(isolatedVariables.values)
+			: this.#controlsController.createVariablesAndExpressionParser(controlId)
 
 		const controlLocation = this.#pageStore.getLocationOfControlId(controlId)
 		const currentLocationStr = controlLocation ? formatLocation(controlLocation) : null
@@ -491,10 +507,15 @@ export class PreviewElementStream {
 					pathElements: fromPath?.elements ?? [],
 					dependsOnElementIds: new Set(rawPath ? collectRawIds(rawPath) : [elementId]),
 				},
-				referencedVariableIds: references.variables.drawn,
+				// The variables which the isolated values were worked out from change them too
+				referencedVariableIds: isolatedVariables
+					? references.variables.drawn.union(isolatedVariables.usedVariables)
+					: references.variables.drawn,
 				referencedCompositeElements: references.compositeElements.drawn,
 				referencedLocations: references.referencedLocations.drawn,
-				clockCycleMs: references.clockCycleMs,
+				clockCycleMs: isolatedVariables
+					? combineClockCycles(references.clockCycleMs, isolatedVariables.clockCycleMs)
+					: references.clockCycleMs,
 			}
 		} catch (error) {
 			this.#logger.error('Error evaluating element:', error)
@@ -634,7 +655,7 @@ function isSameEvaluation(a: EvaluatedElement, b: EvaluatedElement): boolean {
 }
 
 function canvasKey(canvas: ElementRasterCanvas): string {
-	return `${canvas.width}x${canvas.height}::${canvas.paddingX}x${canvas.paddingY}`
+	return `${canvas.width}x${canvas.height}::${canvas.paddingX}x${canvas.paddingY}::${canvas.defaultDecoration}`
 }
 
 /** The ids of an element and its content (eg of a composite or reference) to rasterise */

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { JsonValue } from 'type-fest'
+import { CUSTOM_CONNECTION_ID, isCustomConnectionId } from '@companion-app/shared/ConnectionId.js'
 import { formatLocation } from '@companion-app/shared/ControlId.js'
 import { combineClockCycles } from '@companion-app/shared/Graphics/AnimationTiming.js'
 import {
@@ -7,6 +8,7 @@ import {
 	getElementSchemaProperty,
 } from '@companion-app/shared/Graphics/ElementPropertiesSchemas.js'
 import type { ControlLocation, ControlLocationString } from '@companion-app/shared/Model/Common.js'
+import { MAX_CUSTOM_ELEMENT_DEPTH } from '@companion-app/shared/Model/CustomElementModel.js'
 import type { ResolvedFeedbackStyleOverride } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type {
@@ -59,14 +61,19 @@ import { ParseLocationString } from '../Internal/Util.js'
 import { computeHiddenOptionFields } from '../Variables/Util.js'
 import type { VariablesAndExpressionParser } from '../Variables/VariablesAndExpressionParser.js'
 import {
+	createElementReferences,
 	createParseElementsContext,
+	ElementExpressionHelper,
 	mergeElementReferences,
 	type DrawPixelBuffers,
-	type ElementExpressionHelper,
 	type ExpressionReferences,
 	type ParseElementsContext,
 } from './ConvertGraphicsElements/Helper.js'
-import { collectContentHashes, computeElementContentHash } from './ConvertGraphicsElements/Util.js'
+import {
+	collectContentHashes,
+	computeElementContentHash,
+	withCompositeOptionDefaults,
+} from './ConvertGraphicsElements/Util.js'
 import type { ElementConversionCache, ElementConversionCacheEntry } from './ElementConversionCache.js'
 import type { ImageResult } from './ImageResult.js'
 
@@ -219,6 +226,9 @@ async function convertElements(
 					context.cache.set(elementId, cacheEntry)
 				}
 			}
+
+			// Its children are cached under it, and must be found when its definition changes, even when it isn't cached
+			if (cacheEntry.compositeElement) context.cache?.noteCompositeUse(elementId, cacheEntry.compositeElement.elementId)
 
 			// Merge the element's references into the global references (runs for cache hits too)
 			mergeElementReferences(context.globalReferences, cacheEntry.references)
@@ -519,17 +529,44 @@ function stripDisallowedCompositeExpressions(
 	return result ?? element
 }
 
+/** The values the options of a use of a composite element give to its children */
+export interface ResolvedCompositeElementOptions {
+	readonly values: VariableValues
+	/** The variables read to resolve them, a change to which changes them */
+	readonly usedVariables: ReadonlySet<string>
+	/** How long until the expressions they were worked out from which depend on the render clock repeat, or 0 */
+	readonly clockCycleMs: number
+}
+
+/**
+ * The values a new use of a composite element gives to its children, resolved as they are when one is drawn. Such as
+ * to preview the elements of a custom element with the defaults of its inputs
+ * @param parser The parser to evaluate the defaults with
+ * @param options The options of the composite element
+ */
+export function resolveCompositeElementDefaultOptions(
+	parser: VariablesAndExpressionParser,
+	options: CompositeElementDefinition['options']
+): ResolvedCompositeElementOptions {
+	// A new use stores the default of each option. The helper reads only the options of it
+	const use = withCompositeOptionDefaults({ id: '' } as ButtonGraphicsCompositeElement, options)
+	const references = createElementReferences()
+	const helper = new ElementExpressionHelper(parser, references, use, undefined)
+	const values = parseCompositeElementChildOptions(helper, options, use)
+	return { values, usedVariables: references.usedVariables, clockCycleMs: references.clockCycleMs }
+}
+
 function parseCompositeElementChildOptions(
 	helper: ElementExpressionHelper<ButtonGraphicsCompositeElement>,
-	elementDefinition: CompositeElementDefinition,
+	options: CompositeElementDefinition['options'],
 	element: ButtonGraphicsCompositeElement
 ): VariableValues {
-	const hiddenOptions = computeHiddenOptionFields(elementDefinition.options, (id) => element[`opt:${id}`]?.value)
+	const hiddenOptions = computeHiddenOptionFields(options, (id) => element[`opt:${id}`]?.value)
 
 	// Inject new values
 	const propOverrides: VariableValues = {}
 
-	for (const option of elementDefinition.options) {
+	for (const option of options) {
 		// Hidden options are not evaluated, and are nulled so the child elements can't use a stale value
 		if (hiddenOptions.has(option.id)) {
 			propOverrides[`options:${option.id}`] = null
@@ -543,34 +580,18 @@ function parseCompositeElementChildOptions(
 				overrideValue = helper.getBoolean(optionKey, option.default)
 				break
 
-			case 'textinput': {
-				const rawValue = element[optionKey]
-				if (!rawValue) {
-					overrideValue = option.default ?? ''
-				} else if (rawValue.isExpression) {
-					const res = helper.executeExpressionAndTrackVariables(rawValue.value, undefined)
-					overrideValue = res.ok ? res.value : option.default
-				} else if (option.useVariables) {
-					overrideValue = helper.parseVariablesInString(
-						stringifyVariableValue(rawValue.value) ?? '',
-						option.default ?? ''
-					)
+			case 'textinput':
+				// Read through the helper, so that a feedback can override it like any other property
+				if (option.useVariables) {
+					overrideValue = helper.getParsedString(optionKey, option.default ?? '')
 				} else {
-					overrideValue = stringifyVariableValue(rawValue.value) ?? ''
+					overrideValue = helper.getString(optionKey, option.default ?? '') ?? option.default ?? ''
 				}
 				break
-			}
 
-			case 'expression': {
-				const rawValue = element[optionKey]
-				if (!rawValue) {
-					overrideValue = option.default ?? ''
-				} else {
-					const res = helper.executeExpressionAndTrackVariables(stringifyVariableValue(rawValue.value) ?? '', undefined)
-					overrideValue = res.ok ? res.value : option.default
-				}
+			case 'expression':
+				overrideValue = helper.getExpressionFieldValue(optionKey, option.default ?? '')
 				break
-			}
 
 			case 'number':
 				overrideValue = helper.getNumber(optionKey, option.default ?? 0, 1)
@@ -593,6 +614,13 @@ function parseCompositeElementChildOptions(
 				break
 
 			case 'multidropdown':
+				overrideValue = helper.getEnumArray(
+					optionKey,
+					option.choices.map((c) => c.id),
+					[]
+				)
+				break
+
 			case 'internal:connection_collection':
 			case 'internal:connection_id':
 			case 'internal:custom_variable':
@@ -603,6 +631,7 @@ function parseCompositeElementChildOptions(
 			case 'internal:image-file':
 			case 'internal:surface_serial':
 			case 'internal:outbound_surface_id':
+			case 'internal:surface_integration_id':
 			case 'internal:vertical-alignment':
 			case 'internal:text-styles':
 			case 'internal:trigger':
@@ -629,6 +658,15 @@ function parseCompositeElementChildOptions(
 	return propOverrides
 }
 
+/** How many custom elements the element being converted is drawn inside */
+function countCustomElementAncestors(context: ParseElementsContext): number {
+	let count = 0
+	for (const id of context.compositeAncestors) {
+		if (id.startsWith(`${CUSTOM_CONNECTION_ID}:`)) count++
+	}
+	return count
+}
+
 /**
  * Convert composite element using the factory for recursive child conversion
  */
@@ -638,7 +676,12 @@ async function convertCompositeElementForDrawing(
 	idPrefix: string
 ): Promise<ElementConversionCacheEntry> {
 	const childElement = context.resolveCompositeElement(element.connectionId, element.elementId)
-	if (childElement) element = stripDisallowedCompositeExpressions(element, childElement)
+	if (childElement) {
+		element = withCompositeOptionDefaults(
+			stripDisallowedCompositeExpressions(element, childElement),
+			childElement.options
+		)
+	}
 
 	const { helper, references } = context.createHelper(element)
 
@@ -653,12 +696,14 @@ async function convertCompositeElementForDrawing(
 		? 'Missing\nElement'
 		: context.compositeAncestors.has(compositeElementId)
 			? '\u221e'
-			: null
+			: isCustomConnectionId(element.connectionId) && countCustomElementAncestors(context) >= MAX_CUSTOM_ELEMENT_DEPTH
+				? 'Nested\nToo Deep'
+				: null
 
 	let propOverrides: VariableValues = {}
 	let childIdPrefix = compositeFullId + '/'
 	if (childElement && placeholderText === null) {
-		propOverrides = parseCompositeElementChildOptions(helper, childElement, element)
+		propOverrides = parseCompositeElementChildOptions(helper, childElement.options, element)
 		const propOverridesHash = createHash('sha256').update(JSON.stringify(propOverrides)).digest('hex')
 		childIdPrefix = compositeFullId + '-' + propOverridesHash + '/'
 	}

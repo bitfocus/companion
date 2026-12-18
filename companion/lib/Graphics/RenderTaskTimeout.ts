@@ -26,6 +26,12 @@ export const RENDER_TASK_TIMEOUT_MS: Readonly<Record<keyof typeof GraphicsThread
 	decodeImage: 30_000,
 }
 
+/**
+ * How long a render thread may take to start up, before it is taken to be stuck (eg loading the renderer). Separate
+ * from the task timeouts, which only count once the thread has started. Generous, as a slow machine can take a while
+ */
+export const RENDER_THREAD_READY_TIMEOUT_MS = 60_000
+
 export class RenderTaskStalledError extends Error {
 	constructor(method: string, timeoutMs: number) {
 		super(`Render task ${method} stalled for more than ${timeoutMs / 1000}s`)

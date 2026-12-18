@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { VariablesIsolatedContext } from '~/Hooks/useGlobalVariableDefinitions.js'
 import { RootAppStoreContext, type RootAppStore } from '~/Stores/RootAppStore.js'
 import { MenuPortalContext } from '../MenuPortalContext.js'
 import { TextInputField } from '../TextInputField.js'
@@ -264,6 +265,21 @@ describe('TextInputField', () => {
 			const items = screen.getAllByRole('option')
 			expect(items).toHaveLength(1)
 			expect(items[0]).toHaveTextContent('Local Var')
+		})
+
+		it('offers only the localVariables where the variables are isolated', async () => {
+			const store = makeStore(VARS)
+			const localVariables = [{ value: 'options:label', label: 'Label' }]
+			const user = userEvent.setup()
+			render(
+				<VariablesIsolatedContext.Provider value={true}>
+					<ControlledField useVariables store={store} localVariables={localVariables} />
+				</VariablesIsolatedContext.Provider>
+			)
+			await user.type(screen.getByRole('textbox'), '$(')
+			const items = screen.getAllByRole('option')
+			expect(items).toHaveLength(1)
+			expect(items[0]).toHaveTextContent('Label')
 		})
 
 		it('does not crash filtering when an option has no label', async () => {

@@ -6,6 +6,7 @@ import {
 	type NormalButtonRuntimeProps,
 	type PresetReferenceButtonModel,
 } from '@companion-app/shared/Model/ButtonModel.js'
+import type { PresetLocalVariableInputField } from '@companion-app/shared/Model/Options.js'
 import type { VariableValue, VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import { VisitorReferencesCollector } from '../../../Resources/Visitors/ReferencesCollector.js'
@@ -79,6 +80,8 @@ export class ControlButtonPresetReference
 	#moduleId: string
 	readonly #presetId: string
 	#variableValues: VariableValues | null
+	/** The input fields of the variables the preset lets the user edit, cached from the preset */
+	#localVariableInputs: Record<string, PresetLocalVariableInputField>
 
 	/**
 	 * The checksum of the source preset the cached data was last resolved from (carried on the model itself, so
@@ -124,6 +127,7 @@ export class ControlButtonPresetReference
 		this.#moduleId = storage.presetRef.moduleId
 		this.#presetId = storage.presetRef.presetId
 		this.#variableValues = storage.presetRef.variableValues
+		this.#localVariableInputs = storage.localVariableInputs
 
 		this.options = this.optionsSchema.parse({})
 
@@ -190,6 +194,7 @@ export class ControlButtonPresetReference
 		this.#connectionId = updatedModel.presetRef.connectionId
 		this.#moduleId = updatedModel.presetRef.moduleId
 		this.#variableValues = updatedModel.presetRef.variableValues
+		this.#localVariableInputs = updatedModel.localVariableInputs
 
 		this.drawing.loadElements(updatedModel.style.layers)
 		// `notes` is user-owned metadata, not part of the preset - preserve it across preset refreshes
@@ -217,12 +222,13 @@ export class ControlButtonPresetReference
 	}
 
 	/**
-	 * Update a single templated variable value. Only variables that were templated (present in the override
-	 * map) may be edited. The override is re-applied on top of the source preset, so it survives future
-	 * preset updates.
+	 * Update a single variable value. Only variables that were templated (present in the override map), or which
+	 * the preset gives an input field, may be edited. The override is re-applied on top of the source preset, so it
+	 * survives future preset updates.
 	 */
 	setTemplateVariableValue(variableName: string, value: VariableValue | undefined): boolean {
-		if (!this.#variableValues || !(variableName in this.#variableValues)) return false
+		const isTemplated = !!this.#variableValues && variableName in this.#variableValues
+		if (!isTemplated && !Object.hasOwn(this.#localVariableInputs, variableName)) return false
 
 		this.#variableValues = { ...this.#variableValues, [variableName]: value }
 
@@ -370,6 +376,7 @@ export class ControlButtonPresetReference
 				presetId: this.#presetId,
 				variableValues: this.#variableValues,
 			},
+			localVariableInputs: this.#localVariableInputs,
 			// Persist the checksum so a reload keeps its baseline (and doesn't rebuild once on the first report).
 			checksum: this.#lastPresetChecksum ?? undefined,
 		}

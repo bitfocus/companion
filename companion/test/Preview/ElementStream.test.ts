@@ -1,7 +1,12 @@
 import EventEmitter from 'node:events'
 import { initTRPC } from '@trpc/server'
 import { describe, expect, it, test, vi } from 'vitest'
-import { CreateBankControlId, formatLocation, type SomeControlId } from '@companion-app/shared/ControlId.js'
+import {
+	CreateBankControlId,
+	CreateCustomElementControlId,
+	formatLocation,
+	type SomeControlId,
+} from '@companion-app/shared/ControlId.js'
 import type { ElementRasterCanvas } from '@companion-app/shared/Graphics/ElementRaster.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { ResolvedFeedbackStyleOverride } from '@companion-app/shared/Model/EntityModel.js'
@@ -14,7 +19,7 @@ import type {
 	SomeButtonGraphicsDrawElement,
 	SomeButtonGraphicsElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
-import { ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleModel.js'
+import { ButtonGraphicsDecorationType, ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleModel.js'
 import type { ControlCommonEvents } from '../../lib/Controls/ControlDependencies.js'
 import type { ControlsController } from '../../lib/Controls/Controller.js'
 import type { RenderClock } from '../../lib/Controls/RenderClock.js'
@@ -164,6 +169,7 @@ function makeCompositeDefinition(text: string): CompositeElementDefinition {
 		description: undefined,
 		elements: [makeTextEl({ id: 'inner-text', text: val(text) })],
 		options: [],
+		warning: null,
 	}
 }
 
@@ -187,8 +193,16 @@ const t = initTRPC.context<TrpcContext>().create()
 const userconfig = mockUserConfig({ timezone: '' })
 
 const CONTROL_ID = CreateBankControlId('control1')
+/** A control with elements but no entities, as a custom element is */
+const NO_ENTITIES_CONTROL_ID = CreateCustomElementControlId('element1')
 const CONTROL_LOCATION: ControlLocation = { pageNumber: 1, row: 0, column: 0 }
-const DEFAULT_CANVAS: ElementRasterCanvas = { width: 92, height: 92, paddingX: 10, paddingY: 10 }
+const DEFAULT_CANVAS: ElementRasterCanvas = {
+	width: 92,
+	height: 92,
+	paddingX: 10,
+	paddingY: 10,
+	defaultDecoration: ButtonGraphicsDecorationType.TopBar,
+}
 
 /**
  * A real PreviewElementStream, over mocked collaborators whose state each test can change.
@@ -201,6 +215,8 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		compositeDefinition: makeCompositeDefinition('composite text'),
 		renders: new Map<string, ImageResult>(),
 		feedbackOverrides: new Map<string, ReadonlyMap<string, ResolvedFeedbackStyleOverride>>(),
+		/** The clock cycle of the defaults the isolated control's inputs were worked out from */
+		isolatedClockCycleMs: 0,
 		/** Throw from the next evaluation, to test error handling */
 		failNextEvaluation: false,
 	}
@@ -208,10 +224,26 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 	const control = {
 		supportsLayeredStyle: true,
 		supportsEntities: true,
-		layeredStyleGetElementById: (id: string) => findElement(state.elements, id),
+		elementTree: { getElementById: (id: string) => findElement(state.elements, id) },
 		layeredStyleGetElements: () => state.elements,
 		entities: { getFeedbackStyleOverrides: () => state.feedbackOverrides },
 		drawing: { resolveDefaultNoTopBar: () => false },
+		layeredStyleIsolatedVariableValues: () => null,
+	}
+
+	/** A control with elements but no entities, as a custom element is, drawn with the defaults of its inputs */
+	const noEntitiesControl = {
+		supportsLayeredStyle: true,
+		supportsEntities: false,
+		elementTree: { getElementById: (id: string) => findElement(state.elements, id) },
+		layeredStyleGetElements: () => state.elements,
+		drawing: null,
+		// The default of its input is worked out from a variable, as `$(custom:label)` would be
+		layeredStyleIsolatedVariableValues: () => ({
+			values: { 'options:label': state.variables.custom?.label ?? 'Preview' },
+			usedVariables: new Set(['custom:label']),
+			clockCycleMs: state.isolatedClockCycleMs,
+		}),
 	}
 
 	const controlsController = {
@@ -219,8 +251,7 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 			if (controlId === CONTROL_ID) return control
 			if (controlId === CreateBankControlId('not-layered'))
 				return { supportsLayeredStyle: false, supportsEntities: true }
-			if (controlId === CreateBankControlId('no-entities'))
-				return { supportsLayeredStyle: true, supportsEntities: false }
+			if (controlId === NO_ENTITIES_CONTROL_ID) return noEntitiesControl
 			return undefined
 		}),
 		createVariablesAndExpressionParser: vi.fn(() => {
@@ -306,6 +337,7 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		graphicsController,
 		controlEvents,
 		evaluationCount,
+		createVariablesAndExpressionParser: controlsController.createVariablesAndExpressionParser,
 		tickClock: () => clockCallback?.(),
 		isClockSubscribed: () => clockCallback !== null,
 		createCaller,
@@ -396,14 +428,10 @@ describe('PreviewElementStream.watchElement', () => {
 			await sub.cleanup()
 		})
 
-		it('yields a null element for an unknown control, or one without a layered style or entities', async () => {
+		it('yields a null element for an unknown control, or one without a layered style', async () => {
 			const harness = createHarness([makeTextEl()])
 
-			for (const controlId of [
-				CreateBankControlId('unknown'),
-				CreateBankControlId('not-layered'),
-				CreateBankControlId('no-entities'),
-			] as const) {
+			for (const controlId of [CreateBankControlId('unknown'), CreateBankControlId('not-layered')] as const) {
 				const sub = await harness.watch('text1', controlId)
 				await sub.expectValue({ ok: true, element: null })
 				await settle()
@@ -411,6 +439,48 @@ describe('PreviewElementStream.watchElement', () => {
 			}
 
 			expect(harness.evaluationCount()).toBe(0)
+		})
+
+		it('evaluates the element of an isolated control with only its own variables', async () => {
+			const harness = createHarness([makeTextEl({ text: expr('`${$(options:label)}/${$(custom:a)}`') })], {
+				custom: { a: 1 },
+			})
+			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
+
+			await sub.expectValue({ ok: true, element: null })
+			expect(unraster((await sub.next()).element)).toMatchObject({ id: 'text1', text: 'Preview/$NA' })
+
+			await sub.cleanup()
+		})
+
+		it('re-evaluates an element of an isolated control when a variable its inputs were worked out from changes', async () => {
+			const harness = createHarness([makeTextEl({ text: expr('$(options:label)') })], { custom: { label: 'One' } })
+			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
+			await sub.next()
+			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'One' })
+
+			harness.state.variables = { custom: { label: 'Two' } }
+			harness.stream.onVariablesChanged(new Set(['custom:label']), null)
+
+			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'Two' })
+
+			await sub.cleanup()
+		})
+
+		it('re-evaluates an element of an isolated control on each tick when its inputs were worked out from the clock', async () => {
+			const harness = createHarness([makeTextEl({ text: expr('$(options:label)') })], { custom: { label: 'One' } })
+			harness.state.isolatedClockCycleMs = 1000
+			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
+			await sub.next()
+			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'One' })
+
+			// Change the variable without notifying, so only the tick picks it up
+			harness.state.variables = { custom: { label: 'Two' } }
+			harness.tickClock()
+
+			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'Two' })
+
+			await sub.cleanup()
 		})
 
 		it('evaluates a nested element', async () => {
@@ -987,11 +1057,19 @@ describe('pruneRawElementsToTarget', () => {
 })
 
 describe('ElementRasterCanvasSchema', () => {
-	const valid = (canvas: Record<string, number>) => ElementRasterCanvasSchema.safeParse(canvas).success
+	const valid = (canvas: Record<string, number | string>) =>
+		ElementRasterCanvasSchema.safeParse({ defaultDecoration: ButtonGraphicsDecorationType.TopBar, ...canvas }).success
 
 	test('accepts a canvas with room for the button', () => {
 		expect(valid({ width: 92, height: 92, paddingX: 10, paddingY: 10 })).toBe(true)
 		expect(valid({ width: 3, height: 3, paddingX: 1, paddingY: 1 })).toBe(true)
+	})
+
+	test('accepts a decoration a button can be drawn with, but not one to follow the default', () => {
+		const canvas = { width: 92, height: 92, paddingX: 10, paddingY: 10 }
+		expect(valid({ ...canvas, defaultDecoration: ButtonGraphicsDecorationType.None })).toBe(true)
+		expect(valid({ ...canvas, defaultDecoration: ButtonGraphicsDecorationType.Border })).toBe(true)
+		expect(valid({ ...canvas, defaultDecoration: ButtonGraphicsDecorationType.FollowDefault })).toBe(false)
 	})
 
 	test('rejects padding that leaves no room for the button', () => {
@@ -1159,12 +1237,29 @@ describe('PreviewElementStream rasters', () => {
 		await sub.next()
 		expect(parseRaster((await sub.next()).element).canvas).toEqual(DEFAULT_CANVAS)
 
-		const small = { width: 50, height: 50, paddingX: 5, paddingY: 5 }
+		const small: ElementRasterCanvas = { ...DEFAULT_CANVAS, width: 50, height: 50, paddingX: 5, paddingY: 5 }
 		await harness.setCanvas(small)
 
 		// The next value is the raster for the new canvas, not an empty element
 		expect(parseRaster((await sub.next()).element).canvas).toEqual(small)
 		expect(harness.evaluationCount()).toBe(1)
+
+		await sub.cleanup()
+	})
+
+	it('re-renders for a canvas which differs only in the decoration it is drawn with', async () => {
+		const harness = createHarness([makeTextEl()])
+		const sub = await harness.watch('text1')
+		await sub.next()
+		await sub.next()
+
+		const withoutTopBar: ElementRasterCanvas = {
+			...DEFAULT_CANVAS,
+			defaultDecoration: ButtonGraphicsDecorationType.None,
+		}
+		await harness.setCanvas(withoutTopBar)
+
+		expect(parseRaster((await sub.next()).element).canvas).toEqual(withoutTopBar)
 
 		await sub.cleanup()
 	})

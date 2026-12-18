@@ -44,6 +44,7 @@ interface HarnessOptions {
 	configs?: Record<string, { enabled: boolean; label: string; collectionId?: string } | undefined>
 	collections?: ConnectionCollection[]
 	disabledCollectionIds?: string[]
+	enabledSurfaceInstanceIds?: string[]
 }
 
 /**
@@ -72,6 +73,8 @@ function createHarness(opts: HarnessOptions = {}) {
 				config.enabled && isCollectionEnabled(config.collectionId)
 		),
 		enableDisableConnection: vi.fn(),
+		isSurfaceInstanceEnabled: vi.fn((id: string) => !!opts.enabledSurfaceInstanceIds?.includes(id)),
+		enableDisableSurfaceInstance: vi.fn(),
 		connectionCollections: {
 			collectionData: opts.collections ?? [],
 			setCollectionEnabled: vi.fn(),
@@ -326,6 +329,63 @@ describe('InternalInstance', () => {
 		})
 	})
 
+	describe('executeAction - surface_integration_set_enabled', () => {
+		it('enables a surface integration when set to true', () => {
+			const { internal, controller } = createHarness()
+
+			internal.executeAction(
+				makeAction('surface_integration_set_enabled', { instance_id: 'surf1', enable: 'true' }),
+				fakeExtras
+			)
+
+			expect(controller.enableDisableSurfaceInstance).toHaveBeenCalledWith('surf1', true)
+		})
+
+		it('disables a surface integration when set to false', () => {
+			const { internal, controller } = createHarness({ enabledSurfaceInstanceIds: ['surf1'] })
+
+			internal.executeAction(
+				makeAction('surface_integration_set_enabled', { instance_id: 'surf1', enable: 'false' }),
+				fakeExtras
+			)
+
+			expect(controller.enableDisableSurfaceInstance).toHaveBeenCalledWith('surf1', false)
+		})
+
+		it('toggles an enabled surface integration off', () => {
+			const { internal, controller } = createHarness({ enabledSurfaceInstanceIds: ['surf1'] })
+
+			internal.executeAction(
+				makeAction('surface_integration_set_enabled', { instance_id: 'surf1', enable: 'toggle' }),
+				fakeExtras
+			)
+
+			expect(controller.enableDisableSurfaceInstance).toHaveBeenCalledWith('surf1', false)
+		})
+
+		it('toggles a disabled surface integration on', () => {
+			const { internal, controller } = createHarness()
+
+			internal.executeAction(
+				makeAction('surface_integration_set_enabled', { instance_id: 'surf1', enable: 'toggle' }),
+				fakeExtras
+			)
+
+			expect(controller.enableDisableSurfaceInstance).toHaveBeenCalledWith('surf1', true)
+		})
+
+		it('does nothing when no surface integration is selected', () => {
+			const { internal, controller } = createHarness()
+
+			internal.executeAction(
+				makeAction('surface_integration_set_enabled', { instance_id: '', enable: 'true' }),
+				fakeExtras
+			)
+
+			expect(controller.enableDisableSurfaceInstance).not.toHaveBeenCalled()
+		})
+	})
+
 	describe('executeAction - unknown', () => {
 		it('returns null for an unrecognised action', () => {
 			const { internal } = createHarness()
@@ -483,6 +543,38 @@ describe('InternalInstance', () => {
 					makeExecFeedback('connection_collection_enabled', { collection_id: '', enable: 'true' })
 				)
 			).toBe(false)
+		})
+	})
+
+	describe('executeFeedback - surface_integration_enabled', () => {
+		it('reflects whether the surface integration is enabled', () => {
+			const { internal } = createHarness({ enabledSurfaceInstanceIds: ['surf1'] })
+
+			expect(internal.executeFeedback(makeExecFeedback('surface_integration_enabled', { instance_id: 'surf1' }))).toBe(
+				true
+			)
+			expect(internal.executeFeedback(makeExecFeedback('surface_integration_enabled', { instance_id: 'surf2' }))).toBe(
+				false
+			)
+		})
+
+		it('returns false when no surface integration is selected', () => {
+			const { internal } = createHarness()
+
+			expect(internal.executeFeedback(makeExecFeedback('surface_integration_enabled', { instance_id: '' }))).toBe(false)
+		})
+
+		it('is rechecked when a surface integration changes or is removed', () => {
+			const { internal, controller } = createHarness()
+			const checkFeedbacks = vi.fn()
+			internal.on('checkFeedbacks', checkFeedbacks)
+
+			const handlers = new Map(controller.on.mock.calls.map(([event, fn]) => [event, fn as () => void]))
+			handlers.get('surface_instance_updated')!()
+			handlers.get('surface_instance_deleted')!()
+
+			expect(checkFeedbacks).toHaveBeenCalledTimes(2)
+			expect(checkFeedbacks).toHaveBeenCalledWith('surface_integration_enabled')
 		})
 	})
 

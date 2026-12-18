@@ -89,8 +89,7 @@ export const EditPanelConfigField = observer(function EditPanelConfigField({
 			break
 		case 'expression':
 			features = {
-				variables: true,
-				local: true,
+				variables: 'all',
 			}
 
 			control = (

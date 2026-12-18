@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import isEqual from 'fast-deep-equal'
 import { nanoid } from 'nanoid'
 import type { JsonValue } from 'type-fest'
-import { isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
+import { CUSTOM_CONNECTION_ID, isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
 import type { ControlIdKind } from '@companion-app/shared/ControlId.js'
 import { diffObject, diffObjects } from '@companion-app/shared/Diff.js'
 import { createEmptyActionSets, type SomeActionSetModel } from '@companion-app/shared/Model/ActionModel.js'
@@ -126,6 +127,8 @@ export interface CompositeElementDefinition {
 	description: string | undefined
 	options: SomeCompanionInputField[]
 	elements: SomeButtonGraphicsElement[]
+	/** Why some of the uses of it can't be drawn (eg a custom element which uses itself), for the user. Null when they all can */
+	warning: string | null
 }
 
 type InstanceDefinitionsEvents = {
@@ -431,6 +434,13 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 	}
 
 	/**
+	 * Get the action definitions of every connection, keyed by connection id then definition id
+	 */
+	getAllActionDefinitions(): Readonly<Record<string, Readonly<Record<string, ActionDefinition>> | undefined>> {
+		return this.#entityDefinitions[EntityModelType.Action]
+	}
+
+	/**
 	 * Get an entity definition, of the kind asked for
 	 */
 	getEntityDefinition<TType extends EntityModelType>(
@@ -539,6 +549,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 				presetId,
 				variableValues: appliedVariableValues,
 			},
+			localVariableInputs: definition.localVariableInputs,
 			checksum: this.#getPresetChecksum(definition),
 		}
 	}
@@ -557,6 +568,10 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 				createStableObjectHash({
 					model: definition.model,
 					presetExtraFeedbacks: definition.presetExtraFeedbacks,
+					// Only when set, so the checksum of a preset without any is unchanged
+					...(Object.keys(definition.localVariableInputs).length > 0
+						? { localVariableInputs: definition.localVariableInputs }
+						: {}),
 				})
 			)
 			.digest('hex'))
@@ -642,6 +657,14 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 	}
 
 	/**
+	 * Set the composite element definitions of the custom elements. Their variables are left as they are, as they
+	 * belong to no connection
+	 */
+	setCustomElementDefinitions(definitions: Record<string, CompositeElementDefinition>): void {
+		this.#storeCompositeElements(CUSTOM_CONNECTION_ID, definitions)
+	}
+
+	/**
 	 * Simplify composite element definitions for UI by removing the element property
 	 */
 	#simplifyCompositeElementsForUi(
@@ -655,6 +678,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 				sortKey: definition.sortKey,
 				description: definition.description,
 				options: definition.options.map((opt) => ({ ...opt, id: `opt:${opt.id}` })),
+				warning: definition.warning,
 			} satisfies Complete<UICompositeElementDefinition>
 		}
 
@@ -679,10 +703,11 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 		}
 		if (this.#compositeElementDefinitions[connectionId] !== undefined) {
 			this.#logger.silly('Updating composite elements for connection ' + labelTo)
+			// A copy, as the stored definitions are compared with the new ones to find which changed
 			this.#updateVariablePrefixesAndStoreCompositeElements(
 				connectionId,
 				labelTo,
-				this.#compositeElementDefinitions[connectionId]
+				structuredClone(this.#compositeElementDefinitions[connectionId])
 			)
 		}
 	}
@@ -856,15 +881,25 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 			replaceAllVariablesInElements(compositeElement.elements, label, replaceSet)
 		}
 
+		this.#storeCompositeElements(connectionId, compositeElements)
+	}
+
+	/**
+	 * Store the composite element definitions of a connection, and report those which have changed
+	 */
+	#storeCompositeElements(connectionId: string, compositeElements: Record<string, CompositeElementDefinition>): void {
 		const lastCompositeElementDefinitions = this.#compositeElementDefinitions[connectionId]
 		this.#compositeElementDefinitions[connectionId] = structuredClone(compositeElements)
 
-		// Report the changes
-		// Future: This could be better if it performed some diffing and only reported changed element ids
-		const changedElementIds = new Set<CompositeElementIdString>([
-			...Object.keys(compositeElements).map((id) => `${connectionId}:${id}` as const),
-			...Object.keys(lastCompositeElementDefinitions ?? {}).map((id) => `${connectionId}:${id}` as const),
-		])
+		// Report the elements which have been added, removed or changed
+		const changedElementIds = new Set<CompositeElementIdString>()
+		for (const id of new Set([
+			...Object.keys(compositeElements),
+			...Object.keys(lastCompositeElementDefinitions ?? {}),
+		])) {
+			if (!isEqual(compositeElements[id], lastCompositeElementDefinitions?.[id]))
+				changedElementIds.add(`${connectionId}:${id}`)
+		}
 		if (changedElementIds.size > 0) this.emit('updateCompositeElements', changedElementIds)
 
 		if (this.#events.listenerCount('compositeElements') > 0) {

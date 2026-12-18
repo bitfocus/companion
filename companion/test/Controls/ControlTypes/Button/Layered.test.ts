@@ -430,10 +430,10 @@ describe('ControlButtonLayered', () => {
 			const control = createControl(makeStorage([boxElement('box0')]))
 			const emitSpy = vi.spyOn(deps.events, 'emit')
 
-			const newId = control.layeredStyleAddElement('text', null)
+			const newId = control.elementTree.addElement('text', null)
 
 			expect(typeof newId).toBe('string')
-			expect(control.layeredStyleGetElementById(newId)?.type).toBe('text')
+			expect(control.elementTree.getElementById(newId)?.type).toBe('text')
 			expect(emittedElementIds(emitSpy)).toContain(newId)
 			expect(dbSet).toHaveBeenCalled()
 		})
@@ -441,21 +441,21 @@ describe('ControlButtonLayered', () => {
 		it('removes an element', () => {
 			const control = createControl(makeStorage([boxElement('box0'), boxElement('box1')]))
 
-			expect(control.layeredStyleRemoveElement('box1')).toBe(true)
+			expect(control.elementTree.removeElement('box1')).toBe(true)
 			expect(control.drawing.getAllElementIds()).toEqual(['box0'])
 		})
 
 		it('refuses to remove the canvas element', () => {
 			const control = createControl(null)
 
-			expect(control.layeredStyleRemoveElement('canvas')).toBe(false)
+			expect(control.elementTree.removeElement('canvas')).toBe(false)
 			expect(control.drawing.getAllElementIds()).toContain('canvas')
 		})
 
 		it('duplicates an element under a fresh id', () => {
 			const control = createControl(makeStorage([boxElement('box0')]))
 
-			const cloneId = control.layeredStyleDuplicateElement('box0')
+			const cloneId = control.elementTree.duplicateElement('box0')
 
 			expect(cloneId).toBeTruthy()
 			expect(cloneId).not.toBe('box0')
@@ -465,22 +465,22 @@ describe('ControlButtonLayered', () => {
 		it('renames an element', () => {
 			const control = createControl(makeStorage([boxElement('box0')]))
 
-			expect(control.layeredStyleSetElementName('box0', 'Renamed')).toBe(true)
-			expect(control.layeredStyleGetElementById('box0')?.name).toBe('Renamed')
+			expect(control.elementTree.setElementName('box0', 'Renamed')).toBe(true)
+			expect(control.elementTree.getElementById('box0')?.name).toBe('Renamed')
 		})
 
 		it('updates an element option', () => {
 			const control = createControl(makeStorage([boxElement('box0')]))
 
-			expect(control.layeredStyleUpdateOption('box0', 'x', { isExpression: false, value: 42 })).toBe(true)
-			const element = control.layeredStyleGetElementById('box0') as any
+			expect(control.elementTree.updateOption('box0', 'x', { isExpression: false, value: 42 })).toBe(true)
+			const element = control.elementTree.getElementById('box0') as any
 			expect(element.x).toEqual({ isExpression: false, value: 42 })
 		})
 
 		it('returns undefined for an unknown element id', () => {
 			const control = createControl(makeStorage([boxElement('box0')]))
 
-			expect(control.layeredStyleGetElementById('nope')).toBeUndefined()
+			expect(control.elementTree.getElementById('nope')).toBeUndefined()
 		})
 
 		it('reports the selected element id per usage', () => {
@@ -557,7 +557,7 @@ describe('ControlButtonLayered', () => {
 
 			control.renameVariables('oldlabel', 'newlabel')
 
-			const element = control.layeredStyleGetElementById('txt0') as any
+			const element = control.elementTree.getElementById('txt0') as any
 			expect(element.text).toEqual({ isExpression: true, value: '$(newlabel:foo)' })
 		})
 	})

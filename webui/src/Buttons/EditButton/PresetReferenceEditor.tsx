@@ -1,9 +1,12 @@
 import { faLink, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useId } from 'react'
-import type { PresetReferenceButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
+import {
+	getPresetReferenceEditableVariables,
+	type PresetReferenceButtonModel,
+} from '@companion-app/shared/Model/ButtonModel.js'
 import type { ControlLocation, DropdownChoice, DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
-import { EntityModelType, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
+import type { PresetLocalVariableInputField } from '@companion-app/shared/Model/Options.js'
 import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { SimpleDropdownInputField } from '~/Components/DropdownInputFieldSimple.js'
@@ -11,6 +14,8 @@ import { Form, FormLabel } from '~/Components/Form.js'
 import { Grid } from '~/Components/Grid'
 import { Note } from '~/Components/Note.js'
 import VariableInputGroup from '~/Components/VariableInputGroup.js'
+import { getInputFeatures } from '~/Controls/InputFeatures.js'
+import { OptionsInputControl } from '~/Controls/OptionsInputControl.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { PreventDefaultHandler, useComputed } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
@@ -32,7 +37,7 @@ export const PresetReferenceEditor = observer(function PresetReferenceEditor({
 }: PresetReferenceEditorProps) {
 	const { connections } = useContext(RootAppStoreContext)
 
-	const { connectionId, moduleId, variableValues } = config.presetRef
+	const { connectionId, moduleId } = config.presetRef
 	const connectionInfo = connections.getInfo(connectionId)
 	const sourceAvailable = !!connectionInfo && connectionInfo.enabled
 
@@ -55,7 +60,7 @@ export const PresetReferenceEditor = observer(function PresetReferenceEditor({
 	)
 
 	const connectionFieldId = useId()
-	const templateVariableNames = Object.keys(variableValues ?? {})
+	const editableVariables = getPresetReferenceEditableVariables(config)
 
 	return (
 		<>
@@ -87,21 +92,15 @@ export const PresetReferenceEditor = observer(function PresetReferenceEditor({
 				</Grid.Col>
 			</Form>
 
-			{templateVariableNames.length > 0 && (
+			{editableVariables.length > 0 && (
 				<>
 					<h5 className="mt-4">Preset variables</h5>
 					<p className="text-muted small">
-						These values came from the preset template and can be customised. Other settings are managed by the preset.
+						These values came from the preset and can be customised. Other settings are managed by the preset.
 					</p>
 					<Form row className="gap-2" onSubmit={PreventDefaultHandler}>
-						{templateVariableNames.map((variableName) => (
-							<PresetReferenceVariableRow
-								key={variableName}
-								location={location}
-								variableName={variableName}
-								headline={findLocalVariableHeadline(config.localVariables, variableName)}
-								value={variableValues?.[variableName]}
-							/>
+						{editableVariables.map((variable) => (
+							<PresetReferenceVariableRow key={variable.variableName} location={location} {...variable} />
 						))}
 					</Form>
 				</>
@@ -110,21 +109,15 @@ export const PresetReferenceEditor = observer(function PresetReferenceEditor({
 	)
 })
 
-function findLocalVariableHeadline(localVariables: SomeEntityModel[], variableName: string): string | undefined {
-	const localVariable = localVariables.find(
-		(lv) => lv.type === EntityModelType.Feedback && lv.variableName === variableName
-	)
-	return localVariable?.headline || undefined
-}
-
 interface PresetReferenceVariableRowProps {
 	location: ControlLocation
 	variableName: string
-	headline: string | undefined
+	label: string
+	input: PresetLocalVariableInputField | undefined
 	value: VariableValue
 }
 
-function PresetReferenceVariableRow({ location, variableName, headline, value }: PresetReferenceVariableRowProps) {
+function PresetReferenceVariableRow({ location, variableName, label, input, value }: PresetReferenceVariableRowProps) {
 	const setVariableMutation = useMutationExt(trpc.controls.setPresetReferenceVariable.mutationOptions())
 
 	const setValue = useCallback(
@@ -140,11 +133,25 @@ function PresetReferenceVariableRow({ location, variableName, headline, value }:
 
 	return (
 		<>
-			<FormLabel htmlFor={fieldId} sm={4} column="sm" title={headline ? variableName : undefined}>
-				{headline || variableName}
+			<FormLabel htmlFor={fieldId} sm={4} column="sm" title={label !== variableName ? variableName : undefined}>
+				{label}
 			</FormLabel>
 			<Grid.Col sm={8}>
-				<VariableInputGroup id={fieldId} value={value} setValue={setValue} />
+				{input ? (
+					<OptionsInputControl
+						inputId={fieldId}
+						allowInternalFields={false}
+						isLocatedInGrid
+						entityType={null}
+						option={input}
+						value={value}
+						setValue={setValue}
+						localVariablesStore={null}
+						features={getInputFeatures(input)}
+					/>
+				) : (
+					<VariableInputGroup id={fieldId} value={value} setValue={setValue} />
+				)}
 			</Grid.Col>
 		</>
 	)

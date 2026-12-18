@@ -4,16 +4,16 @@ import Bowser from 'bowser'
 import classNames from 'classnames'
 import { observer } from 'mobx-react-lite'
 import type { editor } from 'monaco-editor'
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ParseExpression } from '@companion-app/shared/Expressions.js'
 import { stringifyVariableValue } from '@companion-app/shared/Model/Variables.js'
 import type { DropdownChoiceInt } from '~/Components/DropdownChoices.js'
+import { useGlobalVariableDefinitions } from '~/Hooks/useGlobalVariableDefinitions.js'
 import {
 	COMPANION_EXPRESSION_LANGUAGE_ID,
 	COMPANION_EXPRESSION_THEME_DARK,
 	COMPANION_EXPRESSION_THEME_LIGHT,
 } from '~/Resources/Expression.monarch'
-import { RootAppStoreContext } from '~/Stores/RootAppStore'
 import { themeStore } from '~/Theme/ThemeState.js'
 
 // WebKit (Safari, and all browsers on iOS) paints the native CSS `resize` grabber underneath child
@@ -59,8 +59,6 @@ export const ExpressionInputField = observer(function ExpressionInputField({
 	localVariables,
 	immediateValue,
 }: ExpressionInputFieldProps) {
-	const { variablesStore } = useContext(RootAppStoreContext)
-
 	const outerRef = useRef<HTMLDivElement>(null)
 	const containerRef = useRef<HTMLDivElement>(null)
 	const [editor, setEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
@@ -74,7 +72,7 @@ export const ExpressionInputField = observer(function ExpressionInputField({
 		setValid(isExpressionValid(showValue))
 	}, [showValue])
 
-	const baseVariableDefinitions = variablesStore.allVariableDefinitions.get()
+	const baseVariableDefinitions = useGlobalVariableDefinitions()
 	useEffect(() => {
 		if (!editor) return
 

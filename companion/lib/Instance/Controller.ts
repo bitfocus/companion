@@ -1067,6 +1067,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 				this.#configStore.commitChanges([id], false)
 
 				this.#queueUpdateInstanceState(id, false, true)
+
+				this.emit('surface_instance_updated', id)
 			} else {
 				if (state === true) {
 					this.#logger.warn(`Attempting to enable surface "${label}" that is already enabled`)
@@ -1075,6 +1077,13 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Whether a surface integration is enabled. An unknown integration is not
+	 */
+	isSurfaceInstanceEnabled(id: string): boolean {
+		return !!this.#configStore.getConfigOfTypeForId(id, ModuleInstanceType.Surface)?.enabled
 	}
 
 	async removeSurfaceInstance(instanceId: string): Promise<void> {

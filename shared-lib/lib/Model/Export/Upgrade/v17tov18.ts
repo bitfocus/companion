@@ -88,7 +88,11 @@ function convertV17Page(page: ExportV17PageContent): ExportV18PageContent {
 				case 'preset-reference': {
 					const steps: NormalButtonSteps = {}
 					for (const [stepId, step] of Object.entries(control.steps)) steps[stepId] = convertV17ButtonStep(step)
-					newRow[Number(column)] = { ...control, steps }
+					newRow[Number(column)] =
+						control.type === 'preset-reference'
+							? // v17 has no local variable inputs. They are filled in from the preset once it is reported
+								{ ...control, steps, localVariableInputs: {} }
+							: { ...control, steps }
 					break
 				}
 				case 'pagenum':

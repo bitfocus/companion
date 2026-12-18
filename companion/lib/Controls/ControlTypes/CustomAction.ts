@@ -25,7 +25,8 @@ import type {
 	VariablesAndExpressionParser,
 } from '../../Variables/VariablesAndExpressionParser.js'
 import { ControlActionRunner } from '../ActionRunner.js'
-import { BuildingBlockInputs } from '../BuildingBlocks/BuildingBlockInputs.js'
+import { BuildingBlockInputs, entityInputReferences } from '../BuildingBlocks/BuildingBlockInputs.js'
+import type { NestedCallAnalysis } from '../BuildingBlocks/NestedCalls.js'
 import type { ControlPressSource } from '../ButtonPressEvents.js'
 import { ControlBase } from '../ControlBase.js'
 import type { ControlDependencies } from '../ControlDependencies.js'
@@ -34,7 +35,7 @@ import {
 	type CustomActionRunFrame,
 	type CustomActionValues,
 } from '../CustomActionRunFrame.js'
-import type { CustomActionCallAnalysis, CustomActionCalls } from '../CustomActions/CustomActionCalls.js'
+import type { CustomActionCalls } from '../CustomActions/CustomActionCalls.js'
 import { isInternalUserValueFeedback, type ControlEntityInstance } from '../Entities/EntityInstance.js'
 import type { ControlEntityListChangeProps } from '../Entities/EntityListPoolBase.js'
 import { ControlEntityListPoolCustomAction } from '../Entities/EntityListPoolCustomAction.js'
@@ -116,7 +117,7 @@ export class ControlCustomAction
 	/**
 	 * What it calls through the other custom actions, and why some of those calls can't run, if they can't
 	 */
-	#callAnalysis: { analysis: CustomActionCallAnalysis; problem: string | null } | null = null
+	#callAnalysis: { analysis: NestedCallAnalysis; problem: string | null } | null = null
 
 	readonly buildingBlockInputs: BuildingBlockInputs
 
@@ -170,7 +171,9 @@ export class ControlCustomAction
 			localVariableRenamed: (fromName, toName) => this.#localVariableRenamed(fromName, toName),
 		})
 
-		this.buildingBlockInputs = new BuildingBlockInputs(deps.internalModule, this.entities, () => this.commitChange())
+		this.buildingBlockInputs = new BuildingBlockInputs(entityInputReferences(deps.internalModule, this.entities), () =>
+			this.commitChange()
+		)
 
 		this.options = this.optionsSchema.parse({})
 
@@ -390,7 +393,9 @@ export class ControlCustomAction
 			foundConnectionLabels,
 			foundVariables,
 			undefined
-		).visitEntityInstances(this.entities.getAllEntities())
+		)
+			.visitEntityInstances(this.entities.getAllEntities())
+			.visitInputFieldDefaults(this.buildingBlockInputs.fields)
 	}
 
 	/**
@@ -446,7 +451,7 @@ export class ControlCustomAction
 	 * @param analysis What it calls
 	 * @param problem Why some of those calls can't run, for the user, or null if they all can
 	 */
-	setCallAnalysis(analysis: CustomActionCallAnalysis, problem: string | null): void {
+	setCallAnalysis(analysis: NestedCallAnalysis, problem: string | null): void {
 		this.#callAnalysis = { analysis, problem }
 
 		this.#sendClientJsonChange()
@@ -468,6 +473,7 @@ export class ControlCustomAction
 		)
 			.visitEntityInstances(this.entities.getAllEntities())
 			.recheckChangedFeedbacks()
+			.visitInputFieldDefaults(this.buildingBlockInputs.fields)
 			.hasChanges()
 
 		// 'redraw' if needed and save changes
