@@ -1547,6 +1547,7 @@ describe('GraphicsLayeredButtonRenderer', () => {
 				trackStyle: 'transparent',
 				trackAmount: 70,
 				...overrides,
+				markerValue: overrides.markerValue ?? overrides.value ?? 50,
 			}
 		}
 

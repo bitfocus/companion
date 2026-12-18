@@ -37,6 +37,7 @@ function makeGauge(overrides: Partial<ButtonGraphicsGaugeDrawElement> = {}): But
 		fillWidth: 100,
 		stops: [{ value: 0, color: GREEN, gradient: false }],
 		markerEnabled: false,
+		markerValue: 0,
 		markerColor: 0xffffff,
 		markerWidth: 15,
 		trackStyle: 'transparent',

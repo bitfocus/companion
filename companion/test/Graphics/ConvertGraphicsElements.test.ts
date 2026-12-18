@@ -236,6 +236,7 @@ function makeGaugeEl(overrides: Partial<ButtonGraphicsGaugeElement> = {}): Butto
 			{ value: 85, color: 0xff0000, gradient: false },
 		]),
 		markerEnabled: val(false),
+		markerValue: val(0),
 		markerColor: val(0xffffff),
 		markerWidth: val(15),
 		trackStyle: val('transparent'),
@@ -3706,6 +3707,14 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			expect(el.min).toBe(-232)
 			expect(el.max).toBe(24)
 			expect(el.origin).toBe(-100)
+		})
+
+		test('legacy gauge marker follows the gauge value when markerValue is absent', async () => {
+			const element = makeGaugeEl({ value: val(73) })
+			delete (element as Partial<ButtonGraphicsGaugeElement>).markerValue
+
+			const el = gaugeDrawEl(await convertGauge(element))
+			expect(el.markerValue).toBe(73)
 		})
 
 		test('origin resolves an empty/"auto" value to null (grow from minimum), keeping real numbers', async () => {

@@ -140,6 +140,7 @@ export interface ButtonGraphicsGaugeDrawElement
 	fillWidth: number
 	stops: Record<string, JsonValue>[]
 	markerEnabled: boolean
+	markerValue: number
 	markerColor: ColorValue
 	markerWidth: number
 	trackStyle: 'transparent' | 'dimmed'
@@ -582,6 +583,8 @@ const buttonGraphicsGaugeElementObjectSchema = z
 			],
 		})),
 		markerEnabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
+		// Keep this optional so older saved gauges can continue to follow their main value for the marker.
+		markerValue: ExpressionOrNumberSchema.optional(),
 		markerColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 16777215 })),
 		markerWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 15 })),
 		trackStyle: createExpressionOrValueSchema(z.literal(['transparent', 'dimmed'])).catch(() => ({

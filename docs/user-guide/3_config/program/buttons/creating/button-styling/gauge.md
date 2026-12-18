@@ -58,6 +58,7 @@ The **Circular styling** section applies to the **Ring** orientation only:
 A marker is a line drawn at the current value.
 
 - **Show marker** — draw the marker.
+- **Value** — the value used to position the marker. This can differ from the fill's value, for example to show a peak level.
 - **Color** — the color of the marker.
 - **Width (%)** — how thick the marker is.
 

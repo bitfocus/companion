@@ -737,6 +737,16 @@ export const gaugeElementSchema: ElementSchemaSection[] = [
 		label: 'Marker',
 		fields: [
 			{
+				type: 'number',
+				id: 'markerValue',
+				label: 'Value',
+				tooltip: 'Value used to position the marker, independently of the fill.',
+				default: 0,
+				min: -1000000,
+				max: 1000000,
+				step: 1,
+			},
+			{
 				type: 'checkbox',
 				id: 'markerEnabled',
 				label: 'Show marker',
