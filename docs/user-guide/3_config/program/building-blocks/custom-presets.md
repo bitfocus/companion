@@ -64,7 +64,7 @@ A custom preset is a definition. **Each button placed from it is a button of its
 
 Some things to know:
 
-- **Editing the custom preset** updates every linked button straight away.
+- **Editing the custom preset** updates every linked button straight away. Each one carries on where it was: it stays on its current step, and its local variables keep their values, unless you changed a local variable's startup value. If an edit leaves a linked button in a bad state, select it and click **Reset** to start it again from the custom preset.
 - **Deleting the custom preset** leaves its linked buttons showing how they last looked. They still work, but no longer follow any changes. Use **Edit** on them to turn them into normal buttons.
 - **Notes** on a linked button are its own, and are kept when the custom preset changes.
 

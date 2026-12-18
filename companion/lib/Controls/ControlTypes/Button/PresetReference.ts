@@ -307,7 +307,7 @@ export class ControlButtonPresetReference
 				this.#variableValues
 			) ?? structuredClone(this.toJSON())
 
-		this.#applyUpdatedModel(updatedModel)
+		this.#applyUpdatedModel(updatedModel, false)
 	}
 
 	/**

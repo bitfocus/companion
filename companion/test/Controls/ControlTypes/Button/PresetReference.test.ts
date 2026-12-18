@@ -558,6 +558,35 @@ describe('ControlButtonPresetReference', () => {
 			expect(countOf(control)).toBe(3)
 		})
 
+		it('resetToDefaults starts it afresh from its preset', () => {
+			const model = makeModel({ steps: twoSteps, localVariables: [userValue('count', 0)], presetRef: customPresetRef })
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(model)
+			const control = createControl(model)
+			control.start(false)
+			control.entities.stepSelectCurrent('1')
+			setCount(control, 7)
+
+			control.resetToDefaults()
+
+			expect(control.entities.currentStepId).toBe('0')
+			expect(countOf(control)).toBe(0)
+		})
+
+		it('resetToDefaults starts it afresh from the last-known data when its preset is gone', () => {
+			const model = makeModel({ steps: twoSteps, localVariables: [userValue('count', 0)], presetRef: customPresetRef })
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(null)
+			const control = createControl(model)
+			control.start(false)
+			control.entities.stepSelectCurrent('1')
+			setCount(control, 7)
+
+			control.resetToDefaults()
+
+			expect(control.entities.currentStepId).toBe('0')
+			expect(countOf(control)).toBe(0)
+			expect(control.toJSON().presetRef).toEqual(customPresetRef)
+		})
+
 		it('starts from the first step when its step is gone', () => {
 			const control = createControl(makeModel({ steps: twoSteps, presetRef: customPresetRef }))
 			control.start(false)
