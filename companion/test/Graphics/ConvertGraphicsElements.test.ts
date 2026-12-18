@@ -236,6 +236,7 @@ function makeGaugeEl(overrides: Partial<ButtonGraphicsGaugeElement> = {}): Butto
 			{ value: 85, color: 0xff0000, gradient: false },
 		]),
 		markerEnabled: val(false),
+		markerValue: val(0),
 		markerColor: val(0xffffff),
 		markerWidth: val(15),
 		trackStyle: val('transparent'),
