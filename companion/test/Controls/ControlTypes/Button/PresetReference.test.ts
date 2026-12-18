@@ -1,8 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
 import type { PresetReferenceButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
 import { EntityModelType, FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
+import { exprVal } from '@companion-app/shared/Model/Options.js'
 import type { ControlDependencies } from '../../../../lib/Controls/ControlDependencies.js'
 import { ControlButtonPresetReference } from '../../../../lib/Controls/ControlTypes/Button/PresetReference.js'
 import { ReferencedLocationsIndex } from '../../../../lib/Controls/ReferencedLocationsIndex.js'
@@ -74,7 +76,13 @@ describe('ControlButtonPresetReference', () => {
 			getPageVariableEntities: () => null,
 			triggerEvents: null as any,
 			expressionVariableNamesMap: null as any,
-			internalModule: { entityUpgrade: vi.fn(() => undefined), visitEntityReferences: vi.fn() } as any,
+			internalModule: {
+				entityUpgrade: vi.fn(() => undefined),
+				visitEntityReferences: vi.fn(),
+				entityUpdate: vi.fn(),
+				entityDelete: vi.fn(),
+				onVariablesChanged: vi.fn(),
+			} as any,
 			instance: {
 				definitions,
 				processManager: {
@@ -84,9 +92,9 @@ describe('ControlButtonPresetReference', () => {
 				} as any,
 				getInstanceStatus: vi.fn(() => undefined),
 			} as any,
-			variableValues: {
+			variableValues: Object.assign(new EventEmitter(), {
 				createVariablesAndExpressionParser: vi.fn(() => ({ executeExpression: vi.fn() })),
-			} as any,
+			}) as any,
 			userconfig: {} as any,
 			graphics: graphics as any,
 			actionRunner: {} as any,
@@ -469,6 +477,127 @@ describe('ControlButtonPresetReference', () => {
 			expect(control.entities.getFeedbackStyleOverrides(undefined).get('imageBuffers')).toBeUndefined()
 			// ...and the refreshed feedback was re-subscribed (once) so the module provides it again
 			expect(processManager.connectionEntityUpdate).toHaveBeenCalledTimes(1)
+		})
+	})
+
+	describe('runtime state across a preset refresh', () => {
+		/** A button linked to a custom preset, which is rebuilt on every edit of it */
+		const customPresetRef = {
+			connectionId: CUSTOM_CONNECTION_ID,
+			moduleId: CUSTOM_CONNECTION_ID,
+			presetId: 'p1',
+			variableValues: null,
+		}
+
+		function userValue(name: string, startup: number) {
+			return {
+				type: EntityModelType.Feedback,
+				id: `lv-${name}`,
+				connectionId: 'internal',
+				definitionId: 'user_value',
+				variableName: name,
+				options: { startup_value: exprVal(startup), persist_value: exprVal(false) },
+			} as any
+		}
+
+		const twoSteps = {
+			'0': makeModel().steps['0'],
+			'1': makeModel().steps['0'],
+		}
+
+		function countOf(control: ControlButtonPresetReference): unknown {
+			return control.entities
+				.getLocalVariableEntities()
+				.find((entity) => entity.rawLocalVariableName === 'count')
+				?.getUserValue()
+		}
+		function setCount(control: ControlButtonPresetReference, value: number) {
+			const entity = control.entities.getLocalVariableEntities().find((e) => e.rawLocalVariableName === 'count')
+			if (!entity) throw new Error('no count')
+			control.entities.entitySetVariableValue('local-variables', entity.id, value)
+		}
+
+		it('keeps the current step and the values of the local variables of a custom preset', () => {
+			const model = makeModel({ steps: twoSteps, localVariables: [userValue('count', 0)], presetRef: customPresetRef })
+			const control = createControl(model)
+			control.start(false)
+			control.entities.stepSelectCurrent('1')
+			setCount(control, 7)
+
+			definitions.convertPresetToReferenceControlModel.mockReturnValue({ ...model, checksum: 'changed' })
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+
+			expect(control.entities.currentStepId).toBe('1')
+			expect(countOf(control)).toBe(7)
+		})
+
+		it('starts a module preset afresh, as its state may no longer fit it', () => {
+			const model = makeModel({ steps: twoSteps, localVariables: [userValue('count', 0)] })
+			const control = createControl(model)
+			control.start(false)
+			control.entities.stepSelectCurrent('1')
+			setCount(control, 7)
+
+			definitions.convertPresetToReferenceControlModel.mockReturnValue({ ...model, checksum: 'changed' })
+			definitions.emit('updatePresets', 'conn1')
+
+			expect(control.entities.currentStepId).toBe('0')
+			expect(countOf(control)).toBe(0)
+		})
+
+		it('takes the new startup value of a local variable whose startup value changed', () => {
+			const control = createControl(makeModel({ localVariables: [userValue('count', 0)], presetRef: customPresetRef }))
+			control.start(false)
+			setCount(control, 7)
+
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(
+				makeModel({ localVariables: [userValue('count', 3)], presetRef: customPresetRef, checksum: 'changed' })
+			)
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+
+			expect(countOf(control)).toBe(3)
+		})
+
+		it('resetToDefaults starts it afresh from its preset', () => {
+			const model = makeModel({ steps: twoSteps, localVariables: [userValue('count', 0)], presetRef: customPresetRef })
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(model)
+			const control = createControl(model)
+			control.start(false)
+			control.entities.stepSelectCurrent('1')
+			setCount(control, 7)
+
+			control.resetToDefaults()
+
+			expect(control.entities.currentStepId).toBe('0')
+			expect(countOf(control)).toBe(0)
+		})
+
+		it('resetToDefaults starts it afresh from the last-known data when its preset is gone', () => {
+			const model = makeModel({ steps: twoSteps, localVariables: [userValue('count', 0)], presetRef: customPresetRef })
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(null)
+			const control = createControl(model)
+			control.start(false)
+			control.entities.stepSelectCurrent('1')
+			setCount(control, 7)
+
+			control.resetToDefaults()
+
+			expect(control.entities.currentStepId).toBe('0')
+			expect(countOf(control)).toBe(0)
+			expect(control.toJSON().presetRef).toEqual(customPresetRef)
+		})
+
+		it('starts from the first step when its step is gone', () => {
+			const control = createControl(makeModel({ steps: twoSteps, presetRef: customPresetRef }))
+			control.start(false)
+			control.entities.stepSelectCurrent('1')
+
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(
+				makeModel({ presetRef: customPresetRef, checksum: 'changed' })
+			)
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+
+			expect(control.entities.currentStepId).toBe('0')
 		})
 	})
 

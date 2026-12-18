@@ -29,6 +29,9 @@ _Here is an example of the presets of an ATEM_
 
 Drag the preset buttons onto a page's button when in the Button Layout view.
 
+You can also build your own presets, which are listed as **Custom** in the same tab. See
+[custom presets](../../building-blocks/custom-presets.md).
+
 :::tip
 Click on a group heading to expand or collapse it. Hold **Alt** while clicking to expand or collapse every
 group at the same level at once.
@@ -64,6 +67,10 @@ button, the editor instead shows:
 If you want to customise a linked button further, click **Edit** at the top of the editor. This unlinks the
 button and turns it into a normal button with the same appearance, actions and feedbacks, which you can then
 change however you like. This can't be undone, and the button will no longer receive updates to the preset.
+
+When the preset changes, a linked button starts again on its first step, with the startup values of its local
+variables. To do this yourself, for example if the button is stuck in a bad state, click **Reset** at the top of the
+editor.
 
 If the connection a linked button uses is disabled or deleted, the button keeps showing how it last looked.
 

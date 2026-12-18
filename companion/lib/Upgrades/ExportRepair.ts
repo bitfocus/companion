@@ -50,6 +50,7 @@ const SECTIONS: Record<string, SectionLayout> = {
 	customActions: { kind: 'section', items: 'control' },
 	customFeedbacks: { kind: 'section', items: 'control' },
 	customElements: { kind: 'section', items: 'control' },
+	customPresets: { kind: 'section', items: 'control' },
 	connections: { kind: 'section', items: 'entry' },
 	surfaces: { kind: 'list', items: 'entry' },
 	surfaceGroups: { kind: 'list', items: 'entry' },
