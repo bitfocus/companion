@@ -240,7 +240,7 @@ export class ControlButtonLayered
 		return useIds.size > 0 || overridesChanged
 	}
 
-	layeredStyleIsolatedVariableValues(): null {
+	layeredStyleCustomElementInputValues(): null {
 		// The elements are drawn with the variables of the button
 		return null
 	}

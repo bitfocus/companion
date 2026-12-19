@@ -450,13 +450,10 @@ export class PreviewElementStream {
 		const feedbackOverrides = control.supportsEntities
 			? control.entities.getFeedbackStyleOverrides(control.drawing?.resolveDefaultNoTopBar())
 			: new Map()
-		// Elements drawn in isolation (eg those of a custom element) see only their own variables, as when they are used
-		const isolatedVariables = control.layeredStyleIsolatedVariableValues()
-		const parser = isolatedVariables
-			? this.#controlsController
-					.createVariablesAndExpressionParser(null)
-					.createIsolatedChildParser(isolatedVariables.values)
-			: this.#controlsController.createVariablesAndExpressionParser(controlId)
+		// The elements of a custom element see the values of its inputs, as when they are used
+		const inputValues = control.layeredStyleCustomElementInputValues()
+		const controlParser = this.#controlsController.createVariablesAndExpressionParser(controlId)
+		const parser = inputValues ? controlParser.createCustomElementChildParser(inputValues.values) : controlParser
 
 		const controlLocation = this.#pageStore.getLocationOfControlId(controlId)
 		const currentLocationStr = controlLocation ? formatLocation(controlLocation) : null
@@ -507,14 +504,14 @@ export class PreviewElementStream {
 					pathElements: fromPath?.elements ?? [],
 					dependsOnElementIds: new Set(rawPath ? collectRawIds(rawPath) : [elementId]),
 				},
-				// The variables which the isolated values were worked out from change them too
-				referencedVariableIds: isolatedVariables
-					? references.variables.drawn.union(isolatedVariables.usedVariables)
+				// The variables which the input values were worked out from change them too
+				referencedVariableIds: inputValues
+					? references.variables.drawn.union(inputValues.usedVariables)
 					: references.variables.drawn,
 				referencedCompositeElements: references.compositeElements.drawn,
 				referencedLocations: references.referencedLocations.drawn,
-				clockCycleMs: isolatedVariables
-					? combineClockCycles(references.clockCycleMs, isolatedVariables.clockCycleMs)
+				clockCycleMs: inputValues
+					? combineClockCycles(references.clockCycleMs, inputValues.clockCycleMs)
 					: references.clockCycleMs,
 			}
 		} catch (error) {

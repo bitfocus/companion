@@ -188,6 +188,7 @@ export const LayeredButtonEditorStyle = observer(function LayeredButtonEditorSty
 						styleStore={styleStore}
 						localVariablesStore={localVariablesStore}
 						isPropertyOverridden={styleStore.isPropertyOverridden}
+						isLocatedInGrid={location !== null}
 					/>
 				) : elementProps ? (
 					<ElementPropertiesEditor
@@ -196,6 +197,7 @@ export const LayeredButtonEditorStyle = observer(function LayeredButtonEditorSty
 						localVariablesStore={localVariablesStore}
 						isPropertyOverridden={styleStore.isPropertyOverridden}
 						hasExternalUsage={!bare}
+						isLocatedInGrid={location !== null}
 					/>
 				) : (
 					<NonIdealState icon={faLayerGroup}>

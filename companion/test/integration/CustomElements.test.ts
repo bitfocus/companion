@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
 import { ParseControlId, type CustomElementControlId } from '@companion-app/shared/ControlId.js'
 import { MAX_CUSTOM_ELEMENT_DEPTH, type CustomElementUse } from '@companion-app/shared/Model/CustomElementModel.js'
+import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import { exprExpr, exprVal } from '@companion-app/shared/Model/Options.js'
 import type {
 	SomeButtonGraphicsDrawElement,
@@ -184,19 +185,19 @@ describe('custom elements', () => {
 			value: exprExpr('`${$(options:label)} ${$(options:calc)}`'),
 		})
 
-		expect(customElement.layeredStyleIsolatedVariableValues().values).toEqual({
+		expect(customElement.layeredStyleCustomElementInputValues().values).toEqual({
 			'options:label': 'Default',
 			'options:calc': 5,
 			'options:color': '#cc0000',
 		})
-		expect(customElement.layeredStyleIsolatedVariableValues().clockCycleMs).toBe(0)
+		expect(customElement.layeredStyleCustomElementInputValues().clockCycleMs).toBe(0)
 
 		// A default which reads the clock makes the preview follow it
 		await app.trpc().controls.buildingBlockInputs.add({
 			controlId,
 			field: { type: 'expression', id: 'wave', label: 'Wave', default: 'oscillate(1000)' },
 		})
-		expect(customElement.layeredStyleIsolatedVariableValues().clockCycleMs).toBe(1000)
+		expect(customElement.layeredStyleCustomElementInputValues().clockCycleMs).toBe(1000)
 
 		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
 		await addUse(button, elementId)
@@ -264,7 +265,7 @@ describe('custom elements', () => {
 		})
 	})
 
-	test('its elements see only its inputs, not the variables of the button or any others', async () => {
+	test('its elements see its inputs, the global variables and those of the button, but not its local variables', async () => {
 		const { controlId, elementId } = await createLabelCustomElement()
 		app.createCustomVariable('shared', 'Shared')
 
@@ -274,13 +275,52 @@ describe('custom elements', () => {
 			controlId,
 			elementId: textId,
 			key: 'text',
-			value: exprExpr('`${$(options:label)}|${$(this:page)}|${$(custom:shared)}`'),
+			value: exprExpr('`${$(options:label)}|${$(this:page)}|${$(custom:shared)}|${$(local:mine)}`'),
 		})
 
 		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
+		const localId = await app.trpc().controls.entities.add({
+			controlId: button,
+			entityLocation: 'local-variables',
+			ownerId: null,
+			connectionId: 'internal',
+			entityType: EntityModelType.Feedback,
+			entityDefinition: 'expression_value',
+		})
+		if (!localId) throw new Error('Failed to add the local variable')
+		await app.trpc().controls.entities.setVariableName({
+			controlId: button,
+			entityLocation: 'local-variables',
+			entityId: localId,
+			name: 'mine',
+		})
+		await app.trpc().controls.entities.setOption({
+			controlId: button,
+			entityLocation: 'local-variables',
+			entityId: localId,
+			key: 'expression',
+			value: exprVal("'Local'"),
+		})
+
+		// The button itself sees its local variable
+		const buttonTextId = expectElementId(
+			await app.trpc().controls.styles.addElement({ controlId: button, type: 'text', afterElementId: null })
+		)
+		await app.trpc().controls.styles.updateOption({
+			controlId: button,
+			elementId: buttonTextId,
+			key: 'text',
+			value: exprExpr('$(local:mine)'),
+		})
 		await addUse(button, elementId)
 
-		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Default|$NA|$NA'))
+		await vi.waitFor(async () =>
+			expect(await getDrawnTexts(button)).toEqual(expect.arrayContaining(['Local', 'Default|1|Shared|$NA']))
+		)
+
+		// A change to a global variable redraws it
+		app.setCustomVariableValue('shared', 'Changed')
+		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Default|1|Changed|$NA'))
 	})
 
 	test('renaming or removing an input updates the uses', async () => {

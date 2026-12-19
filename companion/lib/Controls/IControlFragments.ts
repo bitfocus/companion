@@ -81,10 +81,10 @@ export interface ControlWithLayeredStyle extends ControlBase<SomeControlId, Some
 	): boolean
 
 	/**
-	 * The only variables the elements can see, when they are drawn in isolation like those of a composite element (eg
-	 * the default values of the inputs of a custom element), or null if they see all the variables of the control
+	 * The values of the inputs the elements see, when they are those of a custom element (the defaults of its inputs),
+	 * or null if they are not
 	 */
-	layeredStyleIsolatedVariableValues(): ResolvedCompositeElementOptions | null
+	layeredStyleCustomElementInputValues(): ResolvedCompositeElementOptions | null
 }
 
 export interface ControlWithEntities extends ControlBase<SomeControlId, SomeControlJson, SomeControlRuntimeProps> {

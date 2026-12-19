@@ -1493,6 +1493,46 @@ describe('VariablesAndExpressionParser', () => {
 		})
 	})
 
+	describe('createCustomElementChildParser', () => {
+		it('resolves the given option values and the global variables', () => {
+			const parser = newParser(mockUserConfig, null as any, defaultVariables, new Map(), null, null)
+			const child = parser.createCustomElementChildParser({ 'options:label': 'injected' })
+
+			expect(child.parseVariables('$(options:label)|$(test:var1)').text).toBe('injected|value1')
+		})
+
+		it('inherits thisValues from parent', () => {
+			const thisValues: VariablesCache = new Map([['this:page', 3]])
+			const parser = newParser(mockUserConfig, null as any, {}, thisValues, null, null)
+			const child = parser.createCustomElementChildParser({})
+
+			expect(child.parseVariables('$(this:page)').text).toBe('3')
+		})
+
+		it('does NOT inherit parent override values', () => {
+			const parser = newParser(mockUserConfig, null as any, {}, new Map(), null, {
+				'options:outer': 'parent-override',
+			})
+			const child = parser.createCustomElementChildParser({})
+
+			expect(child.parseVariables('$(options:outer)').text).toBe('$NA')
+		})
+
+		it('does NOT inherit local variables from parent', () => {
+			const mockEntity = {
+				localVariableName: 'local:myvar',
+				feedbackValue: 'local-value',
+				type: EntityModelType.Feedback,
+				connectionId: 'non-internal',
+				definitionId: 'some-def',
+			} as unknown as ControlEntityInstance
+			const parser = newParser(mockUserConfig, null as any, {}, new Map(), [mockEntity], null)
+			const child = parser.createCustomElementChildParser({})
+
+			expect(child.parseVariables('$(local:myvar)').text).toBe('$NA')
+		})
+	})
+
 	describe('createIsolatedChildParser', () => {
 		it('resolves the injected override values', () => {
 			const parser = newParser(mockUserConfig, null as any, {}, new Map(), null, null)

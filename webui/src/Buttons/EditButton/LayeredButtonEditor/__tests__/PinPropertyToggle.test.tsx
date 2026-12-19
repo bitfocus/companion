@@ -21,6 +21,7 @@ function renderToggle(element: SomeButtonGraphicsElement, property: string, isPi
 			localVariablesStore={{} as never}
 			isPropertyOverridden={() => false}
 			isPinnedView={isPinnedView}
+			isLocatedInGrid={true}
 		>
 			<PinPropertyToggle elementProps={element} property={property} />
 		</ElementPropertiesProvider>
