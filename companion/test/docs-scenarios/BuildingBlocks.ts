@@ -302,7 +302,7 @@ async function seedCustomPresets(app: TestApp): Promise<void> {
 					customPreset.presetId,
 					null
 				),
-				control.toButtonModel()
+				control.toPresetButton().model
 			)
 		)
 

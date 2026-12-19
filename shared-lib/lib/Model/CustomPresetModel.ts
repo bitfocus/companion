@@ -2,8 +2,9 @@ import z from 'zod'
 import { isCustomConnectionId } from '../ConnectionId.js'
 import { CreateCustomPresetControlId, type CustomPresetControlId, type SomeControlId } from '../ControlId.js'
 import type { ObjectPatch } from '../Diff.js'
-import { LayeredButtonModelSchema, LayeredButtonOptionsSchema, type LayeredButtonModel } from './ButtonModel.js'
+import { LayeredButtonModelSchema, LayeredButtonOptionsSchema, type LayeredButtonOptions } from './ButtonModel.js'
 import type { CollectionBase } from './Collections.js'
+import { AuthorableInputFieldSchema } from './Options.js'
 
 export type CustomPresetCollection = CollectionBase<null>
 
@@ -27,30 +28,28 @@ export type CustomPresetOptions = z.output<typeof CustomPresetOptionsSchema>
 export const CustomPresetModelSchema = LayeredButtonModelSchema.extend({
 	type: z.literal('custom-preset'),
 	options: CustomPresetOptionsSchema.default(() => CustomPresetOptionsSchema.parse({})),
+
+	/**
+	 * The inputs of the preset, available to it as `$(options:<id>)`. Each button placed from it has a local variable
+	 * for each, which a linked button can set
+	 */
+	inputs: z.array(AuthorableInputFieldSchema).default(() => []),
 })
 
 export type CustomPresetModel = z.output<typeof CustomPresetModelSchema>
 
 /**
- * The button a custom preset places, without the options which only describe how the preset is listed
+ * The options of the button a custom preset places, without those which only describe how the preset is listed
  */
-export function convertCustomPresetToButtonModel(model: CustomPresetModel): LayeredButtonModel {
+export function getCustomPresetButtonOptions(options: CustomPresetOptions): LayeredButtonOptions {
 	const {
 		name: _name,
 		description: _description,
 		sortOrder: _sortOrder,
 		collectionId: _collectionId,
-		...options
-	} = model.options
-
-	return {
-		type: 'button-layered',
-		options,
-		style: model.style,
-		feedbacks: model.feedbacks,
-		steps: model.steps,
-		localVariables: model.localVariables,
-	}
+		...rest
+	} = options
+	return rest
 }
 
 /**

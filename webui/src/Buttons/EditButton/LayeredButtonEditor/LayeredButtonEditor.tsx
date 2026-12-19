@@ -5,6 +5,7 @@ import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { LayeredButtonModel, NormalButtonRuntimeProps } from '@companion-app/shared/Model/ButtonModel.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { CustomPresetModel } from '@companion-app/shared/Model/CustomPresetModel.js'
+import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import { NonIdealState } from '~/Components/NonIdealState.js'
 import { ResizeHandle } from '~/Components/ResizeHandle.js'
 import { LayeredStyleElementsProvider } from '~/Controls/Components/LayeredStyleElementsContext.js'
@@ -27,6 +28,7 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 	controlId,
 	runtimeProps,
 	location,
+	inputFields,
 	activeMainTab,
 }: {
 	/** A button, or a custom preset which is built like one */
@@ -35,6 +37,8 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 	runtimeProps: NormalButtonRuntimeProps
 	/** The location of the button, or null if it is not on the grid (eg a custom preset) */
 	location: ControlLocation | null
+	/** The inputs of a custom preset, which its fields can use as `$(options:<id>)`, or null for a button */
+	inputFields: SomeCompanionInputField[] | null
 	activeMainTab: string
 }) {
 	const configRef = useRef<LayeredButtonModel | CustomPresetModel>(config)
@@ -57,7 +61,7 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 		controlId,
 		config.localVariables,
 		location?.pageNumber ?? null,
-		null
+		inputFields
 	)
 	// The entity editors take a missing location as undefined
 	const entitiesLocation = location ?? undefined

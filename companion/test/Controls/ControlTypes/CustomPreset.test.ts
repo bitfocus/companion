@@ -107,7 +107,7 @@ describe('ControlCustomPreset', () => {
 			false
 		)
 
-		const button = control.toButtonModel()
+		const button = control.toPresetButton().model
 		expect(button.type).toBe('button-layered')
 		expect(button.options).toEqual({
 			stepProgression: 'auto',

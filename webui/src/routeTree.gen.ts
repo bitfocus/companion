@@ -91,6 +91,7 @@ import { Route as AppCustomFeedbacksControlIdDotinputsRouteImport } from './rout
 import { Route as AppCustomFeedbacksControlIdDotusesRouteImport } from './routes/_app/custom-feedbacks/$controlId.uses.tsx'
 import { Route as AppCustomFeedbacksControlIdDotvariablesRouteImport } from './routes/_app/custom-feedbacks/$controlId.variables.tsx'
 import { Route as AppCustomPresetsControlIdDotfeedbacksRouteImport } from './routes/_app/custom-presets/$controlId.feedbacks.tsx'
+import { Route as AppCustomPresetsControlIdDotinputsRouteImport } from './routes/_app/custom-presets/$controlId.inputs.tsx'
 import { Route as AppCustomPresetsControlIdDotoptionsRouteImport } from './routes/_app/custom-presets/$controlId.options.tsx'
 import { Route as AppCustomPresetsControlIdDotstyleRouteImport } from './routes/_app/custom-presets/$controlId.style.tsx'
 import { Route as AppCustomPresetsControlIdDotusesRouteImport } from './routes/_app/custom-presets/$controlId.uses.tsx'
@@ -563,6 +564,12 @@ const AppCustomPresetsControlIdDotfeedbacksRoute =
     path: '/feedbacks',
     getParentRoute: () => AppCustomPresetsControlIdRoute,
   } as any)
+const AppCustomPresetsControlIdDotinputsRoute =
+  AppCustomPresetsControlIdDotinputsRouteImport.update({
+    id: '/inputs',
+    path: '/inputs',
+    getParentRoute: () => AppCustomPresetsControlIdRoute,
+  } as any)
 const AppCustomPresetsControlIdDotoptionsRoute =
   AppCustomPresetsControlIdDotoptionsRouteImport.update({
     id: '/options',
@@ -820,6 +827,7 @@ export interface FileRoutesByFullPath {
   '/custom-feedbacks/$controlId/uses': typeof AppCustomFeedbacksControlIdDotusesRoute
   '/custom-feedbacks/$controlId/variables': typeof AppCustomFeedbacksControlIdDotvariablesRoute
   '/custom-presets/$controlId/feedbacks': typeof AppCustomPresetsControlIdDotfeedbacksRoute
+  '/custom-presets/$controlId/inputs': typeof AppCustomPresetsControlIdDotinputsRoute
   '/custom-presets/$controlId/options': typeof AppCustomPresetsControlIdDotoptionsRoute
   '/custom-presets/$controlId/style': typeof AppCustomPresetsControlIdDotstyleRoute
   '/custom-presets/$controlId/uses': typeof AppCustomPresetsControlIdDotusesRoute
@@ -913,6 +921,7 @@ export interface FileRoutesByTo {
   '/custom-feedbacks/$controlId/uses': typeof AppCustomFeedbacksControlIdDotusesRoute
   '/custom-feedbacks/$controlId/variables': typeof AppCustomFeedbacksControlIdDotvariablesRoute
   '/custom-presets/$controlId/feedbacks': typeof AppCustomPresetsControlIdDotfeedbacksRoute
+  '/custom-presets/$controlId/inputs': typeof AppCustomPresetsControlIdDotinputsRoute
   '/custom-presets/$controlId/options': typeof AppCustomPresetsControlIdDotoptionsRoute
   '/custom-presets/$controlId/style': typeof AppCustomPresetsControlIdDotstyleRoute
   '/custom-presets/$controlId/uses': typeof AppCustomPresetsControlIdDotusesRoute
@@ -1028,6 +1037,7 @@ export interface FileRoutesById {
   '/_app/custom-feedbacks/$controlId/uses': typeof AppCustomFeedbacksControlIdDotusesRoute
   '/_app/custom-feedbacks/$controlId/variables': typeof AppCustomFeedbacksControlIdDotvariablesRoute
   '/_app/custom-presets/$controlId/feedbacks': typeof AppCustomPresetsControlIdDotfeedbacksRoute
+  '/_app/custom-presets/$controlId/inputs': typeof AppCustomPresetsControlIdDotinputsRoute
   '/_app/custom-presets/$controlId/options': typeof AppCustomPresetsControlIdDotoptionsRoute
   '/_app/custom-presets/$controlId/style': typeof AppCustomPresetsControlIdDotstyleRoute
   '/_app/custom-presets/$controlId/uses': typeof AppCustomPresetsControlIdDotusesRoute
@@ -1143,6 +1153,7 @@ export interface FileRouteTypes {
     | '/custom-feedbacks/$controlId/uses'
     | '/custom-feedbacks/$controlId/variables'
     | '/custom-presets/$controlId/feedbacks'
+    | '/custom-presets/$controlId/inputs'
     | '/custom-presets/$controlId/options'
     | '/custom-presets/$controlId/style'
     | '/custom-presets/$controlId/uses'
@@ -1236,6 +1247,7 @@ export interface FileRouteTypes {
     | '/custom-feedbacks/$controlId/uses'
     | '/custom-feedbacks/$controlId/variables'
     | '/custom-presets/$controlId/feedbacks'
+    | '/custom-presets/$controlId/inputs'
     | '/custom-presets/$controlId/options'
     | '/custom-presets/$controlId/style'
     | '/custom-presets/$controlId/uses'
@@ -1350,6 +1362,7 @@ export interface FileRouteTypes {
     | '/_app/custom-feedbacks/$controlId/uses'
     | '/_app/custom-feedbacks/$controlId/variables'
     | '/_app/custom-presets/$controlId/feedbacks'
+    | '/_app/custom-presets/$controlId/inputs'
     | '/_app/custom-presets/$controlId/options'
     | '/_app/custom-presets/$controlId/style'
     | '/_app/custom-presets/$controlId/uses'
@@ -1975,6 +1988,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCustomPresetsControlIdDotfeedbacksRouteImport
       parentRoute: typeof AppCustomPresetsControlIdRoute
     }
+    '/_app/custom-presets/$controlId/inputs': {
+      id: '/_app/custom-presets/$controlId/inputs'
+      path: '/inputs'
+      fullPath: '/custom-presets/$controlId/inputs'
+      preLoaderRoute: typeof AppCustomPresetsControlIdDotinputsRouteImport
+      parentRoute: typeof AppCustomPresetsControlIdRoute
+    }
     '/_app/custom-presets/$controlId/options': {
       id: '/_app/custom-presets/$controlId/options'
       path: '/options'
@@ -2336,6 +2356,7 @@ const AppCustomFeedbacksRouteWithChildren =
 
 interface AppCustomPresetsControlIdRouteChildren {
   AppCustomPresetsControlIdDotfeedbacksRoute: typeof AppCustomPresetsControlIdDotfeedbacksRoute
+  AppCustomPresetsControlIdDotinputsRoute: typeof AppCustomPresetsControlIdDotinputsRoute
   AppCustomPresetsControlIdDotoptionsRoute: typeof AppCustomPresetsControlIdDotoptionsRoute
   AppCustomPresetsControlIdDotstyleRoute: typeof AppCustomPresetsControlIdDotstyleRoute
   AppCustomPresetsControlIdDotusesRoute: typeof AppCustomPresetsControlIdDotusesRoute
@@ -2346,6 +2367,8 @@ const AppCustomPresetsControlIdRouteChildren: AppCustomPresetsControlIdRouteChil
   {
     AppCustomPresetsControlIdDotfeedbacksRoute:
       AppCustomPresetsControlIdDotfeedbacksRoute,
+    AppCustomPresetsControlIdDotinputsRoute:
+      AppCustomPresetsControlIdDotinputsRoute,
     AppCustomPresetsControlIdDotoptionsRoute:
       AppCustomPresetsControlIdDotoptionsRoute,
     AppCustomPresetsControlIdDotstyleRoute:

@@ -133,6 +133,7 @@ export function createCustomPresetTrpcRouter(
 				return addCustomPreset(input.name, {
 					...button,
 					type: 'custom-preset',
+					inputs: [],
 					options: {
 						...button.options,
 						name: input.name,

@@ -201,7 +201,8 @@ describe('button action-set surface cue preferences', () => {
 		const pool = new ControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('readonly') }).deps,
 			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		expect(pool.isActionSetControlEventsEnabled('0', 'down')).toBe(true)

@@ -12,7 +12,7 @@ const RouteComponent = observer(function RouteComponent() {
 	const { controlId } = Route.useParams()
 	const matchRoute = useMatchRoute()
 	const activeTab: CustomPresetEditTab =
-		(['style', 'feedbacks', 'variables', 'options', 'uses'] as const).find((tab) =>
+		(['style', 'feedbacks', 'variables', 'options', 'inputs', 'uses'] as const).find((tab) =>
 			matchRoute({ to: CUSTOM_PRESET_EDIT_TAB_PATHS[tab] })
 		) ?? 'actions'
 

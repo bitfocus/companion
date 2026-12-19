@@ -67,6 +67,8 @@ export class ControlButtonPresetReference
 {
 	readonly type = 'preset-reference'
 
+	readonly supportsBuildingBlockInputs = false
+
 	readonly supportsActions = true
 	readonly supportsEvents = false
 	readonly supportsActionSets = true
@@ -293,6 +295,21 @@ export class ControlButtonPresetReference
 		}
 
 		return true
+	}
+
+	/**
+	 * Follow an input of its custom preset being renamed or removed, keeping the value this button gave it, or dropping
+	 * it so that a new input with the same id doesn't pick it up
+	 * @param fromName The old id of the input
+	 * @param toName The new id of the input, or null if it was removed
+	 */
+	renameVariableValue(fromName: string, toName: string | null): void {
+		if (!this.#variableValues || !Object.hasOwn(this.#variableValues, fromName)) return
+
+		const { [fromName]: value, ...rest } = this.#variableValues
+		this.#variableValues = toName === null ? rest : { ...rest, [toName]: value }
+
+		this.commitChange(false)
 	}
 
 	/**

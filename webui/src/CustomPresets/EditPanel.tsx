@@ -2,6 +2,7 @@ import { useCallback, useId, useMemo } from 'react'
 import type { CustomPresetControlId } from '@companion-app/shared/ControlId.js'
 import type { NormalButtonRuntimeProps } from '@companion-app/shared/Model/ButtonModel.js'
 import type { CustomPresetModel, CustomPresetOptions } from '@companion-app/shared/Model/CustomPresetModel.js'
+import { toCompanionInputField, type SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { ButtonEditorTabBar } from '~/Buttons/EditButton/ButtonEditorTabs.js'
 import { LayeredButtonEditor } from '~/Buttons/EditButton/LayeredButtonEditor/LayeredButtonEditor.js'
@@ -13,22 +14,20 @@ import {
 } from '~/Buttons/EditButton/useButtonEditorMainTab.js'
 import { FormLabel } from '~/Components/Form.js'
 import { Grid } from '~/Components/Grid.js'
+import type { InputFieldDefinitionsService } from '~/Components/InputFieldDefinitionsEditor/InputFieldDefinitionsEditor.js'
 import { TextInputFieldSimple } from '~/Components/TextInputField.js'
+import { BuildingBlockInputsEditor } from '~/Controls/BuildingBlockInputsEditor.js'
 import { AddNoteButton, NotesStrip } from '~/Controls/Notes.js'
+import { useBuildingBlockInputsService } from '~/Controls/useBuildingBlockInputsService.js'
 import { useControlOptionsSetter } from '~/Controls/useControlOptionsSetter.js'
 import { useControlNotesSetter, useNotesEditor } from '~/Controls/useNotesEditor.js'
 import { useControlConfig } from '~/Hooks/useControlConfig.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import { LoadingRetryOrError } from '~/Resources/Loading.js'
+import { assertNever } from '~/Resources/util.js'
 import { CUSTOM_PRESET_EDIT_TAB_PATHS, type CustomPresetEditTab } from './customPresetEditTabs.js'
 import { CustomPresetUsesEditor } from './UsesEditor.js'
 import './EditPanel.css'
-
-/** The tabs of a button, and the buttons which are linked to the custom preset */
-const CUSTOM_PRESET_EXTRA_TABS: ButtonEditorExtraTabs[] = [
-	...LayeredButtonExtraTabs,
-	{ id: 'uses', name: 'Uses', position: 'end' },
-]
 
 interface EditCustomPresetPanelProps {
 	controlId: CustomPresetControlId
@@ -80,7 +79,19 @@ function CustomPresetPanelContent({
 	const setControlNotes = useControlNotesSetter(controlId, 'custom-preset')
 	const notesState = useNotesEditor(controlId, config.options.notes, setControlNotes)
 
-	const tabs = useButtonEditorTabs(config.steps, CUSTOM_PRESET_EXTRA_TABS)
+	const inputFields = useMemo(() => config.inputs.map(toCompanionInputField), [config.inputs])
+	const inputsService = useBuildingBlockInputsService(controlId)
+
+	// The tabs of a button, its inputs, and the buttons which are linked to it
+	const extraTabs = useMemo(
+		(): ButtonEditorExtraTabs[] => [
+			...LayeredButtonExtraTabs,
+			{ id: 'inputs', name: 'Inputs', position: 'end', count: config.inputs.length || undefined },
+			{ id: 'uses', name: 'Uses', position: 'end' },
+		],
+		[config.inputs.length]
+	)
+	const tabs = useButtonEditorTabs(config.steps, extraTabs)
 	const editorTabs = useMemo(
 		(): ButtonEditorMainTabState => ({
 			tabs,
@@ -110,22 +121,73 @@ function CustomPresetPanelContent({
 			</div>
 
 			<div className="custom-preset-editor">
-				{activeTab === 'uses' ? (
-					<MyErrorBoundary>
-						<CustomPresetUsesEditor controlId={controlId} />
-					</MyErrorBoundary>
-				) : (
-					<LayeredButtonEditor
-						config={config}
-						controlId={controlId}
-						runtimeProps={runtimeProps}
-						location={null}
-						activeMainTab={activeTab}
-					/>
-				)}
+				<CustomPresetTabContent
+					config={config}
+					runtimeProps={runtimeProps}
+					controlId={controlId}
+					activeTab={activeTab}
+					inputFields={inputFields}
+					inputsService={inputsService}
+				/>
 			</div>
 		</div>
 	)
+}
+
+interface CustomPresetTabContentProps {
+	config: CustomPresetModel
+	runtimeProps: NormalButtonRuntimeProps
+	controlId: CustomPresetControlId
+	activeTab: CustomPresetEditTab
+	inputFields: SomeCompanionInputField[]
+	inputsService: InputFieldDefinitionsService
+}
+
+function CustomPresetTabContent({
+	config,
+	runtimeProps,
+	controlId,
+	activeTab,
+	inputFields,
+	inputsService,
+}: CustomPresetTabContentProps): React.ReactNode {
+	switch (activeTab) {
+		case 'inputs':
+			return (
+				<MyErrorBoundary>
+					<BuildingBlockInputsEditor
+						service={inputsService}
+						inputs={config.inputs}
+						usedAs="preset"
+						collapseStorageId={`custom_preset_inputs_${controlId}`}
+					/>
+				</MyErrorBoundary>
+			)
+		case 'uses':
+			return (
+				<MyErrorBoundary>
+					<CustomPresetUsesEditor controlId={controlId} />
+				</MyErrorBoundary>
+			)
+		case 'actions':
+		case 'style':
+		case 'feedbacks':
+		case 'variables':
+		case 'options':
+			return (
+				<LayeredButtonEditor
+					config={config}
+					controlId={controlId}
+					runtimeProps={runtimeProps}
+					location={null}
+					inputFields={inputFields}
+					activeMainTab={activeTab}
+				/>
+			)
+		default:
+			assertNever(activeTab)
+			return null
+	}
 }
 
 function CustomPresetDetails({ config, controlId }: { config: CustomPresetModel; controlId: CustomPresetControlId }) {

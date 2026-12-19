@@ -42,6 +42,7 @@ export function LayeredButtonPanel({
 				controlId={controlId}
 				runtimeProps={runtimeProps}
 				location={location}
+				inputFields={null}
 				activeMainTab={editorTabs.activeTab}
 			/>
 		</EditButtonLayout>

@@ -1,7 +1,7 @@
 ---
 title: Custom Presets
 sidebar_position: 4
-description: Build your own buttons once, and place them from the presets list as linked buttons or copies.
+description: Build your own buttons once, with inputs, and place them from the presets list as linked buttons or copies.
 slug: /config/custom-presets
 ---
 
@@ -11,7 +11,7 @@ Custom presets are new and still in beta. The way they behave may change in futu
 
 A custom preset is a button that you build once, and then place from the **Presets** tab, just like the presets of a connection. Place it as a **linked** button and it follows every change you make to the custom preset, or place it as a **copy** and change it freely.
 
-Use them for buttons that you place many times, with the same look and actions. For example, a house style for your record and talkback buttons, or a "go to page" button you put on every page. When you change the custom preset, every button linked to it changes too.
+Use them for buttons that you place many times, with the same look and actions. For example, a house style for your record and talkback buttons, or a camera select button you put on every page. Give it **inputs**, such as the camera number, and each button placed from it sets its own. When you change the custom preset, every button linked to it changes too.
 
 Custom presets sit alongside [custom actions](./custom-actions.md), [custom feedbacks](./custom-feedbacks.md) and [custom elements](./custom-elements.md), and can use any of them. You find them under **Building Blocks → Presets** in the sidebar.
 
@@ -19,11 +19,19 @@ Custom presets sit alongside [custom actions](./custom-actions.md), [custom feed
 
 Click **Add Custom Preset**, then select it in the list to open the editor. Give it a **Name** and a **Description**. The name is shown under the preset in the Presets tab, and the description helps you find it when you search there.
 
-The editor has the same tabs as a normal button, **Actions**, **Style**, **Feedbacks**, **Local Variables** and **Options**, and a **Uses** tab. Anything you can do on a button, you can do in a custom preset.
+The editor has the same tabs as a normal button, **Actions**, **Style**, **Feedbacks**, **Local Variables** and **Options**, and an **Inputs** and a **Uses** tab. Anything you can do on a button, you can do in a custom preset.
 
 ![The custom preset editor](images/custom-presets/editor-style.png)
 
 A custom preset isn't on a page, so the preview shows `x/x/x` in place of a location, and anything which depends on where a button is, such as `$(this:page)`, only has a value once the preset is placed.
+
+### Inputs
+
+Inputs are the values that each button placed from the custom preset sets for itself, such as the camera it selects. Inside the custom preset, you read them with `$(options:<id>)`, in any action, feedback, expression or text. They work in the same way as the [inputs of a custom action](./custom-actions.md#inputs). In the editor's preview, each input has its default value.
+
+A placed button holds each input in a local variable of the same name, starting with the input's default, so the button's own actions can also change it. An **Expression** input is worked out on each button, and a **Static text** input is only a note in the editor.
+
+Renaming an input keeps the values that each linked button has set. A local variable of the custom preset with the same name as an input is replaced by the input on placed buttons.
 
 ### Starting from a button
 
@@ -54,7 +62,7 @@ Select it to see your custom presets, in their collections, and drag one onto th
 
 ![The custom presets, ready to be placed](images/custom-presets/presets-custom.png)
 
-When you select a linked button, its editor shows which custom preset it comes from, with a link to edit that custom preset. To change just this button, click **Edit** at the top of the editor. This unlinks it into a normal button, the same as for the preset of a connection.
+When you select a linked button, its editor shows which custom preset it comes from, with a link to edit that custom preset, and its inputs under **Preset variables**, where you set the values for this button. To change just this button, click **Edit** at the top of the editor. This unlinks it into a normal button, the same as for the preset of a connection.
 
 ![A button linked to a custom preset](images/custom-presets/linked-button.png)
 
@@ -64,8 +72,9 @@ A custom preset is a definition. **Each button placed from it is a button of its
 
 Some things to know:
 
-- **Editing the custom preset** updates every linked button straight away. Each one carries on where it was: it stays on its current step, and its local variables keep their values, unless you changed a local variable's startup value. If an edit leaves a linked button in a bad state, select it and click **Reset** to start it again from the custom preset.
+- **Editing the custom preset** updates every linked button straight away. Each one carries on where it was: it stays on its current step, and its local variables keep their values, unless you changed a local variable's startup value. The values set for its inputs are kept too. If an edit leaves a linked button in a bad state, select it and click **Reset** to start it again from the custom preset.
 - **Deleting the custom preset** leaves its linked buttons showing how they last looked. They still work, but no longer follow any changes. Use **Edit** on them to turn them into normal buttons.
+- **Copies** start with the default of each input, held in a local variable which you can change like any other.
 - **Notes** on a linked button are its own, and are kept when the custom preset changes.
 
 ## Sharing custom presets

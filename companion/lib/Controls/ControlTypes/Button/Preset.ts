@@ -136,7 +136,9 @@ export class ControlButtonPreset
 				customFeedbackInstances: deps.customFeedbackInstances,
 			},
 			this.sendRuntimePropsChange.bind(this),
-			false
+			false,
+			// A preset is drawn from its definition, which has no inputs
+			() => null
 		)
 
 		this.options = LayeredButtonOptionsSchema.parse({})

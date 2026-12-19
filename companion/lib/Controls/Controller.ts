@@ -323,13 +323,15 @@ export class ControlsController {
 				const parsedId = ParseControlId(control.controlId)
 				if (!(control instanceof ControlCustomPreset) || parsedId?.type !== 'custom-preset') continue
 
+				const button = control.toPresetButton()
 				customPresets.push({
 					id: parsedId.customPresetId,
 					name: control.options.name,
 					description: control.options.description,
 					sortOrder: control.options.sortOrder,
 					collectionId: control.options.collectionId,
-					model: structuredClone(control.toButtonModel()),
+					model: button.model,
+					localVariableInputs: button.localVariableInputs,
 				})
 			}
 

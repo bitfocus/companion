@@ -11,6 +11,7 @@ import type {
 import type { CustomPresetModel } from '@companion-app/shared/Model/CustomPresetModel.js'
 import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import type { DrawStyleButtonStateProps } from '@companion-app/shared/Model/StyleModel.js'
+import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import { ControlActionRunner } from '../../ActionRunner.js'
@@ -56,7 +57,6 @@ export abstract class ButtonControlRuntimeBase<
 {
 	readonly supportsEntities = true
 	readonly supportsPushed = true
-	readonly supportsBuildingBlockInputs = false
 
 	readonly optionsSchema: z.ZodType<TOptions>
 
@@ -120,8 +120,16 @@ export abstract class ButtonControlRuntimeBase<
 				customFeedbackInstances: deps.customFeedbackInstances,
 			},
 			this.sendRuntimePropsChange.bind(this),
-			isLayered
+			isLayered,
+			() => this.getInputVariables()
 		)
+	}
+
+	/**
+	 * The values of the `$(options:*)` variables of the button. Only a custom preset has them, as its inputs
+	 */
+	protected getInputVariables(): VariableValues | null {
+		return null
 	}
 
 	/**

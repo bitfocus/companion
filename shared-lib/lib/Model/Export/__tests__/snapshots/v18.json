@@ -511,6 +511,13 @@
 												}
 											}
 										}
+									},
+									"inputs": {
+										"default": [],
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/AuthorableInputField"
+										}
 									}
 								},
 								"required": [

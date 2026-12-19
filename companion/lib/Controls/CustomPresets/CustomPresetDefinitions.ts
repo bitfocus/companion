@@ -1,5 +1,6 @@
 import type { LayeredButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
 import type { CustomPresetCollection } from '@companion-app/shared/Model/CustomPresetModel.js'
+import type { PresetLocalVariableInputField } from '@companion-app/shared/Model/Options.js'
 import type { PresetDefinition, UIPresetDefinition, UIPresetSection } from '@companion-app/shared/Model/Presets.js'
 
 /** The id of the section holding the custom presets which are not in a collection */
@@ -23,6 +24,8 @@ export interface CustomPresetSource {
 	readonly collectionId: string | undefined
 	/** The button it places */
 	readonly model: LayeredButtonModel
+	/** The input field of each local variable of the button which a linked button can set, by variable name */
+	readonly localVariableInputs: Record<string, PresetLocalVariableInputField>
 }
 
 export interface CustomPresetDefinitions {
@@ -66,8 +69,7 @@ export function buildCustomPresetDefinitions(
 			model: customPreset.model,
 			presetExtraFeedbacks: [],
 			keywords: undefined,
-			// None of its local variables can be edited on a linked button yet
-			localVariableInputs: {},
+			localVariableInputs: customPreset.localVariableInputs,
 		})
 
 		const sectionId =

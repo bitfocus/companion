@@ -33,8 +33,8 @@ import { CustomActionModelSchema, getCustomActionCallsExcludedFrom } from '../Mo
 import { CustomElementModelSchema, getCustomElementUsesExcludedFrom } from '../Model/CustomElementModel.js'
 import { CustomFeedbackModelSchema, getCustomFeedbackCallsExcludedFrom } from '../Model/CustomFeedbackModel.js'
 import {
-	convertCustomPresetToButtonModel,
 	CustomPresetModelSchema,
+	getCustomPresetButtonOptions,
 	getCustomPresetOfReference,
 } from '../Model/CustomPresetModel.js'
 import { EntityModelType } from '../Model/EntityModel.js'
@@ -601,29 +601,23 @@ describe('CustomPresetModelSchema', () => {
 			notes: '',
 		})
 		expect(model.style).toEqual({ layers: [] })
+		expect(model.inputs).toEqual([])
 	})
 })
 
-describe('convertCustomPresetToButtonModel', () => {
-	test('the button keeps everything but the options which list the preset', () => {
+describe('getCustomPresetButtonOptions', () => {
+	test('the button keeps the options but those which list the preset', () => {
 		const model = CustomPresetModelSchema.parse({
 			type: 'custom-preset',
 			options: { name: 'Mine', description: 'Desc', sortOrder: 4, collectionId: 'col', rotaryActions: true },
 		})
 
-		expect(convertCustomPresetToButtonModel(model)).toEqual({
-			type: 'button-layered',
-			options: {
-				stepProgression: 'auto',
-				stepExpression: '',
-				rotaryActions: true,
-				canModifyStyleInApis: false,
-				notes: '',
-			},
-			style: model.style,
-			feedbacks: model.feedbacks,
-			steps: model.steps,
-			localVariables: model.localVariables,
+		expect(getCustomPresetButtonOptions(model.options)).toEqual({
+			stepProgression: 'auto',
+			stepExpression: '',
+			rotaryActions: true,
+			canModifyStyleInApis: false,
+			notes: '',
 		})
 	})
 })

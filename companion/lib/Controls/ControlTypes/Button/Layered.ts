@@ -41,6 +41,8 @@ export class ControlButtonLayered extends LayeredButtonControlBase<
 > {
 	readonly type = 'button-layered'
 
+	readonly supportsBuildingBlockInputs = false
+
 	/**
 	 * The defaults style for a button
 	 */

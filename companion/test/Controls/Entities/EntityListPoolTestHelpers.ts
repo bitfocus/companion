@@ -126,7 +126,7 @@ export function createPool(options: CreatePoolOptions = {}) {
 
 	// The functional helper builds the editable pool so tests can exercise the entity/step mutators. The
 	// read-only `ControlEntityListPoolButton` is constructed directly by the read-only-by-construction tests.
-	const pool = new EditableControlEntityListPoolButton(base.deps, sendRuntimeProps, isLayered)
+	const pool = new EditableControlEntityListPoolButton(base.deps, sendRuntimeProps, isLayered, () => null)
 
 	return {
 		...base,

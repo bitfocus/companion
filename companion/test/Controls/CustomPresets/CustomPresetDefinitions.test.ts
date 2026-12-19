@@ -33,6 +33,7 @@ function makePreset(id: string, overrides: Partial<CustomPresetSource> = {}): Cu
 		sortOrder: 0,
 		collectionId: undefined,
 		model: makeModel(id),
+		localVariableInputs: {},
 		...overrides,
 	}
 }

@@ -111,8 +111,21 @@ export abstract class ButtonEntityListPoolBase
 		}
 	}
 
-	constructor(props: ControlEntityListPoolProps, sendRuntimePropsChange: () => void, isLayeredButton: boolean) {
+	/** The values of the `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
+	readonly #getInputVariables: () => VariableValues | null
+
+	/**
+	 * @param getInputVariables The values of the `$(options:*)` variables of the button, which only a custom preset has
+	 */
+	constructor(
+		props: ControlEntityListPoolProps,
+		sendRuntimePropsChange: () => void,
+		isLayeredButton: boolean,
+		getInputVariables: () => VariableValues | null
+	) {
 		super(props, isLayeredButton, [])
+
+		this.#getInputVariables = getInputVariables
 
 		this.#pageStore = props.pageStore
 		this.#getPageVariableEntities = props.getPageVariableEntities
@@ -182,10 +195,12 @@ export abstract class ButtonEntityListPoolBase
 	): VariablesAndExpressionParser {
 		const location = this.#pageStore.getLocationOfControlId(this.controlId)
 
+		const inputVariables = this.#getInputVariables()
+
 		return this.variableValues.createVariablesAndExpressionParser(
 			location,
 			this.getLocalVariableEntities(),
-			overrideVariableValues,
+			inputVariables ? { ...inputVariables, ...overrideVariableValues } : overrideVariableValues,
 			location ? this.#getPageVariableEntities(location.pageNumber) : null,
 			options
 		)
@@ -802,7 +817,8 @@ export type SomeButtonEntityPool = ControlEntityListPoolButton | EditableControl
 export type ButtonEntityPoolConstructor<TPool extends SomeButtonEntityPool> = new (
 	props: ControlEntityListPoolProps,
 	sendRuntimePropsChange: () => void,
-	isLayeredButton: boolean
+	isLayeredButton: boolean,
+	getInputVariables: () => VariableValues | null
 ) => TPool
 
 /** An advanced feedback's value is the style the module gave, which can only be checked to be an object */

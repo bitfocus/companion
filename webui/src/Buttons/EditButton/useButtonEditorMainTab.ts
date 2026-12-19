@@ -7,6 +7,8 @@ export interface ButtonEditorExtraTabs {
 	id: string
 	name: string
 	position: 'start' | 'end'
+	/** A count to show on the tab, such as how many inputs there are */
+	count?: number
 }
 
 export interface ButtonEditorMainTab {
@@ -30,9 +32,13 @@ export function useButtonEditorTabs(
 
 	return useMemo(() => {
 		return [
-			...extraTabs.filter((tab) => tab.position === 'start').map((tab) => ({ id: tab.id, name: tab.name })),
+			...extraTabs
+				.filter((tab) => tab.position === 'start')
+				.map((tab) => ({ id: tab.id, name: tab.name, count: tab.count })),
 			{ id: 'actions', name: 'Actions', count: stepCount > 1 ? stepCount : undefined },
-			...extraTabs.filter((tab) => tab.position === 'end').map((tab) => ({ id: tab.id, name: tab.name })),
+			...extraTabs
+				.filter((tab) => tab.position === 'end')
+				.map((tab) => ({ id: tab.id, name: tab.name, count: tab.count })),
 		]
 	}, [stepCount, extraTabs])
 }

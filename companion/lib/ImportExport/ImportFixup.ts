@@ -248,11 +248,17 @@ export function fixupCustomPresetControl(
 	const result: CustomPresetModel = {
 		type: 'custom-preset',
 		options: structuredClone(control.options),
+		// Inputs of the same id would be one local variable of the placed button, so only the first is kept
+		inputs: structuredClone(
+			(control.inputs || []).filter(
+				(input, index, inputs) => inputs.findIndex((other) => other.id === input.id) === index
+			)
+		),
 		style: structuredClone(control.style),
 		...fixupButtonControlBase(logger, control, referencesUpdater),
 	}
 
-	referencesUpdater.visitDrawElements(result.style.layers)
+	referencesUpdater.visitDrawElements(result.style.layers).visitInputFieldDefaults(result.inputs)
 
 	return result
 }

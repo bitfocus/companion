@@ -55,7 +55,8 @@ describe('action-set surface cue preference router', () => {
 		const pool = new ControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('readonly') }).deps,
 			vi.fn(),
-			true
+			true,
+			() => null
 		)
 		const caller = createCaller(pool)
 

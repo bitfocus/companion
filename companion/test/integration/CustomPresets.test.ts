@@ -3,7 +3,7 @@ import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
 import { ParseControlId, type CustomPresetControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { CustomPresetUse } from '@companion-app/shared/Model/CustomPresetModel.js'
-import { exprVal } from '@companion-app/shared/Model/Options.js'
+import { exprExpr, exprVal } from '@companion-app/shared/Model/Options.js'
 import { createTestApp, type TestApp } from './TestApp.js'
 
 // Booting the application takes a few seconds, so the default timeouts are too tight
@@ -181,6 +181,68 @@ describe('custom presets', () => {
 		// It still follows the custom preset
 		await setText(controlId, 'Changed')
 		await vi.waitFor(() => expect(getButton(location)).toEqual({ type: 'preset-reference', text: 'Changed' }))
+	})
+
+	test('each button linked to a custom preset gives its inputs its own values', async () => {
+		const { controlId, presetId } = await createCustomPreset('Camera')
+		const cameraInput = { type: 'number', id: 'camera', label: 'Camera', default: 1, min: 1, max: 8 } as const
+		await app.trpc().controls.buildingBlockInputs.add({ controlId, field: cameraInput })
+		await app.trpc().controls.styles.updateOption({
+			controlId,
+			elementId: 'text0',
+			key: 'text',
+			value: exprExpr('`CAM ${$(options:camera)}`'),
+		})
+
+		// The custom preset itself is previewed with the default of the input
+		const presetParser = app.registry.controls.createVariablesAndExpressionParser(controlId)
+		expect(presetParser.executeExpression('$(options:camera)', undefined)).toMatchObject({ ok: true, value: 1 })
+
+		// Placed buttons have a local variable for the input, and a linked one can set it
+		await vi.waitFor(() => {
+			expect(getPresetText(presetId)).toBe('`CAM ${$(local:camera)}`')
+			expect(
+				app.registry.instance.definitions.convertPresetToReferenceControlModel(CUSTOM_CONNECTION_ID, presetId, null)
+					?.localVariableInputs
+			).toEqual({ camera: cameraInput })
+		})
+		const locations = [
+			{ pageNumber: 1, row: 0, column: 0 },
+			{ pageNumber: 1, row: 0, column: 1 },
+		]
+		for (const location of locations) {
+			await app.trpc().controls.importPreset({
+				connectionId: CUSTOM_CONNECTION_ID,
+				presetId,
+				location,
+				variableValues: null,
+				mode: 'reference',
+			})
+		}
+		await app.trpc().controls.setPresetReferenceVariable({ location: locations[1], variableName: 'camera', value: 2 })
+
+		const cameraOf = (location: ControlLocation, name = 'camera') => {
+			const control = app.registry.controls.getControl(app.registry.page.store.getControlIdAt(location)!)
+			if (!control?.supportsEntities) throw new Error('Expected a button')
+			return control.entities
+				.getLocalVariableEntities()
+				.find((entity) => entity.rawLocalVariableName === name)
+				?.getUserValue()
+		}
+		expect(cameraOf(locations[0])).toBe(1)
+		expect(cameraOf(locations[1])).toBe(2)
+
+		// Renaming the input keeps the value each button gave it
+		await app.trpc().controls.buildingBlockInputs.update({
+			controlId,
+			inputId: 'camera',
+			field: { ...cameraInput, id: 'cam' },
+		})
+		await vi.waitFor(() => expect(getPresetText(presetId)).toBe('`CAM ${$(local:cam)}`'))
+		await vi.waitFor(() => {
+			expect(cameraOf(locations[0], 'cam')).toBe(1)
+			expect(cameraOf(locations[1], 'cam')).toBe(2)
+		})
 	})
 
 	test('a linked custom preset keeps how it looks when the custom preset is deleted', async () => {

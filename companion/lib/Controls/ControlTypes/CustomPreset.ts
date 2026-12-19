@@ -1,15 +1,19 @@
 import type { CustomPresetControlId } from '@companion-app/shared/ControlId.js'
 import { diffObject } from '@companion-app/shared/Diff.js'
-import type { LayeredButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
 import {
-	convertCustomPresetToButtonModel,
 	CustomPresetOptionsSchema,
 	type ClientCustomPresetData,
 	type CustomPresetModel,
 	type CustomPresetOptions,
 } from '@companion-app/shared/Model/CustomPresetModel.js'
+import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
+import { VisitorVariableRenamer } from '../../Resources/Visitors/VariableRenamer.js'
+import { BuildingBlockInputs, entityInputReferences } from '../BuildingBlocks/BuildingBlockInputs.js'
 import type { ControlDependencies } from '../ControlDependencies.js'
+import { buildCustomActionInputVariables } from '../CustomActionRunFrame.js'
+import { buildCustomPresetButton, type CustomPresetButton } from '../CustomPresets/CustomPresetButton.js'
+import type { ControlWithBuildingBlockInputs } from '../IControlFragments.js'
 import { ControlButtonLayered } from './Button/Layered.js'
 import { LayeredButtonControlBase } from './Button/LayeredBase.js'
 
@@ -28,12 +32,19 @@ import { LayeredButtonControlBase } from './Button/LayeredBase.js'
  * Individual Contributor License Agreement for Companion along with
  * this program.
  */
-export class ControlCustomPreset extends LayeredButtonControlBase<
-	CustomPresetControlId,
-	CustomPresetModel,
-	CustomPresetOptions
-> {
+export class ControlCustomPreset
+	extends LayeredButtonControlBase<CustomPresetControlId, CustomPresetModel, CustomPresetOptions>
+	implements ControlWithBuildingBlockInputs
+{
 	readonly type = 'custom-preset'
+
+	readonly supportsBuildingBlockInputs = true
+
+	/**
+	 * The inputs of the custom preset, available to it as `$(options:<id>)`. A placed button has a local variable for
+	 * each, which a linked button can set
+	 */
+	readonly buildingBlockInputs: BuildingBlockInputs
 
 	/**
 	 * The last sent custom preset json object
@@ -54,6 +65,27 @@ export class ControlCustomPreset extends LayeredButtonControlBase<
 	) {
 		super(deps, controlId, `Controls/ControlTypes/CustomPreset/${controlId}`, CustomPresetOptionsSchema)
 
+		const entityReferences = entityInputReferences(deps.internalModule, this.entities)
+		this.buildingBlockInputs = new BuildingBlockInputs(
+			{
+				rename: (fromVariableId, toVariableId) => {
+					entityReferences.rename(fromVariableId, toVariableId)
+
+					const renamer = new VisitorVariableRenamer(deps.internalModule, fromVariableId, toVariableId)
+					this.drawing.visit(renamer)
+					const stepExpression = { value: this.options.stepExpression, isExpression: true }
+					renamer.visitExpressionOrValue(stepExpression)
+					this.options.stepExpression = stepExpression.value
+					this.entities.stepExpressionUpdate(this.options)
+				},
+			},
+			() => {
+				// It is previewed with the defaults of its inputs, which may have changed
+				this.entities.resubscribeEntities()
+				this.entityListReportChange({ invalidateAllElements: true, redraw: true })
+			}
+		)
+
 		if (!storage) {
 			// New control
 			this.drawing.loadElements(structuredClone(ControlButtonLayered.DefaultElements))
@@ -61,8 +93,20 @@ export class ControlCustomPreset extends LayeredButtonControlBase<
 			if (storage.type !== 'custom-preset')
 				throw new Error(`Invalid type given to ControlCustomPreset: "${storage.type}"`)
 
+			// The inputs are checked by the schema of the custom preset when it is loaded
+			this.buildingBlockInputs.loadStorage(storage.inputs)
 			this.loadButtonStorage(storage, isImport)
 		}
+	}
+
+	/**
+	 * It is previewed, and its feedbacks evaluated, with the defaults of its inputs
+	 */
+	protected override getInputVariables(): VariableValues | null {
+		// Asked for while the button is being set up, before the inputs are
+
+		if (!this.buildingBlockInputs) return null
+		return buildCustomActionInputVariables(this.buildingBlockInputs.getDefaultValues())
 	}
 
 	checkCollectionIdIsValid(validCollectionIds: ReadonlySet<string>): boolean {
@@ -89,10 +133,10 @@ export class ControlCustomPreset extends LayeredButtonControlBase<
 	}
 
 	/**
-	 * The button this preset places
+	 * The button this preset places, and the input fields a linked button sets its inputs with
 	 */
-	toButtonModel(): LayeredButtonModel {
-		return convertCustomPresetToButtonModel(this.toJSON())
+	toPresetButton(): CustomPresetButton {
+		return buildCustomPresetButton(this.deps.internalModule, this.toJSON())
 	}
 
 	/**
@@ -103,6 +147,7 @@ export class ControlCustomPreset extends LayeredButtonControlBase<
 		return {
 			type: this.type,
 			options: this.options,
+			inputs: this.buildingBlockInputs.toJSON(),
 			...this.buttonBodyToJSON(),
 		}
 	}
