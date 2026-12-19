@@ -26,11 +26,13 @@ const panel = (page: Page) => page.locator('.secondary-panel')
 test('presets', async ({ page }) => {
 	await gotoApp(page, '/buttons')
 	await page.getByRole('tab', { name: 'Presets' }).click()
-	await expect(panel(page).getByText('Blackmagic Design: ATEM')).toBeVisible()
+	await expect(panel(page).getByRole('button', { name: /Blackmagic Design · ATEM/ })).toBeVisible()
 	await shootPanel(panel(page), `${IMAGES}/preset-modules`, false)
 
 	// The presets of a real module, an ATEM
-	await panel(page).getByText('Blackmagic Design: ATEM').click()
+	await panel(page)
+		.getByRole('button', { name: /Blackmagic Design · ATEM/ })
+		.click()
 	await panel(page).getByRole('button', { name: 'MixEffect Program/Preview', exact: true }).click()
 	// Down to the end of its program and preview buttons
 	const lastPreviewButton = panel(page).getByRole('button', { name: 'Preview button for MP2K', exact: true })
