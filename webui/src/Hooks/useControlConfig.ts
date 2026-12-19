@@ -41,6 +41,8 @@ export function useControlConfig<TId extends StoredControlId>(
 							// tRPC types the payload as its JSON form, which turns an `ExpressionOrValue`'s `value: T | undefined` into `value?: T`
 							const control = data.control as UIControlState
 							if (controlId && isControlModelForId(controlId, control.config)) {
+								// It loaded, so an earlier failure (eg before a retry) no longer applies
+								setError(null)
 								setControlConfig(control)
 							} else {
 								console.error(`Control ${controlId} has unexpected type ${control.type}`)
