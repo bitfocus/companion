@@ -193,17 +193,17 @@ describe('planGridTransfer', () => {
 			expect(placements['1/0/0']).toEqual({
 				location: locations[0],
 				kind: 'existing',
-				controlId: CreateBankControlId('1/0/2'),
+				controlId: 'control:1/0/2',
 			})
 			expect(placements['1/0/1']).toEqual({
 				location: locations[1],
 				kind: 'existing',
-				controlId: CreateBankControlId('1/0/0'),
+				controlId: 'control:1/0/0',
 			})
 			expect(placements['1/0/2']).toEqual({
 				location: locations[2],
 				kind: 'existing',
-				controlId: CreateBankControlId('1/0/1'),
+				controlId: 'control:1/0/1',
 			})
 			expect(new Set(plan.placements.flatMap((p) => (p.kind === 'existing' ? [p.controlId] : []))).size).toBe(3)
 			expect(plan.discardedControlIds).toEqual([])
@@ -225,12 +225,12 @@ describe('planGridTransfer', () => {
 			expect(placements['1/0/1']).toEqual({
 				location: locations[1],
 				kind: 'existing',
-				controlId: CreateBankControlId('1/0/0'),
+				controlId: 'control:1/0/0',
 			})
 			expect(placements['1/0/2']).toEqual({
 				location: locations[2],
 				kind: 'existing',
-				controlId: CreateBankControlId('1/0/1'),
+				controlId: 'control:1/0/1',
 			})
 			expect(plan.discardedControlIds).toEqual([])
 		})
@@ -251,17 +251,17 @@ describe('planGridTransfer', () => {
 			expect(placements['1/0/0']).toEqual({
 				location: locations[0],
 				kind: 'existing',
-				controlId: CreateBankControlId('1/0/2'),
+				controlId: 'control:1/0/2',
 			})
 			expect(placements['1/0/1']).toEqual({
 				location: locations[1],
 				kind: 'existing',
-				controlId: CreateBankControlId('1/0/0'),
+				controlId: 'control:1/0/0',
 			})
 			expect(placements['1/0/2']).toEqual({
 				location: locations[2],
 				kind: 'existing',
-				controlId: CreateBankControlId('1/0/1'),
+				controlId: 'control:1/0/1',
 			})
 			expect(plan.discardedControlIds).toEqual([])
 		})
