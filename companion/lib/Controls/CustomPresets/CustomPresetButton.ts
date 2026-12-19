@@ -1,6 +1,10 @@
 import type { LayeredButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
 import { getCustomPresetButtonOptions, type CustomPresetModel } from '@companion-app/shared/Model/CustomPresetModel.js'
-import { EntityModelType, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
+import {
+	EntityModelType,
+	type FeedbackEntityModel,
+	type SomeEntityModel,
+} from '@companion-app/shared/Model/EntityModel.js'
 import {
 	exprVal,
 	toCompanionInputField,
@@ -29,7 +33,18 @@ export function buildCustomPresetButton(
 	internalModule: InternalController,
 	preset: CustomPresetModel
 ): CustomPresetButton {
-	const inputIds = new Set(preset.inputs.map((input) => input.id))
+	const inputVariables: FeedbackEntityModel[] = []
+	const localVariableInputs: Record<string, PresetLocalVariableInputField> = {}
+	for (const input of preset.inputs) {
+		const variable = createInputVariable(input)
+		if (!variable) continue
+		inputVariables.push(variable)
+
+		const linkedInput = toLinkedButtonInputField(input)
+		if (linkedInput) localVariableInputs[input.id] = linkedInput
+	}
+	// Only an input which holds a value is a local variable, and replaces one with its name
+	const inputIds = new Set(inputVariables.map((variable) => variable.variableName))
 
 	const model: LayeredButtonModel = structuredClone({
 		type: 'button-layered',
@@ -42,7 +57,9 @@ export function buildCustomPresetButton(
 				!(entity.type === EntityModelType.Feedback && entity.variableName && inputIds.has(entity.variableName))
 		),
 	})
+	model.localVariables = [...inputVariables, ...model.localVariables]
 
+	// The inputs can reference each other, so their variables are included
 	const allEntities: SomeEntityModel[] = [...model.feedbacks, ...model.localVariables]
 	for (const step of Object.values(model.steps)) {
 		for (const set of Object.values(step.action_sets)) {
@@ -50,17 +67,8 @@ export function buildCustomPresetButton(
 		}
 	}
 
-	const inputVariables: SomeEntityModel[] = []
-	const localVariableInputs: Record<string, PresetLocalVariableInputField> = {}
-	for (const input of preset.inputs) {
-		const variable = createInputVariable(input)
-		if (!variable) continue
-		inputVariables.push(variable)
-
-		const linkedInput = toLinkedButtonInputField(input)
-		if (linkedInput) localVariableInputs[input.id] = linkedInput
-
-		const renamer = new VisitorVariableRenamer(internalModule, `options:${input.id}`, `local:${input.id}`)
+	for (const inputId of inputIds) {
+		const renamer = new VisitorVariableRenamer(internalModule, `options:${inputId}`, `local:${inputId}`)
 			.visitEntityModels(allEntities)
 			.visitDrawElements(model.style.layers)
 		const stepExpression = { value: model.options.stepExpression, isExpression: true }
@@ -68,13 +76,11 @@ export function buildCustomPresetButton(
 		model.options.stepExpression = stepExpression.value
 	}
 
-	model.localVariables = [...inputVariables, ...model.localVariables]
-
 	return { model, localVariableInputs }
 }
 
 /** The local variable which holds the value of an input on a placed button, or null for one which holds no value */
-function createInputVariable(input: AuthorableInputField): SomeEntityModel | null {
+function createInputVariable(input: AuthorableInputField): FeedbackEntityModel | null {
 	switch (input.type) {
 		case 'static-text':
 			return null

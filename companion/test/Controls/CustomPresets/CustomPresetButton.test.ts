@@ -100,6 +100,42 @@ describe('buildCustomPresetButton', () => {
 		expect((preset.feedbacks[0].options as any).expression).toEqual(exprVal('$(custom:selected) == $(options:camera)'))
 	})
 
+	test('an input can reference another input', () => {
+		const { model } = buildCustomPresetButton(
+			internalModule,
+			makePreset({
+				inputs: [{ type: 'expression', id: 'next', label: 'Next', default: '$(options:camera) + 1' }, cameraInput],
+			})
+		)
+
+		expect(model.localVariables[0]).toMatchObject({
+			variableName: 'next',
+			options: { expression: exprVal('$(local:camera) + 1') },
+		})
+	})
+
+	test('static text leaves a local variable of the preset with the same name', () => {
+		const { model } = buildCustomPresetButton(
+			internalModule,
+			makePreset({
+				inputs: [{ type: 'static-text', id: 'note', label: 'Note', value: 'Just a note' }],
+				localVariables: [
+					{
+						type: EntityModelType.Feedback,
+						id: 'lv-note',
+						connectionId: 'internal',
+						definitionId: 'user_value',
+						variableName: 'note',
+						options: { startup_value: exprVal(2) },
+						upgradeIndex: undefined,
+					},
+				],
+			})
+		)
+
+		expect(model.localVariables.map((entity) => entity.id)).toEqual(['lv-note'])
+	})
+
 	test('an input replaces a local variable of the preset with the same name', () => {
 		const { model } = buildCustomPresetButton(
 			internalModule,

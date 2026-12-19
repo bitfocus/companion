@@ -4,6 +4,7 @@ import { ParseControlId, type CustomPresetControlId } from '@companion-app/share
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { CustomPresetUse } from '@companion-app/shared/Model/CustomPresetModel.js'
 import { exprExpr, exprVal } from '@companion-app/shared/Model/Options.js'
+import { ControlCustomPreset } from '../../lib/Controls/ControlTypes/CustomPreset.js'
 import { createTestApp, type TestApp } from './TestApp.js'
 
 // Booting the application takes a few seconds, so the default timeouts are too tight
@@ -243,6 +244,33 @@ describe('custom presets', () => {
 			expect(cameraOf(locations[0], 'cam')).toBe(1)
 			expect(cameraOf(locations[1], 'cam')).toBe(2)
 		})
+	})
+
+	test("a custom preset's step follows a change to an input its step expression uses", async () => {
+		const { controlId } = await createCustomPreset('Steps')
+		const stepInput = { type: 'number', id: 'step', label: 'Step', default: 1, min: 1, max: 2 } as const
+		await app.trpc().controls.buildingBlockInputs.add({ controlId, field: stepInput })
+		await app.trpc().controls.steps.add({ controlId })
+		await app.trpc().controls.setOptionsField({
+			controlId,
+			change: { controlType: 'custom-preset', key: 'stepProgression', value: 'expression' },
+		})
+		await app.trpc().controls.setOptionsField({
+			controlId,
+			change: { controlType: 'custom-preset', key: 'stepExpression', value: '$(options:step)' },
+		})
+
+		const control = app.registry.controls.getControl(controlId)
+		if (!(control instanceof ControlCustomPreset)) throw new Error('Expected a custom preset')
+		const entities = control.entities
+		await vi.waitFor(() => expect(entities.getActiveStepIndex()).toBe(0))
+
+		await app.trpc().controls.buildingBlockInputs.update({
+			controlId,
+			inputId: 'step',
+			field: { ...stepInput, default: 2 },
+		})
+		await vi.waitFor(() => expect(entities.getActiveStepIndex()).toBe(1))
 	})
 
 	test('an input and a local variable of a custom preset cannot have the same name', async () => {

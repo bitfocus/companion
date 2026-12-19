@@ -77,7 +77,6 @@ export class ControlCustomPreset
 					const stepExpression = { value: this.options.stepExpression, isExpression: true }
 					renamer.visitExpressionOrValue(stepExpression)
 					this.options.stepExpression = stepExpression.value
-					this.entities.stepExpressionUpdate(this.options)
 				},
 			},
 			// An input becomes a local variable of the same name on each placed button, so can't share a name with one
@@ -87,7 +86,8 @@ export class ControlCustomPreset
 					return model.type === EntityModelType.Feedback && model.variableName === id
 				}),
 			() => {
-				// It is previewed with the defaults of its inputs, which may have changed
+				// It is previewed with the defaults of its inputs, which may have changed, as may its step expression
+				this.entities.stepExpressionUpdate(this.options)
 				this.entities.resubscribeEntities()
 				this.entityListReportChange({ invalidateAllElements: true, redraw: true })
 			}
