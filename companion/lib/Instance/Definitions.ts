@@ -434,10 +434,12 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 	}
 
 	/**
-	 * Get the action definitions of every connection, keyed by connection id then definition id
+	 * Get the entity definitions of the kind asked for of every connection, keyed by connection id then definition id
 	 */
-	getAllActionDefinitions(): Readonly<Record<string, Readonly<Record<string, ActionDefinition>> | undefined>> {
-		return this.#entityDefinitions[EntityModelType.Action]
+	getAllEntityDefinitions<TType extends EntityModelType>(
+		entityType: TType
+	): Readonly<Record<string, Readonly<Record<string, EntityDefinitionOfType[TType]>> | undefined>> {
+		return this.#entityDefinitions[entityType]
 	}
 
 	/**
