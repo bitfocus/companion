@@ -334,7 +334,7 @@ export class ControlButtonPreset
 		return false
 	}
 
-	layeredStyleIsolatedVariableValues(): null {
+	layeredStyleCustomElementInputValues(): null {
 		// Streaming elements is not supported
 		return null
 	}

@@ -9,7 +9,6 @@ import type {
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
 import { PropertyFieldRow } from '~/Components/PropertyFieldRow.js'
 import type { InputFeatureIconsProps } from '~/Controls/InputFeatures.js'
-import { useVariablesIsolated } from '~/Hooks/useGlobalVariableDefinitions.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { PinPropertyToggle } from './PinPropertyToggle.js'
 import { useElementPropertiesContext } from './useElementPropertiesContext.js'
@@ -45,7 +44,7 @@ export const FormPropertyField = observer(function FormPropertyField({
 	disableAutoExpression,
 	children,
 }: FormPropertyFieldProps) {
-	const { controlId, localVariablesStore, isPropertyOverridden } = useElementPropertiesContext()
+	const { controlId, localVariablesStore, isPropertyOverridden, isLocatedInGrid } = useElementPropertiesContext()
 	const updateOptionMutation = useMutationExt(trpc.controls.styles.updateOption.mutationOptions())
 	const elementId = elementProps.id
 
@@ -66,8 +65,6 @@ export const FormPropertyField = observer(function FormPropertyField({
 	)
 
 	const isOverridden = isPropertyOverridden(elementId, property)
-	// Isolated elements (eg those of a custom element) can't see the variables of the button they are drawn on
-	const isolated = useVariablesIsolated()
 
 	return (
 		<PropertyFieldRow
@@ -86,7 +83,7 @@ export const FormPropertyField = observer(function FormPropertyField({
 			fieldDefinition={fieldDefinition}
 			controlId={controlId}
 			allRawOptions={elementProps as unknown as ExpressionableOptionsObject}
-			isLocatedInGrid={!isolated}
+			isLocatedInGrid={isLocatedInGrid}
 			disabled={false}
 		>
 			{children}

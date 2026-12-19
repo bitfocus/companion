@@ -237,9 +237,8 @@ export class ControlCustomElement
 		return this.elementTree.renameCompositeOption(connectionId, elementId, fromKey, toKey).size > 0
 	}
 
-	layeredStyleIsolatedVariableValues(): ResolvedCompositeElementOptions {
-		// Its elements see only its inputs, as when it is used, so are previewed with their defaults, resolved as for a use
-		// which sets none of them
+	layeredStyleCustomElementInputValues(): ResolvedCompositeElementOptions {
+		// Its elements are previewed with the defaults of its inputs, resolved as for a use which sets none of them
 		const parser = this.deps.variableValues.createVariablesAndExpressionParser(null, null, null, null)
 		return resolveCompositeElementDefaultOptions(parser, this.buildingBlockInputs.toCompanionInputFields())
 	}

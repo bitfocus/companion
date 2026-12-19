@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { JsonValue } from 'type-fest'
-import { CUSTOM_CONNECTION_ID, isCustomConnectionId } from '@companion-app/shared/ConnectionId.js'
+import { isCustomConnectionId, isCustomElementId } from '@companion-app/shared/ConnectionId.js'
 import { formatLocation } from '@companion-app/shared/ControlId.js'
 import { combineClockCycles } from '@companion-app/shared/Graphics/AnimationTiming.js'
 import {
@@ -662,7 +662,7 @@ function parseCompositeElementChildOptions(
 function countCustomElementAncestors(context: ParseElementsContext): number {
 	let count = 0
 	for (const id of context.compositeAncestors) {
-		if (id.startsWith(`${CUSTOM_CONNECTION_ID}:`)) count++
+		if (isCustomElementId(id)) count++
 	}
 	return count
 }
