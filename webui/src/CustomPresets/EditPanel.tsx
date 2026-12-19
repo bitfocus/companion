@@ -2,6 +2,7 @@ import { useCallback, useId, useMemo } from 'react'
 import type { CustomPresetControlId } from '@companion-app/shared/ControlId.js'
 import type { NormalButtonRuntimeProps } from '@companion-app/shared/Model/ButtonModel.js'
 import type { CustomPresetModel, CustomPresetOptions } from '@companion-app/shared/Model/CustomPresetModel.js'
+import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import { toCompanionInputField, type SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { ButtonEditorTabBar } from '~/Buttons/EditButton/ButtonEditorTabs.js'
@@ -151,6 +152,17 @@ function CustomPresetTabContent({
 	inputFields,
 	inputsService,
 }: CustomPresetTabContentProps): React.ReactNode {
+	// Each input is a local variable of a placed button, so can't have the name of one of the preset's
+	const localVariableNames = useMemo(
+		() =>
+			new Set(
+				config.localVariables.flatMap((entity) =>
+					entity.type === EntityModelType.Feedback && entity.variableName ? [entity.variableName] : []
+				)
+			),
+		[config.localVariables]
+	)
+
 	switch (activeTab) {
 		case 'inputs':
 			return (
@@ -158,6 +170,7 @@ function CustomPresetTabContent({
 					<BuildingBlockInputsEditor
 						service={inputsService}
 						inputs={config.inputs}
+						takenIds={localVariableNames}
 						usedAs="preset"
 						collapseStorageId={`custom_preset_inputs_${controlId}`}
 					/>

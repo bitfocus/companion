@@ -114,6 +114,12 @@ export abstract class ButtonEntityListPoolBase
 	/** The values of the `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
 	readonly #getInputVariables: () => VariableValues | null
 
+	/** Whether the button has an input with an id, which a local variable can't then be named */
+	protected isInputId(id: string): boolean {
+		const inputVariables = this.#getInputVariables()
+		return !!inputVariables && Object.hasOwn(inputVariables, `options:${id}`)
+	}
+
 	/**
 	 * @param getInputVariables The values of the `$(options:*)` variables of the button, which only a custom preset has
 	 */
@@ -801,7 +807,14 @@ export class ControlEntityListPoolButton extends ButtonEntityListPoolBase implem
  * and step/action-set-edit mutators (added by the editing mixins, which also set `isEditable = true`). Normal
  * layered buttons construct this.
  */
-export class EditableControlEntityListPoolButton extends WithStepEditing(WithEntityEditing(ButtonEntityListPoolBase)) {}
+export class EditableControlEntityListPoolButton extends WithStepEditing(WithEntityEditing(ButtonEntityListPoolBase)) {
+	entitySetVariableName(listId: SomeSocketEntityLocation, id: string, name: string): boolean {
+		// An input becomes a local variable of the same name on each button placed from a custom preset
+		if (this.isInputId(name)) return false
+
+		return super.entitySetVariableName(listId, id, name)
+	}
+}
 
 /**
  * A button's entity pool: read-only or editable. Buttons hold this union so the button runtime can use the

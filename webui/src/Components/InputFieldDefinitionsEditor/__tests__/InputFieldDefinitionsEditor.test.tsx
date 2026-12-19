@@ -22,7 +22,12 @@ function makeService(): InputFieldDefinitionsService {
 	}
 }
 
-function renderEditor(fields: AuthorableInputField[], service: InputFieldDefinitionsService, readonly: boolean) {
+function renderEditor(
+	fields: AuthorableInputField[],
+	takenIds: ReadonlySet<string>,
+	service: InputFieldDefinitionsService,
+	readonly: boolean
+) {
 	return render(
 		<RootAppStoreContext.Provider value={mockStore as RootAppStore}>
 			<MenuPortalContext.Provider value={document.body}>
@@ -32,6 +37,7 @@ function renderEditor(fields: AuthorableInputField[], service: InputFieldDefinit
 						subheading={null}
 						headingActions={null}
 						fields={fields}
+						takenIds={takenIds}
 						service={service}
 						readonly={readonly}
 						localVariablesStore={null}
@@ -51,7 +57,7 @@ const fields: AuthorableInputField[] = [
 describe('InputFieldDefinitionsEditor', () => {
 	it('adds a field of the chosen type', async () => {
 		const service = makeService()
-		renderEditor(fields, service, false)
+		renderEditor(fields, new Set(), service, false)
 
 		await userEvent.click(screen.getByPlaceholderText('+ Add input'))
 		await userEvent.click(await screen.findByRole('option', { name: 'Checkbox' }))
@@ -64,9 +70,24 @@ describe('InputFieldDefinitionsEditor', () => {
 		})
 	})
 
+	it('gives a new field an id which is not taken by something else', async () => {
+		const service = makeService()
+		renderEditor(fields, new Set(['checkbox']), service, false)
+
+		await userEvent.click(screen.getByPlaceholderText('+ Add input'))
+		await userEvent.click(await screen.findByRole('option', { name: 'Checkbox' }))
+
+		expect(service.addField).toHaveBeenCalledWith({
+			type: 'checkbox',
+			id: 'checkbox_2',
+			label: 'Checkbox 2',
+			default: false,
+		})
+	})
+
 	it('shows each field with its type, and removes a field once confirmed', async () => {
 		const service = makeService()
-		renderEditor(fields, service, false)
+		renderEditor(fields, new Set(), service, false)
 
 		expect(screen.getByText('Auto')).toBeTruthy()
 		expect(screen.getAllByText('Checkbox').length).toBeGreaterThan(0)
@@ -82,7 +103,7 @@ describe('InputFieldDefinitionsEditor', () => {
 	})
 
 	it('shows how to use a field with its label, and its id only in the more options', async () => {
-		renderEditor(fields.slice(0, 1), makeService(), false)
+		renderEditor(fields.slice(0, 1), new Set(), makeService(), false)
 
 		expect(screen.getByText('Use as $(options:input)')).toBeTruthy()
 		expect(screen.queryByText('Id')).toBeNull()
@@ -93,7 +114,7 @@ describe('InputFieldDefinitionsEditor', () => {
 
 	it('shows an id used by another field as invalid, rather than using it', async () => {
 		const service = makeService()
-		renderEditor(fields, service, false)
+		renderEditor(fields, new Set(), service, false)
 
 		await userEvent.click(screen.getAllByTitle('Show more options')[0])
 		const idInput = screen.getByLabelText('Id')
@@ -106,7 +127,7 @@ describe('InputFieldDefinitionsEditor', () => {
 	})
 
 	it('hides the editing controls when readonly', () => {
-		renderEditor(fields, makeService(), true)
+		renderEditor(fields, new Set(), makeService(), true)
 		expect(screen.queryByPlaceholderText('+ Add input')).toBeNull()
 		expect(screen.queryAllByTitle('Remove input')).toHaveLength(0)
 	})

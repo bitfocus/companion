@@ -34,6 +34,8 @@ export interface InputFieldDefinitionsEditorProps {
 	/** Buttons shown in the heading */
 	headingActions: React.ReactNode
 	fields: AuthorableInputField[]
+	/** Ids which something else has, so that a field can't have them */
+	takenIds: ReadonlySet<string>
 	service: InputFieldDefinitionsService
 	readonly: boolean
 	/** The local variables to offer when editing the default values */
@@ -51,13 +53,14 @@ export const InputFieldDefinitionsEditor = observer(function InputFieldDefinitio
 	subheading,
 	headingActions,
 	fields,
+	takenIds,
 	service,
 	readonly,
 	localVariablesStore,
 	collapseStorageId,
 }: InputFieldDefinitionsEditorProps): React.JSX.Element {
 	const fieldIds = useMemo(() => fields.map((field) => field.id), [fields])
-	const allIds = useMemo(() => new Set(fieldIds), [fieldIds])
+	const allIds = useMemo(() => new Set([...fieldIds, ...takenIds]), [fieldIds, takenIds])
 
 	const panelCollapseHelper = usePanelCollapseHelperLite(collapseStorageId, fieldIds)
 

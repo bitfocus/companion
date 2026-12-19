@@ -33,7 +33,7 @@ A placed button holds each input in a local variable of the same name, starting 
 
 ![Inputs of a custom preset](images/custom-presets/inputs.png)
 
-Renaming an input keeps the values that each linked button has set. A local variable of the custom preset with the same name as an input is replaced by the input on placed buttons.
+Renaming an input keeps the values that each linked button has set. As each input is a local variable on a placed button, an input and a local variable of the custom preset can't have the same name.
 
 ### Starting from a button
 

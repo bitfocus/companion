@@ -51,16 +51,19 @@ export function entityInputReferences(
  */
 export class BuildingBlockInputs {
 	readonly #references: BuildingBlockInputReferences
+	readonly #isIdTaken: (id: string) => boolean
 	readonly #reportChange: () => void
 
 	#fields: AuthorableInputField[] = []
 
 	/**
 	 * @param references Where the building block references its inputs, to follow a renamed input
+	 * @param isIdTaken Whether something else in the building block has an id, which an input can't then have
 	 * @param reportChange Called after the inputs have been changed, to save them
 	 */
-	constructor(references: BuildingBlockInputReferences, reportChange: () => void) {
+	constructor(references: BuildingBlockInputReferences, isIdTaken: (id: string) => boolean, reportChange: () => void) {
 		this.#references = references
+		this.#isIdTaken = isIdTaken
 		this.#reportChange = reportChange
 	}
 
@@ -118,7 +121,7 @@ export class BuildingBlockInputs {
 	 */
 	add(field: AuthorableInputField): boolean {
 		if (!AuthorableInputFieldSchema.safeParse(field).success) return false
-		if (this.#fields.some((input) => input.id === field.id)) return false
+		if (this.#fields.some((input) => input.id === field.id) || this.#isIdTaken(field.id)) return false
 
 		this.#fields.push(structuredClone(field))
 
@@ -167,7 +170,7 @@ export class BuildingBlockInputs {
 
 		if (field.id !== inputId) {
 			// Renaming, so the new id must be unused
-			if (this.#fields.some((input) => input.id === field.id)) return false
+			if (this.#fields.some((input) => input.id === field.id) || this.#isIdTaken(field.id)) return false
 
 			this.#references.rename(`options:${inputId}`, `options:${field.id}`)
 		}

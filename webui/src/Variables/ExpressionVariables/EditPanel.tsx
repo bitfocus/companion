@@ -63,6 +63,7 @@ export function EditExpressionVariablePanel({ controlId }: EditExpressionVariabl
 		controlId,
 		controlConfig?.config.localVariables ?? null,
 		null,
+		null,
 		null
 	)
 

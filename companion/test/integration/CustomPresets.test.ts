@@ -245,6 +245,32 @@ describe('custom presets', () => {
 		})
 	})
 
+	test('an input and a local variable of a custom preset cannot have the same name', async () => {
+		// On a placed button, each input is a local variable with its id, so they would clash
+		const { controlId } = await createCustomPreset('Clash')
+		const inputs = app.trpc().controls.buildingBlockInputs
+		const localVariableId = app.addLocalVariable(controlId, 'camera', 'user_value', { startup_value: exprVal(9) })
+
+		const cameraInput = { type: 'number', id: 'camera', label: 'Camera', default: 1, min: 1, max: 8 } as const
+		expect(await inputs.add({ controlId, field: cameraInput })).toBe(false)
+
+		expect(await inputs.add({ controlId, field: { ...cameraInput, id: 'cam' } })).toBe(true)
+		expect(await inputs.update({ controlId, inputId: 'cam', field: cameraInput })).toBe(false)
+
+		const setVariableName = async (name: string) =>
+			app.trpc().controls.entities.setVariableName({
+				controlId,
+				entityLocation: 'local-variables',
+				entityId: localVariableId,
+				name,
+			})
+		expect(await setVariableName('cam')).toBe(false)
+		expect(await setVariableName('other')).toBe(true)
+
+		// Once the name is free, the input can have it
+		expect(await inputs.update({ controlId, inputId: 'cam', field: cameraInput })).toBe(true)
+	})
+
 	test('a linked custom preset keeps how it looks when the custom preset is deleted', async () => {
 		const { controlId, presetId } = await createCustomPreset('Kept')
 

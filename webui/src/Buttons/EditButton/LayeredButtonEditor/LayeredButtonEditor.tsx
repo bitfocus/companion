@@ -57,11 +57,17 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 		styleStore.updateOverridesData(config.feedbacks || [])
 	}, [styleStore, config.feedbacks])
 
+	// Each input of a custom preset is a local variable of a placed button, so a local variable can't have its id
+	const reservedLocalVariableNames = useMemo(
+		() => (inputFields ? new Set(inputFields.map((field) => field.id)) : null),
+		[inputFields]
+	)
 	const localVariablesStore = useLocalVariablesStore(
 		controlId,
 		config.localVariables,
 		location?.pageNumber ?? null,
-		inputFields
+		inputFields,
+		reservedLocalVariableNames
 	)
 	// The entity editors take a missing location as undefined
 	const entitiesLocation = location ?? undefined

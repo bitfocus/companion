@@ -6,10 +6,14 @@ import {
 import { LocalVariablesSupportHint } from '~/Controls/InputFeatures.js'
 import { assertNever } from '~/Resources/util.js'
 
+const NO_TAKEN_IDS: ReadonlySet<string> = new Set()
+
 interface BuildingBlockInputsEditorProps {
 	/** Edits the inputs, with each kind's own procedures */
 	service: InputFieldDefinitionsService
 	inputs: AuthorableInputField[]
+	/** Ids which something else in the building block has, so that an input can't have them, or null for none */
+	takenIds: ReadonlySet<string> | null
 	/** What the building block is used as, and is made of, such as `action` */
 	usedAs: 'action' | 'feedback' | 'element' | 'preset'
 	collapseStorageId: string
@@ -21,6 +25,7 @@ interface BuildingBlockInputsEditorProps {
 export function BuildingBlockInputsEditor({
 	service,
 	inputs,
+	takenIds,
 	usedAs,
 	collapseStorageId,
 }: BuildingBlockInputsEditorProps): React.JSX.Element {
@@ -37,6 +42,7 @@ export function BuildingBlockInputsEditor({
 			}
 			headingActions={null}
 			fields={inputs}
+			takenIds={takenIds ?? NO_TAKEN_IDS}
 			service={service}
 			readonly={false}
 			localVariablesStore={null}
@@ -60,7 +66,8 @@ function InputsDescription({ usedAs }: { usedAs: BuildingBlockInputsEditorProps[
 			return (
 				<>
 					Each button placed from the preset has its own value for each input, which can be set on a linked button.
-					Their values are available to the preset as <code>$(options:id)</code>.
+					Their values are available to the preset as <code>$(options:id)</code>. On a placed button, each input is a
+					local variable with its id, so an input can't have the same id as a local variable of the preset.
 				</>
 			)
 		default:

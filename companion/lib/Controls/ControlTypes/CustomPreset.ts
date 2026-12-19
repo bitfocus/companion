@@ -6,6 +6,7 @@ import {
 	type CustomPresetModel,
 	type CustomPresetOptions,
 } from '@companion-app/shared/Model/CustomPresetModel.js'
+import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import { VisitorVariableRenamer } from '../../Resources/Visitors/VariableRenamer.js'
@@ -79,6 +80,12 @@ export class ControlCustomPreset
 					this.entities.stepExpressionUpdate(this.options)
 				},
 			},
+			// An input becomes a local variable of the same name on each placed button, so can't share a name with one
+			(id) =>
+				this.entities.getLocalVariableEntities().some((entity) => {
+					const model = entity.asEntityModel(false)
+					return model.type === EntityModelType.Feedback && model.variableName === id
+				}),
 			() => {
 				// It is previewed with the defaults of its inputs, which may have changed
 				this.entities.resubscribeEntities()
