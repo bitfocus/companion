@@ -309,6 +309,11 @@ function createMockParser(
 			createChildParser: (childOverrides: VariableValues) => {
 				return buildParser(raw, { ...overrides, ...childOverrides })
 			},
+			// Mirrors VariablesAndExpressionParser.createCustomElementChildParser: the global variable values, but
+			// not the overrides of the parent
+			createCustomElementChildParser: (childOverrides: VariableValues) => {
+				return buildParser(raw, { ...childOverrides })
+			},
 			// Mirrors VariablesAndExpressionParser.createIsolatedChildParser: no global variable
 			// values and only the provided overrides are resolvable.
 			createIsolatedChildParser: (childOverrides: VariableValues) => {
@@ -1262,6 +1267,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						id: 'myComposite',
 						name: 'My Composite',
 						sortKey: null,
+						warning: null,
 						description: undefined,
 						elements: [makeTextEl({ id: 'inner-text', text: val('inner') })],
 						options: [],
@@ -1384,6 +1390,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						id: 'myComposite',
 						name: 'My Composite',
 						sortKey: null,
+						warning: null,
 						description: undefined,
 						elements: compositeElements,
 						options: [],
@@ -1646,6 +1653,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'composite1',
 				name: 'Test Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [],
 				elements: [makeTextEl({ id: 'child1', text: val('Inside Composite') })],
@@ -1719,7 +1727,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 		}
 
 		function makeDefinition(id: string, elements: SomeButtonGraphicsElement[]): CompositeElementDefinition {
-			return { id, name: id, sortKey: null, description: '', options: [], elements }
+			return { id, name: id, sortKey: null, description: '', options: [], elements, warning: null }
 		}
 
 		async function convert(
@@ -1845,6 +1853,29 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			expect(children).toHaveLength(1)
 			expect(children[0]).toMatchObject({ text: 'New' })
 		})
+
+		test('draws the changed children of an animated composite, which is not cached itself', async () => {
+			const definitions: Record<string, Record<string, CompositeElementDefinition>> = {
+				'test-connection': {
+					composite1: makeDefinition('composite1', [makeTextEl({ id: 'child', text: val('Old') })]),
+				},
+			}
+			const instanceDefs = createMockInstanceDefinitions(definitions)
+			const cache = new ElementConversionCache()
+			const use = makeCompositeEl('composite1', { rotation: expr('oscillate(1000)') })
+
+			const before = await convert(instanceDefs, [use], cache)
+			expect((before.elements[0] as ButtonGraphicsGroupDrawElement).children[0]).toMatchObject({ text: 'Old' })
+
+			// The same child, with the same id, draws something else
+			definitions['test-connection'].composite1 = makeDefinition('composite1', [
+				makeTextEl({ id: 'child', text: val('New') }),
+			])
+			cache.queueInvalidateCompositeType(['test-connection:composite1'])
+
+			const after = await convert(instanceDefs, [use], cache)
+			expect((after.elements[0] as ButtonGraphicsGroupDrawElement).children[0]).toMatchObject({ text: 'New' })
+		})
 	})
 
 	describe('id prefixing', () => {
@@ -1876,6 +1907,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'composite1',
 				name: 'Test Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [],
 				elements: [makeTextEl({ id: 'inner1', text: val('Inside Composite') })],
@@ -2093,11 +2125,220 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 	})
 
 	describe('composite element with options', () => {
+		/** Convert a composite whose child shows one option, used with the given values and feedback overrides */
+		async function convertWithOption(
+			parser: VariablesAndExpressionParser,
+			option: CompositeElementDefinition['options'][number],
+			childText: string,
+			values: Record<CompositeElementOptionKey, ExpressionOrValue<any>>,
+			overrides: Map<string, ResolvedFeedbackStyleOverride>
+		): Promise<string> {
+			const instanceDefs = createMockInstanceDefinitions({
+				'test-connection': {
+					optionComposite: {
+						id: 'optionComposite',
+						name: 'Option Composite',
+						sortKey: null,
+						warning: null,
+						description: '',
+						options: [option],
+						elements: [makeTextEl({ id: 'label', text: { isExpression: true, value: childText } })],
+					},
+				},
+			})
+
+			const elements: SomeButtonGraphicsElement[] = [
+				{
+					id: 'comp1',
+					name: '',
+					type: 'composite',
+					rotation: val(0),
+					pinnedProperties: [],
+					usage: USAGE,
+					enabled: val(true),
+					opacity: val(100),
+					x: val(0),
+					y: val(0),
+					width: val(100),
+					height: val(100),
+					connectionId: 'test-connection',
+					elementId: 'optionComposite',
+					...values,
+				},
+			]
+
+			const result = await ConvertSomeButtonGraphicsElementForDrawing(
+				instanceDefs,
+				parser,
+				mockDrawPixelBuffers,
+				elements,
+				new Map([['comp1', overrides]]),
+				true,
+				null,
+				null,
+				null
+			)
+
+			const groupElement = result.elements[0] as ButtonGraphicsGroupDrawElement
+			return (groupElement.children[0] as { text: string }).text
+		}
+
+		test('a feedback can override a textinput option', async () => {
+			const option = { id: 'label', type: 'textinput', label: 'Label', default: 'Default' } as const
+			const overrides = new Map([['opt:label', { value: val('Overridden'), thisContext: null }]])
+
+			expect(
+				await convertWithOption(createMockParser(), option, '$(options:label)', { 'opt:label': val('Own') }, overrides)
+			).toBe('Overridden')
+			// Even one the use has no value of its own for
+			expect(await convertWithOption(createMockParser(), option, '$(options:label)', {}, overrides)).toBe('Overridden')
+			expect(await convertWithOption(createMockParser(), option, '$(options:label)', {}, new Map())).toBe('Default')
+		})
+
+		test('a textinput option is always a string, whatever the use stores or an expression gives', async () => {
+			const option = { id: 'label', type: 'textinput', label: 'Label', default: 'Default' } as const
+			// Strictly equal to the number only if it were passed on as one
+			const childText = '$(options:label) === 5'
+
+			expect(await convertWithOption(createMockParser(), option, childText, { 'opt:label': val(5) }, new Map())).toBe(
+				'false'
+			)
+			expect(
+				await convertWithOption(createMockParser(), option, childText, { 'opt:label': expr('2 + 3') }, new Map())
+			).toBe('false')
+
+			const withVariables = { ...option, useVariables: CompanionFieldVariablesSupport.InternalParser } as const
+			expect(
+				await convertWithOption(createMockParser(), withVariables, childText, { 'opt:label': expr('2 + 3') }, new Map())
+			).toBe('false')
+		})
+
+		test('a feedback can override an expression option, which is evaluated', async () => {
+			const option = { id: 'sum', type: 'expression', label: 'Sum', default: '0' } as const
+			const overrides = new Map([['opt:sum', { value: val('2 * 21'), thisContext: null }]])
+
+			expect(
+				await convertWithOption(createMockParser(), option, '$(options:sum)', { 'opt:sum': val('1 + 1') }, new Map())
+			).toBe('2')
+			expect(
+				await convertWithOption(createMockParser(), option, '$(options:sum)', { 'opt:sum': val('1 + 1') }, overrides)
+			).toBe('42')
+		})
+
+		test('evaluates the default of an expression option, as when a use stores it as its own value', async () => {
+			const option = { id: 'sum', type: 'expression', label: 'Sum', default: '2 + 3' } as const
+
+			expect(await convertWithOption(createMockParser(), option, '$(options:sum)', {}, new Map())).toBe('5')
+			expect(
+				await convertWithOption(createMockParser(), option, '$(options:sum)', { 'opt:sum': val('2 + 3') }, new Map())
+			).toBe('5')
+		})
+
+		test('uses the default of a css colour option the use has no value for', async () => {
+			const option = {
+				id: 'color',
+				type: 'colorpicker',
+				label: 'Color',
+				default: '#cc0000',
+				enableAlpha: false,
+				returnType: 'string',
+			} as const
+
+			expect(await convertWithOption(createMockParser(), option, '$(options:color)', {}, new Map())).toBe('#cc0000')
+			expect(
+				await convertWithOption(
+					createMockParser(),
+					option,
+					'$(options:color)',
+					{ 'opt:color': val('#00ff00') },
+					new Map()
+				)
+			).toBe('#00ff00')
+		})
+
+		test('parses the default of a text option which supports variables, as when a use stores it as its own value', async () => {
+			const option = {
+				id: 'label',
+				type: 'textinput',
+				label: 'Label',
+				default: '$(test:x)',
+				useVariables: CompanionFieldVariablesSupport.InternalParser,
+			} as const
+			const parser = createMockParser({ test: { x: 'Hello' } })
+
+			expect(await convertWithOption(parser, option, '$(options:label)', {}, new Map())).toBe('Hello')
+			expect(
+				await convertWithOption(parser, option, '$(options:label)', { 'opt:label': val('$(test:x)') }, new Map())
+			).toBe('Hello')
+			// An empty value of its own is kept
+			expect(await convertWithOption(parser, option, '$(options:label)', { 'opt:label': val('') }, new Map())).toBe('')
+		})
+
+		describe('a feedback which declines to override an option the use has no value for leaves its default', () => {
+			// A value-feedback override whose transform gives undefined
+			const declined = (key: string) =>
+				new Map<string, ResolvedFeedbackStyleOverride>([
+					[key, { value: expr('$(this:value)'), thisContext: { value: undefined } }],
+				])
+
+			test('an expression option', async () => {
+				const option = { id: 'sum', type: 'expression', label: 'Sum', default: '2 + 3' } as const
+				expect(await convertWithOption(createMockParser(), option, '$(options:sum)', {}, declined('opt:sum'))).toBe('5')
+			})
+
+			test('a multidropdown option', async () => {
+				const option: CompositeElementDefinition['options'][number] = {
+					id: 'tags',
+					type: 'multidropdown',
+					label: 'Tags',
+					default: ['a'],
+					choices: [
+						{ id: 'a', label: 'A' },
+						{ id: 'b', label: 'B' },
+					],
+				}
+				expect(
+					await convertWithOption(createMockParser(), option, 'join($(options:tags), ",")', {}, declined('opt:tags'))
+				).toBe('a')
+			})
+
+			test('a checkbox option', async () => {
+				const option = { id: 'on', type: 'checkbox', label: 'On', default: true } as const
+				expect(
+					await convertWithOption(createMockParser(), option, '$(options:on) ? "yes" : "no"', {}, declined('opt:on'))
+				).toBe('yes')
+			})
+		})
+
+		test('injects the selected choices of a multidropdown option', async () => {
+			const option: CompositeElementDefinition['options'][number] = {
+				id: 'tags',
+				type: 'multidropdown',
+				label: 'Tags',
+				default: ['a'],
+				choices: [
+					{ id: 'a', label: 'A' },
+					{ id: 'b', label: 'B' },
+					{ id: 'c', label: 'C' },
+				],
+			}
+			const join = 'join($(options:tags), ",")'
+
+			// Only the known choices are kept
+			expect(
+				await convertWithOption(createMockParser(), option, join, { 'opt:tags': val(['b', 'c', 'nope']) }, new Map())
+			).toBe('b,c')
+			expect(await convertWithOption(createMockParser(), option, join, {}, new Map())).toBe('a')
+			const overrides = new Map([['opt:tags', { value: val(['c']), thisContext: null }]])
+			expect(await convertWithOption(createMockParser(), option, join, { 'opt:tags': val(['b']) }, overrides)).toBe('c')
+		})
+
 		test('injects textinput option value into composite child', async () => {
 			const compositeDefinition: CompositeElementDefinition = {
 				id: 'labelComposite',
 				name: 'Label Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2158,6 +2399,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'labelComposite',
 				name: 'Label Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2217,6 +2459,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'labelComposite',
 				name: 'Label Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [],
 				// Authored by the module - must NOT be able to reach global variables
@@ -2270,6 +2513,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'innerComposite',
 				name: 'Inner Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2290,6 +2534,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'outerComposite',
 				name: 'Outer Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2376,6 +2621,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'simpleComposite',
 				name: 'Simple',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [],
 				elements: [makeBoxEl({ id: 'child', color: val(0xff0000) })],
@@ -2553,6 +2799,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'checkboxComposite',
 				name: 'Checkbox Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2612,6 +2859,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'numberComposite',
 				name: 'Number Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2672,6 +2920,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				id: 'dropdownComposite',
 				name: 'Dropdown Composite',
 				sortKey: null,
+				warning: null,
 				description: '',
 				options: [
 					{
@@ -2736,6 +2985,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			id: 'shapeComposite',
 			name: 'Shape Composite',
 			sortKey: null,
+			warning: null,
 			description: '',
 			options: [
 				{
@@ -2873,6 +3123,11 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 
 			const groupElement = result.elements[0] as ButtonGraphicsGroupDrawElement
 			expect((groupElement.children[1] as { text: string }).text).toBe('y|7')
+		})
+
+		test('reads an option the use has no value for as its default, when hiding others', async () => {
+			// The shape defaults to a circle, so the width is hidden
+			expect(await convertShapeComposite({ 'opt:radius': val(5), 'opt:width': val(30) })).toBe('circle|5|null')
 		})
 
 		test('nulls options hidden by their isVisible expression', async () => {

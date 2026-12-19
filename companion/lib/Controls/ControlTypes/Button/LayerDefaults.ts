@@ -195,8 +195,8 @@ export function CreateElementOfType(type: SomeButtonGraphicsElement['type']): So
 			}
 		case 'composite':
 			// Composite elements should not be created directly through this function
-			// They are created with custom logic in layeredStyleAddElement
-			throw new Error('Composite elements should be created through layeredStyleAddElement')
+			// They are created with custom logic in ElementTreeEditor.addElement
+			throw new Error('Composite elements should be created through ElementTreeEditor.addElement')
 		case 'reference':
 			return {
 				id: nanoid(),

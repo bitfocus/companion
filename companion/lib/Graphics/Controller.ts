@@ -78,6 +78,7 @@ import { RenderQuarantine, renderQuarantineKey, type RenderQuarantineStore } fro
 import {
 	collectDrawnTexts,
 	RENDER_TASK_TIMEOUT_MS,
+	RENDER_THREAD_READY_TIMEOUT_MS,
 	RenderTaskStalledError,
 	stringifyDrawStyleForLog,
 } from './RenderTaskTimeout.js'
@@ -242,6 +243,7 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 						minWorkers: 2,
 						maxWorkers: RENDER_POOL_MAX_WORKERS,
 						workerType: 'thread',
+						workerReadyTimeout: RENDER_THREAD_READY_TIMEOUT_MS,
 						...hooks,
 					}),
 				RENDER_TASK_TIMEOUT_MS,
@@ -1223,8 +1225,9 @@ export class GraphicsController extends EventEmitter<GraphicsControllerEvents> {
 			stepCurrent: 1,
 			stepCount: 1,
 
-			// Resolved from the whole button, as the decoration changes the content area
-			...resolveButtonStyleProperties(this.#drawOptions, elements),
+			// Resolved from the whole button, as the decoration changes the content area. Its default is the one the
+			// preview draws with, which differs from the buttons' for elements drawn on their own
+			...resolveButtonStyleProperties({ ...this.#drawOptions, buttons_decoration: canvas.defaultDecoration }, elements),
 
 			location: undefined,
 			decodedImages: null, // Resolved below

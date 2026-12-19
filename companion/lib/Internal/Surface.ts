@@ -19,6 +19,7 @@ import {
 	type VariableDefinition,
 	type VariableValues,
 } from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { CompanionOptionValues } from '@companion-module/host'
 import type { IControlStore } from '../Controls/IControlStore.js'
 import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
@@ -62,6 +63,16 @@ const CHOICES_SURFACE_GROUP_OR_SURFACE: SomeCompanionInputField = {
 	default: 'self',
 	includeSelf: true,
 	listMode: 'groups-and-surfaces',
+}
+
+// A disabled surface can't run its own actions, so 'self' is not offered
+const CHOICES_SURFACE_ID_NOT_SELF: SomeCompanionInputField = {
+	type: 'internal:surface_serial',
+	label: 'Surface',
+	id: 'surfaceId',
+	default: '',
+	includeSelf: false,
+	listMode: 'surfaces',
 }
 
 const CHOICES_OUTBOUND_SURFACE_ID: SomeCompanionInputField = {
@@ -143,6 +154,10 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 		this.#surfaceController.on('surface-in-group', () => debounceUpdateVariables())
 		this.#surfaceController.on('surface_name', () => debounceUpdateVariables())
 		this.#surfaceController.on('group_name', () => debounceUpdateVariables())
+
+		this.#surfaceController.on('surface-enabled', () => {
+			this.emit('checkFeedbacks', 'surface_enabled')
+		})
 
 		this.#surfaceController.outbound.events.on('clientInfo', () => {
 			this.emit('checkFeedbacks', 'outbound_surface_enabled')
@@ -449,6 +464,26 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 				],
 			},
 
+			surface_set_enabled: {
+				label: 'Surface: Enable/Disable',
+				description: null,
+				options: [
+					CHOICES_SURFACE_ID_NOT_SELF,
+					{
+						type: 'dropdown',
+						label: 'Enable',
+						id: 'setType',
+						default: 'toggle',
+						choices: [
+							{ id: 'enable', label: 'Enable' },
+							{ id: 'disable', label: 'Disable' },
+							{ id: 'toggle', label: 'Toggle' },
+						],
+						disableAutoExpression: true,
+					},
+				],
+			},
+
 			outbound_surface_set_enabled: {
 				label: 'Remote surface: Enable/Disable',
 				description: null,
@@ -632,6 +667,21 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 				this.#surfaceController.adjustDevicePosition(surfaceId, xAdjustment, yAdjustment, true)
 				break
 			}
+			case 'surface_set_enabled': {
+				const surfaceId = stringifyVariableValue(action.options.surfaceId)?.trim()
+				if (!surfaceId) break
+
+				const setType = stringifyVariableValue(action.options.setType)
+				const newEnabled =
+					setType === 'toggle' ? !this.#surfaceController.isSurfaceEnabled(surfaceId) : setType !== 'disable'
+
+				try {
+					this.#surfaceController.setSurfaceEnabled(surfaceId, newEnabled)
+				} catch (e) {
+					this.#logger.warn(`Failed to set surface enabled: ${stringifyError(e)}`)
+				}
+				break
+			}
 			case 'outbound_surface_set_enabled': {
 				const surfaceId = stringifyVariableValue(action.options.surfaceId)?.trim()
 				if (!surfaceId) break
@@ -719,6 +769,18 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 				],
 			},
 
+			surface_enabled: {
+				feedbackType: FeedbackEntitySubType.Boolean,
+				label: 'Surface: When enabled',
+				description: 'Change style when a surface is enabled',
+				feedbackStyle: {
+					color: 0xffffff,
+					bgcolor: 0x00aa00,
+				},
+				showInvert: true,
+				options: [CHOICES_SURFACE_ID_NOT_SELF],
+			},
+
 			outbound_surface_enabled: {
 				feedbackType: FeedbackEntitySubType.Boolean,
 				label: 'Remote surface: When enabled',
@@ -749,6 +811,12 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 			if (!surfaceId) return false
 
 			return this.#surfaceController.isSurfaceConnected(surfaceId, true)
+		}
+		if (feedback.definitionId == 'surface_enabled') {
+			const surfaceId = stringifyVariableValue(feedback.options.surfaceId)?.trim()
+			if (!surfaceId) return false
+
+			return this.#surfaceController.isSurfaceEnabled(surfaceId)
 		}
 		if (feedback.definitionId == 'outbound_surface_enabled') {
 			const surfaceId = stringifyVariableValue(feedback.options.surfaceId)?.trim()

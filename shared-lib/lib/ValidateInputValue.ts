@@ -264,6 +264,7 @@ export function validateInputValue(
 		case 'internal:page':
 		case 'internal:surface_serial':
 		case 'internal:outbound_surface_id':
+		case 'internal:surface_integration_id':
 		case 'internal:time':
 		case 'internal:variable':
 		case 'internal:trigger':

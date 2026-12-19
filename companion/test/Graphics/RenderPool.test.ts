@@ -20,8 +20,13 @@ describe('RenderPool', () => {
 
 	/**
 	 * @param threads One, for a task to only run once the stalled one is out of the way
+	 * @param firstPoolStartup How the threads of the first pool start up (see StallingThread), or null for normally
 	 */
-	function makePool(lostThreadGraceMs: number, threads: number): RenderPool<Methods> {
+	function makePool(
+		lostThreadGraceMs: number,
+		threads: number,
+		firstPoolStartup: { bootDelayMs?: number; bootNativeStallMs?: number } | null
+	): RenderPool<Methods> {
 		createdPools = 0
 		vi.clearAllMocks()
 		pool = new RenderPool<Methods>(
@@ -33,6 +38,8 @@ describe('RenderPool', () => {
 					maxWorkers: threads,
 					workerType: 'thread',
 					workerTerminateTimeout: 100,
+					workerReadyTimeout: 300,
+					workerThreadOpts: { workerData: createdPools === 1 ? firstPoolStartup : null },
 					...hooks,
 				})
 			},
@@ -54,14 +61,14 @@ describe('RenderPool', () => {
 	})
 
 	test('runs tasks', async () => {
-		const pool = makePool(1000, 1)
+		const pool = makePool(1000, 1, null)
 
 		await expect(pool.exec('add', [1, 2], 1)).resolves.toBe(3)
 		expect(createdPools).toBe(1)
 	})
 
 	test('replaces the pool when a task stalls, and runs what was queued behind it in the new one', async () => {
-		const pool = makePool(1000, 1)
+		const pool = makePool(1000, 1, null)
 
 		const stalled = pool.exec('stall', [], 1)
 		const queued = pool.exec('add', [2, 3], 1)
@@ -74,8 +81,33 @@ describe('RenderPool', () => {
 		expect(pool.stallsTotal).toBe(1)
 	})
 
+	test("runs a task again in a new pool, when its thread doesn't start up in time", async () => {
+		const pool = makePool(1000, 1, { bootDelayMs: 1000 })
+
+		await expect(pool.exec('add', [1, 2], 2)).resolves.toBe(3)
+
+		expect(createdPools).toBe(2)
+		expect(pool.stallsTotal).toBe(0)
+		expect(logger.error).toHaveBeenCalledWith(`A render thread didn't start up in time, so its pool is being replaced`)
+	})
+
+	test('counts a thread which is stuck in native code as it starts up as lost, until it returns', async () => {
+		const pool = makePool(500, 1, { bootNativeStallMs: 3000 })
+		const lostThreadsChanged = vi.fn()
+		pool.on('lostThreadsChanged', lostThreadsChanged)
+
+		// Drawn by the new pool
+		await expect(pool.exec('add', [1, 2], 2)).resolves.toBe(3)
+		expect(createdPools).toBe(2)
+
+		await vi.waitFor(() => expect(pool.lostThreads).toBe(1), { timeout: 2000 })
+		await vi.waitFor(() => expect(pool.lostThreads).toBe(0), { timeout: 5000 })
+
+		expect(lostThreadsChanged.mock.calls).toEqual([[1], [0]])
+	})
+
 	test("doesn't count a stalled thread which stops as lost", async () => {
-		const pool = makePool(1000, 1)
+		const pool = makePool(1000, 1, null)
 
 		await expect(pool.exec('stall', [], 1)).rejects.toBeInstanceOf(RenderTaskStalledError)
 		await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -84,7 +116,7 @@ describe('RenderPool', () => {
 	})
 
 	test('counts a stalled thread which is stuck in native code as lost, until it returns', async () => {
-		const pool = makePool(500, 1)
+		const pool = makePool(500, 1, null)
 		await warmUp(pool, 1)
 		const lostThreadsChanged = vi.fn()
 		pool.on('lostThreadsChanged', lostThreadsChanged)
@@ -100,7 +132,7 @@ describe('RenderPool', () => {
 	})
 
 	test("doesn't count a stalled thread which stops as lost, while another in its pool is stuck", async () => {
-		const pool = makePool(500, 2)
+		const pool = makePool(500, 2, null)
 		await warmUp(pool, 2)
 		const lostThreadsChanged = vi.fn()
 		pool.on('lostThreadsChanged', lostThreadsChanged)

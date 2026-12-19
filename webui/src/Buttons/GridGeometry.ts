@@ -73,11 +73,34 @@ export function previewPlacements(
 	operation: GridTransferOperation,
 	pairs: GridTransferPair[]
 ): Map<string, ControlLocation> {
+	const realPairs = pairs.filter(
+		({ fromLocation, toLocation }) => formatLocation(fromLocation) !== formatLocation(toLocation)
+	)
 	const placements = new Map<string, ControlLocation>()
 
-	for (const { fromLocation, toLocation } of pairs) {
+	for (const { fromLocation, toLocation } of realPairs) {
 		placements.set(formatLocation(toLocation), fromLocation)
-		if (operation === 'swap') placements.set(formatLocation(fromLocation), toLocation)
+	}
+
+	if (operation === 'swap') {
+		const pairsBySource = new Map(realPairs.map((pair) => [formatLocation(pair.fromLocation), pair]))
+		const destinationKeys = new Set(realPairs.map((pair) => formatLocation(pair.toLocation)))
+
+		// A closed cycle already previews every touched cell. Close each open path by placing its
+		// terminal occupant back at the first source, matching the backend's swap rotation.
+		for (const { fromLocation, toLocation } of realPairs) {
+			const startKey = formatLocation(fromLocation)
+			if (destinationKeys.has(startKey)) continue
+
+			let terminalLocation = toLocation
+			let nextPair = pairsBySource.get(formatLocation(terminalLocation))
+			while (nextPair) {
+				terminalLocation = nextPair.toLocation
+				nextPair = pairsBySource.get(formatLocation(terminalLocation))
+			}
+
+			placements.set(startKey, terminalLocation)
+		}
 	}
 
 	return placements

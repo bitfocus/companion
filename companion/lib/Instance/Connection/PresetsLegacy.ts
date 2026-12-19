@@ -197,6 +197,7 @@ function ConvertPresetDefinition(
 			},
 			presetExtraFeedbacks: parsedStyle.previewStyleFeedbacks,
 			keywords: undefined,
+			localVariableInputs: {},
 		}
 
 		if (rawPreset.steps) {

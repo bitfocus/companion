@@ -50,6 +50,7 @@ export function visitInputFieldReferences(
 			case 'internal:list':
 			case 'internal:page':
 			case 'internal:surface_serial':
+			case 'internal:surface_integration_id':
 			case 'internal:table':
 			case 'internal:text-styles':
 			case 'internal:time':

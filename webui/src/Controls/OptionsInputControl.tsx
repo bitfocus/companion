@@ -75,7 +75,7 @@ export const OptionsInputControl = observer(function OptionsInputControl({
 		case 'textinput': {
 			const contextVars = option.contextVariableResolution ? DeferredParsingContextVariables : []
 			const baseLocalVariables =
-				features?.local || option.deferParsing
+				features?.variables === 'all' || option.deferParsing
 					? (localVariablesStore?.getOptions({
 							entityType,
 							// A deferred-parsing field (e.g. set-value actions) is parsed by the internal parser at
@@ -93,7 +93,7 @@ export const OptionsInputControl = observer(function OptionsInputControl({
 					id={inputId}
 					value={optionValueAsString(value)}
 					placeholder={option.placeholder}
-					useVariables={(features?.variables ?? false) || !!option.deferParsing}
+					useVariables={!!features?.variables || !!option.deferParsing}
 					localVariables={allLocalVariables.length > 0 ? allLocalVariables : undefined}
 					disabled={readonly}
 					setValue={setValue}

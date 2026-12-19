@@ -1,5 +1,6 @@
 import { colord } from 'colord'
 import type { JsonValue } from 'type-fest'
+import { isCustomElementId } from '@companion-app/shared/ConnectionId.js'
 import type { ExecuteExpressionResult } from '@companion-app/shared/ExpressionResult.js'
 import { combineClockCycles } from '@companion-app/shared/Graphics/AnimationTiming.js'
 import type { HorizontalAlignment, VerticalAlignment } from '@companion-app/shared/Graphics/Util.js'
@@ -180,7 +181,7 @@ export class ElementExpressionHelper<T> {
 	 * returned `variableOverrides`, so nothing is evaluated for a property that is never read.
 	 */
 	#getValue(propertyName: keyof T): ResolvedElementValue {
-		const base = ((this.#element as any)[propertyName] as ExpressionOrValue<JsonValue | undefined>) ?? {
+		const base = (this.#element[propertyName] as ExpressionOrValue<JsonValue | undefined>) ?? {
 			isExpression: false,
 			value: undefined,
 		}
@@ -200,6 +201,33 @@ export class ElementExpressionHelper<T> {
 			variableOverrides: { 'this:value': override.thisContext.value },
 			undefinedFallback: base,
 		}
+	}
+
+	/**
+	 * Whether a property has a value: its own, or one from a feedback override. A property without one should be given
+	 * its default, rather than be parsed as empty
+	 */
+	hasValue(propertyName: keyof T): boolean {
+		return this.#element[propertyName] !== undefined || !!this.#elementOverrides?.has(String(propertyName))
+	}
+
+	/**
+	 * The value of a field which is always an expression, such as an `expression` option: its own value is evaluated
+	 * even when it isn't marked as an expression. A feedback override is applied as for any other property
+	 */
+	getExpressionFieldValue(propertyName: keyof T, defaultValue: VariableValue): VariableValue | undefined {
+		const { value, variableOverrides, undefinedFallback } = this.#getValue(propertyName)
+
+		// The element's own value, which a value-feedback falls back to, is an expression too. Without one, the default
+		const fallback =
+			undefinedFallback && undefinedFallback.value !== undefined
+				? { isExpression: true, value: asExpressionString(undefinedFallback) }
+				: null
+
+		const result = this.#resolveOverrideExpression(asExpressionString(value), undefined, variableOverrides, fallback)
+		if (!result.ok) return defaultValue
+		if (result.value === undefined && undefinedFallback && !fallback) return defaultValue
+		return result.value
 	}
 
 	getUnknown(propertyName: keyof T, defaultValue: VariableValue): VariableValue | undefined {
@@ -234,6 +262,8 @@ export class ElementExpressionHelper<T> {
 
 		if (undefinedFallback) {
 			if (!undefinedFallback.isExpression) {
+				// Without a value of its own, the default
+				if (undefinedFallback.value === undefined) return defaultValue
 				return this.parseVariablesInString(stringifyVariableValue(undefinedFallback.value) ?? '', defaultValue)
 			}
 			const fallback = this.executeExpressionAndTrackVariables(undefinedFallback.value, undefined)
@@ -371,7 +401,11 @@ export class ElementExpressionHelper<T> {
 	 * Like getEnum, but for a field whose value is an array of enum values (e.g. a multi-toggle).
 	 * Resolves an expression if present, requires an array result, and filters to the allowed values.
 	 */
-	getEnumArray<TVal extends string>(propertyName: keyof T, values: readonly TVal[], defaultValue: TVal[]): TVal[] {
+	getEnumArray<TVal extends string | number>(
+		propertyName: keyof T,
+		values: readonly TVal[],
+		defaultValue: TVal[]
+	): TVal[] {
 		const { value, variableOverrides, undefinedFallback } = this.#getValue(propertyName)
 
 		let actualValue: unknown = value.value
@@ -384,7 +418,7 @@ export class ElementExpressionHelper<T> {
 		}
 
 		if (!Array.isArray(actualValue)) return defaultValue
-		return actualValue.filter((v): v is TVal => (values as readonly string[]).includes(v))
+		return actualValue.filter((v): v is TVal => (values as readonly unknown[]).includes(v))
 	}
 
 	/**
@@ -526,7 +560,9 @@ export interface ParseElementsContext {
 
 	/**
 	 * Create a child factory for converting the children of a composite element,
-	 * with prop overrides injected into the parser and the composite added to the ancestors
+	 * with prop overrides injected into the parser and the composite added to the ancestors.
+	 * The children of a module's composite element see only those, while those of a custom element also see the
+	 * global variables and those of the control
 	 */
 	withCompositeChild(compositeElementId: CompositeElementIdString, propOverrides: VariableValues): ParseElementsContext
 
@@ -580,7 +616,9 @@ export function createParseElementsContext(
 		): ParseElementsContext {
 			return createParseElementsContext(
 				compositeElementStore,
-				parser.createIsolatedChildParser(propOverrides),
+				isCustomElementId(compositeElementId)
+					? parser.createCustomElementChildParser(propOverrides)
+					: parser.createIsolatedChildParser(propOverrides),
 				drawPixelBuffers,
 				feedbackOverrides,
 				onlyEnabled,
@@ -598,4 +636,9 @@ export function createParseElementsContext(
 			return definition ?? null
 		},
 	}
+}
+
+/** The text of a value which is always an expression, whether or not it is marked as one */
+function asExpressionString(value: ExpressionOrValue<JsonValue | undefined>): string {
+	return value.isExpression ? value.value : (stringifyVariableValue(value.value) ?? '')
 }

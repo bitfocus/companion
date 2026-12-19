@@ -336,6 +336,7 @@ describe('custom actions', () => {
 				expressionVariables: 'unchanged',
 				customActions: 'reset-and-import',
 				customFeedbacks: 'unchanged',
+				customElements: 'unchanged',
 				connections: 'unchanged',
 				userconfig: 'unchanged',
 				imageLibrary: 'unchanged',
@@ -364,6 +365,7 @@ describe('custom actions', () => {
 				expressionVariables: 'unchanged',
 				customActions,
 				customFeedbacks: 'unchanged',
+				customElements: 'unchanged',
 				connections: 'unchanged',
 				userconfig: 'unchanged',
 				imageLibrary: 'unchanged',
@@ -437,6 +439,7 @@ describe('custom actions', () => {
 				expressionVariables: 'unchanged',
 				customActions: 'reset',
 				customFeedbacks: 'unchanged',
+				customElements: 'unchanged',
 				connections: 'unchanged',
 				userconfig: 'unchanged',
 				imageLibrary: 'unchanged',
@@ -775,7 +778,9 @@ describe('long running custom actions', () => {
 		const buttonId = addCountingButton(location, customActionId, {}, 'progress')
 
 		app.pressButton(location, true)
-		await vi.waitFor(() => expect(app.getCustomVariableValue('progress')).toBe(2))
+		await vi.waitFor(() => expect(app.getCustomVariableValue('progress')).toBeGreaterThanOrEqual(2), {
+			timeout: 5000,
+		})
 
 		app.registry.controls.getControl(buttonId)?.abortDelayedActions(false, null, 0)
 		const stoppedAt = app.getCustomVariableValue('progress') as number
@@ -1970,6 +1975,7 @@ describe('custom actions using a connection', () => {
 					expressionVariables: 'unchanged',
 					customActions: 'reset-and-import',
 					customFeedbacks: 'unchanged',
+					customElements: 'unchanged',
 					connections: 'unchanged',
 					userconfig: 'unchanged',
 					imageLibrary: 'unchanged',

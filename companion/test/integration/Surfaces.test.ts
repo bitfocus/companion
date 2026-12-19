@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { InstanceVersionUpdatePolicy } from '@companion-app/shared/Model/Instance.js'
 import { exprVal } from '@companion-app/shared/Model/Options.js'
 import { createTestApp, type TestApp } from './TestApp.js'
 
@@ -139,5 +140,99 @@ describe('emulator surfaces', () => {
 		// In this environment the scan may find nothing or fail outright - either way the mutation
 		// must resolve (a failure is returned as an error string, not thrown)
 		await expect(app.trpc().surfaces.rescanUsb()).resolves.not.toThrow()
+	})
+})
+
+describe('enabling and disabling surfaces', () => {
+	let app: TestApp
+	beforeEach(async () => {
+		app = await createTestApp({ configDir: null, extraModulePath: null })
+	})
+	afterEach(async () => {
+		await app.close()
+	})
+
+	test('surface_set_enabled toggles a stored surface, and surface_enabled follows it', async () => {
+		const surfaceId = 'offline:deck'
+		app.registry.surfaces.importSurfaces(
+			{},
+			{
+				[surfaceId]: {
+					config: { brightness: 100, rotation: 0, xOffset: 0, yOffset: 0, groupId: null },
+					enabled: true,
+					groupConfig: { name: '' },
+					groupId: null,
+					type: 'Test deck',
+					integrationType: 'usb',
+					gridSize: { columns: 2, rows: 2 },
+				},
+			}
+		)
+		// Re-enabling looks for the surface again; there is nothing to find here
+		vi.spyOn(app.registry.surfaces, 'triggerRefreshDevices').mockResolvedValue(undefined)
+
+		const controlId = app.createButton({ pageNumber: 1, row: 0, column: 1 })
+		app.addInternalAction(controlId, 'surface_set_enabled', {
+			surfaceId: exprVal(surfaceId),
+			setType: exprVal('toggle'),
+		})
+		const feedbackId = app.addInternalFeedback(controlId, 'surface_enabled', { surfaceId: exprVal(surfaceId) })
+
+		await vi.waitFor(() => {
+			expect(app.getFeedbackValue(controlId, feedbackId)).toBe(true)
+		})
+
+		app.pressButton({ pageNumber: 1, row: 0, column: 1 }, true)
+		app.pressButton({ pageNumber: 1, row: 0, column: 1 }, false)
+		await vi.waitFor(() => {
+			expect(app.getFeedbackValue(controlId, feedbackId)).toBe(false)
+		})
+		expect(app.registry.surfaces.isSurfaceEnabled(surfaceId)).toBe(false)
+		expect(app.registry.surfaces.getDevicesList().flatMap((g) => g.surfaces)).toContainEqual(
+			expect.objectContaining({ id: surfaceId, enabled: false })
+		)
+
+		app.pressButton({ pageNumber: 1, row: 0, column: 1 }, true)
+		app.pressButton({ pageNumber: 1, row: 0, column: 1 }, false)
+		await vi.waitFor(() => {
+			expect(app.getFeedbackValue(controlId, feedbackId)).toBe(true)
+		})
+		expect(app.registry.surfaces.isSurfaceEnabled(surfaceId)).toBe(true)
+	})
+
+	test('surface_integration_set_enabled toggles a surface integration, and surface_integration_enabled follows it', async () => {
+		// A module which isn't installed, so nothing is started when it is enabled
+		const [instanceId] = app.registry.instance.addSurfaceInstanceWithLabel('not-installed', 'Test integration', {
+			versionId: null,
+			updatePolicy: InstanceVersionUpdatePolicy.Stable,
+			disabled: false,
+		})
+
+		const controlId = app.createButton({ pageNumber: 1, row: 0, column: 2 })
+		app.addInternalAction(controlId, 'surface_integration_set_enabled', {
+			instance_id: exprVal(instanceId),
+			enable: exprVal('toggle'),
+		})
+		const feedbackId = app.addInternalFeedback(controlId, 'surface_integration_enabled', {
+			instance_id: exprVal(instanceId),
+		})
+
+		await vi.waitFor(() => {
+			expect(app.getFeedbackValue(controlId, feedbackId)).toBe(true)
+		})
+
+		app.pressButton({ pageNumber: 1, row: 0, column: 2 }, true)
+		app.pressButton({ pageNumber: 1, row: 0, column: 2 }, false)
+		await vi.waitFor(() => {
+			expect(app.getFeedbackValue(controlId, feedbackId)).toBe(false)
+		})
+		expect(app.registry.instance.getSurfaceInstanceClientJson()[instanceId].enabled).toBe(false)
+
+		app.pressButton({ pageNumber: 1, row: 0, column: 2 }, true)
+		app.pressButton({ pageNumber: 1, row: 0, column: 2 }, false)
+		await vi.waitFor(() => {
+			expect(app.getFeedbackValue(controlId, feedbackId)).toBe(true)
+		})
+		expect(app.registry.instance.getSurfaceInstanceClientJson()[instanceId].enabled).toBe(true)
 	})
 })

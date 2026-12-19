@@ -13,7 +13,7 @@ A custom feedback is a boolean (true/false) feedback that you build from other f
 
 Use them when the same check appears on many buttons. For example, "this camera is selected", or "this channel is muted and the show is live". You write the check once, and each button only sets its inputs and chooses its own style.
 
-Custom feedbacks are the partner of [custom actions](./custom-actions.md). You find them under **Building Blocks → Feedbacks** in the sidebar.
+Custom feedbacks are the partner of [custom actions](./custom-actions.md) and [custom elements](./custom-elements.md). You find them under **Building Blocks → Feedbacks** in the sidebar.
 
 ## Creating a custom feedback
 

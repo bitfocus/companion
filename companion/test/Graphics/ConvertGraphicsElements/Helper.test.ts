@@ -64,6 +64,11 @@ function createMockParser(
 			createChildParser: (childOverrides: VariableValues) => {
 				return buildParser(raw, { ...overrides, ...childOverrides })
 			},
+			// Mirrors VariablesAndExpressionParser.createCustomElementChildParser: the global variable values, but
+			// not the overrides of the parent
+			createCustomElementChildParser: (childOverrides: VariableValues) => {
+				return buildParser(raw, { ...childOverrides })
+			},
 			// Mirrors VariablesAndExpressionParser.createIsolatedChildParser: no global variable
 			// values and only the provided overrides are resolvable.
 			createIsolatedChildParser: (childOverrides: VariableValues) => {
@@ -303,6 +308,14 @@ describe('ElementExpressionHelper', () => {
 			expect(helper.getParsedString('strProp', 'default')).toBe('World')
 		})
 
+		test('value-feedback override resolving to undefined, without a value of its own, returns defaultValue', () => {
+			const overrides = new Map<string, ResolvedFeedbackStyleOverride>([
+				['strProp', valueOverride('$(ns:missing)', 'ignored')],
+			])
+			const { helper } = makeHelper(makeEl({ strProp: undefined }), {}, overrides)
+			expect(helper.getParsedString('strProp', 'default')).toBe('default')
+		})
+
 		test('evaluates expression and stringifies result', () => {
 			const { helper } = makeHelper(makeEl({ strProp: expr('$(ns:count) + 1') }), { ns: { count: 5 } })
 			expect(helper.getParsedString('strProp', '')).toBe('6')
@@ -323,6 +336,37 @@ describe('ElementExpressionHelper', () => {
 			// stringifyVariableValue(undefined) = undefined, then ?? '' gives ''
 			const { helper } = makeHelper(makeEl({ strProp: val(undefined as any) }))
 			expect(helper.getParsedString('strProp', 'default')).toBe('')
+		})
+	})
+
+	describe('getExpressionFieldValue', () => {
+		test('evaluates its own value as an expression, even when not marked as one', () => {
+			const { helper } = makeHelper(makeEl({ anyProp: val('1 + 1') }))
+			expect(helper.getExpressionFieldValue('anyProp', 'default')).toBe(2)
+		})
+
+		test('value-feedback override resolving to undefined evaluates its own value as an expression', () => {
+			const overrides = new Map<string, ResolvedFeedbackStyleOverride>([
+				['anyProp', valueOverride('$(ns:missing)', 'ignored')],
+			])
+			const { helper } = makeHelper(makeEl({ anyProp: val('1 + 1') }), {}, overrides)
+			expect(helper.getExpressionFieldValue('anyProp', 'default')).toBe(2)
+		})
+
+		test('value-feedback override resolving to undefined, without a value of its own, returns defaultValue', () => {
+			const overrides = new Map<string, ResolvedFeedbackStyleOverride>([
+				['anyProp', valueOverride('$(ns:missing)', 'ignored')],
+			])
+			const { helper } = makeHelper(makeEl({ anyProp: undefined }), {}, overrides)
+			expect(helper.getExpressionFieldValue('anyProp', 'default')).toBe('default')
+		})
+
+		test('a successful value-feedback override is not evaluated again', () => {
+			const overrides = new Map<string, ResolvedFeedbackStyleOverride>([
+				['anyProp', valueOverride('$(this:value)', '1 + 1')],
+			])
+			const { helper } = makeHelper(makeEl({ anyProp: val('3') }), {}, overrides)
+			expect(helper.getExpressionFieldValue('anyProp', 'default')).toBe('1 + 1')
 		})
 	})
 
@@ -1029,8 +1073,8 @@ describe('ElementExpressionHelper', () => {
 				undefined
 			)
 
-			expect(() => helper.getNumber('numProp' as any, 0)).not.toThrow()
-			expect(helper.getNumber('numProp' as any, 0)).toBe(0)
+			expect(() => helper.getNumber('numProp', 0)).not.toThrow()
+			expect(helper.getNumber('numProp', 0)).toBe(0)
 			expect(helper.getEnum('enumProp' as any, ['a', 'b'], 'a')).toBe('a')
 			// getString follows val(undefined) contract: returns undefined, not defaultValue
 			expect(helper.getString('strProp' as any, 'fallback')).toBeUndefined()
@@ -1239,6 +1283,7 @@ describe('createParseElementsContext', () => {
 				id: 'elem1',
 				name: 'My Element',
 				sortKey: null,
+				warning: null,
 				description: undefined,
 				options: [],
 				elements: [],
@@ -1257,6 +1302,7 @@ describe('createParseElementsContext', () => {
 				id: 'elem1',
 				name: 'My Element',
 				sortKey: null,
+				warning: null,
 				description: undefined,
 				options: [],
 				elements: [],

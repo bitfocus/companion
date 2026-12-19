@@ -1,9 +1,15 @@
 import z from 'zod'
 import { ActionSetsModelSchema, ActionStepOptionsSchema, createEmptyActionSets } from './ActionModel.js'
-import { SomeEntityModelSchema } from './EntityModel.js'
-import { ExpressionOrStringSchema, JsonValueSchema } from './Options.js'
+import { EntityModelType, isInternalUserValueFeedback, SomeEntityModelSchema } from './EntityModel.js'
+import {
+	ExpressionOrStringSchema,
+	JsonValueSchema,
+	PresetLocalVariableInputFieldSchema,
+	type PresetLocalVariableInputField,
+} from './Options.js'
 import { SomeButtonGraphicsElementSchema } from './StyleLayersModel.js'
 import { ButtonGraphicsDecorationType, ButtonGraphicsShowStatusIcons } from './StyleModel.js'
+import type { VariableValue } from './Variables.js'
 
 export const PageNumberButtonModelSchema = z.object({
 	type: z.literal('pagenum'),
@@ -100,9 +106,9 @@ export const PresetReferenceButtonModelSchema = z.object({
 	...layeredButtonShape,
 
 	/**
-	 * The reference to the source preset, and the user-editable templated variable overrides.
-	 * The keys of `variableValues` match `localVariable.variableName` of the templated local variables and
-	 * are the only fields the user is allowed to edit on a placed reference.
+	 * The reference to the source preset, and the user-editable variable overrides.
+	 * The keys of `variableValues` match `localVariable.variableName` of the templated local variables. They, and
+	 * the variables in `localVariableInputs`, are the only fields the user is allowed to edit on a placed reference.
 	 */
 	presetRef: z.object({
 		connectionId: z.string(),
@@ -114,6 +120,12 @@ export const PresetReferenceButtonModelSchema = z.object({
 		presetId: z.string(),
 		variableValues: z.record(z.string(), JsonValueSchema.optional()).nullable().default(null),
 	}),
+
+	/**
+	 * The input fields of the local variables the preset lets the user edit, keyed by variable name. Cached from
+	 * the preset like the rest. These variables are editable too, alongside those in `variableValues`.
+	 */
+	localVariableInputs: z.record(z.string(), PresetLocalVariableInputFieldSchema).default({}),
 
 	/**
 	 * Content-based checksum of the source preset this cache was resolved from, produced atomically with the
@@ -206,4 +218,58 @@ export type ButtonStatus = 'good' | 'warning' | 'error'
 
 export interface NormalButtonRuntimeProps {
 	current_step_id: string
+}
+
+export interface PresetReferenceEditableVariable {
+	variableName: string
+	/** What to call it: the label of its input, else its headline, else its name */
+	label: string
+	input: PresetLocalVariableInputField | undefined
+	value: VariableValue
+}
+
+/**
+ * The variables the user can edit on a reference: those the template set, and those the preset gives an input
+ * field. In the order of the local variables, with the value overridden by the user or else the preset's own.
+ */
+export function getPresetReferenceEditableVariables(
+	config: PresetReferenceButtonModel
+): PresetReferenceEditableVariable[] {
+	const { variableValues } = config.presetRef
+	const result: PresetReferenceEditableVariable[] = []
+	const seen = new Set<string>()
+
+	for (const localVariable of config.localVariables) {
+		if (localVariable.type !== EntityModelType.Feedback || !isInternalUserValueFeedback(localVariable)) continue
+
+		const variableName = localVariable.variableName
+		if (!variableName || seen.has(variableName)) continue
+
+		const isTemplated = !!variableValues && variableName in variableValues
+		const input = Object.hasOwn(config.localVariableInputs, variableName)
+			? config.localVariableInputs[variableName]
+			: undefined
+		if (!isTemplated && !input) continue
+
+		const startupValue = localVariable.options.startup_value
+		seen.add(variableName)
+		result.push({
+			variableName,
+			label: input?.label || localVariable.headline || variableName,
+			input,
+			value: isTemplated
+				? variableValues[variableName]
+				: startupValue && !startupValue.isExpression
+					? startupValue.value
+					: undefined,
+		})
+	}
+
+	// Templated values without a matching local variable, so they can still be seen
+	for (const [variableName, value] of Object.entries(variableValues ?? {})) {
+		if (seen.has(variableName)) continue
+		result.push({ variableName, label: variableName, input: undefined, value })
+	}
+
+	return result
 }

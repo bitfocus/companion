@@ -168,6 +168,7 @@ describe('validateInputValue', () => {
 			'internal:date',
 			'internal:page',
 			'internal:surface_serial',
+			'internal:surface_integration_id',
 			'internal:time',
 			'internal:variable',
 			'internal:trigger',

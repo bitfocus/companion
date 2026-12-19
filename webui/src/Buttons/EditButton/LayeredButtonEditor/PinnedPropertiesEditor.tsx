@@ -34,6 +34,8 @@ interface PinnedPropertiesEditorProps {
 	styleStore: LayeredStyleStore
 	localVariablesStore: LocalVariablesStore
 	isPropertyOverridden: IsPropertyOverridden
+	/** Whether the elements are those of a button in the grid, so can use its `this:` variables */
+	isLocatedInGrid: boolean
 }
 
 /**
@@ -48,6 +50,7 @@ export const PinnedPropertiesEditor = observer(function PinnedPropertiesEditor({
 	styleStore,
 	localVariablesStore,
 	isPropertyOverridden,
+	isLocatedInGrid,
 }: PinnedPropertiesEditorProps) {
 	const { compositeElementDefinitions } = useContext(RootAppStoreContext)
 
@@ -93,11 +96,12 @@ export const PinnedPropertiesEditor = observer(function PinnedPropertiesEditor({
 			localVariablesStore={localVariablesStore}
 			isPropertyOverridden={isPropertyOverridden}
 			isPinnedView={true}
+			isLocatedInGrid={isLocatedInGrid}
 		>
 			{sections.length === 0 ? (
 				<NonIdealState icon={faThumbtack}>
-					Nothing on this button is pinned. Select an element above and use the <FontAwesomeIcon icon={faThumbtack} />{' '}
-					beside a property to pin it here, where it can be edited without selecting that element first.
+					Nothing here is pinned. Select an element above and use the <FontAwesomeIcon icon={faThumbtack} /> beside a
+					property to pin it here, where it can be edited without selecting that element first.
 				</NonIdealState>
 			) : (
 				<Form row className="gap-2 property-inspector" onSubmit={PreventDefaultHandler}>
@@ -162,7 +166,7 @@ const PinnedSectionHeader = observer(function PinnedSectionHeader({
 			{/* A real button, a sibling of the trigger rather than nested in it, so it is keyboard-operable */}
 			<Button
 				type="button"
-				variant="inline"
+				variant="icon"
 				className="pinned-section-open"
 				title="Edit all properties"
 				aria-label="Edit all properties"

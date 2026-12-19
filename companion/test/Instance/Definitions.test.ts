@@ -181,6 +181,7 @@ function makeButtonPreset(id: string, overrides: Partial<PresetDefinition> = {})
 		model: makeButtonPresetModel(),
 		presetExtraFeedbacks: [],
 		keywords: undefined,
+		localVariableInputs: {},
 		...overrides,
 	}
 }
@@ -438,6 +439,51 @@ describe('InstanceDefinitions', () => {
 
 			expect(referenceChecksum).toBeTruthy()
 			expect(previewChecksum).toBe(referenceChecksum)
+		})
+	})
+
+	// ── composite elements ───────────────────────────────────────────────
+
+	describe('setCompositeElementDefinitions', () => {
+		function makeComposite(text: string) {
+			return {
+				id: 'el1',
+				name: 'El',
+				sortKey: null,
+				description: undefined,
+				options: [],
+				elements: [makeTextLayer('t', text)],
+				warning: null,
+			}
+		}
+
+		it('reports only the composite elements which changed', () => {
+			const { defs } = createInstanceDefinitions()
+			defs.setCompositeElementDefinitions('conn1', [makeComposite('$(conn1:a)')])
+
+			const listener = vi.fn()
+			defs.on('updateCompositeElements', listener)
+
+			defs.setCompositeElementDefinitions('conn1', [makeComposite('$(conn1:a)')])
+			expect(listener).not.toHaveBeenCalled()
+
+			defs.setCompositeElementDefinitions('conn1', [makeComposite('$(conn1:b)')])
+			expect(listener).toHaveBeenCalledWith(new Set(['conn1:el1']))
+		})
+
+		it('reports the composite elements whose variables follow a renamed connection', () => {
+			const { defs } = createInstanceDefinitions()
+			defs.setCompositeElementDefinitions('conn1', [makeComposite('$(conn1:future)')])
+
+			const listener = vi.fn()
+			defs.on('updateCompositeElements', listener)
+
+			defs.updateVariablePrefixesForLabel('conn1', 'renamed')
+
+			expect(listener).toHaveBeenCalledWith(new Set(['conn1:el1']))
+			expect(defs.getCompositeElementDefinition('conn1', 'el1')?.elements[0]).toMatchObject({
+				text: exprVal('$(renamed:future)'),
+			})
 		})
 	})
 

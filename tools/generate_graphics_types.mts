@@ -7,9 +7,11 @@ import {
 	canvasElementSchema,
 	elementSchemas,
 	getDefaultPinnedProperties,
+	LINE_ORIENTATION_CHOICES,
 	rotationFields,
 } from '../shared-lib/lib/Graphics/ElementPropertiesSchemas.ts'
-import { SomeCompanionInputField } from '../shared-lib/lib/Model/Options.ts'
+import type { DropdownChoice } from '../shared-lib/lib/Model/Common.ts'
+import type { SomeCompanionInputField } from '../shared-lib/lib/Model/Options.ts'
 import { ButtonGraphicsDecorationType } from '../shared-lib/lib/Model/StyleModel.ts'
 import { capitalize } from '../shared-lib/lib/Util.ts'
 
@@ -161,8 +163,15 @@ const namedFieldSchemas = {
 	'internal:vertical-alignment': ['ExpressionOrVerticalAlignment', `z.literal(['top', 'center', 'bottom'])`],
 	'internal:text-styles': ['ExpressionOrTextStyles', `z.array(z.literal(['italic', 'underline', 'strikethrough']))`],
 } as const
+/** The choices of dropdowns which several elements have, named for the same reason */
+const namedDropdownSchemas = new Map<readonly DropdownChoice[], string>([
+	[LINE_ORIENTATION_CHOICES, 'ExpressionOrBorderPosition'],
+])
 for (const [name, inner] of Object.values(namedFieldSchemas)) {
 	generatedFile += `const ${name}Schema = createExpressionOrValueSchema(${inner}).meta({ id: '${name}' })\n`
+}
+for (const [choices, name] of namedDropdownSchemas) {
+	generatedFile += `const ${name}Schema = createExpressionOrValueSchema(z.literal(${JSON.stringify(choices.map((choice) => choice.id))})).meta({ id: '${name}' })\n`
 }
 generatedFile += '\n'
 
@@ -179,6 +188,7 @@ function expressionableValueZod(field: SomeCompanionInputField): string {
 			return 'ExpressionOrColorSchema'
 		case 'dropdown':
 			if (field.allowCustom) return 'ExpressionOrStringSchema'
+			if (namedDropdownSchemas.has(field.choices)) return `${namedDropdownSchemas.get(field.choices)}Schema`
 			return `createExpressionOrValueSchema(z.literal(${JSON.stringify(field.choices.map((choice) => choice.id))}))`
 		case 'internal:image-file':
 			return 'createExpressionOrValueSchema(z.string().nullable())'

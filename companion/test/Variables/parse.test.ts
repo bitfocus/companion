@@ -4,7 +4,7 @@ import { parseVariablesInString } from '../../lib/Variables/Util.js'
 
 describe('variable parsing', () => {
 	test('undefined string', () => {
-		expect(parseVariablesInString(undefined as any, {}, new Map(), VARIABLE_UNKNOWN_VALUE)).toMatchObject({
+		expect(parseVariablesInString(undefined, {}, new Map(), VARIABLE_UNKNOWN_VALUE)).toMatchObject({
 			text: '',
 			variableIds: new Set([]),
 		})

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useId } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -96,9 +96,7 @@ describe('EditActionsRelease', () => {
 		await user.type(duration, '2000')
 		await user.click(within(dialog).getByRole('checkbox', { name: 'Surface cue' }))
 
-		await act(async () => {
-			await user.click(within(dialog).getByRole('button', { name: 'Save' }))
-		})
+		await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
 		expect(rename).toHaveBeenCalledWith({ controlId: CONTROL_ID, stepId: '0', oldSetId: 1000, newSetId: 2000 })
 		expect(setRunWhileHeld).not.toHaveBeenCalled()
@@ -131,9 +129,7 @@ describe('EditActionsRelease', () => {
 		await user.clear(duration)
 		await user.type(duration, '1500')
 
-		await act(async () => {
-			await user.click(within(dialog).getByRole('button', { name: 'Save' }))
-		})
+		await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
 		expect(rename).toHaveBeenCalledWith({ controlId: CONTROL_ID, stepId: '0', oldSetId: 1000, newSetId: 1500 })
 		expect(setRunWhileHeld).not.toHaveBeenCalled()
@@ -162,9 +158,7 @@ describe('EditActionsRelease', () => {
 
 		const dialog = screen.getByRole('dialog')
 		await user.click(within(dialog).getByRole('checkbox', { name: 'Surface cue' }))
-		await act(async () => {
-			await user.click(within(dialog).getByRole('button', { name: 'Save' }))
-		})
+		await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
 		expect(rename).not.toHaveBeenCalled()
 		expect(setRunWhileHeld).not.toHaveBeenCalled()
@@ -199,9 +193,7 @@ describe('EditActionsRelease', () => {
 		await user.type(duration, '1500')
 		await user.click(within(dialog).getByRole('switch', { name: 'Execute while held' }))
 		await user.click(within(dialog).getByRole('checkbox', { name: 'Surface cue' }))
-		await act(async () => {
-			await user.click(within(dialog).getByRole('button', { name: 'Save' }))
-		})
+		await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
 		expect(rename).toHaveBeenCalledWith({ controlId: CONTROL_ID, stepId: '0', oldSetId: 1000, newSetId: 1500 })
 		expect(setRunWhileHeld).toHaveBeenCalledTimes(1)

@@ -1,0 +1,78 @@
+@import '../../breakpoints.css';
+
+/* Styles for ElementPickerModal and AddElementPickerModal */
+
+.layered-style-element-picker-modal {
+	.modal2-content {
+		/* height: 65vh; */
+		overflow: hidden;
+		max-height: 55vh;
+	}
+
+	.modal2-body {
+		overflow-y: hidden;
+		max-height: 100%;
+
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		column-gap: 1rem;
+		/* allow percentage-height children to resolve when used inside flex/grid parents */
+		min-height: 0;
+
+		@media (--bp-md-down) {
+			overflow-y: auto;
+			display: block;
+		}
+	}
+
+	.element-modal-col {
+		overflow-y: hidden;
+		/* layout container so header + list split the column and the list can flex/scroll */
+		display: flex;
+		flex-direction: column;
+		/* allow children with percentage heights or flex to shrink properly */
+		min-height: 0;
+
+		@media (--bp-md-down) {
+			&:not(:first-child) {
+				margin-top: 0.5rem;
+			}
+		}
+	}
+
+	.element-picker-list {
+		overflow-y: auto;
+		/* take remaining space inside .element-modal-col and be able to shrink */
+		flex: 1 1 auto;
+		min-height: 0;
+		background-color: var(--color-surface-subtle);
+	}
+
+	.element-picker-item {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		padding: 0.25rem 0.5rem;
+		border-bottom: 1px solid var(--color-border-subtle);
+		align-items: center;
+		cursor: pointer;
+		transition: background-color 0.15s ease;
+
+		--elementlist-depth: 0;
+		margin-left: calc(var(--elementlist-depth) * 1rem);
+
+		border-left: 3px solid transparent;
+
+		&.selected {
+			background-color: var(--color-selected-item-bg);
+			border-left-color: var(--color-selected-accent);
+		}
+
+		.element-name {
+			font-weight: 500;
+		}
+
+		.element-icon {
+			color: var(--color-selection-text);
+		}
+	}
+}

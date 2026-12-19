@@ -44,6 +44,7 @@ function makeModel(overrides: Partial<PresetReferenceButtonModel> = {}): PresetR
 		},
 		localVariables: [],
 		presetRef: { connectionId: 'conn1', moduleId: 'mod1', presetId: 'p1', variableValues: { channel: 1 } },
+		localVariableInputs: {},
 		...overrides,
 	}
 }
@@ -233,6 +234,34 @@ describe('ControlButtonPresetReference', () => {
 
 			expect(control.setTemplateVariableValue('channel', 5)).toBe(true)
 			expect(definitions.convertPresetToReferenceControlModel).toHaveBeenCalledWith('conn1', 'p1', { channel: 5 })
+		})
+
+		it('updates a variable the preset gives an input, though it was not templated', () => {
+			const localVariableInputs = {
+				level: { type: 'number', id: 'level', label: 'Level', default: 0, min: 0, max: 10 },
+			} as const
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(makeModel({ localVariableInputs }))
+			const control = createControl(makeModel({ localVariableInputs }))
+
+			expect(control.setTemplateVariableValue('level', 4)).toBe(true)
+			expect(definitions.convertPresetToReferenceControlModel).toHaveBeenCalledWith('conn1', 'p1', {
+				channel: 1,
+				level: 4,
+			})
+		})
+
+		it('follows the inputs of the refreshed preset', () => {
+			const localVariableInputs = {
+				level: { type: 'number', id: 'level', label: 'Level', default: 0, min: 0, max: 10 },
+			} as const
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(makeModel({ localVariableInputs }))
+			const control = createControl()
+			expect(control.toJSON().localVariableInputs).toEqual({})
+
+			definitions.emit('updatePresets', 'conn1')
+
+			expect(control.toJSON().localVariableInputs).toEqual(localVariableInputs)
+			expect(control.setTemplateVariableValue('level', 4)).toBe(true)
 		})
 	})
 

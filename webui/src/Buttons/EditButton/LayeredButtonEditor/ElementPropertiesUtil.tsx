@@ -44,7 +44,7 @@ export const FormPropertyField = observer(function FormPropertyField({
 	disableAutoExpression,
 	children,
 }: FormPropertyFieldProps) {
-	const { controlId, localVariablesStore, isPropertyOverridden } = useElementPropertiesContext()
+	const { controlId, localVariablesStore, isPropertyOverridden, isLocatedInGrid } = useElementPropertiesContext()
 	const updateOptionMutation = useMutationExt(trpc.controls.styles.updateOption.mutationOptions())
 	const elementId = elementProps.id
 
@@ -83,7 +83,7 @@ export const FormPropertyField = observer(function FormPropertyField({
 			fieldDefinition={fieldDefinition}
 			controlId={controlId}
 			allRawOptions={elementProps as unknown as ExpressionableOptionsObject}
-			isLocatedInGrid={true}
+			isLocatedInGrid={isLocatedInGrid}
 			disabled={false}
 		>
 			{children}

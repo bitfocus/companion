@@ -55,7 +55,9 @@ button, the editor instead shows:
 - **Connection** — which connection the button uses. You can switch this to another connection using the
   same module, for example to point a set of buttons at a second video switcher.
 - **Preset variables** — some presets are a template for a group of similar buttons, such as one button per
-  input of a switcher. The values which make each button different are shown here, and can be changed.
+  input of a switcher. The values which make each button different are shown here, and can be changed. A
+  preset can also offer other values to customise, and may give any of them a suitable field to edit them
+  with, such as a dropdown of the inputs or a checkbox.
 
 ![A linked preset button](images/linked-preset.png 'A linked preset button')
 
