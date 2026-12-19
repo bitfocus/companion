@@ -489,14 +489,14 @@ describe('ControlButtonPresetReference', () => {
 			variableValues: null,
 		}
 
-		function userValue(name: string, startup: number) {
+		function userValue(name: string, startup: number, persist = false) {
 			return {
 				type: EntityModelType.Feedback,
 				id: `lv-${name}`,
 				connectionId: 'internal',
 				definitionId: 'user_value',
 				variableName: name,
-				options: { startup_value: exprVal(startup), persist_value: exprVal(false) },
+				options: { startup_value: exprVal(startup), persist_value: exprVal(persist) },
 			} as any
 		}
 
@@ -553,6 +553,39 @@ describe('ControlButtonPresetReference', () => {
 			definitions.convertPresetToReferenceControlModel.mockReturnValue(
 				makeModel({ localVariables: [userValue('count', 3)], presetRef: customPresetRef, checksum: 'changed' })
 			)
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+
+			expect(countOf(control)).toBe(3)
+		})
+
+		/** A custom preset with a persisted `count`, as freshly built from the preset each time */
+		const persistedCountModel = (startup: number, checksum: string | undefined) =>
+			makeModel({ localVariables: [userValue('count', startup, true)], presetRef: customPresetRef, checksum })
+
+		it('keeps a persisted value when the custom preset is edited, though it overwrote the startup value', () => {
+			const control = createControl(persistedCountModel(0, undefined))
+			control.start(false)
+			setCount(control, 7)
+
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(persistedCountModel(0, 'changed'))
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+			expect(countOf(control)).toBe(7)
+
+			// And again, now that the startup value in the preset is known
+			setCount(control, 8)
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(persistedCountModel(0, 'changed again'))
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+			expect(countOf(control)).toBe(8)
+		})
+
+		it('takes the new startup value of a persisted local variable whose startup value changed', () => {
+			const control = createControl(persistedCountModel(0, undefined))
+			control.start(false)
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(persistedCountModel(0, 'changed'))
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+			setCount(control, 7)
+
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(persistedCountModel(3, 'changed again'))
 			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
 
 			expect(countOf(control)).toBe(3)

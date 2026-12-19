@@ -9,6 +9,11 @@ import {
 	type PresetReferenceButtonModel,
 } from '@companion-app/shared/Model/ButtonModel.js'
 import { getCustomPresetOfReference } from '@companion-app/shared/Model/CustomPresetModel.js'
+import {
+	EntityModelType,
+	isInternalUserValueFeedback as isUserValueModel,
+	type SomeEntityModel,
+} from '@companion-app/shared/Model/EntityModel.js'
 import type { PresetLocalVariableInputField } from '@companion-app/shared/Model/Options.js'
 import type { VariableValue, VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
@@ -101,6 +106,12 @@ export class ControlButtonPresetReference
 	 * values and re-subscribe. `null`/absent until resolved against a known preset.
 	 */
 	#lastPresetChecksum: string | null = null
+	/**
+	 * The startup value of each user value local variable in the preset it was last rebuilt from, by name. A persisted
+	 * value overwrites the startup value of the button's own variable, so this tells whether the preset changed it.
+	 * Not known until the first rebuild after a restart
+	 */
+	#presetStartupValues: ReadonlyMap<string, unknown> | null = null
 
 	get actionSets(): ControlStepsRuntimeManager {
 		return this.entities
@@ -217,6 +228,7 @@ export class ControlButtonPresetReference
 		this.options.notes = userNotes
 		this.entities.setupRotaryActionSets(!!this.options.rotaryActions, true)
 		const runtimeState = keepRuntimeState ? this.#captureRuntimeState() : null
+		this.#presetStartupValues = getUserValueStartupValues(updatedModel.localVariables)
 		// Load as a clone, to generate new entity ids. Subscribed below, once the step expression is updated
 		this.entities.loadStorage(updatedModel, true)
 		this.entities.stepExpressionUpdate(this.options)
@@ -235,11 +247,18 @@ export class ControlButtonPresetReference
 	 * of its user value local variables, by name, with the startup value they started from
 	 */
 	#captureRuntimeState(): PresetReferenceRuntimeState {
-		const userValues = new Map<string, { startupValue: unknown; value: JsonValue | undefined }>()
+		const userValues = new Map<string, PresetReferenceUserValueState>()
 		for (const entity of this.entities.getLocalVariableEntities()) {
 			const name = entity.rawLocalVariableName
 			if (!name || !isInternalUserValueFeedback(entity)) continue
-			userValues.set(name, { startupValue: entity.rawOptions['startup_value'], value: entity.getUserValue() })
+			userValues.set(name, {
+				presetStartupValue: this.#presetStartupValues?.has(name)
+					? { known: true, value: this.#presetStartupValues.get(name) }
+					: { known: false },
+				startupValue: entity.rawOptions['startup_value'],
+				persisted: !!entity.rawOptions['persist_value']?.value,
+				value: entity.getUserValue(),
+			})
 		}
 
 		return { stepId: this.entities.currentStepId, userValues }
@@ -254,7 +273,7 @@ export class ControlButtonPresetReference
 			const name = entity.rawLocalVariableName
 			const previous = name ? state.userValues.get(name) : undefined
 			if (!previous || !isInternalUserValueFeedback(entity)) continue
-			if (!isEqual(previous.startupValue, entity.rawOptions['startup_value'])) continue
+			if (hasStartupValueChanged(previous, entity.rawOptions['startup_value'])) continue
 
 			this.entities.entitySetVariableValue('local-variables', entity.id, previous.value)
 		}
@@ -471,5 +490,38 @@ export class ControlButtonPresetReference
 
 interface PresetReferenceRuntimeState {
 	stepId: string
-	userValues: Map<string, { startupValue: unknown; value: JsonValue | undefined }>
+	userValues: Map<string, PresetReferenceUserValueState>
+}
+
+interface PresetReferenceUserValueState {
+	/** Its startup value in the preset the button was last rebuilt from, if known */
+	presetStartupValue: { known: true; value: unknown } | { known: false }
+	/** The startup value of the button's own variable, which a persisted value overwrites */
+	startupValue: unknown
+	persisted: boolean
+	value: JsonValue | undefined
+}
+
+/** The startup value of each user value local variable of a model, by name */
+function getUserValueStartupValues(localVariables: SomeEntityModel[]): Map<string, unknown> {
+	const values = new Map<string, unknown>()
+	for (const entity of localVariables) {
+		if (entity.type !== EntityModelType.Feedback || !entity.variableName || !isUserValueModel(entity)) continue
+		values.set(entity.variableName, entity.options['startup_value'])
+	}
+	return values
+}
+
+/**
+ * Whether the preset changed the startup value of a user value local variable, so that it should take the new one
+ * rather than keep its value
+ * @param previous The variable before the rebuild
+ * @param newStartupValue Its startup value in the rebuilt preset
+ */
+function hasStartupValueChanged(previous: PresetReferenceUserValueState, newStartupValue: unknown): boolean {
+	if (previous.presetStartupValue.known) return !isEqual(previous.presetStartupValue.value, newStartupValue)
+	// A persisted value has overwritten the startup value, so it can't tell whether the preset changed it. Keeping the
+	// value is what a persisted value is for
+	if (previous.persisted) return false
+	return !isEqual(previous.startupValue, newStartupValue)
 }
