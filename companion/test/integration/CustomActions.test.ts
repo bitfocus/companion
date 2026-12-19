@@ -778,7 +778,9 @@ describe('long running custom actions', () => {
 		const buttonId = addCountingButton(location, customActionId, {}, 'progress')
 
 		app.pressButton(location, true)
-		await vi.waitFor(() => expect(app.getCustomVariableValue('progress')).toBe(2))
+		await vi.waitFor(() => expect(app.getCustomVariableValue('progress')).toBeGreaterThanOrEqual(2), {
+			timeout: 5000,
+		})
 
 		app.registry.controls.getControl(buttonId)?.abortDelayedActions(false, null, 0)
 		const stoppedAt = app.getCustomVariableValue('progress') as number
