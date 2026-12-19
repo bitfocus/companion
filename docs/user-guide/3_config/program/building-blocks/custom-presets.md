@@ -31,6 +31,8 @@ Inputs are the values that each button placed from the custom preset sets for it
 
 A placed button holds each input in a local variable of the same name, starting with the input's default, so the button's own actions can also change it. An **Expression** input is worked out on each button, and a **Static text** input is only a note in the editor.
 
+![Inputs of a custom preset](images/custom-presets/inputs.png)
+
 Renaming an input keeps the values that each linked button has set. A local variable of the custom preset with the same name as an input is replaced by the input on placed buttons.
 
 ### Starting from a button
@@ -65,6 +67,8 @@ Select it to see your custom presets, in their collections, and drag one onto th
 When you select a linked button, its editor shows which custom preset it comes from, with a link to edit that custom preset, and its inputs under **Preset variables**, where you set the values for this button. To change just this button, click **Edit** at the top of the editor. This unlinks it into a normal button, the same as for the preset of a connection.
 
 ![A button linked to a custom preset](images/custom-presets/linked-button.png)
+
+![Setting the inputs of a linked button](images/custom-presets/linked-inputs.png)
 
 ## How custom presets work
 

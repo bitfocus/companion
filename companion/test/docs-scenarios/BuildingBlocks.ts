@@ -25,6 +25,8 @@ import { addElement, addEntity, createButtonWithText, firstStepDown, prepareDocs
  *   while it is on. "Talkback" sets `talkback` while it is held, and is blue while it is on
  * - Button 1/3/0 is "Record" placed as a linked preset, 1/3/1 is "Talkback" placed as a linked preset, and 1/3/2 is a
  *   copy of "Record"
+ * - "Camera" is a custom preset in "Studio" with a `camera` input, which it selects, and is red while it is selected.
+ *   Button 1/3/3 is "Camera" placed as a linked preset, for camera 2
  *
  * The http api is enabled, for the screenshots to press buttons and set variables.
  */
@@ -216,19 +218,19 @@ async function seedCustomElements(app: TestApp): Promise<void> {
 	}
 }
 
-/** "Record" and "Talkback", in their collection, and the buttons placed from them */
+/** "Record", "Talkback" and "Camera", in their collection, and the buttons placed from them */
 async function seedCustomPresets(app: TestApp): Promise<void> {
 	app.createCustomVariable('recording', false)
 	app.createCustomVariable('talkback', false)
 
 	const collectionId = await app.trpc().controls.customPresets.collections.add({ collectionName: 'Studio' })
 
-	/** A custom preset in the collection, showing some text, which is a colour while a variable is true */
+	/** A custom preset in the collection, showing some text, which is a colour while an expression is true */
 	const createCustomPreset = async (
 		name: string,
 		description: string,
 		text: string,
-		variableName: string,
+		onExpression: string,
 		onColor: number
 	) => {
 		const controlId = await app.trpc().controls.customPresets.create({ name })
@@ -246,7 +248,7 @@ async function seedCustomPresets(app: TestApp): Promise<void> {
 		})
 
 		const feedbackId = app.addInternalFeedback(controlId, 'check_expression', {
-			expression: exprVal(`$(custom:${variableName})`),
+			expression: exprVal(onExpression),
 		})
 		await app.trpc().controls.entities.replaceStyleOverride({
 			controlId,
@@ -260,14 +262,26 @@ async function seedCustomPresets(app: TestApp): Promise<void> {
 		return { controlId, presetId: parsedId.customPresetId }
 	}
 
-	const record = await createCustomPreset('Record', 'Start or stop the recording', 'REC', 'recording', 0xcc0000)
+	const record = await createCustomPreset(
+		'Record',
+		'Start or stop the recording',
+		'REC',
+		'$(custom:recording)',
+		0xcc0000
+	)
 	app.addInternalAction(record.controlId, 'custom_variable_set_value', {
 		name: exprVal('recording'),
 		create: exprVal(false),
 		value: exprExpr('!$(custom:recording)'),
 	})
 
-	const talkback = await createCustomPreset('Talkback', 'Talk to the studio while held', 'TALK', 'talkback', 0x1f5fbf)
+	const talkback = await createCustomPreset(
+		'Talkback',
+		'Talk to the studio while held',
+		'TALK',
+		'$(custom:talkback)',
+		0x1f5fbf
+	)
 	app.addInternalAction(talkback.controlId, 'custom_variable_set_value', {
 		name: exprVal('talkback'),
 		create: exprVal(false),
@@ -286,6 +300,29 @@ async function seedCustomPresets(app: TestApp): Promise<void> {
 		'custom_variable_set_value',
 		{ name: exprVal('talkback'), create: exprVal(false), value: exprExpr('false') }
 	)
+
+	const camera = await createCustomPreset(
+		'Camera',
+		'Select a camera',
+		'',
+		'$(custom:selected_camera) == $(options:camera)',
+		0xcc0000
+	)
+	await app.trpc().controls.buildingBlockInputs.add({
+		controlId: camera.controlId,
+		field: { type: 'number', id: 'camera', label: 'Camera', default: 1, min: 1, max: 8 },
+	})
+	await app.trpc().controls.styles.updateOption({
+		controlId: camera.controlId,
+		elementId: 'text0',
+		key: 'text',
+		value: exprExpr('`CAM ${$(options:camera)}`'),
+	})
+	app.addInternalAction(camera.controlId, 'custom_variable_set_value', {
+		name: exprVal('selected_camera'),
+		create: exprVal(false),
+		value: exprExpr('$(options:camera)'),
+	})
 
 	const place = async (
 		customPreset: { controlId: CustomPresetControlId; presetId: string },
@@ -317,4 +354,10 @@ async function seedCustomPresets(app: TestApp): Promise<void> {
 	await place(record, { pageNumber: 1, row: 3, column: 0 }, 'reference')
 	await place(talkback, { pageNumber: 1, row: 3, column: 1 }, 'reference')
 	await place(record, { pageNumber: 1, row: 3, column: 2 }, 'copy')
+	await place(camera, { pageNumber: 1, row: 3, column: 3 }, 'reference')
+	await app.trpc().controls.setPresetReferenceVariable({
+		location: { pageNumber: 1, row: 3, column: 3 },
+		variableName: 'camera',
+		value: 2,
+	})
 }

@@ -39,6 +39,17 @@ test('custom presets', async ({ page }) => {
 	await shootEditPanel(page, `${IMAGES}/uses`)
 })
 
+test('the inputs of a custom preset', async ({ page }) => {
+	await gotoApp(page, '/custom-presets')
+	await page.locator('.primary-panel').getByText('Studio', { exact: true }).click()
+	await page.getByText('Camera', { exact: true }).click()
+	await panel(page)
+		.getByRole('tab', { name: /^Inputs/ })
+		.click()
+	await expect(panel(page).getByText('Use as $(options:camera)')).toBeVisible()
+	await shootEditPanel(page, `${IMAGES}/inputs`)
+})
+
 test('placing a custom preset', async ({ page }) => {
 	await gotoApp(page, '/buttons')
 	await page.getByRole('tab', { name: 'Presets' }).click()
@@ -65,6 +76,13 @@ test('a linked custom preset', async ({ page }) => {
 	await page.getByTitle('1/3/0', { exact: true }).click()
 	await expect(panel(page).getByText('Custom preset:')).toBeVisible()
 	await shootPanel(panel(page), `${IMAGES}/linked-button`, false)
+})
+
+test('the inputs of a linked custom preset', async ({ page }) => {
+	await gotoApp(page, '/buttons')
+	await page.getByTitle('1/3/3', { exact: true }).click()
+	await expect(panel(page).getByText('Preset variables')).toBeVisible()
+	await shootPanel(panel(page), `${IMAGES}/linked-inputs`, false)
 })
 
 test('saving a button as a custom preset', async ({ page }) => {
