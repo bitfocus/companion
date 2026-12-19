@@ -77,13 +77,17 @@ export class ControlCustomPreset
 					const stepExpression = { value: this.options.stepExpression, isExpression: true }
 					renamer.visitExpressionOrValue(stepExpression)
 					this.options.stepExpression = stepExpression.value
+					// An input's default can use the others, as each is a local variable of a placed button
+					renamer.visitInputFieldDefaults(this.buildingBlockInputs.fields)
 				},
 			},
-			// An input becomes a local variable of the same name on each placed button, so can't share a name with one
-			(id) =>
+			// An input becomes a local variable of the same name on each placed button, so can't share a name with one.
+			// Static text holds no value, so doesn't
+			(field) =>
+				field.type !== 'static-text' &&
 				this.entities.getLocalVariableEntities().some((entity) => {
 					const model = entity.asEntityModel(false)
-					return model.type === EntityModelType.Feedback && model.variableName === id
+					return model.type === EntityModelType.Feedback && model.variableName === field.id
 				}),
 			() => {
 				// It is previewed with the defaults of its inputs, which may have changed, as may its step expression
@@ -113,7 +117,13 @@ export class ControlCustomPreset
 		// Asked for while the button is being set up, before the inputs are
 
 		if (!this.buildingBlockInputs) return null
-		return buildCustomActionInputVariables(this.buildingBlockInputs.getDefaultValues())
+
+		// Static text holds no value, so isn't a variable (and doesn't stop a local variable having its name)
+		const defaults = this.buildingBlockInputs.getDefaultValues()
+		for (const field of this.buildingBlockInputs.fields) {
+			if (field.type === 'static-text') delete defaults[field.id]
+		}
+		return buildCustomActionInputVariables(defaults)
 	}
 
 	checkCollectionIdIsValid(validCollectionIds: ReadonlySet<string>): boolean {

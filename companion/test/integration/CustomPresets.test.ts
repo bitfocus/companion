@@ -297,6 +297,41 @@ describe('custom presets', () => {
 
 		// Once the name is free, the input can have it
 		expect(await inputs.update({ controlId, inputId: 'cam', field: cameraInput })).toBe(true)
+
+		// Static text holds no value, so is never a local variable, and can share a name with one
+		const noteInput = { type: 'static-text', id: 'other', label: 'Note', value: 'Just a note' } as const
+		expect(await inputs.add({ controlId, field: noteInput })).toBe(true)
+		const secondLocalVariableId = app.addLocalVariable(controlId, 'second', 'user_value', {
+			startup_value: exprVal(1),
+		})
+		const nameSecond = async (name: string) =>
+			app.trpc().controls.entities.setVariableName({
+				controlId,
+				entityLocation: 'local-variables',
+				entityId: secondLocalVariableId,
+				name,
+			})
+		expect(await nameSecond('other')).toBe(true)
+		expect(await nameSecond('camera')).toBe(false)
+	})
+
+	test('renaming an input follows it in the default of another input', async () => {
+		const { controlId } = await createCustomPreset('Defaults')
+		const inputs = app.trpc().controls.buildingBlockInputs
+		const cameraInput = { type: 'number', id: 'camera', label: 'Camera', default: 1, min: 1, max: 8 } as const
+		await inputs.add({ controlId, field: cameraInput })
+		await inputs.add({
+			controlId,
+			field: { type: 'expression', id: 'next', label: 'Next', default: '$(options:camera) + 1' },
+		})
+
+		await inputs.update({ controlId, inputId: 'camera', field: { ...cameraInput, id: 'channel' } })
+
+		const control = app.registry.controls.getControl(controlId)
+		if (!(control instanceof ControlCustomPreset)) throw new Error('Expected a custom preset')
+		expect(control.buildingBlockInputs.fields.find((field) => field.id === 'next')).toMatchObject({
+			default: '$(options:channel) + 1',
+		})
 	})
 
 	test('a linked custom preset keeps how it looks when the custom preset is deleted', async () => {

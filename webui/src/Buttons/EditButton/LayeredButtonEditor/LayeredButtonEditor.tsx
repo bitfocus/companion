@@ -57,9 +57,11 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 		styleStore.updateOverridesData(config.feedbacks || [])
 	}, [styleStore, config.feedbacks])
 
-	// Each input of a custom preset is a local variable of a placed button, so a local variable can't have its id
+	// Each input of a custom preset is a local variable of a placed button, so a local variable can't have its id.
+	// Static text holds no value, so isn't one
 	const reservedLocalVariableNames = useMemo(
-		() => (inputFields ? new Set(inputFields.map((field) => field.id)) : null),
+		() =>
+			inputFields ? new Set(inputFields.flatMap((field) => (field.type === 'static-text' ? [] : [field.id]))) : null,
 		[inputFields]
 	)
 	const localVariablesStore = useLocalVariablesStore(

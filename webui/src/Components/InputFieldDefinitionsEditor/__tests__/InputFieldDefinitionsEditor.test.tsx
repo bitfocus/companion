@@ -126,6 +126,25 @@ describe('InputFieldDefinitionsEditor', () => {
 		expect(service.updateField).not.toHaveBeenCalledWith('input', expect.objectContaining({ id: 'auto' }))
 	})
 
+	it('shows the id of a field as invalid when something else has it', async () => {
+		renderEditor(fields.slice(0, 1), new Set(['input']), makeService(), false)
+
+		await userEvent.click(screen.getByTitle('Show more options'))
+		expect(screen.getByLabelText('Id').getAttribute('aria-invalid')).toBe('true')
+	})
+
+	it('lets static text have an id which something else has, as it holds no value', async () => {
+		renderEditor(
+			[{ type: 'static-text', id: 'note', label: 'Note', value: 'Just a note' }],
+			new Set(['note']),
+			makeService(),
+			false
+		)
+
+		await userEvent.click(screen.getByTitle('Show more options'))
+		expect(screen.getByLabelText('Id').getAttribute('aria-invalid')).not.toBe('true')
+	})
+
 	it('hides the editing controls when readonly', () => {
 		renderEditor(fields, new Set(), makeService(), true)
 		expect(screen.queryByPlaceholderText('+ Add input')).toBeNull()
