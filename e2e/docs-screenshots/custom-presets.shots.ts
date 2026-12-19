@@ -58,7 +58,7 @@ test('placing a custom preset', async ({ page }) => {
 
 	await panel(page).getByText('Custom', { exact: true }).click()
 	await panel(page).getByRole('button', { name: 'Studio', exact: true }).click()
-	await expect(panel(page).getByRole('button', { name: 'Talkback' })).toBeVisible()
+	await expect(panel(page).getByTitle('Talkback', { exact: true })).toBeVisible()
 	await shootPanel(panel(page), `${IMAGES}/presets-custom`, false)
 })
 
