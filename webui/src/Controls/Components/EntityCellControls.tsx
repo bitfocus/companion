@@ -93,7 +93,7 @@ export const EntityRowHeader = observer(function EntityRowHeader({
 					isCollapsed={isPanelCollapsed}
 					readonly={readonly}
 				>
-					{entityDefinition?.hasLearn && !!service.performLearn && (
+					{!isPanelCollapsed && entityDefinition?.hasLearn && !!service.performLearn && (
 						<LearnButton
 							id={entity.id}
 							doLearn={service.performLearn}

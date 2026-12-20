@@ -12,6 +12,7 @@ type Props = ComponentProps<typeof EntityRowHeader>
 const mockStore = {
 	connections: { getInfo: () => undefined },
 	instanceStatuses: { getStatus: () => undefined },
+	activeLearns: new Set<string>(),
 } as unknown as RootAppStore
 
 function renderAction(
@@ -24,7 +25,14 @@ function renderAction(
 	render(
 		<RootAppStoreContext.Provider value={mockStore}>
 			<EntityRowHeader
-				service={{ performDuplicate: vi.fn(), performDelete: vi.fn(), setHeadline } as unknown as Props['service']}
+				service={
+					{
+						performDuplicate: vi.fn(),
+						performDelete: vi.fn(),
+						performLearn: vi.fn(),
+						setHeadline,
+					} as unknown as Props['service']
+				}
 				entityTypeLabel="action"
 				entity={{
 					type: entityType,
@@ -40,6 +48,7 @@ function renderAction(
 				}}
 				entityDefinition={
 					{
+						hasLearn: true,
 						options: [
 							{ id: 'location', label: 'Location', type: 'textinput' },
 							{ id: 'variable', label: 'Local variable', type: 'textinput' },
@@ -76,6 +85,18 @@ describe('Collapsed action header', () => {
 		renderAction(EntityModelType.Feedback, undefined)
 		expect(screen.queryByText('1/2/3')).not.toBeInTheDocument()
 		expect(screen.queryByText('gauge')).not.toBeInTheDocument()
+	})
+})
+
+describe('Learn button', () => {
+	it('is hidden while the row is collapsed, where the values it changes are out of sight', () => {
+		renderAction(EntityModelType.Action, undefined, true)
+		expect(screen.queryByRole('button', { name: 'Capture the current values from the device' })).not.toBeInTheDocument()
+	})
+
+	it('shows once the row is expanded', () => {
+		renderAction(EntityModelType.Action, undefined, false)
+		expect(screen.getByRole('button', { name: 'Capture the current values from the device' })).toBeInTheDocument()
 	})
 })
 
