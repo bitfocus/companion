@@ -1830,9 +1830,7 @@ describe('GraphicsLayeredButtonRenderer', () => {
 
 		test('marker - line at value, rounded caps with roundedEnds', async () => {
 			await expect(
-				await drawGauge(
-					makeGaugeElement({ value: 50, markerEnabled: true, markerValue: null, markerColor: 0xffffff })
-				)
+				await drawGauge(makeGaugeElement({ value: 50, markerEnabled: true, markerValue: null, markerColor: 0xffffff }))
 			).toMatchImageSnapshot()
 		})
 
