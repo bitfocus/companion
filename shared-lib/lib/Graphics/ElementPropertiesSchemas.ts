@@ -737,21 +737,22 @@ export const gaugeElementSchema: ElementSchemaSection[] = [
 		label: 'Marker',
 		fields: [
 			{
-				type: 'number',
-				id: 'markerValue',
-				label: 'Value',
-				tooltip: 'Value used to position the marker, independently of the fill.',
-				default: 0,
-				min: -1000000,
-				max: 1000000,
-				step: 1,
-			},
-			{
 				type: 'checkbox',
 				id: 'markerEnabled',
 				label: 'Show marker',
 				tooltip: 'Draw a marker line at the current value, across the full width of the fill.',
 				default: false,
+			},
+			{
+				type: 'number',
+				id: 'markerValue',
+				label: 'Value',
+				tooltip: 'Leave empty to follow the gauge value, or set a separate value for the marker.',
+				default: null,
+				allowNull: true,
+				min: -1000000,
+				max: 1000000,
+				step: 1,
 			},
 			{
 				type: 'colorpicker',

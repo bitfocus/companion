@@ -188,7 +188,7 @@ export function CreateElementOfType(type: SomeButtonGraphicsElement['type']): So
 					isExpression: false,
 				},
 				markerEnabled: { value: false, isExpression: false },
-				markerValue: { value: 0, isExpression: false },
+				markerValue: { value: null, isExpression: false },
 				markerColor: { value: 0xffffff, isExpression: false },
 				markerWidth: { value: 15, isExpression: false },
 				trackStyle: { value: 'transparent', isExpression: false },

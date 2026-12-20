@@ -952,7 +952,11 @@ export class GraphicsLayeredButtonRenderer {
 					const range = markerMax - markerMin
 					const toPosition = (value: number): number =>
 						range === 0 ? 0 : Math.max(0, Math.min(100, ((value - markerMin) / range) * 100))
-					const markerPos = toPosition(finite(element.markerValue, finite(element.value, 0)))
+					const markerValue =
+						element.markerValue === null
+							? finite(element.value, 0)
+							: finite(element.markerValue, finite(element.value, 0))
+					const markerPos = toPosition(markerValue)
 					const markerOrigin = toPosition(
 						element.origin === null ? markerMin : finite(element.origin, markerMin)
 					)
