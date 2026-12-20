@@ -237,7 +237,10 @@ export type ButtonGraphicsBounds = z.output<typeof ButtonGraphicsBoundsSchema>
 
 export const ButtonGraphicsBorderSchema = z.object({
 	borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
-	borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+	borderColor: ExpressionOrColorSchema.catch(() => ({
+		isExpression: false as const,
+		value: 'rgba(0, 0, 0, 1)' as const,
+	})),
 	borderPosition: ExpressionOrBorderPositionSchema.catch(() => ({
 		isExpression: false as const,
 		value: 'inside' as const,
@@ -281,8 +284,14 @@ const buttonGraphicsTextElementObjectSchema = z
 			value: 'normal' as const,
 		})),
 		styles: ExpressionOrTextStylesSchema.catch(() => ({ isExpression: false as const, value: [] })),
-		color: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 16777215 })),
-		outlineColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		color: ExpressionOrColorSchema.catch(() => ({
+			isExpression: false as const,
+			value: 'rgba(255, 255, 255, 1)' as const,
+		})),
+		outlineColor: ExpressionOrColorSchema.catch(() => ({
+			isExpression: false as const,
+			value: 'rgba(0, 0, 0, 1)' as const,
+		})),
 		halign: ExpressionOrHorizontalAlignmentSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'center' as const,
@@ -353,10 +362,13 @@ const buttonGraphicsBoxElementObjectSchema = z
 		width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
 		height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
 		rotation: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
-		color: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		color: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 'rgba(0, 0, 0, 1)' as const })),
 		cornerRadius: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 		borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
-		borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		borderColor: ExpressionOrColorSchema.catch(() => ({
+			isExpression: false as const,
+			value: 'rgba(0, 0, 0, 1)' as const,
+		})),
 		borderPosition: ExpressionOrBorderPositionSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'inside' as const,
@@ -383,7 +395,10 @@ const buttonGraphicsLineElementObjectSchema = z
 		toX: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
 		toY: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
 		borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 1 })),
-		borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		borderColor: ExpressionOrColorSchema.catch(() => ({
+			isExpression: false as const,
+			value: 'rgba(0, 0, 0, 1)' as const,
+		})),
 		borderPosition: createExpressionOrValueSchema(z.literal(['left', 'center', 'right'])).catch(() => ({
 			isExpression: false as const,
 			value: 'center' as const,
@@ -442,12 +457,15 @@ const buttonGraphicsCircleElementObjectSchema = z
 		y: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 		width: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
 		height: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 100 })),
-		color: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		color: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 'rgba(0, 0, 0, 1)' as const })),
 		startAngle: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
 		endAngle: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 360 })),
 		drawSlice: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
 		borderWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 0 })),
-		borderColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 0 })),
+		borderColor: ExpressionOrColorSchema.catch(() => ({
+			isExpression: false as const,
+			value: 'rgba(0, 0, 0, 1)' as const,
+		})),
 		borderPosition: ExpressionOrBorderPositionSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'inside' as const,
@@ -576,13 +594,16 @@ const buttonGraphicsGaugeElementObjectSchema = z
 		stops: createExpressionOrValueSchema(z.array(z.record(z.string(), JsonValueSchema))).catch(() => ({
 			isExpression: false as const,
 			value: [
-				{ value: 0, color: 65280, gradient: false },
-				{ value: 66, color: 16776960, gradient: false },
-				{ value: 85, color: 16711680, gradient: false },
+				{ value: 0, color: 'rgba(0, 255, 0, 1)', gradient: false },
+				{ value: 66, color: 'rgba(255, 255, 0, 1)', gradient: false },
+				{ value: 85, color: 'rgba(255, 0, 0, 1)', gradient: false },
 			],
 		})),
 		markerEnabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
-		markerColor: ExpressionOrColorSchema.catch(() => ({ isExpression: false as const, value: 16777215 })),
+		markerColor: ExpressionOrColorSchema.catch(() => ({
+			isExpression: false as const,
+			value: 'rgba(255, 255, 255, 1)' as const,
+		})),
 		markerWidth: ExpressionOrNumberSchema.catch(() => ({ isExpression: false as const, value: 15 })),
 		trackStyle: createExpressionOrValueSchema(z.literal(['transparent', 'dimmed'])).catch(() => ({
 			isExpression: false as const,

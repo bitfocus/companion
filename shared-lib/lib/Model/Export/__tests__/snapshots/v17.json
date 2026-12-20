@@ -1650,14 +1650,14 @@
 				"color": {
 					"default": {
 						"isExpression": false,
-						"value": 16777215
+						"value": "rgba(255, 255, 255, 1)"
 					},
 					"$ref": "#/$defs/ExpressionOrColor"
 				},
 				"outlineColor": {
 					"default": {
 						"isExpression": false,
-						"value": 0
+						"value": "rgba(0, 0, 0, 1)"
 					},
 					"$ref": "#/$defs/ExpressionOrColor"
 				},
@@ -2104,7 +2104,7 @@
 				"color": {
 					"default": {
 						"isExpression": false,
-						"value": 0
+						"value": "rgba(0, 0, 0, 1)"
 					},
 					"$ref": "#/$defs/ExpressionOrColor"
 				},
@@ -2125,7 +2125,7 @@
 				"borderColor": {
 					"default": {
 						"isExpression": false,
-						"value": 0
+						"value": "rgba(0, 0, 0, 1)"
 					},
 					"$ref": "#/$defs/ExpressionOrColor"
 				},
@@ -2272,7 +2272,7 @@
 				"borderColor": {
 					"default": {
 						"isExpression": false,
-						"value": 0
+						"value": "rgba(0, 0, 0, 1)"
 					},
 					"$ref": "#/$defs/ExpressionOrColor"
 				},
@@ -2517,7 +2517,7 @@
 				"color": {
 					"default": {
 						"isExpression": false,
-						"value": 0
+						"value": "rgba(0, 0, 0, 1)"
 					},
 					"$ref": "#/$defs/ExpressionOrColor"
 				},
@@ -2552,7 +2552,7 @@
 				"borderColor": {
 					"default": {
 						"isExpression": false,
-						"value": 0
+						"value": "rgba(0, 0, 0, 1)"
 					},
 					"$ref": "#/$defs/ExpressionOrColor"
 				},
@@ -3143,17 +3143,17 @@
 						"value": [
 							{
 								"value": 0,
-								"color": 65280,
+								"color": "rgba(0, 255, 0, 1)",
 								"gradient": false
 							},
 							{
 								"value": 66,
-								"color": 16776960,
+								"color": "rgba(255, 255, 0, 1)",
 								"gradient": false
 							},
 							{
 								"value": 85,
-								"color": 16711680,
+								"color": "rgba(255, 0, 0, 1)",
 								"gradient": false
 							}
 						]
@@ -3199,7 +3199,7 @@
 				"markerColor": {
 					"default": {
 						"isExpression": false,
-						"value": 16777215
+						"value": "rgba(255, 255, 255, 1)"
 					},
 					"$ref": "#/$defs/ExpressionOrColor"
 				},

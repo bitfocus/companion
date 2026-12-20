@@ -30,7 +30,7 @@ export function CreateElementOfType(type: SomeButtonGraphicsElement['type']): So
 				height: { value: 100, isExpression: false },
 				rotation: { value: 0, isExpression: false },
 				text: { value: '', isExpression: false },
-				color: { value: 0xffffff, isExpression: false },
+				color: { value: 'rgba(255, 255, 255, 1)', isExpression: false },
 				halign: { value: 'center', isExpression: false },
 				valign: { value: 'center', isExpression: false },
 				fontsize: { value: FONTSIZE_SHRINK_DEFAULT, isExpression: false },
@@ -38,7 +38,7 @@ export function CreateElementOfType(type: SomeButtonGraphicsElement['type']): So
 				font: { value: 'companion-sans', isExpression: false },
 				weight: { value: 'normal', isExpression: false },
 				styles: { value: [], isExpression: false },
-				outlineColor: { value: 0xff000000, isExpression: false },
+				outlineColor: { value: 'rgba(0, 0, 0, 0)', isExpression: false },
 			}
 		case 'image':
 			return {
@@ -73,10 +73,10 @@ export function CreateElementOfType(type: SomeButtonGraphicsElement['type']): So
 				width: { value: 100, isExpression: false },
 				height: { value: 100, isExpression: false },
 				rotation: { value: 0, isExpression: false },
-				color: { value: 0xff0000, isExpression: false },
+				color: { value: 'rgba(255, 0, 0, 1)', isExpression: false },
 				cornerRadius: { value: 0, isExpression: false },
 				borderWidth: { value: 0, isExpression: false },
-				borderColor: { value: 0, isExpression: false },
+				borderColor: { value: 'rgba(0, 0, 0, 1)', isExpression: false },
 				borderPosition: { value: 'inside', isExpression: false },
 			}
 		case 'group':
@@ -110,7 +110,7 @@ export function CreateElementOfType(type: SomeButtonGraphicsElement['type']): So
 				toX: { value: 100, isExpression: false },
 				toY: { value: 100, isExpression: false },
 				borderWidth: { value: 2, isExpression: false },
-				borderColor: { value: 0xffffff, isExpression: false },
+				borderColor: { value: 'rgba(255, 255, 255, 1)', isExpression: false },
 				borderPosition: { value: 'center', isExpression: false },
 			}
 		case 'circle':
@@ -126,12 +126,12 @@ export function CreateElementOfType(type: SomeButtonGraphicsElement['type']): So
 				y: { value: 0, isExpression: false },
 				width: { value: 100, isExpression: false },
 				height: { value: 100, isExpression: false },
-				color: { value: 0xff0000, isExpression: false },
+				color: { value: 'rgba(255, 0, 0, 1)', isExpression: false },
 				startAngle: { value: 0, isExpression: false },
 				endAngle: { value: 360, isExpression: false },
 				drawSlice: { value: false, isExpression: false },
 				borderWidth: { value: 2, isExpression: false },
-				borderColor: { value: 0xffffff, isExpression: false },
+				borderColor: { value: 'rgba(255, 255, 255, 1)', isExpression: false },
 				borderPosition: { value: 'center', isExpression: false },
 				borderOnlyArc: { value: false, isExpression: false },
 			}
@@ -169,26 +169,26 @@ export function CreateElementOfType(type: SomeButtonGraphicsElement['type']): So
 						{
 							_id: { value: nanoid(), isExpression: false },
 							value: { value: 0, isExpression: false },
-							color: { value: 0x00ff00, isExpression: false },
+							color: { value: 'rgba(0, 255, 0, 1)', isExpression: false },
 							gradient: { value: false, isExpression: false },
 						},
 						{
 							_id: { value: nanoid(), isExpression: false },
 							value: { value: 66, isExpression: false },
-							color: { value: 0xffff00, isExpression: false },
+							color: { value: 'rgba(255, 255, 0, 1)', isExpression: false },
 							gradient: { value: false, isExpression: false },
 						},
 						{
 							_id: { value: nanoid(), isExpression: false },
 							value: { value: 85, isExpression: false },
-							color: { value: 0xff0000, isExpression: false },
+							color: { value: 'rgba(255, 0, 0, 1)', isExpression: false },
 							gradient: { value: false, isExpression: false },
 						},
 					],
 					isExpression: false,
 				},
 				markerEnabled: { value: false, isExpression: false },
-				markerColor: { value: 0xffffff, isExpression: false },
+				markerColor: { value: 'rgba(255, 255, 255, 1)', isExpression: false },
 				markerWidth: { value: 15, isExpression: false },
 				trackStyle: { value: 'transparent', isExpression: false },
 				trackAmount: { value: 30, isExpression: false },

@@ -84,10 +84,10 @@ export class ControlButtonLayered
 			width: { value: 100, isExpression: false },
 			height: { value: 100, isExpression: false },
 			rotation: { value: 0, isExpression: false },
-			color: { value: 0x000000, isExpression: false },
+			color: { value: 'rgba(0, 0, 0, 1)', isExpression: false },
 			cornerRadius: { value: 0, isExpression: false },
 			borderWidth: { value: 0, isExpression: false },
-			borderColor: { value: 0, isExpression: false },
+			borderColor: { value: 'rgba(0, 0, 0, 1)', isExpression: false },
 			borderPosition: { value: 'inside', isExpression: false },
 		},
 		{
@@ -104,7 +104,7 @@ export class ControlButtonLayered
 			height: { value: 100, isExpression: false },
 			rotation: { value: 0, isExpression: false },
 			text: { value: '', isExpression: false },
-			color: { value: 0xffffff, isExpression: false },
+			color: { value: 'rgba(255, 255, 255, 1)', isExpression: false },
 			halign: { value: 'center', isExpression: false },
 			valign: { value: 'center', isExpression: false },
 			fontsize: { value: FONTSIZE_SHRINK_DEFAULT, isExpression: false },
@@ -112,7 +112,7 @@ export class ControlButtonLayered
 			font: { value: 'companion-sans', isExpression: false },
 			weight: { value: 'normal', isExpression: false },
 			styles: { value: [], isExpression: false },
-			outlineColor: { value: 0xff000000, isExpression: false },
+			outlineColor: { value: 'rgba(0, 0, 0, 0)', isExpression: false },
 		},
 	]
 
