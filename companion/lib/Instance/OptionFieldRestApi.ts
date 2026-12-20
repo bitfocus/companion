@@ -100,7 +100,7 @@ const ColorFieldSchema = z
 		valueFormat: z
 			.enum(['css', 'number'])
 			.describe(
-				'How the colour is stored: "css" is a CSS colour string, and "number" is 0xRRGGBB, or 0xAARRGGBB with transparency.'
+				'How the colour is stored: "css" is a CSS colour string, and "number" is 0xTTRRGGBB, where TT is the transparency: 0 (or left out) is opaque and 0xff is fully transparent. This is the inverse of the usual alpha byte.'
 			),
 		allowTransparency: z.boolean().describe('Whether the colour can be partly transparent.'),
 		presets: z.array(ColorPresetSchema).describe('Colours offered for quick picking.'),
