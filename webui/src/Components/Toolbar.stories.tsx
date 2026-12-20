@@ -23,15 +23,15 @@ const meta = {
 	},
 	render: (args) => (
 		<Toolbar.Root {...args}>
-			<Toolbar.Button title="Center horizontally" icon={faArrowsLeftRight} onClick={noop} />
-			<Toolbar.Button title="Center vertically" icon={faArrowsUpDown} onClick={noop} />
-			<Toolbar.Button title="Fill" icon={faExpand} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Center horizontally" icon={faArrowsLeftRight} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Center vertically" icon={faArrowsUpDown} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Fill" icon={faExpand} onClick={noop} />
 			<Toolbar.Separator />
-			<Toolbar.Button title="Link" icon={faLink} active onClick={noop} />
-			<Toolbar.Button title="Snap" icon={faMagnet} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Link" icon={faLink} active onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Snap" icon={faMagnet} onClick={noop} />
 			<Toolbar.Separator />
-			<Toolbar.Button title="Bring to front" icon={faLayerGroup} onClick={noop} />
-			<Toolbar.Button title="Send to back" icon={faObjectGroup} disabled onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Bring to front" icon={faLayerGroup} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Send to back" icon={faObjectGroup} disabled onClick={noop} />
 		</Toolbar.Root>
 	),
 } satisfies Meta<typeof Toolbar.Root>
@@ -55,13 +55,13 @@ export const Groups: Story = {
 	render: (args) => (
 		<Toolbar.Root {...args}>
 			<Toolbar.Group>
-				<Toolbar.Button title="Center horizontally" icon={faArrowsLeftRight} onClick={noop} />
-				<Toolbar.Button title="Center vertically" icon={faArrowsUpDown} onClick={noop} />
+				<Toolbar.Button onPreviewChange={null} title="Center horizontally" icon={faArrowsLeftRight} onClick={noop} />
+				<Toolbar.Button onPreviewChange={null} title="Center vertically" icon={faArrowsUpDown} onClick={noop} />
 			</Toolbar.Group>
 			<Toolbar.Separator />
 			<Toolbar.Group>
-				<Toolbar.Button title="Bring to front" icon={faLayerGroup} onClick={noop} />
-				<Toolbar.Button title="Send to back" icon={faObjectGroup} onClick={noop} />
+				<Toolbar.Button onPreviewChange={null} title="Bring to front" icon={faLayerGroup} onClick={noop} />
+				<Toolbar.Button onPreviewChange={null} title="Send to back" icon={faObjectGroup} onClick={noop} />
 			</Toolbar.Group>
 		</Toolbar.Root>
 	),
@@ -71,9 +71,9 @@ export const Groups: Story = {
 export const WithTail: Story = {
 	render: (args) => (
 		<Toolbar.Root {...args}>
-			<Toolbar.Button title="Run" icon={faPlay} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Run" icon={faPlay} onClick={noop} />
 			<Toolbar.Tail>
-				<Toolbar.Button title="Delete" icon={faTrash} tone="danger" onClick={noop} />
+				<Toolbar.Button onPreviewChange={null} title="Delete" icon={faTrash} tone="danger" onClick={noop} />
 			</Toolbar.Tail>
 		</Toolbar.Root>
 	),
@@ -84,13 +84,14 @@ export const DisabledWithReason: Story = {
 	render: (args) => (
 		<Toolbar.Root {...args}>
 			<Toolbar.Button
+				onPreviewChange={null}
 				title="Center horizontally"
 				icon={faArrowsLeftRight}
 				disabled
 				disabledReason="Select an element with plain bounds first"
 				onClick={noop}
 			/>
-			<Toolbar.Button title="Snap" icon={faMagnet} active onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Snap" icon={faMagnet} active onClick={noop} />
 		</Toolbar.Root>
 	),
 }

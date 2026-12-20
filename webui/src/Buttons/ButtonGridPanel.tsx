@@ -214,6 +214,7 @@ export const ButtonsGridPanel = observer(function ButtonsPage({
 				</Grid.Row>
 
 				<ButtonGridToolbar />
+				<GridHint />
 
 				<GridViewAsBanner
 					resolution={viewAs.resolution}
@@ -262,8 +263,6 @@ export const ButtonsGridPanel = observer(function ButtonsPage({
 						/>
 					))}
 			</div>
-
-			<GridHint />
 		</KeyReceiver>
 	)
 })

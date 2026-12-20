@@ -1,58 +1,15 @@
-import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
-import {
-	faArrowPointer,
-	faArrowsAlt,
-	faArrowsLeftRight,
-	faCopy,
-	faHandPointer,
-	faSquareCheck,
-	faTrash,
-	faUpDownLeftRight,
-	faXmark,
-} from '@fortawesome/free-solid-svg-icons'
-import { memo, useCallback } from 'react'
+import { faXmark } from '@fortawesome/free-solid-svg-icons'
+import { memo, useCallback, useEffect, useRef } from 'react'
 import { Toolbar } from '~/Components/Toolbar.js'
-import { PRIMARY_MODIFIER_LABEL } from '~/util/platform.js'
 import { useButtonGridView, useGridActiveToolId, useGridBackStep } from './ButtonGridViewContext.js'
+import { NAVIGATION_TOOLS, TRANSFER_TOOLS, type GridToolDefinition } from './GridToolDefinitions.js'
 import type { GridToolId } from './GridTools/index.js'
 
-interface ToolDefinition {
-	id: GridToolId
-	label: string
-	icon: IconDefinition
-	title: string
-	/** Set for a tool that does something irreversible or live, so it can shout about being active */
-	dangerous?: boolean
-}
-
 /**
- * Select and press decide what a plain tap does; the rest are the pick-then-place tools that used to
- * live in a bar underneath the grid.
+ * How long a tool's description outlives the pointer leaving it. Long enough to cross the gap to the next tool,
+ * whose arrival takes over, so sweeping along the bar doesn't flash back to the active tool in between.
  */
-const NAVIGATION_TOOLS: ToolDefinition[] = [
-	{
-		id: 'select',
-		label: 'Select',
-		icon: faArrowPointer,
-		title: `Select buttons. Shift-click selects a range, ${PRIMARY_MODIFIER_LABEL}-click adds or removes one, and ${PRIMARY_MODIFIER_LABEL}+Shift-click (or Enter) presses one for real.`,
-	},
-	{ id: 'multi-select', label: 'Multi', icon: faSquareCheck, title: 'Tap buttons to add or remove them' },
-	{ id: 'arrange', label: 'Arrange', icon: faUpDownLeftRight, title: 'Drag any button to move it' },
-	{
-		id: 'press',
-		label: 'Press',
-		icon: faHandPointer,
-		title: `Press buttons for real, running their actions. To press one without leaving another tool, ${PRIMARY_MODIFIER_LABEL}+Shift-click it or press Enter.`,
-		dangerous: true,
-	},
-]
-
-const TRANSFER_TOOLS: ToolDefinition[] = [
-	{ id: 'copy', label: 'Copy', icon: faCopy, title: 'Copy a button somewhere else' },
-	{ id: 'move', label: 'Move', icon: faArrowsAlt, title: 'Move a button somewhere else' },
-	{ id: 'swap', label: 'Swap', icon: faArrowsLeftRight, title: 'Swap two buttons' },
-	{ id: 'delete', label: 'Delete', icon: faTrash, title: 'Clear a button', dangerous: true },
-]
+const PREVIEW_CLEAR_DELAY_MS = 150
 
 export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.Element {
 	const { store, actions } = useButtonGridView()
@@ -69,22 +26,46 @@ export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.El
 		[store, actions]
 	)
 
+	const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+	const cancelClear = useCallback(() => {
+		if (clearTimer.current !== null) clearTimeout(clearTimer.current)
+		clearTimer.current = null
+	}, [])
+	useEffect(() => cancelClear, [cancelClear])
+
+	const previewTool = useCallback(
+		(id: GridToolId, previewing: boolean) => {
+			cancelClear()
+			if (previewing) {
+				store.setPreviewTool(id)
+			} else {
+				clearTimer.current = setTimeout(() => {
+					clearTimer.current = null
+					// Only clear our own preview: the pointer can leave one tool while keyboard focus rests on another
+					if (store.previewToolId === id) store.setPreviewTool(null)
+				}, PREVIEW_CLEAR_DELAY_MS)
+			}
+		},
+		[store, cancelClear]
+	)
+
 	const cancel = useCallback(() => store.goBack(actions), [store, actions])
 
-	const renderTool = (tool: ToolDefinition) => {
+	const renderTool = (tool: GridToolDefinition) => {
 		const active = tool.id === activeToolId
 
 		return (
 			<Toolbar.Button
 				key={tool.id}
 				icon={tool.icon}
-				title={tool.title}
-				// The toolbar carries no visible text of its own - the status says which tool is active
+				title={tool.description}
+				// The toolbar carries no visible text of its own - the hint under it says which tool is active
 				ariaLabel={tool.label}
 				active={active}
 				pressed={active}
 				tone={tool.dangerous ? 'danger' : undefined}
 				onClick={() => selectTool(tool.id)}
+				onPreviewChange={(previewing) => previewTool(tool.id, previewing)}
 			/>
 		)
 	}
@@ -98,7 +79,7 @@ export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.El
 				<Toolbar.Separator />
 				<Toolbar.Group>{TRANSFER_TOOLS.map(renderTool)}</Toolbar.Group>
 
-				{/* What the tool wants is said under the grid (GridHint), which has room for it */}
+				{/* What the tool wants is said under the toolbar (GridHint), which has room for it */}
 				<Toolbar.Tail>
 					<Toolbar.Button
 						icon={faXmark}
@@ -106,6 +87,7 @@ export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.El
 						ariaLabel="Cancel"
 						onClick={cancel}
 						disabled={!backStep}
+						onPreviewChange={null}
 					/>
 				</Toolbar.Tail>
 			</Toolbar.Root>

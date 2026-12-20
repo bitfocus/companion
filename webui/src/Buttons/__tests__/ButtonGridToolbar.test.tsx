@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { ButtonGridStore } from '../ButtonGridStore.js'
 import { ButtonGridToolbar } from '../ButtonGridToolbar.js'
@@ -57,10 +57,13 @@ describe('the grid toolbar', () => {
 		expect(screen.getByRole('button', { name: /Copy/ })).toHaveAttribute('aria-pressed', 'false')
 	})
 
-	it('says nothing at rest', () => {
+	it('describes the active tool at rest, rather than leaving an empty band', () => {
 		setup()
 
 		expect(screen.queryByText(/Press the button/)).not.toBeInTheDocument()
+		expect(screen.getByText('Click to edit a button, drag to select several')).toBeInTheDocument()
+		// The buttons already announce their own descriptions, so the live region stays quiet
+		expect(screen.getByRole('status')).toHaveTextContent('')
 		// Cancel keeps its place rather than appearing and disappearing, so the bar does not reflow
 		expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
 	})
@@ -215,7 +218,7 @@ describe('the grid toolbar', () => {
 		expect(store.clipboard).toBeNull()
 	})
 
-	it('warns of press mode under the grid, rather than in a banner that shoves the grid down', () => {
+	it('warns of press mode under the toolbar, rather than in a banner that shoves the grid down', () => {
 		setup()
 
 		fireEvent.click(screen.getByRole('button', { name: 'Press' }))
@@ -249,5 +252,96 @@ describe('the grid toolbar', () => {
 		expect(screen.getByText('Cut')).toBeInTheDocument()
 		expect(screen.queryByRole('button', { name: /Cut/ })).not.toBeInTheDocument()
 		expect(screen.getByText('Deselect')).toBeInTheDocument()
+	})
+})
+
+describe('the hint describing a tool before it is picked', () => {
+	// Leaving a tool clears its description after a moment, so the gap to the next tool doesn't flash
+	beforeEach(() => vi.useFakeTimers())
+	afterEach(() => vi.useRealTimers())
+
+	it('says what a hovered tool does, and goes back to the active one when the pointer leaves', () => {
+		setup()
+		const copy = screen.getByRole('button', { name: 'Copy' })
+
+		fireEvent.pointerEnter(copy)
+		// Named as well, since the buttons are icons and have no tooltip of their own
+		expect(document.querySelector('.grid-hint-tool')).toHaveTextContent('Copy Copy a button somewhere else')
+		expect(copy).not.toHaveAttribute('title')
+		expect(copy).toHaveAccessibleDescription('Copy a button somewhere else')
+		expect(screen.queryByText('Click to edit a button, drag to select several')).not.toBeInTheDocument()
+
+		fireEvent.pointerLeave(copy)
+		act(() => {
+			vi.runOnlyPendingTimers()
+		})
+		expect(screen.queryByText('Copy a button somewhere else')).not.toBeInTheDocument()
+		expect(screen.getByText('Click to edit a button, drag to select several')).toBeInTheDocument()
+	})
+
+	it('goes straight from one tool to the next, without the active tool in between', () => {
+		setup()
+		const copy = screen.getByRole('button', { name: 'Copy' })
+		const move = screen.getByRole('button', { name: 'Move' })
+
+		fireEvent.pointerEnter(copy)
+		fireEvent.pointerLeave(copy)
+		// In the gap between the two
+		expect(screen.getByText('Copy a button somewhere else')).toBeInTheDocument()
+
+		fireEvent.pointerEnter(move)
+		act(() => {
+			vi.runOnlyPendingTimers()
+		})
+		expect(screen.getByText('Move a button somewhere else')).toBeInTheDocument()
+		expect(screen.queryByText('Click to edit a button, drag to select several')).not.toBeInTheDocument()
+	})
+
+	it('follows keyboard focus as well as the pointer', () => {
+		setup()
+		const swap = screen.getByRole('button', { name: 'Swap' })
+
+		act(() => swap.focus())
+		expect(screen.getByText('Swap two buttons')).toBeInTheDocument()
+
+		act(() => swap.blur())
+		act(() => {
+			vi.runOnlyPendingTimers()
+		})
+		expect(screen.queryByText('Swap two buttons')).not.toBeInTheDocument()
+	})
+
+	it('gives way to the next step once the hovered tool is picked', () => {
+		setup()
+		const copy = screen.getByRole('button', { name: 'Copy' })
+
+		fireEvent.pointerEnter(copy)
+		fireEvent.click(copy)
+
+		expect(screen.getByText('Press the button you want to copy')).toBeVisible()
+		expect(screen.queryByText('Copy a button somewhere else')).not.toBeInTheDocument()
+	})
+
+	it('covers a live message while hovering, but keeps it in the live region', () => {
+		const { store } = setup()
+		act(() => store.setClipboard([at(1, 1)], 'copy'))
+
+		fireEvent.pointerEnter(screen.getByRole('button', { name: 'Move' }))
+
+		expect(screen.getByText('Move a button somewhere else')).toBeInTheDocument()
+		expect(screen.getByRole('status')).toHaveTextContent('1 button copied')
+		expect(screen.getByRole('status')).toHaveClass('sr-only')
+	})
+
+	it('leaves a preview set by another tool alone when the pointer leaves', () => {
+		const { store } = setup()
+
+		act(() => store.setPreviewTool('swap'))
+		fireEvent.pointerLeave(screen.getByRole('button', { name: 'Copy' }))
+		act(() => {
+			vi.runOnlyPendingTimers()
+		})
+
+		expect(store.previewToolId).toBe('swap')
 	})
 })

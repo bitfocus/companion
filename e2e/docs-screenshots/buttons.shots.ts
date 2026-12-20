@@ -34,7 +34,7 @@ test('grid toolbar', async ({ page }) => {
 		await toolbar.getByRole('button', { name: 'Copy', exact: true }).click()
 		const hint = page.locator('.grid-hint')
 		await expect(hint.getByRole('status')).toHaveText('Press the button you want to copy')
-		await shoot(page, toolbar, `${IMAGES}/grid-toolbar`)
+		await shoot(page, await unionClip(page, [toolbar, hint]), `${IMAGES}/grid-toolbar`)
 	})
 })
 

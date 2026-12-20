@@ -11,15 +11,18 @@ import { IS_APPLE_PLATFORM } from '~/util/platform.js'
 import type { GridClipboard } from './ButtonGridStore.js'
 import {
 	useButtonGridView,
+	useGridActiveToolId,
 	useGridBackStep,
 	useGridClipboard,
 	useGridFocus,
 	useGridHint,
 	useGridPressMode,
+	useGridPreviewToolId,
 	useGridSelectionCount,
 	useGridSelectionPageNumber,
 } from './ButtonGridViewContext.js'
-import type { GridBackStep, GridToolActions } from './GridTools/index.js'
+import { gridToolDefinition, type GridToolDefinition } from './GridToolDefinitions.js'
+import type { GridBackStep, GridToolActions, GridToolId } from './GridTools/index.js'
 
 interface GridHintMessage {
 	text: string
@@ -68,6 +71,23 @@ function gridHintMessage({
 	}
 
 	return null
+}
+
+/**
+ * The tool to describe in place of the message: one being hovered or focused in the toolbar, or else the active
+ * one when there is nothing more pressing to say, so the strip is never an empty band.
+ *
+ * A preview of the tool that is already active is ignored: clicking a tool leaves the pointer and focus on it,
+ * and its next step (eg "Press the button you want to copy") matters more than a description of it.
+ */
+function describedTool(
+	message: GridHintMessage | null,
+	activeToolId: GridToolId,
+	previewToolId: GridToolId | null
+): GridToolDefinition | null {
+	if (previewToolId !== null && previewToolId !== activeToolId) return gridToolDefinition(previewToolId) ?? null
+	if (message) return null
+	return gridToolDefinition(activeToolId) ?? null
 }
 
 interface GridShortcut {
@@ -123,8 +143,12 @@ function gridShortcuts(state: GridHintState, focus: ControlLocation | null, acti
 }
 
 /**
- * The grid's current instruction, in a strip under the grid: near where the eye already is, the full width
- * of the panel so it is said in full, and covering none of the buttons it is asking about.
+ * The grid's current instruction, in a strip under the toolbar: next to the tools whose instructions it
+ * gives, the full width of the panel so it is said in full, and covering none of the buttons it is asking
+ * about.
+ *
+ * With nothing to say, it describes the active tool instead, and while a tool is hovered or focused in the
+ * toolbar, that one (see describedTool).
  *
  * Beside it, the shortcuts that apply: the ones nothing else on screen does (paste) are buttons too.
  *
@@ -150,15 +174,29 @@ export const GridHint = memo(function GridHint(): React.JSX.Element {
 		backStep: useGridBackStep(),
 	}
 	const focus = useGridFocus()
+	const activeToolId = useGridActiveToolId()
+	const previewToolId = useGridPreviewToolId()
 
 	const message = gridHintMessage(state)
 	const shortcuts = gridShortcuts(state, focus, actions)
+	const tool = describedTool(message, activeToolId, previewToolId)
 
 	return (
-		<div className={classNames('grid-hint', { 'grid-hint-danger': message?.tone === 'danger' })}>
-			<div className="grid-hint-message" role="status" title={message?.text}>
-				{message?.tone === 'danger' && <FontAwesomeIcon icon={faHandPointer} />}
-				<span className="grid-hint-text">{message?.text}</span>
+		<div className={classNames('grid-hint', { 'grid-hint-danger': !tool && message?.tone === 'danger' })}>
+			<div className="grid-hint-message" title={tool ? `${tool.label}: ${tool.description}` : message?.text}>
+				{/* Stays the live region while a tool is described over it, so a screen reader still hears every
+				    change of state, and not tool descriptions its buttons have already read out */}
+				<span role="status" className={classNames('grid-hint-status', { 'sr-only': !!tool })}>
+					{message?.tone === 'danger' && <FontAwesomeIcon icon={faHandPointer} />}
+					<span className="grid-hint-text">{message?.text}</span>
+				</span>
+				{tool && (
+					<span className="grid-hint-tool" aria-hidden="true">
+						<span className="grid-hint-text">
+							<span className="grid-hint-tool-label">{tool.label}</span> {tool.description}
+						</span>
+					</span>
+				)}
 			</div>
 
 			{shortcuts.length > 0 && (

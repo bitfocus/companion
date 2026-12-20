@@ -40,6 +40,11 @@ interface ToolbarButtonProps {
 	disabled?: boolean
 	/** Explains the disabling, in a tooltip. A disabled button emits no hover events of its own. */
 	disabledReason?: string | null
+	/**
+	 * Told when the pointer or keyboard focus arrives on the button and leaves it, for a toolbar that describes its
+	 * buttons elsewhere. The title is then only given to assistive tech, as a native tooltip would repeat it.
+	 */
+	onPreviewChange: ((previewing: boolean) => void) | null
 }
 
 function ToolbarButton({
@@ -52,17 +57,23 @@ function ToolbarButton({
 	tone,
 	disabled,
 	disabledReason,
+	onPreviewChange,
 }: ToolbarButtonProps): React.JSX.Element {
 	const button = (
 		// eslint-disable-next-line react/forbid-elements -- Toolbar buttons have their own compact look
 		<button
 			type="button"
-			title={disabledReason ? undefined : title}
+			title={disabledReason || onPreviewChange ? undefined : title}
 			aria-label={ariaLabel ?? title}
+			aria-description={onPreviewChange && ariaLabel ? title : undefined}
 			aria-pressed={pressed ?? active}
 			className={classNames('toolbar-button', { active, [`toolbar-button-${tone}`]: tone })}
 			onClick={onClick}
 			disabled={disabled}
+			onPointerEnter={onPreviewChange ? () => onPreviewChange(true) : undefined}
+			onPointerLeave={onPreviewChange ? () => onPreviewChange(false) : undefined}
+			onFocus={onPreviewChange ? () => onPreviewChange(true) : undefined}
+			onBlur={onPreviewChange ? () => onPreviewChange(false) : undefined}
 		>
 			<FontAwesomeIcon icon={icon} size="sm" />
 		</button>

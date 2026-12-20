@@ -64,6 +64,9 @@ export class ButtonGridStore {
 
 	#clipboard: GridClipboard | null = null
 
+	/** The tool being hovered or focused in the toolbar, so the hint can say what it does before it is picked */
+	#previewToolId: GridToolId | null = null
+
 	#dragPreview: GridDragPreview | null = null
 
 	subscribe = (listener: () => void): (() => void) => {
@@ -96,6 +99,16 @@ export class ButtonGridStore {
 
 	get activeToolId(): GridToolId {
 		return this.#activeTool.id
+	}
+
+	get previewToolId(): GridToolId | null {
+		return this.#previewToolId
+	}
+
+	setPreviewTool(id: GridToolId | null): void {
+		if (this.#previewToolId === id) return
+		this.#previewToolId = id
+		this.#notify()
 	}
 
 	get pressMode(): boolean {

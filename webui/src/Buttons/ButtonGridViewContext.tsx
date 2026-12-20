@@ -120,6 +120,11 @@ export function useGridActiveToolId(): GridToolId {
 	return useGridStoreValue(selectActiveToolId)
 }
 
+const selectPreviewToolId = (store: ButtonGridStore) => store.previewToolId
+export function useGridPreviewToolId(): GridToolId | null {
+	return useGridStoreValue(selectPreviewToolId)
+}
+
 const selectSelectionCount = (store: ButtonGridStore) => store.selectionCount
 export function useGridSelectionCount(): number {
 	return useGridStoreValue(selectSelectionCount)
