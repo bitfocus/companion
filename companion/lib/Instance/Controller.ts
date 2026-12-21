@@ -45,6 +45,7 @@ import { ActionRecorder } from './ActionRecorder.js'
 import { InstanceConfigStore, type AddInstanceProps } from './ConfigStore.js'
 import { ConnectionsCollections } from './Connection/Collections.js'
 import { ConnectionConfigFieldsCache } from './Connection/ConfigFieldsCache.js'
+import { ConnectionConfigPanelSessions } from './Connection/ConfigPanelSessions.js'
 import { InstanceSharedUdpManager } from './Connection/SharedUdpManager.js'
 import { createConnectionsTrpcRouter } from './Connection/TrpcRouter.js'
 import { InstanceDefinitions } from './Definitions.js'
@@ -137,6 +138,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 	readonly actionRecorder: ActionRecorder
 	readonly modulesStore: ModuleStoreService
 	readonly connectionConfigFieldsCache: ConnectionConfigFieldsCache
+	readonly connectionConfigPanelSessions: ConnectionConfigPanelSessions
 	readonly userModulesManager: InstanceInstalledModulesManager
 
 	readonly connectionApiRouter = express.Router()
@@ -302,6 +304,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 			this.modules,
 			this.#configStore
 		)
+		this.connectionConfigPanelSessions = new ConnectionConfigPanelSessions(this.processManager)
 		this.modulesStore = new ModuleStoreService(appInfo, cache)
 		this.userModulesManager = new InstanceInstalledModulesManager(
 			appInfo,

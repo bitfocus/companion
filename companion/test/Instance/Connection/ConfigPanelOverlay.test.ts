@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import {
+	applyConfigPanelOverlay,
 	ConfigPanelSessionState,
 	sanitiseConfigPanelUpdate,
 } from '../../../lib/Instance/Connection/ConfigPanelOverlay.js'
@@ -120,5 +121,47 @@ describe('ConfigPanelSessionState', () => {
 		// Sent by the old session before it was stopped, but arrived after the new one started
 		expect(state.applyUpdate({ sessionId: oldId, choices: {}, text: { info: 'stale' } }).changed).toBe(false)
 		expect(state.overlay?.text.size).toBe(0)
+	})
+})
+
+describe('applyConfigPanelOverlay', () => {
+	test('returns the fields unchanged without a session', () => {
+		expect(applyConfigPanelOverlay(fields, null)).toBe(fields)
+	})
+
+	test('shows the provided choices as ready, and leaves the rest waiting', () => {
+		const result = applyConfigPanelOverlay(fields, {
+			choices: new Map([['device', [{ id: 'a', label: 'A' }]]]),
+			text: new Map(),
+		})
+
+		expect(result.find((f) => f.id === 'device')).toMatchObject({
+			choices: [{ id: 'a', label: 'A' }],
+			dynamicChoices: 'ready',
+		})
+		expect(result.find((f) => f.id === 'inputs')).toMatchObject({ choices: [], dynamicChoices: 'waiting' })
+	})
+
+	test('shows an empty list of choices as ready', () => {
+		const result = applyConfigPanelOverlay(fields, { choices: new Map([['inputs', []]]), text: new Map() })
+
+		expect(result.find((f) => f.id === 'inputs')).toMatchObject({ choices: [], dynamicChoices: 'ready' })
+	})
+
+	test('replaces the text of static-text fields, including with an empty string', () => {
+		const withText = applyConfigPanelOverlay(fields, { choices: new Map(), text: new Map([['info', 'Found 2']]) })
+		expect(withText.find((f) => f.id === 'info')).toMatchObject({ value: 'Found 2' })
+
+		const withEmpty = applyConfigPanelOverlay(withText, { choices: new Map(), text: new Map([['info', '']]) })
+		expect(withEmpty.find((f) => f.id === 'info')).toMatchObject({ value: '' })
+	})
+
+	test('does not change the choices of a static dropdown', () => {
+		const result = applyConfigPanelOverlay(fields, {
+			choices: new Map([['mode', [{ id: 'x', label: 'X' }]]]),
+			text: new Map(),
+		})
+
+		expect(result.find((f) => f.id === 'mode')).toBe(fields.find((f) => f.id === 'mode'))
 	})
 })

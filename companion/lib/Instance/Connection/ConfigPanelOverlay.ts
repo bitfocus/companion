@@ -114,3 +114,30 @@ export class ConfigPanelSessionState {
 		}
 	}
 }
+
+/**
+ * Show the content of a config panel session in the config fields: the choices of dynamic dropdowns, which are
+ * 'ready' once the session has provided them, and the text of static-text fields
+ */
+export function applyConfigPanelOverlay(
+	fields: SomeCompanionInputField[],
+	overlay: ConfigPanelOverlay | null
+): SomeCompanionInputField[] {
+	if (!overlay) return fields
+
+	return fields.map((field): SomeCompanionInputField => {
+		switch (field.type) {
+			case 'dropdown':
+			case 'multidropdown': {
+				const choices = field.dynamicChoices ? overlay.choices.get(field.id) : undefined
+				return choices ? { ...field, choices, dynamicChoices: 'ready' as const } : field
+			}
+			case 'static-text': {
+				const text = overlay.text.get(field.id)
+				return text !== undefined ? { ...field, value: text } : field
+			}
+			default:
+				return field
+		}
+	})
+}
