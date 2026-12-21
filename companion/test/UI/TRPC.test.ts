@@ -145,7 +145,14 @@ describe('mergeEventTriggers', () => {
 		expect(await first).toEqual({ done: false, value: [] })
 
 		const second = triggers.next()
+		let secondResolved = false
+		void second.then(() => {
+			secondResolved = true
+		})
 		a.emit('change', 'not-mine')
+		await new Promise((resolve) => setImmediate(resolve))
+		expect(secondResolved).toBe(false)
+
 		b.emit('other')
 		expect(await second).toEqual({ done: false, value: [] })
 
