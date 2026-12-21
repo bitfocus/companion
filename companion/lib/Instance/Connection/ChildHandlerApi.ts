@@ -77,7 +77,7 @@ export interface ConnectionChildHandlerApi extends ChildProcessHandlerBase {
 
 	/** Whether the module runs a config panel session while a config panel is open */
 	readonly hasConfigPanelHandler: boolean
-	/** Start the config panel session, if the module supports it and it is not already running */
+	/** Start the config panel session, if the module supports it and it is not already running. Safe to call repeatedly */
 	startConfigPanelSession(): void
 	/** Stop the config panel session, if it is running */
 	stopConfigPanelSession(): void

@@ -96,6 +96,11 @@ export class ConfigPanelSessionState {
 		return id
 	}
 
+	/** Forget the session if it is still the running one, as the module failed to start it */
+	abandon(sessionId: number): void {
+		if (this.#session?.id === sessionId) this.#session = null
+	}
+
 	/**
 	 * Apply an update from the module. It is dropped when it is for a session other than the running one.
 	 * @returns whether the content changed, and the fields the update could not be applied to

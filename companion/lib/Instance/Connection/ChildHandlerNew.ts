@@ -294,6 +294,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 		this.#ipcWrapper.sendWithCb('startConfigPanel', { sessionId }).catch((e) => {
 			this.logger.warn(`Error starting config panel session: ${stringifyError(e)}`)
+			// Forget it, so that the next panel to open tries again
+			this.#configPanel?.abandon(sessionId)
 		})
 	}
 

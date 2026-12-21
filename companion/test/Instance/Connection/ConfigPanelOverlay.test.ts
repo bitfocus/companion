@@ -87,6 +87,19 @@ describe('ConfigPanelSessionState', () => {
 		expect(state.start()).toBe(2)
 	})
 
+	test('forgets a session which failed to start, but not a newer one', () => {
+		const state = new ConfigPanelSessionState(fields)
+		const failedId = state.start()!
+
+		state.abandon(failedId)
+		expect(state.overlay).toBeNull()
+
+		const newId = state.start()!
+		state.abandon(failedId)
+		expect(state.overlay).not.toBeNull()
+		expect(state.stop()).toBe(newId)
+	})
+
 	test('collects the updates of the running session, replacing each field', () => {
 		const state = new ConfigPanelSessionState(fields)
 		const id = state.start()!

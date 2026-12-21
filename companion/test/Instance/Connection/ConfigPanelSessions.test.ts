@@ -28,7 +28,7 @@ function setup() {
 }
 
 describe('ConnectionConfigPanelSessions', () => {
-	test('starts the session when the first panel opens, and stops it when the last closes', () => {
+	test('starts the session when a panel opens, and stops it when the last closes', () => {
 		const { sessions, children } = setup()
 		const child = createChild()
 		children.set('conn1', child)
@@ -36,8 +36,11 @@ describe('ConnectionConfigPanelSessions', () => {
 		const panelA = new AbortController()
 		const panelB = new AbortController()
 		sessions.open('conn1', panelA.signal)
-		sessions.open('conn1', panelB.signal)
 		expect(child.startConfigPanelSession).toHaveBeenCalledTimes(1)
+
+		// Asked again, which the child ignores while one runs, so that a session which failed to start is retried
+		sessions.open('conn1', panelB.signal)
+		expect(child.startConfigPanelSession).toHaveBeenCalledTimes(2)
 
 		panelA.abort()
 		expect(child.stopConfigPanelSession).toHaveBeenCalledTimes(0)

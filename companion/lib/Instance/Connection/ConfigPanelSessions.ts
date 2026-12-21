@@ -39,7 +39,8 @@ export class ConnectionConfigPanelSessions {
 		}
 		panels.add(signal)
 
-		if (panels.size === 1) this.#processManager.getConnectionChild(connectionId)?.startConfigPanelSession()
+		// Asked for every panel, not just the first, so that a session which failed to start is retried
+		this.#processManager.getConnectionChild(connectionId)?.startConfigPanelSession()
 
 		signal.addEventListener('abort', () => this.#close(connectionId, signal), { once: true })
 	}
