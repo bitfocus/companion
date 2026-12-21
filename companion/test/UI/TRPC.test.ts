@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { computeIsLocalClient, throttleIterator, toIterable } from '../../lib/UI/TRPC.js'
+import { computeIsLocalClient, mergeEventTriggers, throttleIterator, toIterable } from '../../lib/UI/TRPC.js'
 
 describe('computeIsLocalClient', () => {
 	afterEach(() => {
@@ -122,5 +122,71 @@ describe('throttleIterator', () => {
 		abort.abort()
 		await expect(first).rejects.toThrow()
 		expect(ee.listenerCount('value')).toBe(0)
+	})
+})
+
+describe('mergeEventTriggers', () => {
+	function setup() {
+		const a = new EventEmitter<{ change: [id: string] }>()
+		const b = new EventEmitter<{ other: [] }>()
+		const abort = new AbortController()
+		const triggers = mergeEventTriggers(abort.signal, [
+			{ ee: a, key: 'change', filter: (id: string) => id === 'mine' },
+			{ ee: b, key: 'other' },
+		])
+		return { a, b, abort, triggers }
+	}
+
+	it('yields when any source fires, and skips events the filter rejects', async () => {
+		const { a, b, abort, triggers } = setup()
+
+		const first = triggers.next()
+		a.emit('change', 'mine')
+		expect(await first).toEqual({ done: false, value: [] })
+
+		const second = triggers.next()
+		a.emit('change', 'not-mine')
+		b.emit('other')
+		expect(await second).toEqual({ done: false, value: [] })
+
+		abort.abort()
+	})
+
+	it('collapses the triggers which arrive while the consumer is busy into one', async () => {
+		const { a, b, abort, triggers } = setup()
+
+		const first = triggers.next()
+		a.emit('change', 'mine')
+		await first
+
+		// The consumer is busy recomputing, while several events arrive
+		a.emit('change', 'mine')
+		b.emit('other')
+		a.emit('change', 'mine')
+
+		expect(await triggers.next()).toEqual({ done: false, value: [] })
+
+		// Nothing more is queued
+		const third = triggers.next()
+		let resolved = false
+		void third.then(() => {
+			resolved = true
+		})
+		await new Promise((resolve) => setImmediate(resolve))
+		expect(resolved).toBe(false)
+
+		abort.abort()
+		expect(await third).toEqual({ done: true, value: undefined })
+	})
+
+	it('ends and removes its listeners when the signal aborts', async () => {
+		const { a, b, abort, triggers } = setup()
+
+		const first = triggers.next()
+		abort.abort()
+
+		expect(await first).toEqual({ done: true, value: undefined })
+		expect(a.listenerCount('change')).toBe(0)
+		expect(b.listenerCount('other')).toBe(0)
 	})
 })
