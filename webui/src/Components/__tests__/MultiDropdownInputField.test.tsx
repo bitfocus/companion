@@ -118,6 +118,11 @@ describe('Rendering (static)', () => {
 		expect(container.querySelectorAll('.dropdown-field-pill')).toHaveLength(0)
 	})
 
+	it('shows an invalid pill for a selected empty id which is not a choice', () => {
+		const { container } = renderField({ initialValue: [''] })
+		expect(container.querySelector('.dropdown-field-pill')?.getAttribute('data-status')).toBe('invalid')
+	})
+
 	it('shows an invalid pill for an unknown value when allowCustom is false', () => {
 		const { container } = renderField({ initialValue: ['apple', 'unknown-id'] })
 		const pills = container.querySelectorAll('.dropdown-field-pill')

@@ -47,6 +47,8 @@ export function DropdownChoiceStatusIcon({
 }
 
 interface DropdownChoiceStatusBadgeProps {
+	/** For a field to reference the badge, eg with aria-describedby */
+	id?: string
 	status: DropdownChoiceStatus
 	/** Replaces the status' own text */
 	label?: string
@@ -55,6 +57,7 @@ interface DropdownChoiceStatusBadgeProps {
 
 /** Marks a selected value which is not one of the choices of a dropdown, and why */
 export function DropdownChoiceStatusBadge({
+	id,
 	status,
 	label,
 	className,
@@ -62,6 +65,7 @@ export function DropdownChoiceStatusBadge({
 	const info = getDropdownChoiceStatusInfo(status)
 	return (
 		<StatusBadge
+			id={id}
 			tone={info.tone}
 			title={info.title}
 			indicator={<StatusIndicator status={status} />}

@@ -22,6 +22,7 @@ export function StatusToneIcon({ tone }: { tone: StatusBadgeTone }): React.React
 }
 
 interface StatusBadgeProps {
+	id?: string
 	tone: StatusBadgeTone
 	/** Optional leading element (a spinner, a pulsing dot); used in place of the tone's icon. */
 	indicator?: React.ReactNode
@@ -31,9 +32,9 @@ interface StatusBadgeProps {
 	children: React.ReactNode
 }
 
-export function StatusBadge({ tone, indicator, title, className, children }: StatusBadgeProps): React.JSX.Element {
+export function StatusBadge({ id, tone, indicator, title, className, children }: StatusBadgeProps): React.JSX.Element {
 	return (
-		<span className={classNames('status-badge', className)} data-tone={tone} title={title}>
+		<span id={id} className={classNames('status-badge', className)} data-tone={tone} title={title}>
 			{indicator ?? <StatusToneIcon tone={tone} />}
 			<span className="status-badge-label">{children}</span>
 		</span>

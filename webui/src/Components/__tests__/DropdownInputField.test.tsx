@@ -117,6 +117,19 @@ describe('Rendering (static)', () => {
 		expect(screen.queryByText('Invalid')).toBeNull()
 	})
 
+	it('keeps the invalid badge hidden while the search typed matches the value', async () => {
+		const { input, user } = renderField({ initialValue: 'unknown-id' as DropdownChoiceId })
+		await user.clear(input)
+		await user.type(input, 'unknown-id')
+		expect(screen.queryByText('Invalid')).toBeNull()
+		expect(input).not.toHaveAttribute('aria-describedby')
+	})
+
+	it('describes the input with the badge', () => {
+		const { input } = renderField({ initialValue: 'unknown-id' as DropdownChoiceId })
+		expect(input).toHaveAccessibleDescription('Invalid')
+	})
+
 	it('shows the raw value when allowCustom is true and value is not in choices', () => {
 		const { input } = renderField({ initialValue: 'my-custom' as DropdownChoiceId, allowCustom: true })
 		expect(input).toHaveValue('my-custom')

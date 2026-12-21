@@ -4,7 +4,7 @@ import classNames from 'classnames'
 import { ChevronDownIcon } from 'lucide-react'
 import { observable, runInAction } from 'mobx'
 import { observer } from 'mobx-react-lite'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
 import { getDynamicChoicesStatus, type DropdownChoicesOrGroups, type DynamicChoicesState } from './DropdownChoices.js'
 import { DropdownChoiceStatusBadge } from './DropdownChoiceStatusBadge.js'
@@ -65,6 +65,8 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 
 	// Input value for fuzzy filtering
 	const [inputValue, setInputValue] = useState('')
+	// Whether the input holds a search the user typed, rather than the value's label
+	const [isSearching, setIsSearching] = useState(false)
 
 	// In editing mode the Combobox.Input is controlled so the user can edit the raw value.
 	// undefined = not in editing mode (input is uncontrolled / driven by the Combobox).
@@ -114,6 +116,7 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 				// An id the combobox gives is from the choices, so is a TId
 				setValue(newId as TId)
 				setInputValue('')
+				setIsSearching(false)
 
 				// Shift focus to the trigger
 				triggerRef.current?.focus()
@@ -124,6 +127,7 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 
 	const onInputValueChange = useCallback(
 		(v: string, eventDetails: Combobox.Root.ChangeEventDetails) => {
+			setIsSearching(eventDetails.reason === 'input-change')
 			// In editing mode, only update the filter state when the user is actually typing.
 			// base-ui fires this with reason 'none' or 'item-press' on popup close/open and
 			// item selection, passing the itemToStringLabel result (the display label). Storing
@@ -170,6 +174,7 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 		} else if (!isEditingMode && allowCustom) {
 			setInputValue('')
 		}
+		setIsSearching(false)
 		onBlur?.()
 	}, [isEditingMode, allowCustom, localDisplay, controlledInput, setValue, onBlur])
 
@@ -199,7 +204,8 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 	const isInvalid = !isKnownValue || checkValid?.(localDisplayValue as TId) === false
 
 	// Hidden while typing a search, as it describes the value rather than the search
-	const shownStatus = inputValue === '' || inputValue === currentItem.label ? currentItem.status : undefined
+	const shownStatus = isSearching ? undefined : currentItem.status
+	const statusId = useId()
 
 	return (
 		<div className={classNames('dropdown-field', { 'dropdown-field-invalid': isInvalid }, className)} title={tooltip}>
@@ -233,10 +239,13 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 						name={htmlName}
 						placeholder={inputPlaceholder}
 						aria-invalid={isInvalid}
+						aria-describedby={shownStatus ? statusId : undefined}
 						onFocus={onInputFocus}
 						onBlur={onInputBlur}
 					/>
-					{shownStatus && <DropdownChoiceStatusBadge status={shownStatus} className="dropdown-field-status-badge" />}
+					{shownStatus && (
+						<DropdownChoiceStatusBadge id={statusId} status={shownStatus} className="dropdown-field-status-badge" />
+					)}
 					<Combobox.Trigger className="dropdown-field-trigger" ref={triggerRef}>
 						<ChevronDownIcon className="dropdown-field-icon" />
 					</Combobox.Trigger>

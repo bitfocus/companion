@@ -51,7 +51,7 @@ export function resolveUnknownChoice(
 	dynamicChoices: DynamicChoicesState | undefined
 ): DropdownChoiceWithMeta {
 	const label = String(id)
-	if (allowCustom || id === '' || id === undefined || id === null) return { id, label }
+	if (allowCustom) return { id, label }
 	return { id, label, status: getUnknownChoiceStatus(dynamicChoices) }
 }
 

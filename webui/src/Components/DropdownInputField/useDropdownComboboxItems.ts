@@ -38,6 +38,9 @@ export function useDropdownComboboxItems({
 	const currentItem = useComputed((): FuzzyChoice => {
 		const entry = flatItems.find((o) => o.id == localDisplayValue) // Intentionally loose for compatibility
 		if (entry) return entry
+		// An empty value is no selection, rather than an unknown one
+		if (localDisplayValue === '' || localDisplayValue === undefined || localDisplayValue === null)
+			return { id: localDisplayValue, label: '', fuzzy: fuzzyPrepare('') }
 		const choice = resolveUnknownChoice(localDisplayValue, allowCustom, dynamicChoices)
 		return { ...choice, fuzzy: fuzzyPrepare(choice.label) }
 	}, [localDisplayValue, flatItems, allowCustom, dynamicChoices])
