@@ -121,6 +121,16 @@ describe('buildBonjourDeviceChoices', () => {
 			expect(result.choices).toHaveLength(2)
 		})
 
+		it('selects the saved service at an address from a later query with the same identity', () => {
+			const ipv4 = makeService('Studio._oca._tcp.local', { queryIndex: 0 })
+			const ipv6 = makeService('Studio._oca._tcp.local', { queryIndex: 1, addresses: ['fe80::1'] })
+			const result = buildBonjourDeviceChoices([ipv4, ipv6], toValue(ipv6), serviceOptions())
+
+			expect(result.selectedId).toBe('service:Studio._oca._tcp.local')
+			expect(result.choices).toHaveLength(2)
+			expect(result.values.get('service:Studio._oca._tcp.local')).toEqual(toValue(ipv4))
+		})
+
 		it('shows the saved service as unavailable when it is not discovered, or is at another address', () => {
 			const saved = toValue(udp)
 			for (const services of [[tcp], [{ ...udp, addresses: ['10.0.0.9'] }]]) {

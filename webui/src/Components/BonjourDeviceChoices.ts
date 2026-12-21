@@ -115,11 +115,12 @@ function buildServiceChoices(
 
 		// Prefixed, so an empty identity doesn't collide with Manual
 		const id = `service:${getIdentity(service)}`
+		// Before the dedupe, so the saved value can match an address from a later query
+		choiceServices.push({ id, service, addresses: svc.addresses })
 		if (result.values.has(id)) continue
 
 		result.choices.push({ id, label: getLabel(service) })
 		result.values.set(id, service)
-		choiceServices.push({ id, service, addresses: svc.addresses })
 	}
 
 	if (value && typeof value === 'object' && !Array.isArray(value)) {
