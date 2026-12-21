@@ -70,6 +70,9 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 	readonly connectionId: string
 
+	/** The key to store the module's static config fields under, or null when they must not be stored */
+	readonly #configFieldsCacheKey: string | null
+
 	#hasHttpHandler = false
 
 	hasRecordActionsHandler: boolean = false
@@ -99,6 +102,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		dataChannel: DataChannelServer,
 		connectionId: string,
 		apiVersion0: string,
+		configFieldsCacheKey: string | null,
 		onRegister: (verificationToken: string) => Promise<void>
 	) {
 		this.logger = LogController.createLogger(`Instance/Connection/${connectionId}`)
@@ -109,6 +113,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.#deps = deps
 
 		this.connectionId = connectionId
+		this.#configFieldsCacheKey = configFieldsCacheKey
 		this.#label = connectionId // Give a default label until init is called
 
 		const funcs: IpcEventHandlers<ModuleToHostEventsNew> = {
@@ -234,6 +239,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.hasRecordActionsHandler = !!msg.hasRecordActionsHandler
 		this.usesNewConfigLayout = !msg.disableNewConfigLayout
 		this.#staticConfigFields = msg.configFields ?? null
+		if (this.#configFieldsCacheKey)
+			this.#deps.configFieldsCache.update(this.#configFieldsCacheKey, this.#staticConfigFields)
 		this.#configPanel =
 			msg.configFields && msg.hasConfigPanelHandler ? new ConfigPanelSessionState(msg.configFields) : null
 		config.lastUpgradeIndex = msg.newUpgradeIndex

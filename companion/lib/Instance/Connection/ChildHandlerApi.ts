@@ -16,6 +16,7 @@ import type { ActionRecorder } from '../ActionRecorder.js'
 import type { InstanceDefinitions } from '../Definitions.js'
 import type { ChildProcessHandlerBase } from '../ProcessManager.js'
 import type { InstanceStatus } from '../Status.js'
+import type { ConnectionConfigFieldsCache } from './ConfigFieldsCache.js'
 import type { ConfigPanelOverlay } from './ConfigPanelOverlay.js'
 import type { InstanceSharedUdpManager } from './SharedUdpManager.js'
 
@@ -51,6 +52,8 @@ export interface ConnectionChildHandlerDependencies {
 	readonly trackVariableValuesReceived: (connectionId: string, count: number) => void
 	/** Record an IPC message (and its serialized payload byte size) exchanged with the module child (for metrics) */
 	readonly trackIpcMessage: (instanceId: string, direction: 'sent' | 'received', bytes: number) => void
+	/** The static config fields of each module version */
+	readonly configFieldsCache: ConnectionConfigFieldsCache
 	/** The content of the connection's config panel session has changed */
 	readonly configPanelUpdated: (connectionId: string) => void
 }

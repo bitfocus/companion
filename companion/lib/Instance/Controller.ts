@@ -44,6 +44,7 @@ import type { VariablesController } from '../Variables/Controller.js'
 import { ActionRecorder } from './ActionRecorder.js'
 import { InstanceConfigStore, type AddInstanceProps } from './ConfigStore.js'
 import { ConnectionsCollections } from './Connection/Collections.js'
+import { ConnectionConfigFieldsCache } from './Connection/ConfigFieldsCache.js'
 import { InstanceSharedUdpManager } from './Connection/SharedUdpManager.js'
 import { createConnectionsTrpcRouter } from './Connection/TrpcRouter.js'
 import { InstanceDefinitions } from './Definitions.js'
@@ -135,6 +136,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 	readonly sharedUdpManager: InstanceSharedUdpManager
 	readonly actionRecorder: ActionRecorder
 	readonly modulesStore: ModuleStoreService
+	readonly connectionConfigFieldsCache: ConnectionConfigFieldsCache
 	readonly userModulesManager: InstanceInstalledModulesManager
 
 	readonly connectionApiRouter = express.Router()
@@ -221,6 +223,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		})
 
 		this.sharedUdpManager = new InstanceSharedUdpManager()
+		this.connectionConfigFieldsCache = new ConnectionConfigFieldsCache(cache)
 		this.definitions = new InstanceDefinitions(this.#configStore)
 		this.status = new InstanceStatus()
 		this.actionRecorder = new ActionRecorder(this, controlsStore)
@@ -271,6 +274,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 						counter.ipcBytesReceived += bytes
 					}
 				},
+				configFieldsCache: this.connectionConfigFieldsCache,
 				configPanelUpdated: (connectionId) => {
 					this.emit('connection_config_panel_updated', connectionId)
 				},
