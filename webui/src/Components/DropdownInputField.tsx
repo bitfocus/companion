@@ -6,7 +6,12 @@ import { observable, runInAction } from 'mobx'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
-import { type DropdownChoicesOrGroups } from './DropdownChoices.js'
+import {
+	getDynamicChoicesStatus,
+	getUnknownChoiceLabel,
+	type DropdownChoicesOrGroups,
+	type DynamicChoicesState,
+} from './DropdownChoices.js'
 import { DropdownInputPopup } from './DropdownInputField/Popup.js'
 import { useComboboxCollection } from './DropdownInputField/useComboboxCollection.js'
 import { useDropdownComboboxItems } from './DropdownInputField/useDropdownComboboxItems.js'
@@ -29,6 +34,11 @@ interface DropdownInputFieldProps<TId extends DropdownChoiceId> {
 	onBlur?: () => void
 	checkValid?: (value: TId) => boolean | undefined
 	searchLabelsOnly?: boolean
+	/**
+	 * The choices come from a running session rather than being fixed. A value which isn't among them is shown as not
+	 * found rather than invalid, and while 'waiting' the empty list says it is searching
+	 */
+	dynamicChoices?: DynamicChoicesState
 }
 
 function DropdownInputFieldInner<TId extends DropdownChoiceId>({
@@ -45,6 +55,7 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 	onBlur,
 	checkValid,
 	searchLabelsOnly = true,
+	dynamicChoices,
 }: DropdownInputFieldProps<TId>): React.JSX.Element {
 	const { allItems, flatItems } = useFuzzyChoices(choices, searchLabelsOnly)
 
@@ -82,7 +93,8 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 	const localDisplayValue = localDisplay.get()
 	const controlledInputValue = controlledInput.get()
 
-	const isKnownValue = !!allowCustom || flatItems.length === 0 || flatItems.some((o) => o.id == localDisplayValue)
+	const isKnownValue =
+		!!allowCustom || !!dynamicChoices || flatItems.length === 0 || flatItems.some((o) => o.id == localDisplayValue)
 
 	const { effectiveItems, filteredItems } = useDropdownComboboxItems({
 		allItems,
@@ -93,6 +105,7 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 		allowCustom,
 		isValidCustom,
 		isEditingMode,
+		dynamicChoices,
 	})
 
 	const onValueChange = useCallback(
@@ -184,10 +197,10 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 			const item = flatItems.find((o) => o.id == id)
 			if (item) return item.label
 			const strId = String(id)
-			if (!allowCustom && strId) return `?? (${strId})`
+			if (!allowCustom && strId) return getUnknownChoiceLabel(id, dynamicChoices)
 			return strId
 		},
-		[disableEditingCustom, allowCustom, flatItems]
+		[disableEditingCustom, allowCustom, flatItems, dynamicChoices]
 	)
 
 	const isInvalid = !isKnownValue || checkValid?.(localDisplayValue as TId) === false
@@ -234,6 +247,7 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 
 				<DropdownInputPopup
 					noOptionsMessage={allowCustom ? 'Begin typing to use a custom value' : undefined}
+					statusMessage={getDynamicChoicesStatus(dynamicChoices)}
 					showIndicator={!!allowCustom}
 					virtualized={!hasGroups}
 				/>

@@ -1,6 +1,7 @@
 import { prepare as fuzzyPrepare } from 'fuzzysort'
 import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
 import { useComputed } from '~/Resources/util.js'
+import { getUnknownChoiceLabel, type DynamicChoicesState } from '../DropdownChoices.js'
 import { filterFuzzyItems, prependFuzzyChoices, type FuzzyChoice, type FuzzyItems } from './useFuzzyChoices.js'
 
 interface UseDropdownComboboxItemsParams {
@@ -12,6 +13,7 @@ interface UseDropdownComboboxItemsParams {
 	allowCustom: boolean | undefined
 	isValidCustom: (input: string) => boolean
 	isEditingMode: boolean
+	dynamicChoices: DynamicChoicesState | undefined
 }
 
 interface UseDropdownComboboxItemsResult {
@@ -30,6 +32,7 @@ export function useDropdownComboboxItems({
 	allowCustom,
 	isValidCustom,
 	isEditingMode,
+	dynamicChoices,
 }: UseDropdownComboboxItemsParams): UseDropdownComboboxItemsResult {
 	// Resolve the current value to a display item
 	const currentItem = useComputed((): FuzzyChoice => {
@@ -39,9 +42,9 @@ export function useDropdownComboboxItems({
 		if (allowCustom) return { id: localDisplayValue, label: strValue, fuzzy: fuzzyPrepare(strValue) }
 		if (localDisplayValue === '' || localDisplayValue === undefined || localDisplayValue === null)
 			return { id: localDisplayValue, label: '', fuzzy: fuzzyPrepare('') }
-		const unknownLabel = `?? (${strValue})`
+		const unknownLabel = getUnknownChoiceLabel(localDisplayValue, dynamicChoices)
 		return { id: localDisplayValue, label: unknownLabel, fuzzy: fuzzyPrepare(unknownLabel) }
-	}, [localDisplayValue, flatItems, allowCustom])
+	}, [localDisplayValue, flatItems, allowCustom, dynamicChoices])
 
 	// Synthetic "Use X" item — appears when the user has typed a value that passes regex
 	// and doesn't exactly match any existing option.

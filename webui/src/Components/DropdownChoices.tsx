@@ -1,5 +1,6 @@
 import type { Writable } from 'type-fest'
 import type { DropdownChoice, DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import { useComputed } from '~/Resources/util'
 
 export interface GroupBase<Option> {
@@ -17,6 +18,33 @@ export type DropdownChoicesOrGroups<TId extends DropdownChoiceId = DropdownChoic
 	| DropdownChoiceGroup<TId>[]
 	| Array<DropdownChoice<TId> | DropdownChoiceGroup<TId>>
 	| Record<string, DropdownChoice<TId>>
+
+/**
+ * The state of choices which come from a running session rather than the definition: 'waiting' until the session
+ * has provided them, then 'ready'
+ */
+export type DynamicChoicesState = 'waiting' | 'ready'
+
+/** The label of a value which is not one of the choices, when custom values are not allowed */
+export function getUnknownChoiceLabel(id: DropdownChoiceId, dynamicChoices: DynamicChoicesState | undefined): string {
+	switch (dynamicChoices) {
+		case undefined:
+			return `?? (${id})`
+		case 'waiting':
+			// It may be found yet
+			return String(id)
+		case 'ready':
+			return `${id} (not found)`
+		default:
+			assertNever(dynamicChoices)
+			return String(id)
+	}
+}
+
+/** The status shown above the choices while dynamic choices are still being searched for */
+export function getDynamicChoicesStatus(dynamicChoices: DynamicChoicesState | undefined): string | undefined {
+	return dynamicChoices === 'waiting' ? 'Searching…' : undefined
+}
 
 export interface DropdownChoiceInt {
 	value: DropdownChoiceId
