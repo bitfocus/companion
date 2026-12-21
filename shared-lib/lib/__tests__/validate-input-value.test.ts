@@ -826,6 +826,11 @@ describe('validateInputValue', () => {
 					validity: true,
 				})
 			})
+
+			it.each(['waiting', 'ready'] as const)('accepts any value with %s dynamicChoices', (dynamicChoices) => {
+				const dynamicDef: CompanionInputFieldDropdownExtended = { ...definition, choices: [], dynamicChoices }
+				expect(validateInputValue(dynamicDef, 'not-found')).toMatchObject({ validity: true })
+			})
 		})
 
 		describe('multidropdown', () => {
@@ -866,6 +871,11 @@ describe('validateInputValue', () => {
 					validity: false,
 				})
 				expect(validateInputValue(constrainedDef, ['option1'])).toMatchObject({ validity: true })
+			})
+
+			it.each(['waiting', 'ready'] as const)('accepts any values with %s dynamicChoices', (dynamicChoices) => {
+				const dynamicDef: CompanionInputFieldMultiDropdownExtended = { ...definition, dynamicChoices }
+				expect(validateInputValue(dynamicDef, ['option1', 'not-found'])).toMatchObject({ validity: true })
 			})
 		})
 	})
