@@ -359,7 +359,7 @@ const SelectedVersionDropdown = observer(function SelectedVersionDropdown({
 			setValue={(value) => onChange(value)}
 			onBlur={onBlur}
 			noOptionsMessage={choicesLoaded ? 'No compatible versions found' : 'Loading...'}
-			badOptionPrefix="Unknown version"
+			invalidLabel="Unknown version"
 			choices={moduleVersionChoices}
 		/>
 	)

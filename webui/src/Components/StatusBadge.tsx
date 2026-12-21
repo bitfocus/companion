@@ -5,7 +5,8 @@ import './StatusBadge.css'
 
 export type StatusBadgeTone = 'good' | 'warning' | 'error' | 'info' | 'neutral' | 'disabled'
 
-function getToneIcon(tone: StatusBadgeTone): React.ReactNode {
+/** The icon of a tone, for where a whole badge doesn't fit */
+export function StatusToneIcon({ tone }: { tone: StatusBadgeTone }): React.ReactNode {
 	switch (tone) {
 		case 'warning':
 			return <FontAwesomeIcon icon={faTriangleExclamation} className="text-3xs shrink-0" aria-hidden="true" />
@@ -21,6 +22,7 @@ function getToneIcon(tone: StatusBadgeTone): React.ReactNode {
 }
 
 interface StatusBadgeProps {
+	id?: string
 	tone: StatusBadgeTone
 	/** Optional leading element (a spinner, a pulsing dot); used in place of the tone's icon. */
 	indicator?: React.ReactNode
@@ -30,10 +32,10 @@ interface StatusBadgeProps {
 	children: React.ReactNode
 }
 
-export function StatusBadge({ tone, indicator, title, className, children }: StatusBadgeProps): React.JSX.Element {
+export function StatusBadge({ id, tone, indicator, title, className, children }: StatusBadgeProps): React.JSX.Element {
 	return (
-		<span className={classNames('status-badge', className)} data-tone={tone} title={title}>
-			{indicator ?? getToneIcon(tone)}
+		<span id={id} className={classNames('status-badge', className)} data-tone={tone} title={title}>
+			{indicator ?? <StatusToneIcon tone={tone} />}
 			<span className="status-badge-label">{children}</span>
 		</span>
 	)

@@ -97,6 +97,14 @@ export const DynamicChoicesNotFound: Story = {
 	args: { value: ['mon', 'sat'], dynamicChoices: 'ready' },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText('Monday')).toBeVisible()
-		await expect(canvas.getByText('sat (not found)')).toBeVisible()
+		await expect(canvas.getByText('sat')).toBeVisible()
+	},
+}
+
+/** A value which is not one of the fixed choices is a tinted pill, marked invalid */
+export const InvalidValue: Story = {
+	args: { value: ['mon', 'sat'] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText('sat').closest('.dropdown-field-pill')).toHaveAttribute('data-status', 'invalid')
 	},
 }

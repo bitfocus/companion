@@ -93,9 +93,41 @@ describe('Rendering (static)', () => {
 		expect(input).toHaveValue('Banana')
 	})
 
-	it('shows ?? (id) label for a value not in choices list when allowCustom is false', () => {
+	it('shows a value not in the choices as is, with an invalid badge, when allowCustom is false', () => {
 		const { input } = renderField({ initialValue: 'unknown-id' as DropdownChoiceId })
-		expect(input).toHaveValue('?? (unknown-id)')
+		expect(input).toHaveValue('unknown-id')
+		expect(input).toHaveAttribute('aria-invalid', 'true')
+		expect(screen.getByText('Invalid')).toBeInTheDocument()
+	})
+
+	it('shows no badge for a value in the choices', () => {
+		renderField({ initialValue: 'banana' })
+		expect(document.querySelector('.dropdown-field-status-badge')).toBeNull()
+	})
+
+	it('shows no badge for a value not in the choices when allowCustom is true', () => {
+		renderField({ initialValue: 'my-custom' as DropdownChoiceId, allowCustom: true })
+		expect(document.querySelector('.dropdown-field-status-badge')).toBeNull()
+	})
+
+	it('hides the invalid badge while typing a search', async () => {
+		const { input, user } = renderField({ initialValue: 'unknown-id' as DropdownChoiceId })
+		await user.clear(input)
+		await user.type(input, 'ban')
+		expect(screen.queryByText('Invalid')).toBeNull()
+	})
+
+	it('keeps the invalid badge hidden while the search typed matches the value', async () => {
+		const { input, user } = renderField({ initialValue: 'unknown-id' as DropdownChoiceId })
+		await user.clear(input)
+		await user.type(input, 'unknown-id')
+		expect(screen.queryByText('Invalid')).toBeNull()
+		expect(input).not.toHaveAttribute('aria-describedby')
+	})
+
+	it('describes the input with the badge', () => {
+		const { input } = renderField({ initialValue: 'unknown-id' as DropdownChoiceId })
+		expect(input).toHaveAccessibleDescription('Invalid')
 	})
 
 	it('shows the raw value when allowCustom is true and value is not in choices', () => {
@@ -166,7 +198,8 @@ describe('Rendering (static)', () => {
 describe('Dynamic choices', () => {
 	it('shows a value missing from ready choices as not found, without marking it invalid', () => {
 		const { input, container } = renderField({ initialValue: 'kiwi', dynamicChoices: 'ready' })
-		expect(input).toHaveValue('kiwi (not found)')
+		expect(input).toHaveValue('kiwi')
+		expect(screen.getByText('Not found')).toBeInTheDocument()
 		expect(input).toHaveAttribute('aria-invalid', 'false')
 		expect(container.querySelector('.dropdown-field-invalid')).toBeNull()
 	})
@@ -174,11 +207,14 @@ describe('Dynamic choices', () => {
 	it('shows the label of a value among the ready choices', () => {
 		const { input } = renderField({ initialValue: 'banana', dynamicChoices: 'ready' })
 		expect(input).toHaveValue('Banana')
+		expect(document.querySelector('.dropdown-field-status-badge')).toBeNull()
 	})
 
 	it('shows the value as is while waiting for the choices, and says it is searching', async () => {
 		const { input, user } = renderField({ choices: [], initialValue: 'kiwi', dynamicChoices: 'waiting' })
 		expect(input).toHaveValue('kiwi')
+		expect(screen.getByText('Searching')).toBeInTheDocument()
+		expect(input).toHaveAttribute('aria-invalid', 'false')
 
 		await user.click(screen.getByRole('button'))
 		expect(await screen.findByText('Searching…')).toBeInTheDocument()

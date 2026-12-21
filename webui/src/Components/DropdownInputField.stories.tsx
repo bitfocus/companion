@@ -84,6 +84,7 @@ export const DynamicChoicesSearching: Story = {
 	play: async ({ canvas, userEvent }) => {
 		const input = canvas.getByRole('combobox')
 		await expect(input).toHaveValue('apple')
+		await expect(canvas.getByText('Searching')).toBeVisible()
 		await expect(input).toHaveAttribute('aria-invalid', 'false')
 
 		await userEvent.click(input)
@@ -96,7 +97,19 @@ export const DynamicChoicesNotFound: Story = {
 	args: { value: 'kiwi', dynamicChoices: 'ready' },
 	play: async ({ canvas }) => {
 		const input = canvas.getByRole('combobox')
-		await expect(input).toHaveValue('kiwi (not found)')
+		await expect(input).toHaveValue('kiwi')
+		await expect(canvas.getByText('Not found')).toBeVisible()
 		await expect(input).toHaveAttribute('aria-invalid', 'false')
+	},
+}
+
+/** A value which is not one of the fixed choices is shown as is, with an invalid badge */
+export const InvalidValue: Story = {
+	args: { value: 'kiwi' },
+	play: async ({ canvas }) => {
+		const input = canvas.getByRole('combobox')
+		await expect(input).toHaveValue('kiwi')
+		await expect(canvas.getByText('Invalid')).toBeVisible()
+		await expect(input).toHaveAttribute('aria-invalid', 'true')
 	},
 }

@@ -2,6 +2,7 @@ import type { Writable } from 'type-fest'
 import type { DropdownChoice, DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import { useComputed } from '~/Resources/util'
+import type { DropdownChoiceWithMeta } from './DropdownInputField/Popup.js'
 
 export interface GroupBase<Option> {
 	readonly options: readonly Option[]
@@ -25,20 +26,33 @@ export type DropdownChoicesOrGroups<TId extends DropdownChoiceId = DropdownChoic
  */
 export type DynamicChoicesState = 'waiting' | 'ready'
 
-/** The label of a value which is not one of the choices, when custom values are not allowed */
-export function getUnknownChoiceLabel(id: DropdownChoiceId, dynamicChoices: DynamicChoicesState | undefined): string {
+/** Why a selected value is shown although it is not one of the choices */
+export type DropdownChoiceStatus = 'invalid' | 'searching' | 'not-found'
+
+/** The status of a value which is not one of the choices, when custom values are not allowed */
+export function getUnknownChoiceStatus(dynamicChoices: DynamicChoicesState | undefined): DropdownChoiceStatus {
 	switch (dynamicChoices) {
 		case undefined:
-			return `?? (${id})`
+			return 'invalid'
 		case 'waiting':
-			// It may be found yet
-			return String(id)
+			return 'searching'
 		case 'ready':
-			return `${id} (not found)`
+			return 'not-found'
 		default:
 			assertNever(dynamicChoices)
-			return String(id)
+			return 'invalid'
 	}
+}
+
+/** The choice to show for a selected value which is not one of the choices */
+export function resolveUnknownChoice(
+	id: DropdownChoiceId,
+	allowCustom: boolean | undefined,
+	dynamicChoices: DynamicChoicesState | undefined
+): DropdownChoiceWithMeta {
+	const label = String(id)
+	if (allowCustom) return { id, label }
+	return { id, label, status: getUnknownChoiceStatus(dynamicChoices) }
 }
 
 /** The status shown above the choices while dynamic choices are still being searched for */

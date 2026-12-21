@@ -7,6 +7,7 @@ import { useCallback, useContext, useMemo } from 'react'
 import type { ReadonlyDeep } from 'type-fest'
 import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
 import { useDropdownChoicesForSelect, type DropdownChoicesOrGroups } from './DropdownChoices.js'
+import { DropdownChoiceStatusBadge } from './DropdownChoiceStatusBadge.js'
 import { MenuPortalContext } from './MenuPortalContext.js'
 
 interface SimpleDropdownInputFieldProps<TId extends DropdownChoiceId> {
@@ -20,7 +21,8 @@ interface SimpleDropdownInputFieldProps<TId extends DropdownChoiceId> {
 	disabled?: boolean
 	checkValid?: (value: TId) => boolean | undefined
 	noOptionsMessage?: string
-	badOptionPrefix?: string
+	/** The text of the badge beside a value which is not one of the choices. Default: 'Invalid' */
+	invalidLabel?: string
 	onBlur?: React.FocusEventHandler<HTMLButtonElement>
 }
 
@@ -34,7 +36,7 @@ function SimpleDropdownInputFieldInner<TId extends DropdownChoiceId>({
 	disabled,
 	checkValid,
 	noOptionsMessage,
-	badOptionPrefix,
+	invalidLabel,
 	onBlur,
 }: SimpleDropdownInputFieldProps<TId>): React.JSX.Element {
 	const menuPortal = useContext(MenuPortalContext)
@@ -60,10 +62,10 @@ function SimpleDropdownInputFieldInner<TId extends DropdownChoiceId>({
 						...flatItems,
 						{
 							value,
-							label: badOptionPrefix ? `${badOptionPrefix}: ${value}` : `?? (${value})`,
+							label: String(value),
 						},
 					],
-		[isKnownValue, flatItems, value, badOptionPrefix]
+		[isKnownValue, flatItems, value]
 	)
 
 	const noOptionsMessageFull = noOptionsMessage || 'No options available'
@@ -83,7 +85,9 @@ function SimpleDropdownInputFieldInner<TId extends DropdownChoiceId>({
 					<Select.Value
 						className="dropdown-field-select-value"
 						placeholder={options.length === 0 ? noOptionsMessageFull : 'Select...'}
-					/>
+					>
+						{isKnownValue ? undefined : () => <UnknownValue value={value} invalidLabel={invalidLabel} />}
+					</Select.Value>
 					<Select.Icon className="dropdown-field-trigger">
 						<ChevronDownIcon className="dropdown-field-icon" />
 					</Select.Icon>
@@ -99,9 +103,7 @@ function SimpleDropdownInputFieldInner<TId extends DropdownChoiceId>({
 								)}
 								{!isKnownValue && (
 									<Select.Item key={`bad-option-${String(value)}`} value={value} className="dropdown-field-item">
-										<Select.ItemText>
-											{badOptionPrefix ? `${badOptionPrefix}: ${value}` : `?? (${value})`}
-										</Select.ItemText>
+										<UnknownValue value={value} invalidLabel={invalidLabel} />
 									</Select.Item>
 								)}
 								{options.map((item) => {
@@ -139,6 +141,15 @@ function SimpleDropdownInputFieldInner<TId extends DropdownChoiceId>({
 				</Select.Portal>
 			</Select.Root>
 		</div>
+	)
+}
+
+function UnknownValue({ value, invalidLabel }: { value: DropdownChoiceId; invalidLabel: string | undefined }) {
+	return (
+		<>
+			{String(value)}
+			<DropdownChoiceStatusBadge status="invalid" label={invalidLabel} className="dropdown-field-status-badge" />
+		</>
 	)
 }
 
