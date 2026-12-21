@@ -148,15 +148,6 @@
 		font-size: 0.875rem;
 	}
 
-	.toolbar-tail {
-		flex: 0 0 auto;
-		margin-inline-start: auto;
-
-		display: flex;
-		align-items: center;
-		gap: 2px;
-	}
-
 	/* Wraps a disabled button so its tooltip can still fire on hover */
 	.toolbar-button-tooltip {
 		display: flex;

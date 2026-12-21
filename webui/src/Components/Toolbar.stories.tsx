@@ -6,8 +6,6 @@ import {
 	faLink,
 	faMagnet,
 	faObjectGroup,
-	faPlay,
-	faTrash,
 } from '@fortawesome/free-solid-svg-icons'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Toolbar } from './Toolbar'
@@ -63,18 +61,6 @@ export const Groups: Story = {
 				<Toolbar.Button onPreviewChange={null} title="Bring to front" icon={faLayerGroup} onClick={noop} />
 				<Toolbar.Button onPreviewChange={null} title="Send to back" icon={faObjectGroup} onClick={noop} />
 			</Toolbar.Group>
-		</Toolbar.Root>
-	),
-}
-
-/** A button pushed to the far end of the bar by the tail. */
-export const WithTail: Story = {
-	render: (args) => (
-		<Toolbar.Root {...args}>
-			<Toolbar.Button onPreviewChange={null} title="Run" icon={faPlay} onClick={noop} />
-			<Toolbar.Tail>
-				<Toolbar.Button onPreviewChange={null} title="Delete" icon={faTrash} tone="danger" onClick={noop} />
-			</Toolbar.Tail>
 		</Toolbar.Root>
 	),
 }

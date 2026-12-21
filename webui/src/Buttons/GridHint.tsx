@@ -1,8 +1,6 @@
 import './GridHint.css'
-import { faHandPointer } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import classNames from 'classnames'
-import { memo } from 'react'
+import { memo, useCallback } from 'react'
 import { formatLocation } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { Button } from '~/Components/Button.js'
@@ -25,6 +23,8 @@ import { gridToolDefinition, type GridToolDefinition } from './GridToolDefinitio
 import type { GridBackStep, GridToolActions, GridToolId } from './GridTools/index.js'
 
 interface GridHintMessage {
+	/** Leads the text in bold, as a tool's name leads its description */
+	label: string | null
 	text: string
 	/** Set for a state that is live, so the hint carries the warning */
 	tone: 'danger' | null
@@ -36,8 +36,6 @@ interface GridHintState {
 	clipboard: GridClipboard | null
 	selectionCount: number
 	selectionPageNumber: number | null
-	/** What Escape does next */
-	backStep: GridBackStep | null
 }
 
 /** What the grid is in the middle of, in a sentence, or null when it is in nothing worth saying */
@@ -48,9 +46,9 @@ function gridHintMessage({
 	selectionCount,
 	selectionPageNumber,
 }: GridHintState): GridHintMessage | null {
-	if (pressMode) return { text: 'Press mode — clicking a button will run its actions', tone: 'danger' }
+	if (pressMode) return { label: 'Press mode', text: 'Clicking a button runs its actions', tone: 'danger' }
 
-	if (hint) return { text: hint, tone: null }
+	if (hint) return { label: null, text: hint, tone: null }
 
 	// Ahead of the selection count: a pending cut or copy is an operation waiting to happen, where a
 	// selection is only a highlight. It is also the half that was invisible, which is how buttons
@@ -59,7 +57,8 @@ function gridHintMessage({
 		const single = clipboard.locations.length === 1
 		const count = single ? '1 button' : `${clipboard.locations.length} buttons`
 		return {
-			text: `${count} ${clipboard.mode === 'cut' ? 'cut' : 'copied'} — paste to place ${single ? 'it' : 'them'}`,
+			label: `${count} ${clipboard.mode === 'cut' ? 'cut' : 'copied'}`,
+			text: `Paste to place ${single ? 'it' : 'them'}`,
 			tone: null,
 		}
 	}
@@ -67,7 +66,7 @@ function gridHintMessage({
 	// A single selected button needs no words: the editor beside the grid already shows it
 	if (selectionCount > 1) {
 		const page = selectionPageNumber !== null ? ` on page ${selectionPageNumber}` : ''
-		return { text: `${selectionCount} buttons selected${page}`, tone: null }
+		return { label: null, text: `${selectionCount} buttons selected${page}`, tone: null }
 	}
 
 	return null
@@ -106,7 +105,7 @@ function withModifier(key: string): string {
 	return IS_APPLE_PLATFORM ? `⌘${key}` : `Ctrl+${key}`
 }
 
-/** The keyboard shortcuts that mean something right now, mirroring useGridKeyboard */
+/** The keyboard shortcuts that mean something right now, mirroring useGridKeyboard, apart from Escape (BackButton) */
 function gridShortcuts(state: GridHintState, focus: ControlLocation | null, actions: GridToolActions): GridShortcut[] {
 	const shortcuts: GridShortcut[] = []
 
@@ -128,41 +127,55 @@ function gridShortcuts(state: GridHintState, focus: ControlLocation | null, acti
 		)
 	}
 
-	// Only shown beside something else to do: a lone selection needs no words (see gridHintMessage)
-	if (state.backStep && (shortcuts.length > 0 || state.pressMode || state.hint)) {
-		shortcuts.push({
-			keys: 'Esc',
-			label: state.backStep.label,
-			title: state.backStep.title,
-			run: null,
-			disabled: false,
-		})
-	}
-
 	return shortcuts
 }
 
-/**
- * The grid's current instruction, in a strip under the toolbar: next to the tools whose instructions it
- * gives, the full width of the panel so it is said in full, and covering none of the buttons it is asking
- * about.
- *
- * With nothing to say, it describes the active tool instead, and while a tool is hovered or focused in the
- * toolbar, that one (see describedTool).
- *
- * Beside it, the shortcuts that apply: the ones nothing else on screen does (paste) are buttons too.
- *
- * Always there, so the grid doesn't jump as hints come and go, and screen readers hear each change.
- */
-function ShortcutContent({ shortcut }: { shortcut: GridShortcut }): React.JSX.Element {
+function ShortcutContent({ keys, label }: { keys: string; label: string }): React.JSX.Element {
 	return (
 		<>
-			<Kbd>{shortcut.keys}</Kbd>
-			<span className="grid-hint-shortcut-label">{shortcut.label}</span>
+			<Kbd>{keys}</Kbd>
+			<span className="grid-hint-shortcut-label">{label}</span>
 		</>
 	)
 }
 
+/**
+ * What Escape does next, as a button doing the same: the toolbar's way to cancel or exit. Not there when Escape
+ * has nothing to do, rather than greyed out.
+ */
+function BackButton({ backStep }: { backStep: GridBackStep | null }): React.JSX.Element | null {
+	const { store, actions } = useButtonGridView()
+	const goBack = useCallback(() => store.goBack(actions), [store, actions])
+
+	if (!backStep) return null
+
+	return (
+		<Button
+			variant="ghost"
+			size="sm"
+			className="grid-hint-back inline-flex items-center gap-1.5"
+			title={backStep.title}
+			aria-label={backStep.label}
+			aria-keyshortcuts="Escape"
+			onClick={goBack}
+		>
+			<ShortcutContent keys="Esc" label={backStep.label} />
+		</Button>
+	)
+}
+
+/**
+ * The grid's current instruction, at the end of the toolbar: next to the tools whose instructions it gives,
+ * and covering none of the buttons it is asking about. It has a row of its own when the panel is narrow, so
+ * it is said in full.
+ *
+ * With nothing to say, it describes the active tool instead, and while a tool is hovered or focused in the
+ * toolbar, that one (see describedTool).
+ *
+ * Beside it, the shortcuts that apply: the ones nothing else on screen does (paste, cancel) are buttons too.
+ *
+ * Always there, so the grid doesn't jump as hints come and go, and screen readers hear each change.
+ */
 export const GridHint = memo(function GridHint(): React.JSX.Element {
 	const { actions } = useButtonGridView()
 	const state: GridHintState = {
@@ -171,8 +184,8 @@ export const GridHint = memo(function GridHint(): React.JSX.Element {
 		clipboard: useGridClipboard(),
 		selectionCount: useGridSelectionCount(),
 		selectionPageNumber: useGridSelectionPageNumber(),
-		backStep: useGridBackStep(),
 	}
+	const backStep = useGridBackStep()
 	const focus = useGridFocus()
 	const activeToolId = useGridActiveToolId()
 	const previewToolId = useGridPreviewToolId()
@@ -180,26 +193,31 @@ export const GridHint = memo(function GridHint(): React.JSX.Element {
 	const message = gridHintMessage(state)
 	const shortcuts = gridShortcuts(state, focus, actions)
 	const tool = describedTool(message, activeToolId, previewToolId)
+	const messageTitle = message && (message.label ? `${message.label}: ${message.text}` : message.text)
 
 	return (
 		<div className={classNames('grid-hint', { 'grid-hint-danger': !tool && message?.tone === 'danger' })}>
-			<div className="grid-hint-message" title={tool ? `${tool.label}: ${tool.description}` : message?.text}>
+			<div
+				className="grid-hint-message"
+				title={tool ? `${tool.label}: ${tool.description}` : (messageTitle ?? undefined)}
+			>
 				{/* Stays the live region while a tool is described over it, so a screen reader still hears every
 				    change of state, and not tool descriptions its buttons have already read out */}
 				<span role="status" className={classNames('grid-hint-status', { 'sr-only': !!tool })}>
-					{message?.tone === 'danger' && <FontAwesomeIcon icon={faHandPointer} />}
-					<span className="grid-hint-text">{message?.text}</span>
+					<span className="grid-hint-text">
+						{message?.label && <span className="grid-hint-label">{message.label}</span>} {message?.text}
+					</span>
 				</span>
 				{tool && (
 					<span className="grid-hint-tool" aria-hidden="true">
 						<span className="grid-hint-text">
-							<span className="grid-hint-tool-label">{tool.label}</span> {tool.description}
+							<span className="grid-hint-label">{tool.label}</span> {tool.description}
 						</span>
 					</span>
 				)}
 			</div>
 
-			{shortcuts.length > 0 && (
+			{(shortcuts.length > 0 || backStep) && (
 				<div className="grid-hint-shortcuts">
 					{shortcuts.map((shortcut) =>
 						shortcut.run ? (
@@ -213,14 +231,15 @@ export const GridHint = memo(function GridHint(): React.JSX.Element {
 								disabled={shortcut.disabled}
 								onClick={shortcut.run}
 							>
-								<ShortcutContent shortcut={shortcut} />
+								<ShortcutContent keys={shortcut.keys} label={shortcut.label} />
 							</Button>
 						) : (
 							<span key={shortcut.label} className="grid-hint-shortcut-hint" title={shortcut.title}>
-								<ShortcutContent shortcut={shortcut} />
+								<ShortcutContent keys={shortcut.keys} label={shortcut.label} />
 							</span>
 						)
 					)}
+					<BackButton backStep={backStep} />
 				</div>
 			)}
 		</div>

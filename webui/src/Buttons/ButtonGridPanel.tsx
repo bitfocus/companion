@@ -30,7 +30,6 @@ import { ButtonInfiniteGrid, PrimaryButtonGridIcon, type ButtonInfiniteGridRef }
 import { GridButtonDragOverlay } from './GridButtonDragOverlay.js'
 import type { GridButtonModifiers } from './GridButtonPreview.js'
 import { locationsInRectangle } from './GridGeometry.js'
-import { GridHint } from './GridHint.js'
 import { GridViewAsBanner } from './GridViewAsBanner.js'
 import { GridViewAsControl } from './GridViewAsControl.js'
 import type { GridZoomController, ZoomFit } from './GridZoom.js'
@@ -214,7 +213,6 @@ export const ButtonsGridPanel = observer(function ButtonsPage({
 				</Grid.Row>
 
 				<ButtonGridToolbar />
-				<GridHint />
 
 				<GridViewAsBanner
 					resolution={viewAs.resolution}

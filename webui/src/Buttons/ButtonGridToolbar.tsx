@@ -1,7 +1,7 @@
-import { faXmark } from '@fortawesome/free-solid-svg-icons'
 import { memo, useCallback, useEffect, useRef } from 'react'
 import { Toolbar } from '~/Components/Toolbar.js'
-import { useButtonGridView, useGridActiveToolId, useGridBackStep } from './ButtonGridViewContext.js'
+import { useButtonGridView, useGridActiveToolId } from './ButtonGridViewContext.js'
+import { GridHint } from './GridHint.js'
 import { NAVIGATION_TOOLS, TRANSFER_TOOLS, type GridToolDefinition } from './GridToolDefinitions.js'
 import type { GridToolId } from './GridTools/index.js'
 
@@ -14,9 +14,6 @@ const PREVIEW_CLEAR_DELAY_MS = 150
 export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.Element {
 	const { store, actions } = useButtonGridView()
 	const activeToolId = useGridActiveToolId()
-	// Something to unwind, which Escape does too, so the button that means the same thing is greyed out only when
-	// Escape has nothing to do
-	const backStep = useGridBackStep()
 
 	const selectTool = useCallback(
 		(id: GridToolId) => {
@@ -49,8 +46,6 @@ export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.El
 		[store, cancelClear]
 	)
 
-	const cancel = useCallback(() => store.goBack(actions), [store, actions])
-
 	const renderTool = (tool: GridToolDefinition) => {
 		const active = tool.id === activeToolId
 
@@ -59,7 +54,7 @@ export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.El
 				key={tool.id}
 				icon={tool.icon}
 				title={tool.description}
-				// The toolbar carries no visible text of its own - the hint under it says which tool is active
+				// The buttons carry no visible text of their own - the hint beside them says which tool is active
 				ariaLabel={tool.label}
 				active={active}
 				pressed={active}
@@ -79,17 +74,7 @@ export const ButtonGridToolbar = memo(function ButtonGridToolbar(): React.JSX.El
 				<Toolbar.Separator />
 				<Toolbar.Group>{TRANSFER_TOOLS.map(renderTool)}</Toolbar.Group>
 
-				{/* What the tool wants is said under the toolbar (GridHint), which has room for it */}
-				<Toolbar.Tail>
-					<Toolbar.Button
-						icon={faXmark}
-						title="Stop what the grid is in the middle of"
-						ariaLabel="Cancel"
-						onClick={cancel}
-						disabled={!backStep}
-						onPreviewChange={null}
-					/>
-				</Toolbar.Tail>
+				<GridHint />
 			</Toolbar.Root>
 		</div>
 	)

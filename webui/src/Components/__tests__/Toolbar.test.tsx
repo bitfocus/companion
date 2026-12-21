@@ -194,17 +194,4 @@ describe('Toolbar structural parts', () => {
 		const group = screen.getByRole('button', { name: 'Run' }).parentElement
 		expect(group).toHaveClass('toolbar-group')
 	})
-
-	it('puts the tail at the end of the bar', () => {
-		const { container } = render(
-			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Tail>
-					<Toolbar.Button onPreviewChange={null} title="Cancel" icon={faPlay} onClick={() => {}} />
-				</Toolbar.Tail>
-			</Toolbar.Root>
-		)
-		const tail = container.querySelector('.toolbar-tail')
-		expect(tail).toBeInTheDocument()
-		expect(tail).toContainElement(screen.getByRole('button', { name: 'Cancel' }))
-	})
 })

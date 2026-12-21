@@ -5,7 +5,6 @@ import { ButtonGridStore } from '../ButtonGridStore.js'
 import { ButtonGridToolbar } from '../ButtonGridToolbar.js'
 import { ButtonGridViewProvider, type ButtonGridView } from '../ButtonGridViewContext.js'
 import { locationsInRectangle } from '../GridGeometry.js'
-import { GridHint } from '../GridHint.js'
 import type { GridToolActions } from '../GridTools/index.js'
 
 function at(row: number, column: number, pageNumber = 1): ControlLocation {
@@ -13,7 +12,7 @@ function at(row: number, column: number, pageNumber = 1): ControlLocation {
 }
 
 /**
- * The toolbar changes the grid's state and the hint over the grid reports it, so what is worth checking
+ * The toolbar changes the grid's state and the hint at its end reports it, so what is worth checking
  * is that arming a tool, stepping through it and cancelling all show up in what the hint says.
  */
 function setup() {
@@ -34,7 +33,6 @@ function setup() {
 	const utils = render(
 		<ButtonGridViewProvider value={view}>
 			<ButtonGridToolbar />
-			<GridHint />
 		</ButtonGridViewProvider>
 	)
 
@@ -64,8 +62,8 @@ describe('the grid toolbar', () => {
 		expect(screen.getByText('Click to edit a button, drag to select several')).toBeInTheDocument()
 		// The buttons already announce their own descriptions, so the live region stays quiet
 		expect(screen.getByRole('status')).toHaveTextContent('')
-		// Cancel keeps its place rather than appearing and disappearing, so the bar does not reflow
-		expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+		// Nothing to cancel, so no greyed-out button for it
+		expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
 	})
 
 	it('picking a tool asks for a source', () => {
@@ -156,37 +154,28 @@ describe('the grid toolbar', () => {
 		expect(actions.clearButtons).toHaveBeenCalledWith([at(1, 1), at(1, 2)])
 	})
 
-	it('cancel drops the selection', () => {
+	it('deselect drops the selection', () => {
 		const { store } = setup()
 		act(() => store.selectLocations(locationsInRectangle(at(1, 1), at(1, 2)), at(1, 1), false))
 
-		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Deselect' }))
 
 		expect(store.selectionCount).toBe(0)
 	})
 
-	it('offers cancel only when there is something to unwind', () => {
+	it('offers a way back only when there is something to unwind, even a lone selection', () => {
 		const { store } = setup()
-		expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+		expect(screen.queryByRole('button', { name: 'Deselect' })).not.toBeInTheDocument()
 
 		act(() => store.selectWithModifiers(at(1, 1), { range: false, toggle: false }))
-		expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+		expect(screen.getByRole('button', { name: 'Deselect' })).toHaveAttribute('aria-keyshortcuts', 'Escape')
 	})
 
-	it('offers cancel in press mode, which is the other way out of it', () => {
-		// Escape leaves press mode, so the button that does the same thing must not be greyed out
-		setup()
-
-		fireEvent.click(screen.getByRole('button', { name: 'Press' }))
-
-		expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
-	})
-
-	it('leaves press mode when cancelled', () => {
+	it('leaves press mode with exit, which is the other way out of it', () => {
 		const { store } = setup()
 		fireEvent.click(screen.getByRole('button', { name: 'Press' }))
 
-		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Exit' }))
 
 		expect(store.activeToolId).toBe('select')
 	})
@@ -197,7 +186,7 @@ describe('the grid toolbar', () => {
 		act(() => store.setClipboard([at(1, 1), at(1, 2)], 'cut'))
 
 		expect(screen.getByText(/2 buttons cut/)).toBeInTheDocument()
-		expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+		expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
 	})
 
 	it('reports the cut ahead of the selection it was made from', () => {
@@ -223,15 +212,15 @@ describe('the grid toolbar', () => {
 
 		fireEvent.click(screen.getByRole('button', { name: 'Press' }))
 
-		expect(screen.getByText(/clicking a button will run its actions/)).toBeInTheDocument()
+		expect(screen.getByRole('status')).toHaveTextContent('Press mode Clicking a button runs its actions')
 	})
 
-	it('teaches Escape while a tool is part-way through, leaving the button to the toolbar', () => {
+	it('teaches Escape on the button that does the same', () => {
 		setup()
 
 		fireEvent.click(screen.getByRole('button', { name: /Copy/ }))
 
-		expect(screen.getByText('Esc')).toBeInTheDocument()
+		expect(screen.getByRole('button', { name: 'Cancel' })).toHaveTextContent('Esc')
 		expect(screen.getAllByRole('button', { name: /Cancel/ })).toHaveLength(1)
 	})
 
@@ -251,7 +240,6 @@ describe('the grid toolbar', () => {
 
 		expect(screen.getByText('Cut')).toBeInTheDocument()
 		expect(screen.queryByRole('button', { name: /Cut/ })).not.toBeInTheDocument()
-		expect(screen.getByText('Deselect')).toBeInTheDocument()
 	})
 })
 

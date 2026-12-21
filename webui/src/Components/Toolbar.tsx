@@ -103,18 +103,9 @@ function ToolbarGroup({ children }: { children: React.ReactNode }): React.JSX.El
 	return <div className="toolbar-group">{children}</div>
 }
 
-/**
- * Whatever goes at the far end of the bar, eg a cancel button: pushed there, and kept together, so a bar that
- * wraps moves the whole group rather than stranding one of its buttons.
- */
-function ToolbarTail({ children }: { children: React.ReactNode }): React.JSX.Element {
-	return <div className="toolbar-tail">{children}</div>
-}
-
 export const Toolbar = {
 	Root: ToolbarRoot,
 	Button: ToolbarButton,
 	Separator: ToolbarSeparator,
 	Group: ToolbarGroup,
-	Tail: ToolbarTail,
 }

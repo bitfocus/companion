@@ -55,18 +55,11 @@
 	height: 100%;
 }
 
-/* How the toolbar looks comes from the shared `.toolbar`. It spans the panel, so it reads as a
-   toolbar rather than as a huddle of buttons. */
+/* How the toolbar looks comes from the shared `.toolbar`. It spans the panel, with the hint (GridHint) taking
+   what the tools leave on their row, or a row of its own when the panel is narrow (see GridHint.css). */
 .button-grid-toolbar {
-	display: flex;
-}
-
-/* Squared off at the bottom, where the hint under it (GridHint) carries on as its last row */
-.button-grid-toolbar > .toolbar {
-	flex: 1 1 auto;
-	min-width: 0;
-	border-end-start-radius: 0;
-	border-end-end-radius: 0;
+	container: button-grid-toolbar / inline-size;
+	padding-bottom: 8px;
 }
 
 /* What follows the cursor while buttons are dragged around the grid. Solid, so a block reads as the
