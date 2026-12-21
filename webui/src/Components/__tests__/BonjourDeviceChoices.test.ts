@@ -141,7 +141,7 @@ describe('buildBonjourDeviceChoices', () => {
 
 	describe("valueFormat 'address'", () => {
 		it('dedupes by host:port and selects by the address', () => {
-			const result = buildBonjourDeviceChoices([tcp, udp], '10.0.0.1:65000', serviceOptions({ valueFormat: undefined }))
+			const result = buildBonjourDeviceChoices([tcp, udp], '10.0.0.1:65000', serviceOptions({ valueFormat: 'address' }))
 
 			expect(result.choices).toEqual([
 				{ id: '', label: 'Manual' },

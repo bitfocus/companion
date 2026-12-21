@@ -496,8 +496,8 @@ export type BonjourDeviceServiceValue = z.infer<typeof BonjourDeviceServiceValue
 
 export const CompanionInputFieldBonjourDeviceExtendedSchema = z.object({
 	...fieldShape('bonjour-device', NoValueSchema, false),
-	/** The format of the value: a `host:port` string (default), or a {@link BonjourDeviceServiceValue} */
-	valueFormat: z.enum(['address', 'service']).optional(),
+	/** The format of the value: a `host:port` string, or a {@link BonjourDeviceServiceValue} */
+	valueFormat: z.enum(['address', 'service']),
 	/** 'service' only. Gives the identity of a service, to dedupe and match the value. Default: the fqdn */
 	identityExpression: z.string().optional(),
 	/** 'service' only. Gives the label of a choice. Default: `name (host:port)` */

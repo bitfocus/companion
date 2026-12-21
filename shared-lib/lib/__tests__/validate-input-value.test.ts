@@ -103,6 +103,7 @@ describe('validateInputValue', () => {
 			id: 'test',
 			type: 'bonjour-device',
 			label: 'Test',
+			valueFormat: 'address',
 		}
 
 		it('should always return undefined', () => {

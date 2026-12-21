@@ -6,6 +6,7 @@ import type {
 	CompanionInputFieldBonjourDeviceExtended,
 } from '@companion-app/shared/Model/Options.js'
 import { stringifyVariableValue } from '@companion-app/shared/Model/Variables.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 
 export const MANUAL_CHOICE_ID = ''
 const UNAVAILABLE_CHOICE_ID = 'unavailable'
@@ -32,9 +33,15 @@ export function buildBonjourDeviceChoices(
 	value: JsonValue | undefined,
 	options: BonjourDeviceFieldOptions
 ): BonjourDeviceChoices {
-	return options.valueFormat === 'service'
-		? buildServiceChoices(services, value, options)
-		: buildAddressChoices(services, value)
+	switch (options.valueFormat) {
+		case 'service':
+			return buildServiceChoices(services, value, options)
+		case 'address':
+			return buildAddressChoices(services, value)
+		default:
+			assertNever(options.valueFormat)
+			return buildAddressChoices(services, value)
+	}
 }
 
 function newChoices(): BonjourDeviceChoices {

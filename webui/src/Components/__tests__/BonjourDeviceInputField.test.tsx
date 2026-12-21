@@ -72,7 +72,7 @@ function makeService(
 }
 
 const ADDRESS_OPTIONS: BonjourDeviceFieldOptions = {
-	valueFormat: undefined,
+	valueFormat: 'address',
 	identityExpression: undefined,
 	labelExpression: undefined,
 }
