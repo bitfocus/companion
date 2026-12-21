@@ -1,5 +1,6 @@
 import type { ModuleDisplayInfo } from '@companion-app/shared/Model/ModuleInfo.js'
 import type { ModuleStoreListCacheEntry } from '@companion-app/shared/Model/ModulesStore.js'
+import type { ModuleNameInfo } from '~/Components/moduleNameParts.js'
 import type { FuzzyProduct } from '~/Hooks/useFilteredProducts.js'
 
 export interface ModuleProducts {
@@ -36,6 +37,17 @@ export function getModuleProductEntries(
 /** The title of a module's catalog row: its manifest name, as resolved by the backend/store. */
 export function getModuleCatalogName(module: FuzzyProduct): string {
 	return module.installedInfo?.display.name ?? module.storeInfo?.name ?? module.name
+}
+
+/** What a catalog row needs to lay out its module's name */
+export function getModuleCatalogNameInfo(module: FuzzyProduct): ModuleNameInfo {
+	const { products } = getModuleProducts(module.installedInfo?.display, module.storeInfo)
+	return {
+		name: getModuleCatalogName(module),
+		hasCustomName: module.installedInfo?.display.hasCustomName ?? module.storeInfo?.hasCustomName ?? true,
+		manufacturer: module.manufacturer,
+		products,
+	}
 }
 
 /** Keep the best search match per module, then group both catalog browsers consistently. */

@@ -1,4 +1,6 @@
 import { faGithub } from '@fortawesome/free-brands-svg-icons'
+import { ModuleName } from '~/Components/ModuleName.js'
+import type { ModuleNameInfo } from '~/Components/moduleNameParts.js'
 import './modules-manage.css'
 import { faBug, faFileLines, faInfoCircle, faStore } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
@@ -128,12 +130,20 @@ const ModuleManagePanelInner = observer(function ModuleManagePanelInner({
 
 	const baseInfo = moduleInfo || moduleStoreBaseInfo
 	const moduleName = baseInfo?.name ?? moduleId
-	// A module named after its only product doesn't need it listed again
+	const nameInfo: ModuleNameInfo = {
+		name: moduleName,
+		hasCustomName: baseInfo?.hasCustomName ?? true,
+		manufacturer,
+		products,
+	}
+	// The header shows a generated name's first product, so a module with only one has nothing more to list.
+	// A custom name named after its only product doesn't need it listed again either.
 	const isNamedAfterProduct =
 		products.length === 1 &&
-		[products[0], formatModuleProduct(manufacturer, products[0])].some(
-			(name) => name.toLocaleLowerCase() === moduleName.toLocaleLowerCase()
-		)
+		(!nameInfo.hasCustomName ||
+			[products[0], formatModuleProduct(manufacturer, products[0])].some(
+				(name) => name.toLocaleLowerCase() === moduleName.toLocaleLowerCase()
+			))
 	const extraProducts = isNamedAfterProduct ? [] : products
 
 	const doCloseModule = useCallback(() => {
@@ -145,8 +155,8 @@ const ModuleManagePanelInner = observer(function ModuleManagePanelInner({
 			<div className="secondary-panel-simple-header panel-header-compact">
 				<div className="flex items-center gap-2 min-w-0 pr-16">
 					<span className="module-type-chip">{capitalize(moduleType)}</span>
-					<h3 className="text-base font-bold truncate text-body mb-0" title={moduleId}>
-						{moduleName}
+					<h3 className="text-base font-bold text-body mb-0 min-w-0 flex">
+						<ModuleName info={nameInfo} leadProduct={null} showManufacturer />
 					</h3>
 					{installationKinds.map((kind) => (
 						<ModuleInstallationBadge key={kind} kind={kind} />
@@ -211,7 +221,7 @@ const ModuleManagePanelInner = observer(function ModuleManagePanelInner({
 						{extraProducts.length > 0 && (
 							<div className="max-w-readable space-y-4">
 								<div className="flex flex-col gap-3 border-b border-border/70 pb-4">
-									<h4 className="text-2xs font-medium uppercase tracking-wider text-muted mb-0">Supported products</h4>
+									<h4 className="text-xs font-medium text-muted mb-0">Supported products</h4>
 									<ul className="flex flex-wrap gap-x-3 gap-y-2 list-none m-0 p-0 text-xs leading-relaxed text-muted">
 										{extraProducts.map((product) => (
 											<li key={product} className="rounded bg-surface-muted/50 px-2 py-1">

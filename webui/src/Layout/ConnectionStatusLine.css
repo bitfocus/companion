@@ -1,0 +1,35 @@
+.connection-status-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--text-sm);
+	text-align: start;
+
+	.connection-status-line-dot {
+		width: 8px;
+		height: 8px;
+		flex-shrink: 0;
+		border-radius: 4px;
+		background-color: var(--color-tone-warning-fill);
+		animation: connection-status-line-pulse 2s ease-in-out infinite;
+	}
+
+	.connection-status-line-elapsed {
+		margin-inline-start: auto;
+		font-family: var(--font-mono);
+		font-variant-numeric: tabular-nums;
+		color: var(--color-muted);
+	}
+}
+
+@keyframes connection-status-line-pulse {
+	50% {
+		opacity: 0.4;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.connection-status-line .connection-status-line-dot {
+		animation: none;
+	}
+}

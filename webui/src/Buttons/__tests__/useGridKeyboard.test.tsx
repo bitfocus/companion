@@ -300,6 +300,18 @@ describe('acting on the selection', () => {
 		expect(actions.pasteAt).toHaveBeenCalledWith(at(1, 1))
 	})
 
+	it('pastes at the focus with nothing selected, as the hint offers', () => {
+		const { store, actions, press } = setup()
+		act(() => store.setSelection([at(1, 1)]))
+		act(() => store.setClipboard([at(2, 2)], 'copy'))
+		press(' ')
+		expect(store.selectionCount).toBe(0)
+
+		press('v', { ctrlKey: true })
+
+		expect(actions.pasteAt).toHaveBeenCalledWith(at(1, 1))
+	})
+
 	it('does none of it with nothing selected', () => {
 		const { store, actions, press } = setup()
 
@@ -401,6 +413,16 @@ describe('where the keys belong to something else', () => {
 
 		press('Delete', { target: document.createElement('input') })
 
+		expect(store.selectionCount).toBe(1)
+	})
+
+	it.each(['Enter', ' '])('leaves %s to a button inside the grid panel, which it activates', (key) => {
+		const { store, actions, press } = setup()
+		act(() => store.setSelection([at(1, 1)]))
+
+		press(key, { type: 'keydown', target: document.createElement('button') })
+
+		expect(actions.press).not.toHaveBeenCalled()
 		expect(store.selectionCount).toBe(1)
 	})
 })

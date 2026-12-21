@@ -115,7 +115,12 @@ export function useGridDropMonitor({ store, gridSize, isOccupied, actions }: Use
 
 			// Overwriting is confirmed inside `transfer`, the same way it is for every other way of
 			// moving buttons about
-			actions.transfer(plan.operation, plan.pairs, () => undefined)
+			actions.transfer(
+				plan.operation,
+				plan.pairs,
+				() => undefined,
+				() => undefined
+			)
 		},
 	})
 }

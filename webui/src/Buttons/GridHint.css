@@ -1,0 +1,107 @@
+.grid-hint {
+	/* What the tools leave on their row, at the height of a button whether or not there is a hint, so the grid
+	   below it never moves */
+	flex: 1 1 0;
+	min-width: 0;
+	height: 2rem;
+	padding-inline-start: 12px;
+	border-radius: 3px;
+
+	display: flex;
+	align-items: center;
+	gap: 12px;
+
+	/* So the shortcuts can give way on a narrow panel, before the message does */
+	container: grid-hint / inline-size;
+
+	color: var(--color-toolbar-fg);
+	font-size: 0.875rem;
+
+	.grid-hint-message {
+		flex: 1 1 auto;
+		min-width: 0;
+
+		display: flex;
+		align-items: center;
+		gap: 8px;
+
+		.grid-hint-status,
+		.grid-hint-tool {
+			min-width: 0;
+			display: flex;
+			align-items: center;
+		}
+
+		.grid-hint-label {
+			margin-inline-end: 4px;
+			font-weight: 600;
+		}
+
+		/* Quieter than a live message: it says what a tool does, not what the grid is waiting for */
+		.grid-hint-tool {
+			color: color-mix(in srgb, currentColor 75%, transparent);
+
+			.grid-hint-label {
+				color: var(--color-toolbar-fg);
+			}
+		}
+	}
+
+	/* A last resort for a very narrow panel: the full text is in the tooltip */
+	.grid-hint-text {
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.grid-hint-shortcuts {
+		flex: 0 0 auto;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+
+		/* Lined up with the label inside a small ghost button beside it */
+		.grid-hint-shortcut-hint {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			padding: 0 8px;
+			color: color-mix(in srgb, currentColor 75%, transparent);
+			font-size: 0.8125rem;
+		}
+	}
+
+	/* Tonal rather than solid: the active Press button beside it already carries the solid red */
+	&.grid-hint-danger {
+		background-color: var(--color-danger-bg-subtle);
+		color: var(--color-danger-text-emphasis);
+		box-shadow: inset 0 0 0 1px var(--color-danger-border-subtle);
+	}
+}
+
+/* Below this the tools (about 18rem) would leave the hint under 22rem, too little for a tool's description, so
+   it takes a row of its own under them. Decided by the toolbar's width rather than by the hint's text, so the
+   toolbar's height doesn't change with what it happens to be saying. Just above it, the longest hints (press
+   mode) are cut short, with the full text in the tooltip. */
+@container button-grid-toolbar (max-width: 40rem) {
+	.grid-hint {
+		flex-basis: 100%;
+		padding-inline-start: 8px;
+	}
+}
+
+/* Narrow: the keys alone still teach the shortcut, and still click */
+@container grid-hint (max-width: 40rem) {
+	.grid-hint .grid-hint-shortcut-label {
+		display: none;
+	}
+}
+
+/* Very narrow, as beside the tools on a mid-width panel: only the keys that are buttons stay (paste, and the
+   way back), as nothing else on screen does them, leaving the room to the message */
+@container grid-hint (max-width: 30rem) {
+	.grid-hint .grid-hint-shortcut-hint {
+		display: none;
+	}
+}

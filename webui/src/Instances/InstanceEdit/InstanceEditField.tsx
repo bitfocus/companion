@@ -89,6 +89,7 @@ export function InstanceEditField({
 			return (
 				<MultiDropdownInputField
 					htmlName={inputId}
+					placeholder={null}
 					choices={definition.choices}
 					allowCustom={definition.allowCustom}
 					minSelection={definition.minSelection}

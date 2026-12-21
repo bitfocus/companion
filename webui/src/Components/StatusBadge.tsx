@@ -34,7 +34,7 @@ export function StatusBadge({ tone, indicator, title, className, children }: Sta
 	return (
 		<span className={classNames('status-badge', className)} data-tone={tone} title={title}>
 			{indicator ?? getToneIcon(tone)}
-			{children}
+			<span className="status-badge-label">{children}</span>
 		</span>
 	)
 }

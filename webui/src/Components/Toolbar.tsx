@@ -40,6 +40,11 @@ interface ToolbarButtonProps {
 	disabled?: boolean
 	/** Explains the disabling, in a tooltip. A disabled button emits no hover events of its own. */
 	disabledReason?: string | null
+	/**
+	 * Told when the pointer or keyboard focus arrives on the button and leaves it, for a toolbar that describes its
+	 * buttons elsewhere. The title is then only given to assistive tech, as a native tooltip would repeat it.
+	 */
+	onPreviewChange: ((previewing: boolean) => void) | null
 }
 
 function ToolbarButton({
@@ -52,17 +57,23 @@ function ToolbarButton({
 	tone,
 	disabled,
 	disabledReason,
+	onPreviewChange,
 }: ToolbarButtonProps): React.JSX.Element {
 	const button = (
 		// eslint-disable-next-line react/forbid-elements -- Toolbar buttons have their own compact look
 		<button
 			type="button"
-			title={disabledReason ? undefined : title}
+			title={disabledReason || onPreviewChange ? undefined : title}
 			aria-label={ariaLabel ?? title}
+			aria-description={onPreviewChange && ariaLabel ? title : undefined}
 			aria-pressed={pressed ?? active}
 			className={classNames('toolbar-button', { active, [`toolbar-button-${tone}`]: tone })}
 			onClick={onClick}
 			disabled={disabled}
+			onPointerEnter={onPreviewChange ? () => onPreviewChange(true) : undefined}
+			onPointerLeave={onPreviewChange ? () => onPreviewChange(false) : undefined}
+			onFocus={onPreviewChange ? () => onPreviewChange(true) : undefined}
+			onBlur={onPreviewChange ? () => onPreviewChange(false) : undefined}
 		>
 			<FontAwesomeIcon icon={icon} size="sm" />
 		</button>
@@ -92,46 +103,9 @@ function ToolbarGroup({ children }: { children: React.ReactNode }): React.JSX.El
 	return <div className="toolbar-group">{children}</div>
 }
 
-/**
- * The status and whatever sits after it, kept on the same row as each other.
- *
- * Without this the trailing buttons wrap on their own, leaving the message on one row and a lone
- * button stranded on the next.
- */
-function ToolbarTail({ children }: { children: React.ReactNode }): React.JSX.Element {
-	return <div className="toolbar-tail">{children}</div>
-}
-
-interface ToolbarStatusProps {
-	/** Rendered dimmed, for when the toolbar is only saying what mode it is in */
-	muted?: boolean
-	/** Marks a state that is live or irreversible, so the toolbar itself carries the warning */
-	tone?: 'danger'
-	children: React.ReactNode
-}
-
-/**
- * What the toolbar has to say, filling the space left over by the buttons.
- *
- * It is always present, even when there is nothing to report, so the toolbar keeps one height and
- * the content below it never moves.
- */
-function ToolbarStatus({ muted, tone, children }: ToolbarStatusProps): React.JSX.Element {
-	return (
-		<div
-			className={classNames('toolbar-status', { 'toolbar-status-muted': muted, [`toolbar-status-${tone}`]: tone })}
-			role="status"
-		>
-			{children}
-		</div>
-	)
-}
-
 export const Toolbar = {
 	Root: ToolbarRoot,
 	Button: ToolbarButton,
 	Separator: ToolbarSeparator,
 	Group: ToolbarGroup,
-	Status: ToolbarStatus,
-	Tail: ToolbarTail,
 }
