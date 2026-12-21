@@ -296,6 +296,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 			this.logger.warn(`Error starting config panel session: ${stringifyError(e)}`)
 			// Forget it, so that the next panel to open tries again
 			if (!this.#configPanel?.abandon(sessionId)) return
+			// Anything it sent before failing is gone, so the open panels must re-read
+			this.#deps.configPanelUpdated(this.connectionId)
 
 			// It may have started, with only the reply lost (eg a timeout), so stop it in the module too. The module ignores a
 			// stop for any session other than its running one
