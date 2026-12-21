@@ -96,9 +96,14 @@ export class ConfigPanelSessionState {
 		return id
 	}
 
-	/** Forget the session if it is still the running one, as the module failed to start it */
-	abandon(sessionId: number): void {
-		if (this.#session?.id === sessionId) this.#session = null
+	/**
+	 * Forget the session if it is still the running one, as the module failed to start it
+	 * @returns whether it was forgotten
+	 */
+	abandon(sessionId: number): boolean {
+		if (this.#session?.id !== sessionId) return false
+		this.#session = null
+		return true
 	}
 
 	/**

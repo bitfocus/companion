@@ -91,11 +91,11 @@ describe('ConfigPanelSessionState', () => {
 		const state = new ConfigPanelSessionState(fields)
 		const failedId = state.start()!
 
-		state.abandon(failedId)
+		expect(state.abandon(failedId)).toBe(true)
 		expect(state.overlay).toBeNull()
 
 		const newId = state.start()!
-		state.abandon(failedId)
+		expect(state.abandon(failedId)).toBe(false)
 		expect(state.overlay).not.toBeNull()
 		expect(state.stop()).toBe(newId)
 	})

@@ -295,7 +295,13 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.#ipcWrapper.sendWithCb('startConfigPanel', { sessionId }).catch((e) => {
 			this.logger.warn(`Error starting config panel session: ${stringifyError(e)}`)
 			// Forget it, so that the next panel to open tries again
-			this.#configPanel?.abandon(sessionId)
+			if (!this.#configPanel?.abandon(sessionId)) return
+
+			// It may have started, with only the reply lost (eg a timeout), so stop it in the module too. The module ignores a
+			// stop for any session other than its running one
+			this.#ipcWrapper.sendWithCb('stopConfigPanel', { sessionId }).catch((e) => {
+				this.logger.warn(`Error stopping a config panel session which failed to start: ${stringifyError(e)}`)
+			})
 		})
 	}
 
