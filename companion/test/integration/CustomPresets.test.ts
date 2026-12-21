@@ -273,6 +273,34 @@ describe('custom presets', () => {
 		await vi.waitFor(() => expect(entities.getActiveStepIndex()).toBe(1))
 	})
 
+	test("a custom preset is previewed with the value of an expression input's default, and follows what it uses", async () => {
+		// As a placed button works it out, in the local variable the input becomes
+		app.createCustomVariable('preview_base', 1)
+		const { controlId } = await createCustomPreset('Steps')
+		await app.trpc().controls.buildingBlockInputs.add({
+			controlId,
+			field: { type: 'expression', id: 'step', label: 'Step', default: '$(custom:preview_base) + 1' },
+		})
+		await app.trpc().controls.steps.add({ controlId })
+		await app.trpc().controls.steps.add({ controlId })
+		await app.trpc().controls.setOptionsField({
+			controlId,
+			change: { controlType: 'custom-preset', key: 'stepProgression', value: 'expression' },
+		})
+		await app.trpc().controls.setOptionsField({
+			controlId,
+			change: { controlType: 'custom-preset', key: 'stepExpression', value: '$(options:step)' },
+		})
+
+		const control = app.registry.controls.getControl(controlId)
+		if (!(control instanceof ControlCustomPreset)) throw new Error('Expected a custom preset')
+		const entities = control.entities
+		await vi.waitFor(() => expect(entities.getActiveStepIndex()).toBe(1))
+
+		app.registry.variables.custom.setValue('preview_base', 2)
+		await vi.waitFor(() => expect(entities.getActiveStepIndex()).toBe(2))
+	})
+
 	test('an input and a local variable of a custom preset cannot have the same name', async () => {
 		// On a placed button, each input is a local variable with its id, so they would clash
 		const { controlId } = await createCustomPreset('Clash')

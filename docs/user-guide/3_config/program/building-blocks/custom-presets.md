@@ -27,7 +27,7 @@ A custom preset isn't on a page, so the preview shows `x/x/x` in place of a loca
 
 ### Inputs
 
-Inputs are the values that each button placed from the custom preset sets for itself, such as the camera it selects. Inside the custom preset, you read them with `$(options:<id>)`, in any action, feedback, expression or text. They work in the same way as the [inputs of a custom action](./custom-actions.md#inputs). In the editor's preview, each input has its default value.
+Inputs are the values that each button placed from the custom preset sets for itself, such as the camera it selects. Inside the custom preset, you read them with `$(options:<id>)`, in any action, feedback, expression or text. They work in the same way as the [inputs of a custom action](./custom-actions.md#inputs). In the editor's preview, each input has its default value, with that of an **Expression** input worked out as it is on a placed button.
 
 A placed button holds each input in a local variable of the same name, starting with the input's default, so the button's own actions can also change it. An **Expression** input is worked out on each button, and a **Static text** input is only a note in the editor.
 

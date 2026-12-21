@@ -11,7 +11,6 @@ import type {
 import type { CustomPresetModel } from '@companion-app/shared/Model/CustomPresetModel.js'
 import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import type { DrawStyleButtonStateProps } from '@companion-app/shared/Model/StyleModel.js'
-import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import { ControlActionRunner } from '../../ActionRunner.js'
@@ -22,6 +21,7 @@ import type { ControlEntityListChangeProps } from '../../Entities/EntityListPool
 import {
 	EditableControlEntityListPoolButton,
 	type ButtonEntityPoolConstructor,
+	type ButtonInputVariables,
 	type SomeButtonEntityPool,
 } from '../../Entities/EntityListPoolButton.js'
 import type { ControlWithEntities, ControlWithOptions, ControlWithPushed } from '../../IControlFragments.js'
@@ -126,9 +126,9 @@ export abstract class ButtonControlRuntimeBase<
 	}
 
 	/**
-	 * The values of the `$(options:*)` variables of the button. Only a custom preset has them, as its inputs
+	 * The `$(options:*)` variables of the button. Only a custom preset has them, as its inputs
 	 */
-	protected getInputVariables(): VariableValues | null {
+	protected getInputVariables(): ButtonInputVariables | null {
 		return null
 	}
 

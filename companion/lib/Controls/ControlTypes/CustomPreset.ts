@@ -7,13 +7,14 @@ import {
 	type CustomPresetOptions,
 } from '@companion-app/shared/Model/CustomPresetModel.js'
 import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
-import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import { VisitorVariableRenamer } from '../../Resources/Visitors/VariableRenamer.js'
 import { BuildingBlockInputs, entityInputReferences } from '../BuildingBlocks/BuildingBlockInputs.js'
 import type { ControlDependencies } from '../ControlDependencies.js'
 import { buildCustomActionInputVariables } from '../CustomActionRunFrame.js'
 import { buildCustomPresetButton, type CustomPresetButton } from '../CustomPresets/CustomPresetButton.js'
+import type { ButtonInputVariables } from '../Entities/EntityListPoolButton.js'
 import type { ControlWithBuildingBlockInputs } from '../IControlFragments.js'
 import { ControlButtonLayered } from './Button/Layered.js'
 import { LayeredButtonControlBase } from './Button/LayeredBase.js'
@@ -113,17 +114,36 @@ export class ControlCustomPreset
 	/**
 	 * It is previewed, and its feedbacks evaluated, with the defaults of its inputs
 	 */
-	protected override getInputVariables(): VariableValues | null {
+	protected override getInputVariables(): ButtonInputVariables | null {
 		// Asked for while the button is being set up, before the inputs are
 
 		if (!this.buildingBlockInputs) return null
 
-		// Static text holds no value, so isn't a variable (and doesn't stop a local variable having its name)
 		const defaults = this.buildingBlockInputs.getDefaultValues()
+		const expressions: Record<string, string> = {}
 		for (const field of this.buildingBlockInputs.fields) {
-			if (field.type === 'static-text') delete defaults[field.id]
+			switch (field.type) {
+				case 'static-text':
+					// Holds no value, so isn't a variable (and doesn't stop a local variable having its name)
+					delete defaults[field.id]
+					break
+				case 'expression':
+					// Worked out, as the local variable it becomes on a placed button is
+					delete defaults[field.id]
+					expressions[`options:${field.id}`] = field.default ?? ''
+					break
+				case 'textinput':
+				case 'number':
+				case 'checkbox':
+				case 'dropdown':
+				case 'multidropdown':
+				case 'colorpicker':
+					break
+				default:
+					assertNever(field)
+			}
 		}
-		return buildCustomActionInputVariables(defaults)
+		return { values: buildCustomActionInputVariables(defaults), expressions }
 	}
 
 	checkCollectionIdIsValid(validCollectionIds: ReadonlySet<string>): boolean {
