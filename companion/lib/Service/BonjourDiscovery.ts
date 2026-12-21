@@ -1,7 +1,7 @@
 import EventEmitter from 'node:events'
 import { isIPv4, isIPv6 } from 'node:net'
+import { isDeepStrictEqual } from 'node:util'
 import { Bonjour, type Browser, type DiscoveredService } from '@julusian/bonjour-service'
-import isEqual from 'fast-deep-equal'
 import z from 'zod'
 import type {
 	BonjourQuery,
@@ -143,7 +143,8 @@ export class ServiceBonjourDiscovery extends ServiceBase {
 
 		// Skip emitting if nothing the client cares about changed, or the service matched the filter neither
 		// before nor after (both null).
-		if (oldSvc && isEqual(oldUiSvc, uiSvc)) return
+		// Not fast-deep-equal, which calls a txt key named valueOf
+		if (oldSvc && isDeepStrictEqual(oldUiSvc, uiSvc)) return
 
 		if (uiSvc) {
 			this.#serviceEvents.emit(id, { type: 'up', service: uiSvc })

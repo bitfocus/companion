@@ -556,6 +556,21 @@ describe('ServiceBonjourDiscovery', () => {
 			await sub.cleanup()
 		})
 
+		it('compares a txt record with a valueOf key as data', async () => {
+			const { service, server } = createService()
+			const sub = await subscribe(service, INPUT)
+			const p = kick(sub)
+
+			const browser = await getBrowser(server!)
+			const original = makeSvc({ txt: { valueOf: '1' } })
+			browser.emit('up', original)
+			expect(await p).toEqual({ type: 'up', service: expectedSvc({ txt: { valueOf: '1' } }) })
+
+			browser.emit('txt-update', makeSvc({ txt: { valueOf: '2' } }), original)
+			expect(await sub.next()).toEqual({ type: 'up', service: expectedSvc({ txt: { valueOf: '2' } }) })
+			await sub.cleanup()
+		})
+
 		it('re-emits an `up` (same fqdn) when a surfaced field changes', async () => {
 			const { service, server } = createService()
 			const sub = await subscribe(service, INPUT)

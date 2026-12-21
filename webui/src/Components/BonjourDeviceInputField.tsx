@@ -41,11 +41,15 @@ export function BonjourDeviceInputField({
 					const newServices = { ...services }
 					switch (data.type) {
 						case 'up': {
-							newServices[data.service.fqdn] = data.service
+							// Per query too, as several queries can find the same fqdn and the first is preferred
+							newServices[`${data.service.queryIndex}:${data.service.fqdn}`] = data.service
 							break
 						}
 						case 'down': {
-							delete newServices[data.fqdn]
+							// For the fqdn, from any query
+							for (const [key, svc] of Object.entries(newServices)) {
+								if (svc?.fqdn === data.fqdn) delete newServices[key]
+							}
 							break
 						}
 						default:

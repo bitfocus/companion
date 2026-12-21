@@ -109,6 +109,18 @@ describe('buildBonjourDeviceChoices', () => {
 			expect(result.choices).toHaveLength(3)
 		})
 
+		it('selects the saved service while it still advertises the saved address, even not first', () => {
+			const saved = toValue(udp)
+			const result = buildBonjourDeviceChoices(
+				[{ ...udp, addresses: ['10.0.0.9', '10.0.0.1'] }],
+				saved,
+				serviceOptions()
+			)
+
+			expect(result.selectedId).toBe('service:Studio._oca._udp.local')
+			expect(result.choices).toHaveLength(2)
+		})
+
 		it('shows the saved service as unavailable when it is not discovered, or is at another address', () => {
 			const saved = toValue(udp)
 			for (const services of [[tcp], [{ ...udp, addresses: ['10.0.0.9'] }]]) {

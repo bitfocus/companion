@@ -97,7 +97,7 @@ function buildServiceChoices(
 	// When services share an identity, the first query wins
 	const sortedServices = services.toSorted((a, b) => a.queryIndex - b.queryIndex || a.fqdn.localeCompare(b.fqdn))
 
-	const choiceServices: Array<{ id: string; service: BonjourDeviceServiceValue }> = []
+	const choiceServices: Array<{ id: string; service: BonjourDeviceServiceValue; addresses: string[] }> = []
 	for (const svc of sortedServices) {
 		const host = svc.addresses[0]
 		if (!host) continue
@@ -119,16 +119,16 @@ function buildServiceChoices(
 
 		result.choices.push({ id, label: getLabel(service) })
 		result.values.set(id, service)
-		choiceServices.push({ id, service })
+		choiceServices.push({ id, service, addresses: svc.addresses })
 	}
 
 	if (value && typeof value === 'object' && !Array.isArray(value)) {
 		const current = value as BonjourDeviceServiceValue
-		// Only while it is at the saved address: elsewhere, the module is still using the old one until it is picked again
+		// Only while it advertises the saved address: elsewhere, the module is still using the old one until it is picked again
 		const currentId = current.fqdn ? `service:${getIdentity(current)}` : null
 		const match = choiceServices.find(
-			({ id, service }) =>
-				service.host === current.host &&
+			({ id, service, addresses }) =>
+				addresses.includes(current.host) &&
 				service.port === current.port &&
 				(currentId !== null
 					? id === currentId

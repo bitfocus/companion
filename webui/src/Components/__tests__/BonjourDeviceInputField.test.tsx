@@ -405,5 +405,29 @@ describe('BonjourDeviceInputField', () => {
 
 			expect(input).toHaveValue('Mixer (10.1.2.3:4567)')
 		})
+
+		it('keeps the service from the first query when a later query finds the same fqdn', async () => {
+			const { user, input } = renderField({ options: SERVICE_OPTIONS })
+
+			act(() => {
+				bonjourMock.emit({ type: 'up', service: makeService('Mixer', 'Mixer._oca._udp.local', ['10.1.2.3'], 4567) })
+				bonjourMock.emit({
+					type: 'up',
+					service: makeService('Mixer', 'Mixer._oca._udp.local', ['fe80::1'], 4567, { queryIndex: 1 }),
+				})
+			})
+
+			let listbox = await openDropdown(user, input)
+			expect(within(listbox).getByText('Mixer (10.1.2.3:4567)')).toBeInTheDocument()
+			expect(within(listbox).queryByText('Mixer (fe80::1:4567)')).not.toBeInTheDocument()
+
+			// A `down` is for the fqdn, from any query
+			act(() => {
+				bonjourMock.emit({ type: 'down', fqdn: 'Mixer._oca._udp.local' })
+			})
+			await user.keyboard('{Escape}')
+			listbox = await openDropdown(user, input)
+			expect(within(listbox).queryByText(/^Mixer/)).not.toBeInTheDocument()
+		})
 	})
 })
