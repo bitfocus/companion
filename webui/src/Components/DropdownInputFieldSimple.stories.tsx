@@ -26,7 +26,6 @@ const meta = {
 		value: 'red',
 		setValue: () => {},
 		tooltip: '',
-		badOptionPrefix: '⚠ Unknown: ',
 	},
 	render: function Render(args) {
 		const [, setArgs] = useArgs<{ value: DropdownChoiceId }>()
@@ -52,7 +51,12 @@ export const NoOptions: Story = {
 	args: { choices: [], value: '' as never, noOptionsMessage: 'No colors available' },
 }
 
-/** badOptionPrefix — shown before value when the current value is not in choices */
+/** A value which is not one of the choices is shown as is, with an invalid badge */
 export const BadOption: Story = {
 	args: { value: 'purple' as never },
+}
+
+/** invalidLabel — names the problem more precisely than 'Invalid' */
+export const BadOptionWithLabel: Story = {
+	args: { value: 'purple' as never, invalidLabel: 'Unavailable' },
 }

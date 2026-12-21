@@ -6,6 +6,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { CheckIcon, PlusIcon } from 'lucide-react'
 import React, { useCallback, useContext, useRef, type Ref } from 'react'
 import type { DropdownChoice } from '@companion-app/shared/Model/Common.js'
+import type { DropdownChoiceStatus } from '../DropdownChoices.js'
 import { MenuPortalContext } from '../MenuPortalContext'
 
 // A type rather than an interface, so that it satisfies base-ui's Group index signature
@@ -15,8 +16,8 @@ export type DropdownGroupBase = {
 	items: DropdownChoice[]
 }
 
-/** Extended choice that can carry a display hint for the indicator slot. */
-export type DropdownChoiceWithMeta = DropdownChoice & { plusIndicator?: boolean }
+/** Extended choice that can carry a display hint for the indicator slot, or the status of an unknown value */
+export type DropdownChoiceWithMeta = DropdownChoice & { plusIndicator?: boolean; status?: DropdownChoiceStatus }
 
 export interface DropdownInputPopupProps {
 	noOptionsMessage?: string

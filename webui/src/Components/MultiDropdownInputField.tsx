@@ -5,8 +5,8 @@ import { prepare as fuzzyPrepare } from 'fuzzysort'
 import { ChevronDownIcon, XIcon } from 'lucide-react'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useState } from 'react'
-import type { DropdownChoice, DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
-import { DropdownInputPopup } from '~/Components/DropdownInputField/Popup.js'
+import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
+import { DropdownInputPopup, type DropdownChoiceWithMeta } from '~/Components/DropdownInputField/Popup.js'
 import { getComboboxItemLabel, useComboboxCollection } from '~/Components/DropdownInputField/useComboboxCollection.js'
 import {
 	filterFuzzyItems,
@@ -19,10 +19,11 @@ import {
 import { useComputed } from '~/Resources/util.js'
 import {
 	getDynamicChoicesStatus,
-	getUnknownChoiceLabel,
+	resolveUnknownChoice,
 	type DropdownChoicesOrGroups,
 	type DynamicChoicesState,
 } from './DropdownChoices.js'
+import { DropdownChoiceStatusIcon } from './DropdownChoiceStatusBadge.js'
 import { useRegex } from './useRegex.js'
 
 interface MultiDropdownInputFieldProps {
@@ -81,16 +82,10 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 
 	const currentValue = useComputed(() => {
 		const selectedValue = Array.isArray(value) ? value : [value]
-		const res: DropdownChoice[] = []
+		const res: DropdownChoiceWithMeta[] = []
 		for (const val of selectedValue) {
-			const entry = flatItems.find((o) => o.id == val) // Intentionally loose for compatibility
-			if (entry) {
-				res.push(entry)
-			} else if (allowCustom) {
-				res.push({ id: val, label: String(val) })
-			} else {
-				res.push({ id: val, label: getUnknownChoiceLabel(val, dynamicChoices) })
-			}
+			// Intentionally loose for compatibility
+			res.push(flatItems.find((o) => o.id == val) ?? resolveUnknownChoice(val, allowCustom, dynamicChoices))
 		}
 		if (sortSelection) {
 			res.sort((a, b) => {
@@ -176,7 +171,8 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 			>
 				<Combobox.InputGroup className="form-input dropdown-field-input-group dropdown-field-multi-input-group">
 					{currentValue.map((item) => (
-						<span className="dropdown-field-pill" key={String(item.id)}>
+						<span className="dropdown-field-pill" key={String(item.id)} data-status={item.status}>
+							{item.status && <DropdownChoiceStatusIcon status={item.status} className="dropdown-field-pill-status" />}
 							<span className="dropdown-field-pill-label">{item.label}</span>
 							{/* eslint-disable-next-line react/forbid-elements -- The pill's remove control, styled as part of the pill */}
 							<button

@@ -54,7 +54,7 @@ interface RenderOptions {
 	disabled?: boolean
 	checkValid?: (v: DropdownChoiceId) => boolean
 	noOptionsMessage?: string
-	badOptionPrefix?: string
+	invalidLabel?: string
 	onBlur?: () => void
 }
 
@@ -201,21 +201,22 @@ describe('Selection', () => {
 // ---------------------------------------------------------------------------
 
 describe('Bad option injection', () => {
-	it('shows default ?? (value) label when value is not in choices', () => {
+	it('shows the value with an invalid badge when value is not in choices', () => {
 		const { trigger } = renderField({ initialValue: 'unknown-id' })
-		expect(trigger).toHaveTextContent('?? (unknown-id)')
+		expect(trigger).toHaveTextContent('unknown-idInvalid')
+		expect(trigger).toHaveAttribute('aria-invalid', 'true')
 	})
 
-	it('shows badOptionPrefix label when value is unknown and badOptionPrefix is set', () => {
-		const { trigger } = renderField({ initialValue: 'unknown-id', badOptionPrefix: 'Invalid' })
-		expect(trigger).toHaveTextContent('Invalid: unknown-id')
+	it('shows invalidLabel as the badge when value is unknown and invalidLabel is set', () => {
+		const { trigger } = renderField({ initialValue: 'unknown-id', invalidLabel: 'Unavailable' })
+		expect(trigger).toHaveTextContent('unknown-idUnavailable')
 	})
 
 	it('injects the bad option into the listbox so it is visible as an option', async () => {
 		const { trigger, user } = renderField({ initialValue: 'unknown-id' })
 		await user.click(trigger)
 		const listbox = getListbox()
-		expect(within(listbox).getByRole('option', { name: '?? (unknown-id)' })).toBeInTheDocument()
+		expect(within(listbox).getByRole('option', { name: 'unknown-id Invalid' })).toBeInTheDocument()
 	})
 
 	it('does not inject a bad option when value is known', async () => {

@@ -6,12 +6,8 @@ import { observable, runInAction } from 'mobx'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
-import {
-	getDynamicChoicesStatus,
-	getUnknownChoiceLabel,
-	type DropdownChoicesOrGroups,
-	type DynamicChoicesState,
-} from './DropdownChoices.js'
+import { getDynamicChoicesStatus, type DropdownChoicesOrGroups, type DynamicChoicesState } from './DropdownChoices.js'
+import { DropdownChoiceStatusBadge } from './DropdownChoiceStatusBadge.js'
 import { DropdownInputPopup } from './DropdownInputField/Popup.js'
 import { useComboboxCollection } from './DropdownInputField/useComboboxCollection.js'
 import { useDropdownComboboxItems } from './DropdownInputField/useDropdownComboboxItems.js'
@@ -96,7 +92,7 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 	const isKnownValue =
 		!!allowCustom || !!dynamicChoices || flatItems.length === 0 || flatItems.some((o) => o.id == localDisplayValue)
 
-	const { effectiveItems, filteredItems } = useDropdownComboboxItems({
+	const { currentItem, effectiveItems, filteredItems } = useDropdownComboboxItems({
 		allItems,
 		flatItems,
 		localDisplayValue,
@@ -194,16 +190,16 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 	const itemToStringLabel = useCallback(
 		(id: DropdownChoiceId) => {
 			if (disableEditingCustom && allowCustom) return ''
-			const item = flatItems.find((o) => o.id == id)
-			if (item) return item.label
-			const strId = String(id)
-			if (!allowCustom && strId) return getUnknownChoiceLabel(id, dynamicChoices)
-			return strId
+			// An unknown value shows as is, with its status beside it
+			return flatItems.find((o) => o.id == id)?.label ?? String(id)
 		},
-		[disableEditingCustom, allowCustom, flatItems, dynamicChoices]
+		[disableEditingCustom, allowCustom, flatItems]
 	)
 
 	const isInvalid = !isKnownValue || checkValid?.(localDisplayValue as TId) === false
+
+	// Hidden while typing a search, as it describes the value rather than the search
+	const shownStatus = inputValue === '' || inputValue === currentItem.label ? currentItem.status : undefined
 
 	return (
 		<div className={classNames('dropdown-field', { 'dropdown-field-invalid': isInvalid }, className)} title={tooltip}>
@@ -240,6 +236,7 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 						onFocus={onInputFocus}
 						onBlur={onInputBlur}
 					/>
+					{shownStatus && <DropdownChoiceStatusBadge status={shownStatus} className="dropdown-field-status-badge" />}
 					<Combobox.Trigger className="dropdown-field-trigger" ref={triggerRef}>
 						<ChevronDownIcon className="dropdown-field-icon" />
 					</Combobox.Trigger>

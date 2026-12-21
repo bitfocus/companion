@@ -118,22 +118,32 @@ describe('Rendering (static)', () => {
 		expect(container.querySelectorAll('.dropdown-field-pill')).toHaveLength(0)
 	})
 
-	it('shows a ?? (id) pill for an unknown value when allowCustom is false', () => {
-		const { container } = renderField({ initialValue: ['unknown-id'] })
-		const pills = container.querySelectorAll('.dropdown-field-pill-label')
-		expect(pills[0]?.textContent).toBe('?? (unknown-id)')
+	it('shows an invalid pill for an unknown value when allowCustom is false', () => {
+		const { container } = renderField({ initialValue: ['apple', 'unknown-id'] })
+		const pills = container.querySelectorAll('.dropdown-field-pill')
+		expect(Array.from(pills).map((p) => p.querySelector('.dropdown-field-pill-label')?.textContent)).toEqual([
+			'Apple',
+			'unknown-id',
+		])
+		expect(Array.from(pills).map((p) => p.getAttribute('data-status'))).toEqual([null, 'invalid'])
+		expect(pills[1]).toHaveTextContent('Invalid')
 	})
 
 	it('shows a not found pill for a value missing from ready dynamic choices', () => {
 		const { container } = renderField({ initialValue: ['apple', 'kiwi'], dynamicChoices: 'ready' })
-		const pills = container.querySelectorAll('.dropdown-field-pill-label')
-		expect(Array.from(pills).map((p) => p.textContent)).toEqual(['Apple', 'kiwi (not found)'])
+		const pills = container.querySelectorAll('.dropdown-field-pill')
+		expect(Array.from(pills).map((p) => p.querySelector('.dropdown-field-pill-label')?.textContent)).toEqual([
+			'Apple',
+			'kiwi',
+		])
+		expect(Array.from(pills).map((p) => p.getAttribute('data-status'))).toEqual([null, 'not-found'])
 	})
 
 	it('shows the raw value pill while waiting for dynamic choices', () => {
 		const { container } = renderField({ choices: [], initialValue: ['kiwi'], dynamicChoices: 'waiting' })
 		const pills = container.querySelectorAll('.dropdown-field-pill-label')
 		expect(pills[0]?.textContent).toBe('kiwi')
+		expect(container.querySelector('.dropdown-field-pill')?.getAttribute('data-status')).toBe('searching')
 	})
 
 	it('shows the raw value pill when allowCustom is true and value not in choices', () => {

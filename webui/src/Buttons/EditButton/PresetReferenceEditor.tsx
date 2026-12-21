@@ -86,7 +86,7 @@ export const PresetReferenceEditor = observer(function PresetReferenceEditor({
 						choices={connectionChoices}
 						value={connectionId}
 						setValue={setConnection}
-						badOptionPrefix="Unavailable"
+						invalidLabel="Unavailable"
 						noOptionsMessage="No connections of this module"
 					/>
 				</Grid.Col>
