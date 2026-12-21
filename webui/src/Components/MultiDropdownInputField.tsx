@@ -17,7 +17,12 @@ import {
 	type FuzzyItems,
 } from '~/Components/DropdownInputField/useFuzzyChoices.js'
 import { useComputed } from '~/Resources/util.js'
-import type { DropdownChoicesOrGroups } from './DropdownChoices.js'
+import {
+	getDynamicChoicesStatus,
+	getUnknownChoiceLabel,
+	type DropdownChoicesOrGroups,
+	type DynamicChoicesState,
+} from './DropdownChoices.js'
 import { useRegex } from './useRegex.js'
 
 interface MultiDropdownInputFieldProps {
@@ -37,6 +42,11 @@ interface MultiDropdownInputFieldProps {
 	checkValid?: (value: DropdownChoiceId[]) => boolean | undefined
 	disabled?: boolean
 	onBlur?: () => void
+	/**
+	 * The choices come from a running session rather than being fixed. A value which isn't among them is shown as not
+	 * found, and while 'waiting' the empty list says it is searching
+	 */
+	dynamicChoices?: DynamicChoicesState
 }
 
 export const MultiDropdownInputField = observer(function MultiDropdownInputField({
@@ -55,6 +65,7 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 	disabled,
 	onBlur,
 	placeholder,
+	dynamicChoices,
 }: MultiDropdownInputFieldProps) {
 	if (value === undefined) value = []
 
@@ -78,7 +89,7 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 			} else if (allowCustom) {
 				res.push({ id: val, label: String(val) })
 			} else {
-				res.push({ id: val, label: `?? (${val})` })
+				res.push({ id: val, label: getUnknownChoiceLabel(val, dynamicChoices) })
 			}
 		}
 		if (sortSelection) {
@@ -92,7 +103,7 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 			})
 		}
 		return res
-	}, [value, flatItems, allowCustom, sortSelection])
+	}, [value, flatItems, allowCustom, sortSelection, dynamicChoices])
 
 	const [inputValue, setInputValue] = useState('')
 
@@ -199,6 +210,7 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 
 				<DropdownInputPopup
 					noOptionsMessage={allowCustom ? 'Begin typing to use a custom value' : undefined}
+					statusMessage={getDynamicChoicesStatus(dynamicChoices)}
 					showIndicator
 					disableUnselected={isMaxReached}
 					virtualized={!hasGroups}

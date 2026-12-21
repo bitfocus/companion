@@ -82,6 +82,7 @@ export const VariablePickerField = observer(function VariablePickerField({
 		allowCustom,
 		isValidCustom,
 		isEditingMode,
+		dynamicChoices: undefined,
 	})
 	const collection = useComboboxCollection(effectiveItems, getItemIdAsLabel)
 

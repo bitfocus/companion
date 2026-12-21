@@ -76,13 +76,16 @@ const ipcWrapper = new IpcWrapper<ModuleToHostEventsNew, HostToModuleEventsNew>(
 			await instanceReady
 			if (!instance) throw new Error('Not ready for init')
 
-			const res = await instance.init(msg)
+			const { staticConfigFields, ...res } = await instance.init(msg)
 
 			instanceInitialized = true
 
 			logger.info('Module initialized successfully')
 
-			return res
+			return {
+				...res,
+				configFields: staticConfigFields && translateConnectionConfigFields(staticConfigFields),
+			}
 		},
 		destroy: async (): Promise<void> => {
 			if (!instance || !instanceInitialized) throw new Error('Not initialized')
@@ -171,6 +174,16 @@ const ipcWrapper = new IpcWrapper<ModuleToHostEventsNew, HostToModuleEventsNew>(
 
 			await instance.startStopRecordActions(msg.recording)
 		},
+		startConfigPanel: async (msg): Promise<void> => {
+			if (!instance || !instanceInitialized) throw new Error('Not initialized')
+
+			await instance.startConfigPanel(msg.sessionId)
+		},
+		stopConfigPanel: async (msg): Promise<void> => {
+			if (!instance || !instanceInitialized) throw new Error('Not initialized')
+
+			await instance.stopConfigPanel(msg.sessionId)
+		},
 		sharedUdpSocketMessage: async (msg): Promise<void> => {
 			if (!instance || !instanceInitialized) throw new Error('Not initialized')
 
@@ -243,7 +256,13 @@ ipcWrapper
 		const moduleUpgradeScripts = moduleImport.UpgradeScripts ?? []
 		if (!Array.isArray(moduleUpgradeScripts)) throw new Error(`Module entrypoint upgradeScripts is not an array`)
 
-		logger.info(`Found module entrypoint, with ${moduleUpgradeScripts.length} upgrade scripts`)
+		const moduleConfigFields = moduleImport.ConfigFields ?? null
+		if (moduleConfigFields !== null && !Array.isArray(moduleConfigFields))
+			throw new Error(`Module entrypoint ConfigFields is not an array`)
+
+		logger.info(
+			`Found module entrypoint, with ${moduleUpgradeScripts.length} upgrade scripts${moduleConfigFields ? ` and ${moduleConfigFields.length} config fields` : ''}`
+		)
 
 		// Now load the plugin
 		hostContext = new HostContext(ipcWrapper, msg.connectionId, moduleUpgradeScripts.length - 1)
@@ -252,6 +271,7 @@ ipcWrapper
 			hostContext,
 			moduleConstructor,
 			moduleUpgradeScripts,
+			moduleConfigFields,
 			msg.moduleApiVersion
 		)
 

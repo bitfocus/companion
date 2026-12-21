@@ -73,9 +73,9 @@ export function translateConnectionConfigFields(fields: SomeCompanionConfigField
 				case 'number':
 					return translateNumberField(o, o.width)
 				case 'dropdown':
-					return translateDropdownField(o, o.width)
+					return translateDropdownField(o, o.width, !!o.dynamicChoices)
 				case 'multidropdown':
-					return translateMultiDropdownField(o, o.width)
+					return translateMultiDropdownField(o, o.width, !!o.dynamicChoices)
 
 				default:
 					assertNever(o)
@@ -104,9 +104,9 @@ export function translateEntityInputFields(
 				case 'number':
 					return translateNumberField(o, 0)
 				case 'dropdown':
-					return translateDropdownField(o, 0)
+					return translateDropdownField(o, 0, false)
 				case 'multidropdown':
-					return translateMultiDropdownField(o, 0)
+					return translateMultiDropdownField(o, 0, false)
 				case 'custom-variable':
 					if (entityType === EntityModelType.Action) {
 						return translateCustomVariableField(o, 0)
@@ -155,12 +155,14 @@ export function translatePresetLocalVariableInputField(
 		case 'dropdown':
 			return translateDropdownField(
 				{ ...input, id: variableName, default: startupValue as CompanionInputFieldDropdown['default'] },
-				0
+				0,
+				false
 			)
 		case 'multidropdown':
 			return translateMultiDropdownField(
 				{ ...input, id: variableName, default: startupValue as CompanionInputFieldMultiDropdown['default'] },
-				0
+				0,
+				false
 			)
 		default:
 			assertNever(input)
@@ -262,28 +264,34 @@ function translateNumberField(
 }
 function translateDropdownField(
 	field: CompanionInputFieldDropdown,
-	width: number
+	width: number,
+	dynamicChoices: boolean
 ): Complete<CompanionInputFieldDropdownExtended> {
 	return {
 		...translateCommonFields(field),
 		type: 'dropdown',
 		width: width,
 		default: field.default,
-		choices: field.choices,
+		// The choices come from the config panel session instead
+		choices: dynamicChoices ? [] : field.choices,
 		allowCustom: field.allowCustom,
 		regex: field.regex,
+		dynamicChoices: dynamicChoices ? 'waiting' : undefined,
 	}
 }
 function translateMultiDropdownField(
 	field: CompanionInputFieldMultiDropdown,
-	width: number
+	width: number,
+	dynamicChoices: boolean
 ): Complete<CompanionInputFieldMultiDropdownExtended> {
 	return {
 		...translateCommonFields(field),
 		type: 'multidropdown',
 		width: width,
 		default: field.default,
-		choices: field.choices,
+		// The choices come from the config panel session instead
+		choices: dynamicChoices ? [] : field.choices,
+		dynamicChoices: dynamicChoices ? 'waiting' : undefined,
 		allowCustom: false, // Not supported from modules
 		regex: undefined, // Not supported from modules
 		minSelection: field.minSelection,

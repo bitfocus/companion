@@ -83,6 +83,7 @@ export function InstanceEditField({
 					value={value as DropdownChoiceId}
 					setValue={setValue}
 					checkValid={checkValid}
+					dynamicChoices={definition.dynamicChoices}
 				/>
 			)
 		case 'multidropdown':
@@ -99,6 +100,7 @@ export function InstanceEditField({
 					value={value as any}
 					setValue={setValue}
 					checkValid={checkValid}
+					dynamicChoices={definition.dynamicChoices}
 				/>
 			)
 		case 'colorpicker': {

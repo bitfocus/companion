@@ -10,6 +10,7 @@ import { mergeEventTriggers, publicProcedure, router, toIterable } from '../../U
 import type { InstanceConfigStore } from '../ConfigStore.js'
 import type { InstanceController, InstanceControllerEvents } from '../Controller.js'
 import { computeInstanceConfigState } from '../EditConfigState.js'
+import { applyConfigPanelOverlay } from './ConfigPanelOverlay.js'
 import { ConnectionOperationError, ConnectionOperations } from './ConnectionOperations.js'
 
 /**
@@ -124,7 +125,12 @@ export function createConnectionsTrpcRouter(
 					{ ee: instanceEvents, key: 'connection_collections_enabled' },
 					// the child process became ready / stopped / crashed
 					{ ee: instanceController.processManager, key: 'childStateChange', filter: (id) => id === connectionId },
+					// the config panel session provided new content
+					{ ee: instanceEvents, key: 'connection_config_panel_updated', filter: (id) => id === connectionId },
 				])
+
+				// This panel keeps the connection's config panel session running until it closes
+				instanceController.connectionConfigPanelSessions.open(connectionId, signal)
 
 				// Emit the initial state, then recompute and emit whenever something relevant changes. Each
 				// recompute is awaited fully before the next trigger is handled, so requestConfigFields calls
@@ -216,7 +222,7 @@ async function loadConnectionConfigState(
 
 				return {
 					type: 'config',
-					fields: ensureUniqueFieldIds(fields),
+					fields: ensureUniqueFieldIds(applyConfigPanelOverlay(fields, instance.getConfigPanelOverlay())),
 					useNewLayout: instance.usesNewConfigLayout,
 					config: instanceConf.config,
 					secrets: instanceConf.secrets || {},

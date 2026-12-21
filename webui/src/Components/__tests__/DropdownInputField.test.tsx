@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
-import type { DropdownChoicesOrGroups } from '../DropdownChoices.js'
+import type { DropdownChoicesOrGroups, DynamicChoicesState } from '../DropdownChoices.js'
 import { DropdownInputField } from '../DropdownInputField.js'
 import { MenuPortalContext } from '../MenuPortalContext.js'
 
@@ -29,6 +29,7 @@ interface RenderOptions {
 	onBlur?: () => void
 	checkValid?: (v: DropdownChoiceId) => boolean
 	searchLabelsOnly?: boolean
+	dynamicChoices?: DynamicChoicesState
 }
 
 /** Controlled wrapper so the component's value updates on setValue calls */
@@ -159,6 +160,36 @@ describe('Rendering (static)', () => {
 			allowCustom: true,
 		})
 		expect(container.querySelector('.dropdown-field-invalid')).toBeNull()
+	})
+})
+
+describe('Dynamic choices', () => {
+	it('shows a value missing from ready choices as not found, without marking it invalid', () => {
+		const { input, container } = renderField({ initialValue: 'kiwi', dynamicChoices: 'ready' })
+		expect(input).toHaveValue('kiwi (not found)')
+		expect(input).toHaveAttribute('aria-invalid', 'false')
+		expect(container.querySelector('.dropdown-field-invalid')).toBeNull()
+	})
+
+	it('shows the label of a value among the ready choices', () => {
+		const { input } = renderField({ initialValue: 'banana', dynamicChoices: 'ready' })
+		expect(input).toHaveValue('Banana')
+	})
+
+	it('shows the value as is while waiting for the choices, and says it is searching', async () => {
+		const { input, user } = renderField({ choices: [], initialValue: 'kiwi', dynamicChoices: 'waiting' })
+		expect(input).toHaveValue('kiwi')
+
+		await user.click(screen.getByRole('button'))
+		expect(await screen.findByText('Searching…')).toBeInTheDocument()
+	})
+
+	it('stops saying it is searching once the choices are ready', async () => {
+		const { user } = renderField({ choices: [], initialValue: '', dynamicChoices: 'ready' })
+
+		await user.click(screen.getByRole('button'))
+		expect(await screen.findByText('No options found.')).toBeInTheDocument()
+		expect(screen.queryByText('Searching…')).toBeNull()
 	})
 })
 

@@ -1,5 +1,6 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
 import { useArgs } from 'storybook/preview-api'
+import { expect, screen } from 'storybook/test'
 import { DropdownInputField } from './DropdownInputField'
 import { MenuPortalContext } from './MenuPortalContext'
 
@@ -74,5 +75,28 @@ export const GroupedChoices: Story = {
 			},
 		],
 		value: 'apple',
+	},
+}
+
+/** dynamicChoices 'waiting': the choices haven't arrived yet, so the saved value is shown as is */
+export const DynamicChoicesSearching: Story = {
+	args: { choices: [], value: 'apple', dynamicChoices: 'waiting' },
+	play: async ({ canvas, userEvent }) => {
+		const input = canvas.getByRole('combobox')
+		await expect(input).toHaveValue('apple')
+		await expect(input).toHaveAttribute('aria-invalid', 'false')
+
+		await userEvent.click(input)
+		await expect(await screen.findByText('Searching…')).toBeVisible()
+	},
+}
+
+/** dynamicChoices 'ready': a saved value which isn't among the choices is not found, rather than invalid */
+export const DynamicChoicesNotFound: Story = {
+	args: { value: 'kiwi', dynamicChoices: 'ready' },
+	play: async ({ canvas }) => {
+		const input = canvas.getByRole('combobox')
+		await expect(input).toHaveValue('kiwi (not found)')
+		await expect(input).toHaveAttribute('aria-invalid', 'false')
 	},
 }

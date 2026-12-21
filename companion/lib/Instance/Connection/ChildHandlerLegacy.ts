@@ -76,6 +76,7 @@ import type {
 	RunActionExtras,
 } from './ChildHandlerApi.js'
 import { translateConnectionConfigFields, translateEntityInputFields } from './ConfigFieldsLegacy.js'
+import type { ConfigPanelOverlay } from './ConfigPanelOverlay.js'
 import type { EntityManagerAdapter, EntityManagerEntity, EntityManagerUpgradeEntity } from './EntityManagerBase.js'
 import { FeedbackEntityManager } from './FeedbackEntityManager.js'
 import { getFeedbackImageSizeForControl } from './FeedbackImageSize.js'
@@ -300,6 +301,14 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 		} else {
 			await this.#ipcWrapper.sendWithCb('updateConfig', config.config)
 		}
+	}
+
+	/** Config panel sessions are not supported by modules of this api */
+	readonly hasConfigPanelHandler = false
+	startConfigPanelSession(): void {}
+	stopConfigPanelSession(): void {}
+	getConfigPanelOverlay(): ConfigPanelOverlay | null {
+		return null
 	}
 
 	/**

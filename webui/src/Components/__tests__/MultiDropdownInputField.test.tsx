@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
-import type { DropdownChoicesOrGroups } from '../DropdownChoices.js'
+import type { DropdownChoicesOrGroups, DynamicChoicesState } from '../DropdownChoices.js'
 import { MenuPortalContext } from '../MenuPortalContext.js'
 import { MultiDropdownInputField } from '../MultiDropdownInputField.js'
 
@@ -48,6 +48,7 @@ interface RenderOptions {
 	onBlur?: () => void
 	checkValid?: (v: DropdownChoiceId[]) => boolean
 	placeholder?: string | null
+	dynamicChoices?: DynamicChoicesState
 }
 
 function ControlledMultiDropdown({
@@ -121,6 +122,18 @@ describe('Rendering (static)', () => {
 		const { container } = renderField({ initialValue: ['unknown-id'] })
 		const pills = container.querySelectorAll('.dropdown-field-pill-label')
 		expect(pills[0]?.textContent).toBe('?? (unknown-id)')
+	})
+
+	it('shows a not found pill for a value missing from ready dynamic choices', () => {
+		const { container } = renderField({ initialValue: ['apple', 'kiwi'], dynamicChoices: 'ready' })
+		const pills = container.querySelectorAll('.dropdown-field-pill-label')
+		expect(Array.from(pills).map((p) => p.textContent)).toEqual(['Apple', 'kiwi (not found)'])
+	})
+
+	it('shows the raw value pill while waiting for dynamic choices', () => {
+		const { container } = renderField({ choices: [], initialValue: ['kiwi'], dynamicChoices: 'waiting' })
+		const pills = container.querySelectorAll('.dropdown-field-pill-label')
+		expect(pills[0]?.textContent).toBe('kiwi')
 	})
 
 	it('shows the raw value pill when allowCustom is true and value not in choices', () => {

@@ -442,6 +442,24 @@ describe('HostContext saveConfig', () => {
 	})
 })
 
+describe('HostContext updateConfigPanel', () => {
+	test('forwards the session update', () => {
+		const { hostContext, sendWithNoCb } = createHostContext()
+
+		hostContext.updateConfigPanel({
+			sessionId: 3,
+			choices: { device: [{ id: 'a', label: 'A' }] },
+			text: { info: 'Found 1' },
+		})
+
+		expect(sendWithNoCb).toHaveBeenCalledWith('updateConfigPanel', {
+			sessionId: 3,
+			choices: { device: [{ id: 'a', label: 'A' }] },
+			text: { info: 'Found 1' },
+		})
+	})
+})
+
 describe('HostContext sendOSC', () => {
 	function sentArgs(sendWithNoCb: ReturnType<typeof vi.fn>) {
 		return lastPayloadFor(sendWithNoCb, 'send-osc').args

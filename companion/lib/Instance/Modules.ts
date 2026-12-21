@@ -144,6 +144,10 @@ export class InstanceModules {
 
 		delete moduleInfo.installedVersions[versionId]
 
+		if (moduleType === ModuleInstanceType.Connection) {
+			this.#instanceController.connectionConfigFieldsCache.forgetVersion(moduleId, versionId)
+		}
+
 		// Notify clients
 		this.#emitModuleUpdate(moduleType, moduleId)
 		this.#invalidateModuleUpgradeRoom(moduleType, moduleId)

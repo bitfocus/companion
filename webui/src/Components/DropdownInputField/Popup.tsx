@@ -20,6 +20,8 @@ export type DropdownChoiceWithMeta = DropdownChoice & { plusIndicator?: boolean 
 
 export interface DropdownInputPopupProps {
 	noOptionsMessage?: string
+	/** A message shown above the choices, such as that more are being searched for. It replaces the empty message */
+	statusMessage?: string
 	showIndicator?: boolean
 	/** When true, unselected items show a not-allowed cursor (selection is rejected by onValueChange). */
 	disableUnselected?: boolean
@@ -31,6 +33,7 @@ export interface DropdownInputPopupProps {
 
 export function DropdownInputPopup({
 	noOptionsMessage,
+	statusMessage,
 	showIndicator,
 	disableUnselected,
 	virtualized,
@@ -69,9 +72,15 @@ export function DropdownInputPopup({
 		<Combobox.Portal container={menuPortal ?? undefined}>
 			<Combobox.Positioner className="dropdown-field-positioner" sideOffset={8}>
 				<Combobox.Popup className="dropdown-field-popup">
-					<Combobox.Empty>
-						<div className="dropdown-field-empty">{noOptionsMessage || 'No options found.'}</div>
-					</Combobox.Empty>
+					{statusMessage ? (
+						<div className="dropdown-field-empty" role="status">
+							{statusMessage}
+						</div>
+					) : (
+						<Combobox.Empty>
+							<div className="dropdown-field-empty">{noOptionsMessage || 'No options found.'}</div>
+						</Combobox.Empty>
+					)}
 					{virtualized ? (
 						<Combobox.List
 							className={`dropdown-field-list dropdown-field-list--virtualized${disableUnselected ? ' dropdown-field-list--max-reached' : ''}`}

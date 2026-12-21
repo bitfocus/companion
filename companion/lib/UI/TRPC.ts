@@ -1,4 +1,4 @@
-import { EventEmitter, on } from 'node:events'
+import { on, type EventEmitter } from 'node:events'
 import os from 'node:os'
 import { setTimeout as setTimeoutPromise } from 'node:timers/promises'
 import { trpcMiddleware as sentryTrpcMiddleware } from '@sentry/node'
@@ -281,17 +281,42 @@ export interface EventTriggerSource {
  * Merge several EventEmitter event streams into a single async iterator that yields once whenever any
  * source fires (optionally filtered). Useful for subscriptions that must react to multiple unrelated
  * events without duplicating the wiring. The listeners are removed automatically when `signal` aborts.
+ *
+ * Triggers which arrive while the consumer is busy are collapsed into one, so a burst of events causes a single
+ * recompute rather than a queue of them. The iterator ends when `signal` aborts.
  */
-export function mergeEventTriggers(signal: AbortSignal, sources: EventTriggerSource[]): NodeJS.AsyncIterator<[]> {
-	const local = new EventEmitter<{ trigger: [] }>()
+export function mergeEventTriggers(signal: AbortSignal, sources: EventTriggerSource[]): AsyncGenerator<[]> {
+	let pending = false
+	let wake: (() => void) | null = null
+	const notify = () => {
+		const resolve = wake
+		wake = null
+		resolve?.()
+	}
+
 	for (const { ee, key, filter } of sources) {
 		const listener = (...args: any[]) => {
-			if (!filter || filter(...args)) local.emit('trigger')
+			if (filter && !filter(...args)) return
+			pending = true
+			notify()
 		}
 		ee.on(key, listener)
 		signal.addEventListener('abort', () => ee.off(key, listener), { once: true })
 	}
-	return toIterable(local, 'trigger', signal)
+	signal.addEventListener('abort', notify, { once: true })
+
+	return (async function* () {
+		while (!signal.aborted) {
+			if (!pending) {
+				await new Promise<void>((resolve) => {
+					wake = resolve
+				})
+				if (signal.aborted) return
+			}
+			pending = false
+			yield []
+		}
+	})()
 }
 
 export type RouterInput = inferRouterInputs<AppRouter>
