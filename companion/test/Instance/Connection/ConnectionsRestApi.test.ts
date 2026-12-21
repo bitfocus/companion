@@ -1609,6 +1609,36 @@ describe('REST API v1 — Connections', () => {
 			])
 		})
 
+		test('reports a dynamic dropdown of a current module as waiting, without its declared choices', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const mockInstance = {
+				requestConfigFields: async () =>
+					translateConnectionConfigFields([
+						{
+							id: 'device',
+							type: 'dropdown',
+							label: 'Device',
+							width: 6,
+							default: '',
+							choices: [{ id: 'ignored', label: 'Ignored' }],
+							dynamicChoices: true,
+						},
+					]),
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject([{ id: 'device', type: 'dropdown', choices: [], dynamicChoices: 'waiting' }])
+		})
+
 		test('returns a null number default', async () => {
 			const { app, instanceController, validToken } = createService()
 

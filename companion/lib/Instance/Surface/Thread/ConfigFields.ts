@@ -112,6 +112,7 @@ function translateDropdownField(field: CompanionInputFieldDropdown): Complete<Co
 		choices: field.choices,
 		allowCustom: undefined,
 		regex: undefined,
+		dynamicChoices: undefined,
 	}
 }
 

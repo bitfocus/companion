@@ -16,6 +16,7 @@ import type { ActionRecorder } from '../ActionRecorder.js'
 import type { InstanceDefinitions } from '../Definitions.js'
 import type { ChildProcessHandlerBase } from '../ProcessManager.js'
 import type { InstanceStatus } from '../Status.js'
+import type { ConfigPanelOverlay } from './ConfigPanelOverlay.js'
 import type { InstanceSharedUdpManager } from './SharedUdpManager.js'
 
 export interface ConnectionChildHandlerDependencies {
@@ -50,6 +51,8 @@ export interface ConnectionChildHandlerDependencies {
 	readonly trackVariableValuesReceived: (connectionId: string, count: number) => void
 	/** Record an IPC message (and its serialized payload byte size) exchanged with the module child (for metrics) */
 	readonly trackIpcMessage: (instanceId: string, direction: 'sent' | 'received', bytes: number) => void
+	/** The content of the connection's config panel session has changed */
+	readonly configPanelUpdated: (connectionId: string) => void
 }
 
 export interface ConnectionChildHandlerApi extends ChildProcessHandlerBase {
@@ -68,6 +71,15 @@ export interface ConnectionChildHandlerApi extends ChildProcessHandlerBase {
 	 * Fetch the config fields from the instance to show in the ui
 	 */
 	requestConfigFields(): Promise<SomeCompanionInputField[]>
+
+	/** Whether the module runs a config panel session while a config panel is open */
+	readonly hasConfigPanelHandler: boolean
+	/** Start the config panel session, if the module supports it and it is not already running */
+	startConfigPanelSession(): void
+	/** Stop the config panel session, if it is running */
+	stopConfigPanelSession(): void
+	/** The content of the running config panel session, or null when there is none */
+	getConfigPanelOverlay(): ConfigPanelOverlay | null
 
 	/**
 	 * Send all feedback instances to the child process

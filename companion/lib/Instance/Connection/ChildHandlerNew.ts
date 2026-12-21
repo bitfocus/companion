@@ -35,6 +35,7 @@ import type {
 	ConnectionChildHandlerDependencies,
 	RunActionExtras,
 } from './ChildHandlerApi.js'
+import { ConfigPanelSessionState, type ConfigPanelOverlay } from './ConfigPanelOverlay.js'
 import type { EntityManagerAdapter, EntityManagerEntity, EntityManagerUpgradeEntity } from './EntityManagerBase.js'
 import { FeedbackEntityManager } from './FeedbackEntityManager.js'
 import { getFeedbackImageSizeForControl } from './FeedbackImageSize.js'
@@ -55,6 +56,7 @@ import type {
 	SetVariableValuesMessage,
 	SharedUdpSocketMessageSend,
 	UpdateActionInstancesMessage,
+	UpdateConfigPanelMessage,
 	UpdateFeedbackInstancesMessage,
 	UpdateFeedbackValuesMessage,
 } from './IpcTypesNew.js'
@@ -72,6 +74,12 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 	hasRecordActionsHandler: boolean = false
 	usesNewConfigLayout: boolean = true
+
+	/** The fields from the module's `ConfigFields` export, or null when they must be requested from the module */
+	#staticConfigFields: SomeCompanionInputField[] | null = null
+
+	/** The config panel session, when the module supports them */
+	#configPanel: ConfigPanelSessionState | null = null
 
 	readonly #actionManager: ActionEntityManager
 	readonly #feedbackManager: FeedbackEntityManager
@@ -126,6 +134,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 			'send-osc': this.#handleSendOsc.bind(this),
 			recordAction: this.#handleRecordAction.bind(this),
 			setCustomVariable: this.#handleSetCustomVariable.bind(this),
+			updateConfigPanel: this.#handleUpdateConfigPanel.bind(this),
 			sharedUdpSocketJoin: this.#handleSharedUdpSocketJoin.bind(this),
 			sharedUdpSocketLeave: this.#handleSharedUdpSocketLeave.bind(this),
 			sharedUdpSocketSend: this.#handleSharedUdpSocketSend.bind(this),
@@ -224,6 +233,9 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.#hasHttpHandler = !!msg.hasHttpHandler
 		this.hasRecordActionsHandler = !!msg.hasRecordActionsHandler
 		this.usesNewConfigLayout = !msg.disableNewConfigLayout
+		this.#staticConfigFields = msg.configFields ?? null
+		this.#configPanel =
+			msg.configFields && msg.hasConfigPanelHandler ? new ConfigPanelSessionState(msg.configFields) : null
 		config.lastUpgradeIndex = msg.newUpgradeIndex
 		this.#deps.setConnectionConfig(this.connectionId, msg.updatedConfig, msg.updatedSecrets, msg.newUpgradeIndex)
 
@@ -252,6 +264,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 * Fetch the config fields from the instance to show in the ui
 	 */
 	async requestConfigFields(): Promise<SomeCompanionInputField[]> {
+		if (this.#staticConfigFields) return this.#staticConfigFields
+
 		try {
 			const res = await this.#ipcWrapper.sendWithCb('getConfigFields', {})
 			return res.fields
@@ -261,6 +275,50 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 			throw e
 		}
+	}
+
+	get hasConfigPanelHandler(): boolean {
+		return !!this.#configPanel
+	}
+
+	startConfigPanelSession(): void {
+		const sessionId = this.#configPanel?.start() ?? null
+		if (sessionId === null) return
+
+		this.#ipcWrapper.sendWithCb('startConfigPanel', { sessionId }).catch((e) => {
+			this.logger.warn(`Error starting config panel session: ${stringifyError(e)}`)
+		})
+	}
+
+	stopConfigPanelSession(): void {
+		const sessionId = this.#configPanel?.stop() ?? null
+		if (sessionId === null) return
+
+		this.#deps.configPanelUpdated(this.connectionId)
+
+		this.#ipcWrapper.sendWithCb('stopConfigPanel', { sessionId }).catch((e) => {
+			this.logger.warn(`Error stopping config panel session: ${stringifyError(e)}`)
+		})
+	}
+
+	getConfigPanelOverlay(): ConfigPanelOverlay | null {
+		return this.#configPanel?.overlay ?? null
+	}
+
+	/**
+	 * Handle new content for the config panel session from the child process
+	 */
+	async #handleUpdateConfigPanel(msg: UpdateConfigPanelMessage): Promise<void> {
+		if (!this.#configPanel) return
+
+		const { changed, rejectedIds } = this.#configPanel.applyUpdate(msg)
+		if (rejectedIds.length > 0) {
+			this.#sendToModuleLog(
+				'warn',
+				`Ignoring config panel updates for fields which are not dynamic: ${rejectedIds.join(', ')}`
+			)
+		}
+		if (changed) this.#deps.configPanelUpdated(this.connectionId)
 	}
 
 	/**

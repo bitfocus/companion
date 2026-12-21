@@ -1,0 +1,124 @@
+import { describe, expect, test } from 'vitest'
+import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
+import {
+	ConfigPanelSessionState,
+	sanitiseConfigPanelUpdate,
+} from '../../../lib/Instance/Connection/ConfigPanelOverlay.js'
+
+const fields: SomeCompanionInputField[] = [
+	{ id: 'info', type: 'static-text', label: '', value: '' },
+	{ id: 'device', type: 'dropdown', label: 'Device', choices: [], default: '', dynamicChoices: 'waiting' },
+	{ id: 'inputs', type: 'multidropdown', label: 'Inputs', choices: [], default: [], dynamicChoices: 'waiting' },
+	{ id: 'mode', type: 'dropdown', label: 'Mode', choices: [], default: '' },
+	{ id: 'host', type: 'textinput', label: 'Host', default: '' },
+] as SomeCompanionInputField[]
+
+describe('sanitiseConfigPanelUpdate', () => {
+	test('keeps choices for dynamic dropdowns and text for static-text', () => {
+		const result = sanitiseConfigPanelUpdate(fields, {
+			sessionId: 1,
+			choices: { device: [{ id: 'a', label: 'A' }], inputs: [] },
+			text: { info: 'Found 1' },
+		})
+
+		expect(result.choices).toEqual(
+			new Map<string, any>([
+				['device', [{ id: 'a', label: 'A' }]],
+				['inputs', []],
+			])
+		)
+		expect(result.text).toEqual(new Map([['info', 'Found 1']]))
+		expect(result.rejectedIds).toEqual([])
+	})
+
+	test('rejects fields which are not dynamic, missing, or of the wrong type', () => {
+		const result = sanitiseConfigPanelUpdate(fields, {
+			sessionId: 1,
+			choices: { mode: [], host: [], missing: [], info: [], device: 'nope' as any },
+			text: { device: 'text', missing: 'text', info: 5 as any },
+		})
+
+		expect(result.choices.size).toBe(0)
+		expect(result.text.size).toBe(0)
+		expect(result.rejectedIds).toEqual(['mode', 'host', 'missing', 'info', 'device', 'device', 'missing', 'info'])
+	})
+
+	test('drops malformed choices, keeping the valid ones', () => {
+		const result = sanitiseConfigPanelUpdate(fields, {
+			sessionId: 1,
+			choices: {
+				device: [
+					{ id: 'a', label: 'A' },
+					{ id: 2, label: 'Two', disabled: true },
+					{ id: {}, label: 'Bad id' },
+					{ id: 'b' },
+					null,
+				] as any,
+			},
+			text: {},
+		})
+
+		expect(result.choices.get('device')).toEqual([
+			{ id: 'a', label: 'A' },
+			{ id: 2, label: 'Two', disabled: true },
+		])
+	})
+})
+
+describe('ConfigPanelSessionState', () => {
+	test('has no overlay until a session starts', () => {
+		const state = new ConfigPanelSessionState(fields)
+
+		expect(state.overlay).toBeNull()
+		expect(state.applyUpdate({ sessionId: 1, choices: {}, text: { info: 'x' } })).toEqual({
+			changed: false,
+			rejectedIds: [],
+		})
+	})
+
+	test('starts one session at a time, each with a new id', () => {
+		const state = new ConfigPanelSessionState(fields)
+
+		expect(state.start()).toBe(1)
+		expect(state.start()).toBeNull()
+		expect(state.stop()).toBe(1)
+		expect(state.stop()).toBeNull()
+		expect(state.start()).toBe(2)
+	})
+
+	test('collects the updates of the running session, replacing each field', () => {
+		const state = new ConfigPanelSessionState(fields)
+		const id = state.start()!
+
+		expect(state.applyUpdate({ sessionId: id, choices: { device: [{ id: 'a', label: 'A' }] }, text: {} })).toEqual({
+			changed: true,
+			rejectedIds: [],
+		})
+		state.applyUpdate({ sessionId: id, choices: { device: [{ id: 'b', label: 'B' }] }, text: { info: 'Hi' } })
+
+		expect(state.overlay?.choices).toEqual(new Map([['device', [{ id: 'b', label: 'B' }]]]))
+		expect(state.overlay?.text).toEqual(new Map([['info', 'Hi']]))
+	})
+
+	test('reports an update with nothing valid as unchanged', () => {
+		const state = new ConfigPanelSessionState(fields)
+		const id = state.start()!
+
+		expect(state.applyUpdate({ sessionId: id, choices: { mode: [] }, text: {} })).toEqual({
+			changed: false,
+			rejectedIds: ['mode'],
+		})
+	})
+
+	test('drops an update from a session which has been stopped', () => {
+		const state = new ConfigPanelSessionState(fields)
+		const oldId = state.start()!
+		state.applyUpdate({ sessionId: oldId, choices: {}, text: { info: 'old' } })
+		state.stop()
+		state.start()
+
+		// Sent by the old session before it was stopped, but arrived after the new one started
+		expect(state.applyUpdate({ sessionId: oldId, choices: {}, text: { info: 'stale' } }).changed).toBe(false)
+		expect(state.overlay?.text.size).toBe(0)
+	})
+})
