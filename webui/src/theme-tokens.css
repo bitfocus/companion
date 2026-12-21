@@ -131,9 +131,6 @@
 	--color-surface-alt: #f7f7f7;
 	--color-surface-subtle: #f8f9fa; /* very light neutral stage (preview stages, list backgrounds) */
 	--color-surface-dark: #222; /* dark panel/inset surface behind the button grid. Fixed: always dark */
-	/* The tile behind the white-on-transparent logo mark: the graphite gradient macOS puts the app icon on. Fixed */
-	--color-logo-tile-top: #424242;
-	--color-logo-tile-bottom: #1c1c1c;
 	/* The desktop launcher window (launcher-ui): a red body, a darker red status band and a dark header, in the web ui's
 	   neutral dark grey. Fixed: the launcher keeps its brand look in every theme */
 	--color-launcher-body: #b3111c;

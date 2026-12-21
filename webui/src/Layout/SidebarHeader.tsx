@@ -15,7 +15,7 @@ export function SidebarHeader(): React.JSX.Element {
 				<div className="sidebar-brand-full w-full">
 					<div className="flex items-center justify-center gap-1.5">
 						<span className="sidebar-logo-mark">
-							<img src={makeAbsolutePath('/img/logo-glass.png')} alt="Bitfocus Companion" />
+							<img src={makeAbsolutePath('/img/icons/128x128.png')} alt="Bitfocus Companion" />
 						</span>
 						<span>
 							Bitfocus <span className="font-bold">Companion</span>
@@ -24,7 +24,7 @@ export function SidebarHeader(): React.JSX.Element {
 				</div>
 				<div className="sidebar-brand-narrow">
 					<span className="sidebar-logo-mark sidebar-logo-mark-narrow">
-						<img src={makeAbsolutePath('/img/logo-glass.png')} alt="Bitfocus Companion" />
+						<img src={makeAbsolutePath('/img/icons/128x128.png')} alt="Bitfocus Companion" />
 					</span>
 				</div>
 			</div>

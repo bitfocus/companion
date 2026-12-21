@@ -33,14 +33,9 @@
 
 		.emulator-list-logo {
 			flex-shrink: 0;
-			opacity: 0.95;
-			box-sizing: content-box;
-			padding: 0.5rem;
-			border-radius: 0.75rem;
-			background: var(--color-surface-dark);
 			/* Size via CSS: Tailwind Preflight's `img { height: auto }` overrides the HTML height
-			   attribute, which would otherwise render this at its intrinsic 48px. */
-			height: 40px;
+			   attribute, which would otherwise render this at its intrinsic size. */
+			height: 48px;
 		}
 
 		.emulator-list-heading {
