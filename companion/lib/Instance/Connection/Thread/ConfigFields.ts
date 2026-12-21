@@ -47,6 +47,9 @@ export function translateConnectionConfigFields(fields: SomeCompanionConfigField
 						type: 'bonjour-device',
 						width: o.width,
 						default: undefined,
+						valueFormat: o.valueFormat,
+						identityExpression: o.identityExpression,
+						labelExpression: o.labelExpression,
 					} satisfies Complete<CompanionInputFieldBonjourDeviceExtended>
 				case 'secret-text':
 					return {

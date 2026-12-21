@@ -95,8 +95,16 @@ export interface ClientBonjourService {
 	subId: string
 	fqdn: string
 	name: string
+	/** The mDNS hostname, eg "device.local" */
+	hostname: string
+	/** The query it matched */
+	type: string
+	protocol: 'tcp' | 'udp'
+	/** The index of the query it matched, in the order of the queries: the first is preferred */
+	queryIndex: number
 	port: number
 	addresses: string[]
+	txt: Record<string, string>
 }
 
 export type ClientBonjourEvent =

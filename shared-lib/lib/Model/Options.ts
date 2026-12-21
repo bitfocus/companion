@@ -481,9 +481,28 @@ export const CompanionInputFieldCustomVariableExtendedSchema = z.object(
 )
 export type CompanionInputFieldCustomVariableExtended = z.infer<typeof CompanionInputFieldCustomVariableExtendedSchema>
 
-export const CompanionInputFieldBonjourDeviceExtendedSchema = z.object(
-	fieldShape('bonjour-device', NoValueSchema, false)
-)
+/** The value of a `bonjour-device` field with `valueFormat: 'service'`: the service when the user selected it */
+export const BonjourDeviceServiceValueSchema = z.object({
+	name: z.string(),
+	fqdn: z.string().nullable(),
+	hostname: z.string().nullable(),
+	type: z.string(),
+	protocol: z.enum(['tcp', 'udp']),
+	host: z.string(),
+	port: z.number(),
+	txt: z.record(z.string(), z.string()),
+})
+export type BonjourDeviceServiceValue = z.infer<typeof BonjourDeviceServiceValueSchema>
+
+export const CompanionInputFieldBonjourDeviceExtendedSchema = z.object({
+	...fieldShape('bonjour-device', NoValueSchema, false),
+	/** The format of the value: a `host:port` string (default), or a {@link BonjourDeviceServiceValue} */
+	valueFormat: z.enum(['address', 'service']).optional(),
+	/** 'service' only. Gives the identity of a service, to dedupe and match the value. Default: the fqdn */
+	identityExpression: z.string().optional(),
+	/** 'service' only. Gives the label of a choice. Default: `name (host:port)` */
+	labelExpression: z.string().optional(),
+})
 export type CompanionInputFieldBonjourDeviceExtended = z.infer<typeof CompanionInputFieldBonjourDeviceExtendedSchema>
 
 export const CompanionInputFieldSecretExtendedSchema = z.object({
