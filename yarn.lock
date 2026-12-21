@@ -1908,28 +1908,28 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@companion-module/base@npm:2.3.0-nightly-main-20261211-234546-0cf415a":
-  version: 2.3.0-nightly-main-20261211-234546-0cf415a
-  resolution: "@companion-module/base@npm:2.3.0-nightly-main-20261211-234546-0cf415a"
+"@companion-module/base@npm:2.3.0-nightly-main-20261221-222004-f2a5e21":
+  version: 2.3.0-nightly-main-20261221-222004-f2a5e21
+  resolution: "@companion-module/base@npm:2.3.0-nightly-main-20261221-222004-f2a5e21"
   dependencies:
-    colord: "npm:^2.13.0"
+    colord: "npm:^2.14.1"
     zod: "npm:^4.6.7"
-  checksum: 10c0/64d5156d5035e51be9c87985ee57357126ab666a7ca2eb62c99543d54246618cb50bde6199b2e1672686c9ee93c54a5b7dc05ad5b2ce9dc65138b6ba61f97afe
+  checksum: 10c0/14c025b98c95dac19a72c9fcc24faef04e3e51ec991a5d60522f44edab97b402ff1fd9f5339a3aaf040a12016591cd85be5cb8fd49d867c4772011a3706f77a6
   languageName: node
   linkType: hard
 
-"@companion-module/host@npm:1.3.0-nightly-main-20261211-234553-0cf415a":
-  version: 1.3.0-nightly-main-20261211-234553-0cf415a
-  resolution: "@companion-module/host@npm:1.3.0-nightly-main-20261211-234553-0cf415a"
+"@companion-module/host@npm:1.3.0-nightly-main-20261221-222012-f2a5e21":
+  version: 1.3.0-nightly-main-20261221-222012-f2a5e21
+  resolution: "@companion-module/host@npm:1.3.0-nightly-main-20261221-222012-f2a5e21"
   dependencies:
     "@companion-module/base": "npm:~2.2.2"
-    colord: "npm:^2.13.0"
+    colord: "npm:^2.14.1"
     debounce-fn: "npm:^7.0.0"
     fast-deep-equal: "npm:^3.1.3"
     p-queue: "npm:^10.0.0"
     semver: "npm:^7.8.6"
     zod: "npm:^4.6.7"
-  checksum: 10c0/87976f13a85d270e23ea79271f3639ad10b205db49ac36d28acc88768cb7b83bc8f2d096496d268ce43ebb35b15d91c096ec31d371b6d30363cfa7b2424794c3
+  checksum: 10c0/39d4818e01507bebe3564035211ac196e8fefacacee7c5be929c55b2143b029b718c9c2edcc8ee7a7039d635d6928e7b69ce427de38c9b69a24b95c565db8738
   languageName: node
   linkType: hard
 
@@ -10568,7 +10568,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"colord-for-expressions@npm:colord@^2.14.1, colord@npm:^2.10.0, colord@npm:^2.13.0, colord@npm:^2.14.1, colord@npm:^2.9.3":
+"colord-for-expressions@npm:colord@^2.14.1, colord@npm:^2.10.0, colord@npm:^2.14.1, colord@npm:^2.9.3":
   version: 2.14.1
   resolution: "colord@npm:2.14.1"
   checksum: 10c0/3c6f000932dbe06dbe0c08d331802db8f69a04a4d9dd488a643f3880d0344e3a675a9c6b294fe1b8a6752c3dc85998d7084fea9b13c64be385764552710c5ce3
