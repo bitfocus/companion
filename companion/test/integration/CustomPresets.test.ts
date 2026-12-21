@@ -313,6 +313,10 @@ describe('custom presets', () => {
 			})
 		expect(await nameSecond('other')).toBe(true)
 		expect(await nameSecond('camera')).toBe(false)
+
+		// It can't then become an input which holds a value, while keeping that name
+		const otherInput = { type: 'number', id: 'other', label: 'Other', default: 1, min: 1, max: 8 } as const
+		expect(await inputs.update({ controlId, inputId: 'other', field: otherInput })).toBe(false)
 	})
 
 	test('renaming an input follows it in the default of another input', async () => {

@@ -172,9 +172,12 @@ export class BuildingBlockInputs {
 		const index = this.#fields.findIndex((input) => input.id === inputId)
 		if (index === -1) return false
 
+		// Checked even when the id is kept, as whether it is taken can depend on the type of the input
+		if (this.#isIdTaken(field)) return false
+
 		if (field.id !== inputId) {
 			// Renaming, so the new id must be unused
-			if (this.#fields.some((input) => input.id === field.id) || this.#isIdTaken(field)) return false
+			if (this.#fields.some((input) => input.id === field.id)) return false
 
 			this.#references.rename(`options:${inputId}`, `options:${field.id}`)
 		}
