@@ -114,6 +114,11 @@ export abstract class ButtonEntityListPoolBase
 	/** The `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
 	readonly #getInputVariables: () => ButtonInputVariables | null
 
+	/** The `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
+	getInputVariables(): ButtonInputVariables | null {
+		return this.#getInputVariables()
+	}
+
 	/** Whether the button has an input with an id, which a local variable can't then be named */
 	protected isInputId(id: string): boolean {
 		const inputVariables = this.#getInputVariables()

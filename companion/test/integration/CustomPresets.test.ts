@@ -4,6 +4,7 @@ import { ParseControlId, type CustomPresetControlId } from '@companion-app/share
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { CustomPresetUse } from '@companion-app/shared/Model/CustomPresetModel.js'
 import { exprExpr, exprVal } from '@companion-app/shared/Model/Options.js'
+import type { SomeButtonGraphicsDrawElement } from '@companion-app/shared/Model/StyleLayersModel.js'
 import { ControlCustomPreset } from '../../lib/Controls/ControlTypes/CustomPreset.js'
 import { createTestApp, type TestApp } from './TestApp.js'
 
@@ -299,6 +300,40 @@ describe('custom presets', () => {
 
 		app.registry.variables.custom.setValue('preview_base', 2)
 		await vi.waitFor(() => expect(entities.getActiveStepIndex()).toBe(2))
+	})
+
+	test('a custom preset is drawn in its preview with the defaults of its inputs', async () => {
+		app.createCustomVariable('drawn_base', 1)
+		const { controlId } = await createCustomPreset('Drawn')
+		const inputs = app.trpc().controls.buildingBlockInputs
+		await inputs.add({
+			controlId,
+			field: { type: 'number', id: 'camera', label: 'Camera', default: 4, min: 1, max: 8 },
+		})
+		await inputs.add({
+			controlId,
+			field: { type: 'expression', id: 'next', label: 'Next', default: '$(custom:drawn_base) + 1' },
+		})
+		await setText(controlId, 'CAM $(options:camera) NEXT $(options:next)')
+
+		const control = app.registry.controls.getControl(controlId)
+		if (!(control instanceof ControlCustomPreset)) throw new Error('Expected a custom preset')
+		const drawnText = async () => {
+			const style = await control.drawing.getDrawStyle()
+			const texts: string[] = []
+			const visit = (elements: SomeButtonGraphicsDrawElement[]) => {
+				for (const element of elements) {
+					if (element.type === 'text') texts.push(element.text)
+					if (element.type === 'group') visit(element.children)
+				}
+			}
+			visit(style.elements)
+			return texts
+		}
+		await vi.waitFor(async () => expect(await drawnText()).toEqual(['CAM 4 NEXT 2']))
+
+		app.registry.variables.custom.setValue('drawn_base', 2)
+		await vi.waitFor(async () => expect(await drawnText()).toEqual(['CAM 4 NEXT 3']))
 	})
 
 	test('an input and a local variable of a custom preset cannot have the same name', async () => {
