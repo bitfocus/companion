@@ -3560,9 +3560,7 @@
 						"id",
 						"label",
 						"type",
-						"default",
-						"min",
-						"max"
+						"default"
 					]
 				},
 				{

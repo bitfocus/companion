@@ -91,12 +91,14 @@ function translateNumberField(field: NumberField): Complete<CompanionInputFieldN
 		...translateCommonFields(field),
 		type: 'number',
 		default: field.default ?? field.min,
-		min: field.min,
-		max: field.max,
+		// Infinity / -Infinity cannot survive JSON serialisation to the UI, so normalise them to "no limit"
+		// and flag them with the show*Infinity properties instead (fixes #1702).
+		min: field.min === -Infinity ? undefined : field.min,
+		max: field.max === Infinity ? undefined : field.max,
 		step: field.step,
 		range: undefined,
-		showMinAsNegativeInfinity: undefined,
-		showMaxAsPositiveInfinity: undefined,
+		showMinAsNegativeInfinity: field.min === -Infinity,
+		showMaxAsPositiveInfinity: field.max === Infinity,
 		clampValues: false,
 		asInteger: false,
 		allowNull: false,

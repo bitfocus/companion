@@ -3712,9 +3712,7 @@
 						"id",
 						"label",
 						"type",
-						"default",
-						"min",
-						"max"
+						"default"
 					]
 				},
 				{
@@ -4303,9 +4301,7 @@
 						"id",
 						"label",
 						"type",
-						"default",
-						"min",
-						"max"
+						"default"
 					]
 				},
 				{

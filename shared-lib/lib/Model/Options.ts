@@ -441,13 +441,15 @@ export const CompanionInputFieldNumberExtendedSchema = z.object({
 	/**
 	 * The minimum value to allow
 	 * Note: values may not conform to this
+	 * `undefined` means no lower limit.
 	 */
-	min: z.number(),
+	min: z.number().optional(),
 	/**
 	 * The maximum value to allow
 	 * Note: values may not conform to this
+	 * `undefined` means no upper limit.
 	 */
-	max: z.number(),
+	max: z.number().optional(),
 	/** The stepping of the arrows */
 	step: z.number().optional(),
 	/** Whether to show a slider for the input */
