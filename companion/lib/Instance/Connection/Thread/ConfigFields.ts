@@ -175,7 +175,7 @@ export function translatePresetLocalVariableInputField(
 
 function generateUnsupportedField<T extends CompanionInputFieldBase>(
 	field: T,
-	width: number
+	width: number | undefined
 ): Complete<CompanionInputFieldStaticTextExtended> {
 	return {
 		...translateCommonFields(field),
@@ -188,7 +188,7 @@ function generateUnsupportedField<T extends CompanionInputFieldBase>(
 
 function translateStaticTextField(
 	field: CompanionInputFieldStaticText,
-	width: number
+	width: number | undefined
 ): Complete<CompanionInputFieldStaticTextExtended> {
 	return {
 		...translateCommonFields(field),
@@ -201,7 +201,7 @@ function translateStaticTextField(
 }
 function translateTextInputField(
 	field: CompanionInputFieldTextInput,
-	width: number,
+	width: number | undefined,
 	usesInternalVariableParsing: boolean
 ): Complete<CompanionInputFieldTextInputExtended> {
 	return {
@@ -221,7 +221,7 @@ function translateTextInputField(
 }
 function translateCheckboxField(
 	field: CompanionInputFieldCheckbox,
-	width: number
+	width: number | undefined
 ): Complete<CompanionInputFieldCheckboxExtended> {
 	return {
 		...translateCommonFields(field),
@@ -233,7 +233,7 @@ function translateCheckboxField(
 }
 function translateColorPickerField(
 	field: CompanionInputFieldColor,
-	width: number
+	width: number | undefined
 ): Complete<CompanionInputFieldColorExtended> {
 	return {
 		...translateCommonFields(field),
@@ -247,7 +247,7 @@ function translateColorPickerField(
 }
 function translateNumberField(
 	field: CompanionInputFieldNumber,
-	width: number
+	width: number | undefined
 ): Complete<CompanionInputFieldNumberExtended> {
 	return {
 		...translateCommonFields(field),
@@ -267,7 +267,7 @@ function translateNumberField(
 }
 function translateDropdownField(
 	field: CompanionInputFieldDropdown,
-	width: number,
+	width: number | undefined,
 	dynamicChoices: boolean
 ): Complete<CompanionInputFieldDropdownExtended> {
 	return {
@@ -284,7 +284,7 @@ function translateDropdownField(
 }
 function translateMultiDropdownField(
 	field: CompanionInputFieldMultiDropdown,
-	width: number,
+	width: number | undefined,
 	dynamicChoices: boolean
 ): Complete<CompanionInputFieldMultiDropdownExtended> {
 	return {
@@ -304,7 +304,7 @@ function translateMultiDropdownField(
 }
 function translateCustomVariableField(
 	field: CompanionInputFieldCustomVariable,
-	width: number
+	width: number | undefined
 ): Complete<CompanionInputFieldCustomVariableExtended> {
 	return {
 		...translateCommonFields(field),
