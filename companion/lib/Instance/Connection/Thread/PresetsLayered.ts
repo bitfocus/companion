@@ -299,10 +299,7 @@ function convertLayeredPresetElement(
 				fillWidth: convertModuleExpressionOrValue(element.fillWidth, { value: 100, isExpression: false }),
 				stops: { isExpression: false, value: convertedStops },
 				markerEnabled: convertModuleExpressionOrValue(element.markerEnabled, { value: false, isExpression: false }),
-				markerValue: convertModuleExpressionOrValue(
-					element.markerValue === undefined ? element.value : element.markerValue,
-					{ value: null, isExpression: false }
-				),
+				markerValue: convertModuleExpressionOrValue(element.markerValue, { value: null, isExpression: false }),
 				markerColor: convertModuleExpressionOrValue(element.markerColor, { value: 0xffffff, isExpression: false }),
 				markerWidth: convertModuleExpressionOrValue(element.markerWidth, { value: 15, isExpression: false }),
 				trackStyle: convertModuleExpressionOrValue(element.trackStyle, { value: 'transparent', isExpression: false }),

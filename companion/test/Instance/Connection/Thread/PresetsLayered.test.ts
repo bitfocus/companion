@@ -794,7 +794,7 @@ describe('ConvertLayerPresetElements', () => {
 					height: exprVal(100),
 					rotation: exprVal(0),
 					value: exprVal(0),
-					markerValue: exprVal(0),
+					markerValue: exprVal(null),
 					min: exprVal(0),
 					max: exprVal(100),
 					origin: exprVal(null),
@@ -819,6 +819,15 @@ describe('ConvertLayerPresetElements', () => {
 					trackWidth: exprVal(100),
 				},
 			])
+		})
+
+		it('keeps an omitted marker value in auto mode when the gauge value is set', () => {
+			const [element] = convertWithoutCanvas([{ type: 'gauge', value: exprExpr('$(foo)') }])
+
+			expect(element).toMatchObject({
+				value: exprExpr('$(foo)'),
+				markerValue: exprVal(null),
+			})
 		})
 
 		it('converts a gauge with every property given', () => {
