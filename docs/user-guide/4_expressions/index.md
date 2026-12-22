@@ -172,7 +172,7 @@ $(custom:settings)['some-prop']
 $(custom:settings).timeout
 ```
 
-For querying deeper structures, see the [`jsonpath` function](functions.md#objectarray-operations).
+Lookups can be chained to reach into nested data, eg `$(custom:state).scenes[0].name`. A variable which holds the data as JSON text needs parsing first, with [`jsonparse`](functions.md#objectarray-operations). For queries which pick out several values, such as every scene's name or only the scenes matching a condition, see the [`jsonpath` function](functions.md#objectarray-operations).
 
 You can also use optional chaining (`?.`) to safely read from a value that might be missing, and the spread operator (`...`) to combine arrays or objects:
 

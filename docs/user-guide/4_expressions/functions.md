@@ -461,14 +461,16 @@ This is particularly useful for variables which hold their value as text — in 
 
 **jsonpath(obj, path)**
 
-Perform a jsonpath lookup on an object or array. This is useful for extracting values from connections which expose complex data as a single variable.
+Perform a jsonpath query on an object or array. This is useful for picking several values out of connections which expose complex data as a single variable, using wildcards or filters.
+
+To read a single value at a known position, [property access](index.md#objects-and-arrays) is simpler: `$(custom:state).scenes[0].name`.
 
 The input can either be an object or a stringified object. The output will match the input format
 
-eg with a variable holding `{ "scenes": [{ "name": "Camera 1" }, { "name": "Slides" }] }`:
+eg with a variable holding `{ "scenes": [{ "name": "Camera 1", "live": false }, { "name": "Slides", "live": true }] }`:
 
-- `jsonpath($(custom:state), '$.scenes[0].name')` gives `"Camera 1"`
 - `jsonpath($(custom:state), '$.scenes[*].name')` gives `["Camera 1", "Slides"]`
+- `jsonpath($(custom:state), '$.scenes[?(@.live)].name')` gives `["Slides"]`
 
 You can see more examples of how to use this at: https://jsonpath.com/
 
