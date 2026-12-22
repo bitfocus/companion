@@ -17,17 +17,24 @@
   - web ui design refresh (#4474)
   - press a button from any grid tool with ctrl+shift+click or Enter
   - use bundled Inter and Fira Code fonts everywhere
+  - show a dropdown value which isn't one of the choices with a status badge (#4662)
+  - static config fields and live config panel content (#4661)
 
 - Import / Export
   - let an export carry notes for whoever imports it
   - stricter validation of import files, to ensure system predictability
+  - export the control event names and parsers
 
 - Graphics
   - animated GIF, APNG and WebP images on buttons #262 (#4533)
+  - store style element colours as css strings
+  - tracing of stalled render threads (#4622)
+  - create the overrides an advanced feedback declares even when the button lacks their element, as a starting point
 
 - Building Blocks
   - add custom feedbacks (#4607)
   - custom actions (#4576)
+  - add custom elements (#4611)
 
 - Companion Link
   - Next generation of Companion Cloud
@@ -42,24 +49,46 @@
 
 - REST API
   - add image library resource to the REST API
+  - REST API feedback definitions, and definitions by connection and id
+  - REST API to list action and style element definitions (#4615)
 
 - Misc
   - force node18 based modules to be run on node22
   - stricter validation of db data
+  - bonjour-device fields can give the module the discovered service (#4663)
+  - handle dev modules using node type stripping
+  - let presets give their local variables an input field
+  - actions and feedbacks to enable or disable surfaces and surface integrations
 
 ### 🐞 BUG FIXES
 
 - Graphics
   - clamp the topbar label's inset by the bar height, so wide buttons aren't over-padded
+  - draw the surface lockout keys with the bundled font
+  - don't mark images as modified when they are reordered
+  - add NotoSansThai font #4645 (#4646)
 
-- only set a custom variable over OSC to a string, number or boolean
-- don't update the surfaces list after quit, when the db is closed
-- discard an invalid instance change rather than keeping it unsaved
-- only warn once about an invalid api key
-- don't mark images as modified when they are reordered
-- disable surface integrations in a child of a disabled collection
-- persist sibling order when removing a collection, and merge by nested ids
-- keep importing remote surfaces after an invalid one
+- API
+  - only set a custom variable over OSC to a string, number or boolean
+  - only warn once about an invalid api key
+
+- UI
+  - normalise infinite number-field min/max to no limit (#1702) (#4658)
+  - don't show a preset template group with no values, or a section with no groups left
+  - dialog shifting sideways for a frame when opening a dropdown in a scrollable modal
+  - show a single $ icon for fields that support variables
+  - title module catalog rows by the module name, not a list of every product
+
+- Misc
+  - don't update the surfaces list after quit, when the db is closed
+  - discard an invalid instance change rather than keeping it unsaved
+  - disable surface integrations in a child of a disabled collection
+  - persist sibling order when removing a collection, and merge by nested ids
+  - keep importing remote surfaces after an invalid one
+  - update bonjour-service, which advertises on every interface and renames when a name is taken
+  - log the name advertised when the install name is in use on the network
+  - log mDNS errors rather than letting them become uncaught exceptions
+  - clear custom variable values during resets and handle overlapping grid swaps (#4644)
 
 ## Companion v5.1.5 - Release Notes
 
