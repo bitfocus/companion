@@ -635,7 +635,7 @@ export class Registry {
 	#onDevModuleMessage = (msg: any): void => {
 		try {
 			if (msg.messageType === 'reload-extra-module') {
-				this.instance.modules.reloadExtraModule(msg.fullpath).catch((e: unknown) => {
+				this.instance.modules.reloadExtraModule(msg.fullpath, msg.changedFiles).catch((e: unknown) => {
 					this.#logger.warn(`Failed to reload module: ${stringifyError(e)}`)
 				})
 			}

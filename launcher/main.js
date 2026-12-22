@@ -269,6 +269,8 @@ if (!lock) {
 
 	/** @type {Record<string, ReturnType<typeof debounceFn>>} */
 	const cachedDebounces = {}
+	/** @type {Map<string, Set<string>>} */
+	const pendingChangedFiles = new Map()
 
 	const triggerRestart = debounceFn(
 		() => {
@@ -297,7 +299,7 @@ if (!lock) {
 		'coverage',
 		'.nyc_output',
 	])
-	const watchedFileExtensions = ['.mjs', '.js', '.cjs', '.json']
+	const watchedFileExtensions = ['.mjs', '.js', '.cjs', '.ts', '.mts', '.cts', '.json']
 
 	/**
 	 * @param {string} filePath
@@ -354,16 +356,27 @@ if (!lock) {
 					watcher.on('all', (event, filename) => {
 						const moduleDirName = filename.split(path.sep)[0]
 
+						let changedFiles = pendingChangedFiles.get(moduleDirName)
+						if (!changedFiles) {
+							changedFiles = new Set()
+							pendingChangedFiles.set(moduleDirName, changedFiles)
+						}
+						changedFiles.add(path.join(devModulesPath, filename))
+
 						let fn = cachedDebounces[moduleDirName]
 						if (!fn) {
 							// Debounce, to avoid spamming when many files change
 							fn = debounceFn(
 								() => {
+									const changedFiles = Array.from(pendingChangedFiles.get(moduleDirName) ?? [])
+									pendingChangedFiles.delete(moduleDirName)
+
 									console.log('Sending reload for module:', moduleDirName)
 									if (child?.child) {
 										child.child.send({
 											messageType: 'reload-extra-module',
 											fullpath: path.join(devModulesPath, moduleDirName),
+											changedFiles,
 										})
 									}
 								},
