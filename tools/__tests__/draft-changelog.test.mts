@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildDraftBlock, mergeIntoDraft, parseCommits, scopeLabel } from '../changelog/draft.mts'
+import { buildDraftBlock, findDraftBlock, mergeIntoDraft, parseCommits, scopeLabel } from '../changelog/draft.mts'
 
 describe('parseCommits', () => {
 	test('keeps the scope of each feat and fix, and skips the other commits', () => {
@@ -102,6 +102,15 @@ describe('mergeIntoDraft', () => {
 		'- an old fix',
 		'',
 	].join('\n')
+
+	test('findDraftBlock runs to the next release', () => {
+		const draft = findDraftBlock(DRAFT, '5.2.0')
+		expect(draft).not.toBeNull()
+		expect(DRAFT.slice(draft!.start, draft!.end)).toBe(
+			DRAFT.slice(DRAFT.indexOf('## Companion v5.2.0'), DRAFT.indexOf('## Companion v5.1.3'))
+		)
+		expect(findDraftBlock(DRAFT, '5.1.3')).toBeNull()
+	})
 
 	test('adds to an existing group, even with one entry, and the rest after the section', () => {
 		const merged = mergeIntoDraft(

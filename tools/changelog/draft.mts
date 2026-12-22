@@ -195,18 +195,27 @@ function mergeSection(
 }
 
 /**
- * Find the draft block for `version`, identified by the DRAFT_MARKER comment, and add the new entries to its
- * sections.
+ * Find the draft block for `version`, identified by the DRAFT_MARKER comment. It runs to the next release, or the
+ * end of the changelog
+ * @returns The bounds of the block, or null when there is no draft for `version`
+ */
+export function findDraftBlock(changelog: string, version: string): { start: number; end: number } | null {
+	const draftHeading = `## Companion v${version} - Release Notes\n\n${DRAFT_MARKER}`
+	const start = changelog.indexOf(draftHeading)
+	if (start === -1) return null
+
+	const nextBlock = changelog.indexOf('\n## ', start + draftHeading.length)
+	return { start, end: nextBlock === -1 ? changelog.length : nextBlock + 1 }
+}
+
+/**
+ * Add the new entries to the sections of the draft block for `version`
  * @returns The updated changelog text
  */
 export function mergeIntoDraft(changelog: string, version: string, commits: ParsedCommits): string {
-	const draftHeading = `## Companion v${version} - Release Notes\n\n${DRAFT_MARKER}`
-	const draftStart = changelog.indexOf(draftHeading)
-	if (draftStart === -1) throw new Error(`Draft block for ${version} not found`)
-
-	// The draft runs to the next release, or the end of the changelog
-	const nextBlock = changelog.indexOf('\n## ', draftStart + draftHeading.length)
-	const draftEnd = nextBlock === -1 ? changelog.length : nextBlock + 1
+	const draft = findDraftBlock(changelog, version)
+	if (!draft) throw new Error(`Draft block for ${version} not found`)
+	const { start: draftStart, end: draftEnd } = draft
 
 	const blockLines = changelog.slice(draftStart, draftEnd).split('\n')
 	let lines = trimTrailingBlankLines(blockLines)
