@@ -3726,11 +3726,14 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 		test('explicit marker value stays independent from the gauge value', async () => {
 			const el = gaugeDrawEl(await convertGauge(makeGaugeEl({ value: val(73), markerValue: val(24) })))
 			expect(el.markerValue).toBe(24)
+
+			const zero = gaugeDrawEl(await convertGauge(makeGaugeEl({ value: val(73), markerValue: val(0) })))
+			expect(zero.markerValue).toBe(0)
 		})
 
-		test('invalid marker value falls back to zero instead of following the gauge value', async () => {
+		test('invalid marker expression falls back to auto mode', async () => {
 			const el = gaugeDrawEl(await convertGauge(makeGaugeEl({ value: val(73), markerValue: expr('invalid') })))
-			expect(el.markerValue).toBe(0)
+			expect(el.markerValue).toBe(null)
 		})
 
 		test('origin resolves an empty/"auto" value to null (grow from minimum), keeping real numbers', async () => {
