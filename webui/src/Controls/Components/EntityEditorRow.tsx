@@ -10,7 +10,6 @@ import {
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
 import { EditorRow } from '~/Components/EditorRow.js'
-import { LearnButton } from '~/Components/LearnButton.js'
 import { usePanelCollapseHelperContextForPanel } from '~/Helpers/CollapseHelper.js'
 import { useLazyMountWithHeight } from '~/Hooks/useLazyMountWithHeight.js'
 import { useControlEntityService } from '~/Services/Controls/ControlEntitiesService.js'
@@ -167,9 +166,9 @@ export const EntityEditorRowContent = observer(function EntityEditorRowContent({
 
 	const entityDefinition = entityDefinitions.getEntityDefinition(entity.type, entity.connectionId, entity.definitionId)
 
-	const definitionName = entityDefinition
-		? `${connectionLabel}: ${entityDefinition.label}`
-		: `${connectionLabel}: ${entity.definitionId} (undefined)`
+	// Without a definition (eg its connection isn't running) all there is to show is its id. The status dot in
+	// front of it, and the note in its body, say why
+	const definitionName = `${connectionLabel}: ${entityDefinition ? entityDefinition.label : entity.definitionId}`
 
 	const { isCollapsed, setCollapsed } = usePanelCollapseHelperContextForPanel(
 		stringifyEntityOwnerId(ownerId),
@@ -187,7 +186,6 @@ export const EntityEditorRowContent = observer(function EntityEditorRowContent({
 			).length > 1) ||
 		!!entityDefinition.description?.trim() ||
 		!!entityDefinition.options.length ||
-		!!(entityDefinition.hasLearn && entityService.performLearn) ||
 		!!entityDefinition.showButtonPreview ||
 		!!entityDefinition.supportsChildGroups?.length ||
 		(entityDefinition.entityType === EntityModelType.Action &&
@@ -222,23 +220,9 @@ export const EntityEditorRowContent = observer(function EntityEditorRowContent({
 
 			{hasDetails && !isPanelCollapsed && (
 				<LazyEditorGrid entity={entity} disableLazyMount={disableLazyMount}>
-					{(entityDefinition?.description || (entityDefinition?.hasLearn && !!entityService.performLearn)) && (
+					{entityDefinition?.description && (
 						<div className="cell-description">
-							<div className="grow">
-								{entityDefinition?.description && (
-									<div className="description">{entityDefinition.description || ''}</div>
-								)}
-							</div>
-							{entityDefinition?.hasLearn && !!entityService.performLearn && (
-								<div>
-									<LearnButton
-										id={entity.id}
-										doLearn={entityService.performLearn}
-										doCancel={entityService.cancelLearn}
-										disabled={readonly}
-									/>
-								</div>
-							)}
+							<div className="description">{entityDefinition.description}</div>
 						</div>
 					)}
 

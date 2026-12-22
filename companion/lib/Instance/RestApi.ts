@@ -22,7 +22,7 @@ export function createInstanceRestApiRouter(
 		createConnectionsRouter(logger.child({ source: 'connection/v1' }), instanceController, configStore)
 	)
 
-	router.use(DEFINITIONS_API_BASE_PATH, createDefinitionsRouter(instanceController.definitions))
+	router.use(DEFINITIONS_API_BASE_PATH, createDefinitionsRouter(instanceController))
 
 	return router
 }

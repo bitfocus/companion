@@ -6,10 +6,7 @@ import {
 	faLink,
 	faMagnet,
 	faObjectGroup,
-	faPlay,
-	faTrash,
 } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Toolbar } from './Toolbar'
 
@@ -24,15 +21,15 @@ const meta = {
 	},
 	render: (args) => (
 		<Toolbar.Root {...args}>
-			<Toolbar.Button title="Center horizontally" icon={faArrowsLeftRight} onClick={noop} />
-			<Toolbar.Button title="Center vertically" icon={faArrowsUpDown} onClick={noop} />
-			<Toolbar.Button title="Fill" icon={faExpand} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Center horizontally" icon={faArrowsLeftRight} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Center vertically" icon={faArrowsUpDown} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Fill" icon={faExpand} onClick={noop} />
 			<Toolbar.Separator />
-			<Toolbar.Button title="Link" icon={faLink} active onClick={noop} />
-			<Toolbar.Button title="Snap" icon={faMagnet} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Link" icon={faLink} active onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Snap" icon={faMagnet} onClick={noop} />
 			<Toolbar.Separator />
-			<Toolbar.Button title="Bring to front" icon={faLayerGroup} onClick={noop} />
-			<Toolbar.Button title="Send to back" icon={faObjectGroup} disabled onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Bring to front" icon={faLayerGroup} onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Send to back" icon={faObjectGroup} disabled onClick={noop} />
 		</Toolbar.Root>
 	),
 } satisfies Meta<typeof Toolbar.Root>
@@ -56,42 +53,14 @@ export const Groups: Story = {
 	render: (args) => (
 		<Toolbar.Root {...args}>
 			<Toolbar.Group>
-				<Toolbar.Button title="Center horizontally" icon={faArrowsLeftRight} onClick={noop} />
-				<Toolbar.Button title="Center vertically" icon={faArrowsUpDown} onClick={noop} />
+				<Toolbar.Button onPreviewChange={null} title="Center horizontally" icon={faArrowsLeftRight} onClick={noop} />
+				<Toolbar.Button onPreviewChange={null} title="Center vertically" icon={faArrowsUpDown} onClick={noop} />
 			</Toolbar.Group>
 			<Toolbar.Separator />
 			<Toolbar.Group>
-				<Toolbar.Button title="Bring to front" icon={faLayerGroup} onClick={noop} />
-				<Toolbar.Button title="Send to back" icon={faObjectGroup} onClick={noop} />
+				<Toolbar.Button onPreviewChange={null} title="Bring to front" icon={faLayerGroup} onClick={noop} />
+				<Toolbar.Button onPreviewChange={null} title="Send to back" icon={faObjectGroup} onClick={noop} />
 			</Toolbar.Group>
-		</Toolbar.Root>
-	),
-}
-
-/** A status filling the leftover space, kept on one row with the trailing buttons via the tail. */
-export const WithStatus: Story = {
-	render: (args) => (
-		<Toolbar.Root {...args}>
-			<Toolbar.Button title="Run" icon={faPlay} onClick={noop} />
-			<Toolbar.Tail>
-				<Toolbar.Status muted>Edit mode</Toolbar.Status>
-				<Toolbar.Button title="Delete" icon={faTrash} tone="danger" onClick={noop} />
-			</Toolbar.Tail>
-		</Toolbar.Root>
-	),
-}
-
-/** A live/irreversible state, so the bar itself carries the warning rather than a lone button. */
-export const DangerStatus: Story = {
-	render: (args) => (
-		<Toolbar.Root {...args}>
-			<Toolbar.Button title="Run" icon={faPlay} active tone="danger" onClick={noop} />
-			<Toolbar.Tail>
-				<Toolbar.Status tone="danger">
-					<FontAwesomeIcon icon={faPlay} />
-					<span>Press mode is live</span>
-				</Toolbar.Status>
-			</Toolbar.Tail>
 		</Toolbar.Root>
 	),
 }
@@ -101,13 +70,14 @@ export const DisabledWithReason: Story = {
 	render: (args) => (
 		<Toolbar.Root {...args}>
 			<Toolbar.Button
+				onPreviewChange={null}
 				title="Center horizontally"
 				icon={faArrowsLeftRight}
 				disabled
 				disabledReason="Select an element with plain bounds first"
 				onClick={noop}
 			/>
-			<Toolbar.Button title="Snap" icon={faMagnet} active onClick={noop} />
+			<Toolbar.Button onPreviewChange={null} title="Snap" icon={faMagnet} active onClick={noop} />
 		</Toolbar.Root>
 	),
 }

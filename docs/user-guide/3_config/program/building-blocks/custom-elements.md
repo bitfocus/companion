@@ -33,9 +33,9 @@ To see the room it gets on a button with a top bar, turn on the top bar with the
 
 ![The preview of a custom element, with the top bar of a button](images/custom-elements/preview-top-bar.png)
 
-The preview draws each input with its default value.
+The preview draws each input with its default value. Variables of the button that uses it, such as `$(this:page)`, preview as `$NA`, as they only have a value on a button.
 
-A custom element has no feedbacks or local variables of its own, and can't read any variable except its inputs. To change how it looks, give it inputs, and set them from the button.
+A custom element has no feedbacks or local variables of its own. To change how it looks on each button, give it inputs, and set them from the button.
 
 ### Inputs
 
@@ -67,9 +67,18 @@ Custom elements can be used inside each other up to 8 deep. Any nested deeper is
 
 A custom element is a definition. **Each button draws its own copy of it**, with its own inputs.
 
-Like the composite elements of a module, **a custom element only sees its inputs**. Inside it, `$(options:…)` is the value of an input for that use, and no other variable can be read: not those of the button that uses it (`$(this:…)`, `$(local:…)`, `$(page:…)`), nor custom, internal or connection variables. Any of those is drawn as `$NA`.
+Inside a custom element, these variables have a value:
 
-To show a variable, give the custom element an input for it, and set that input to the variable on each button. The editor only offers the inputs when you pick a variable.
+| Variable                                            | What it is                                                                                                                         |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `$(options:…)`                                      | The value of an input, for that use. A custom element used inside another sees only its own inputs, not those of the one it is in. |
+| `$(this:…)`                                         | The **button that draws it**. When custom elements are used inside each other, `$(this:…)` is still the button.                    |
+| `$(page:…)`                                         | The page variables of that button's page.                                                                                          |
+| Custom, internal, connection and image library ones | The same as anywhere else.                                                                                                         |
+
+It can't read the local variables of the button (`$(local:…)`), which are drawn as `$NA`. Pass them in through an input.
+
+Reading a variable directly is quickest when every button should show the same thing. When each button should show something different, such as the level of its own channel, give the custom element an input for it, and set that input on each button.
 
 Some things to know:
 

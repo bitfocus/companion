@@ -13,6 +13,7 @@ import { useCallback, useContext, useState } from 'react'
 import semver from 'semver'
 import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import { isSomeModuleApiVersionCompatible } from '@companion-app/shared/ModuleApiVersionCheck.js'
+import { ModuleName } from '~/Components/ModuleName.js'
 import { NonIdealState } from '~/Components/NonIdealState.js'
 import { Note, NoteDetail } from '~/Components/Note.js'
 import { SearchBox } from '~/Components/SearchBox.js'
@@ -24,7 +25,7 @@ import { assertNever } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import { ImportModules } from './ImportCustomModule.js'
 import { LastUpdatedTimestamp } from './LastUpdatedTimestamp.js'
-import { getModuleCatalogName, groupModuleCatalog } from './ModuleCatalog.js'
+import { getModuleCatalogNameInfo, groupModuleCatalog } from './ModuleCatalog.js'
 import { ModuleDeprecationBadge, useModuleDeprecation } from './ModuleDeprecation.js'
 import { ModuleInstallationBadge } from './ModuleInstallationBadge.js'
 import { getModuleInstallationKind, getModuleVersionLabel, isModuleInstalled } from './ModuleInstallState.js'
@@ -273,7 +274,7 @@ const ModulesListRow = observer(function ModulesListRow({
 }: ModulesListRowProps) {
 	const { modules } = useContext(RootAppStoreContext)
 	const installedInfo = modules.getModuleInfo(moduleInfo.moduleType, moduleInfo.moduleId)
-	const displayName = getModuleCatalogName(moduleInfo)
+	const nameInfo = getModuleCatalogNameInfo(moduleInfo)
 	const installedVersions = installedInfo?.installedVersions ?? []
 	const installationKind = getModuleInstallationKind(installedInfo)
 	const versionLabel = getModuleVersionLabel(installedInfo)
@@ -340,8 +341,8 @@ const ModulesListRow = observer(function ModulesListRow({
 			</td>
 			<td className="module-name-cell py-2.5 ps-1 pe-3">
 				<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-					<span className="min-w-0 break-words text-sm font-semibold text-body-strong" title={displayName}>
-						{displayName}
+					<span className="min-w-0 text-sm font-semibold text-body-strong">
+						<ModuleName info={nameInfo} leadProduct={moduleInfo.product} showManufacturer={false} />
 					</span>
 					{updateVersion && (
 						<span

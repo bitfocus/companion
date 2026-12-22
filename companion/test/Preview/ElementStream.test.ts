@@ -215,8 +215,8 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		compositeDefinition: makeCompositeDefinition('composite text'),
 		renders: new Map<string, ImageResult>(),
 		feedbackOverrides: new Map<string, ReadonlyMap<string, ResolvedFeedbackStyleOverride>>(),
-		/** The clock cycle of the defaults the isolated control's inputs were worked out from */
-		isolatedClockCycleMs: 0,
+		/** The clock cycle of the defaults the custom element's inputs were worked out from */
+		inputsClockCycleMs: 0,
 		/** Throw from the next evaluation, to test error handling */
 		failNextEvaluation: false,
 	}
@@ -228,7 +228,7 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		layeredStyleGetElements: () => state.elements,
 		entities: { getFeedbackStyleOverrides: () => state.feedbackOverrides },
 		drawing: { resolveDefaultNoTopBar: () => false },
-		layeredStyleIsolatedVariableValues: () => null,
+		layeredStyleCustomElementInputValues: () => null,
 	}
 
 	/** A control with elements but no entities, as a custom element is, drawn with the defaults of its inputs */
@@ -239,10 +239,10 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		layeredStyleGetElements: () => state.elements,
 		drawing: null,
 		// The default of its input is worked out from a variable, as `$(custom:label)` would be
-		layeredStyleIsolatedVariableValues: () => ({
+		layeredStyleCustomElementInputValues: () => ({
 			values: { 'options:label': state.variables.custom?.label ?? 'Preview' },
 			usedVariables: new Set(['custom:label']),
-			clockCycleMs: state.isolatedClockCycleMs,
+			clockCycleMs: state.inputsClockCycleMs,
 		}),
 	}
 
@@ -441,19 +441,24 @@ describe('PreviewElementStream.watchElement', () => {
 			expect(harness.evaluationCount()).toBe(0)
 		})
 
-		it('evaluates the element of an isolated control with only its own variables', async () => {
+		it('evaluates the element of a custom element with its inputs and the global variables', async () => {
 			const harness = createHarness([makeTextEl({ text: expr('`${$(options:label)}/${$(custom:a)}`') })], {
 				custom: { a: 1 },
 			})
 			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
 
 			await sub.expectValue({ ok: true, element: null })
-			expect(unraster((await sub.next()).element)).toMatchObject({ id: 'text1', text: 'Preview/$NA' })
+			expect(unraster((await sub.next()).element)).toMatchObject({ id: 'text1', text: 'Preview/1' })
+
+			harness.state.variables = { custom: { a: 2 } }
+			harness.stream.onVariablesChanged(new Set(['custom:a']), null)
+
+			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'Preview/2' })
 
 			await sub.cleanup()
 		})
 
-		it('re-evaluates an element of an isolated control when a variable its inputs were worked out from changes', async () => {
+		it('re-evaluates an element of a custom element when a variable its inputs were worked out from changes', async () => {
 			const harness = createHarness([makeTextEl({ text: expr('$(options:label)') })], { custom: { label: 'One' } })
 			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
 			await sub.next()
@@ -467,9 +472,9 @@ describe('PreviewElementStream.watchElement', () => {
 			await sub.cleanup()
 		})
 
-		it('re-evaluates an element of an isolated control on each tick when its inputs were worked out from the clock', async () => {
+		it('re-evaluates an element of a custom element on each tick when its inputs were worked out from the clock', async () => {
 			const harness = createHarness([makeTextEl({ text: expr('$(options:label)') })], { custom: { label: 'One' } })
-			harness.state.isolatedClockCycleMs = 1000
+			harness.state.inputsClockCycleMs = 1000
 			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
 			await sub.next()
 			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'One' })

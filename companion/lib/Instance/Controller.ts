@@ -44,6 +44,8 @@ import type { VariablesController } from '../Variables/Controller.js'
 import { ActionRecorder } from './ActionRecorder.js'
 import { InstanceConfigStore, type AddInstanceProps } from './ConfigStore.js'
 import { ConnectionsCollections } from './Connection/Collections.js'
+import { ConnectionConfigFieldsCache } from './Connection/ConfigFieldsCache.js'
+import { ConnectionConfigPanelSessions } from './Connection/ConfigPanelSessions.js'
 import { InstanceSharedUdpManager } from './Connection/SharedUdpManager.js'
 import { createConnectionsTrpcRouter } from './Connection/TrpcRouter.js'
 import { InstanceDefinitions } from './Definitions.js'
@@ -68,6 +70,8 @@ export interface InstanceControllerEvents {
 	connection_updated: [connectionId: string]
 	connection_deleted: [connectionId: string]
 	connection_collections_enabled: []
+	/** The content of the connection's config panel session has changed */
+	connection_config_panel_updated: [connectionId: string]
 
 	surface_instance_added: [instanceId?: string]
 	surface_instance_updated: [instanceId: string]
@@ -133,6 +137,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 	readonly sharedUdpManager: InstanceSharedUdpManager
 	readonly actionRecorder: ActionRecorder
 	readonly modulesStore: ModuleStoreService
+	readonly connectionConfigFieldsCache: ConnectionConfigFieldsCache
+	readonly connectionConfigPanelSessions: ConnectionConfigPanelSessions
 	readonly userModulesManager: InstanceInstalledModulesManager
 
 	readonly connectionApiRouter = express.Router()
@@ -219,6 +225,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		})
 
 		this.sharedUdpManager = new InstanceSharedUdpManager()
+		this.connectionConfigFieldsCache = new ConnectionConfigFieldsCache(cache)
 		this.definitions = new InstanceDefinitions(this.#configStore)
 		this.status = new InstanceStatus()
 		this.actionRecorder = new ActionRecorder(this, controlsStore)
@@ -269,6 +276,10 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 						counter.ipcBytesReceived += bytes
 					}
 				},
+				configFieldsCache: this.connectionConfigFieldsCache,
+				configPanelUpdated: (connectionId) => {
+					this.emit('connection_config_panel_updated', connectionId)
+				},
 			},
 			{
 				surfaceController: surfaces,
@@ -293,6 +304,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 			this.modules,
 			this.#configStore
 		)
+		this.connectionConfigPanelSessions = new ConnectionConfigPanelSessions(this.processManager)
 		this.modulesStore = new ModuleStoreService(appInfo, cache)
 		this.userModulesManager = new InstanceInstalledModulesManager(
 			appInfo,

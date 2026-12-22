@@ -1,5 +1,6 @@
 import { colord } from 'colord'
 import type { JsonValue } from 'type-fest'
+import { isCustomElementId } from '@companion-app/shared/ConnectionId.js'
 import type { ExecuteExpressionResult } from '@companion-app/shared/ExpressionResult.js'
 import { combineClockCycles } from '@companion-app/shared/Graphics/AnimationTiming.js'
 import type { HorizontalAlignment, VerticalAlignment } from '@companion-app/shared/Graphics/Util.js'
@@ -559,7 +560,9 @@ export interface ParseElementsContext {
 
 	/**
 	 * Create a child factory for converting the children of a composite element,
-	 * with prop overrides injected into the parser and the composite added to the ancestors
+	 * with prop overrides injected into the parser and the composite added to the ancestors.
+	 * The children of a module's composite element see only those, while those of a custom element also see the
+	 * global variables and those of the control
 	 */
 	withCompositeChild(compositeElementId: CompositeElementIdString, propOverrides: VariableValues): ParseElementsContext
 
@@ -613,7 +616,9 @@ export function createParseElementsContext(
 		): ParseElementsContext {
 			return createParseElementsContext(
 				compositeElementStore,
-				parser.createIsolatedChildParser(propOverrides),
+				isCustomElementId(compositeElementId)
+					? parser.createCustomElementChildParser(propOverrides)
+					: parser.createIsolatedChildParser(propOverrides),
 				drawPixelBuffers,
 				feedbackOverrides,
 				onlyEnabled,

@@ -14,6 +14,7 @@ import {
 	type CompanionVariableValue,
 	type Complete,
 	type HostActionDefinition,
+	type HostConfigPanelUpdate,
 	type HostFeedbackDefinition,
 	type HostFeedbackValue,
 	type HostVariableDefinition,
@@ -311,6 +312,15 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 	 */
 	setCustomVariable(controlId: string, customVariableId: string, value: CompanionVariableValue | undefined): void {
 		this.#ipcWrapper.sendWithNoCb('setCustomVariable', { controlId, customVariableId, value })
+	}
+
+	/** The connection has new content for the open config panels */
+	updateConfigPanel(update: HostConfigPanelUpdate): void {
+		this.#ipcWrapper.sendWithNoCb('updateConfigPanel', {
+			sessionId: update.sessionId,
+			choices: update.choices,
+			text: update.text,
+		})
 	}
 
 	async sharedUdpSocketJoin(msg: SharedUdpSocketMessageJoin): Promise<string> {

@@ -5,8 +5,8 @@ import { prepare as fuzzyPrepare } from 'fuzzysort'
 import { ChevronDownIcon, XIcon } from 'lucide-react'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useState } from 'react'
-import type { DropdownChoice, DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
-import { DropdownInputPopup } from '~/Components/DropdownInputField/Popup.js'
+import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
+import { DropdownInputPopup, type DropdownChoiceWithMeta } from '~/Components/DropdownInputField/Popup.js'
 import { getComboboxItemLabel, useComboboxCollection } from '~/Components/DropdownInputField/useComboboxCollection.js'
 import {
 	filterFuzzyItems,
@@ -17,11 +17,19 @@ import {
 	type FuzzyItems,
 } from '~/Components/DropdownInputField/useFuzzyChoices.js'
 import { useComputed } from '~/Resources/util.js'
-import type { DropdownChoicesOrGroups } from './DropdownChoices.js'
+import {
+	getDynamicChoicesStatus,
+	resolveUnknownChoice,
+	type DropdownChoicesOrGroups,
+	type DynamicChoicesState,
+} from './DropdownChoices.js'
+import { DropdownChoiceStatusIcon } from './DropdownChoiceStatusBadge.js'
 import { useRegex } from './useRegex.js'
 
 interface MultiDropdownInputFieldProps {
 	htmlName: string | undefined
+	/** Shown while nothing is selected, or null for none */
+	placeholder: string | null
 	className?: string
 	choices: DropdownChoicesOrGroups
 	allowCustom?: boolean
@@ -35,6 +43,11 @@ interface MultiDropdownInputFieldProps {
 	checkValid?: (value: DropdownChoiceId[]) => boolean | undefined
 	disabled?: boolean
 	onBlur?: () => void
+	/**
+	 * The choices come from a running session rather than being fixed. A value which isn't among them is shown as not
+	 * found, and while 'waiting' the empty list says it is searching
+	 */
+	dynamicChoices?: DynamicChoicesState
 }
 
 export const MultiDropdownInputField = observer(function MultiDropdownInputField({
@@ -52,6 +65,8 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 	checkValid,
 	disabled,
 	onBlur,
+	placeholder,
+	dynamicChoices,
 }: MultiDropdownInputFieldProps) {
 	if (value === undefined) value = []
 
@@ -67,16 +82,10 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 
 	const currentValue = useComputed(() => {
 		const selectedValue = Array.isArray(value) ? value : [value]
-		const res: DropdownChoice[] = []
+		const res: DropdownChoiceWithMeta[] = []
 		for (const val of selectedValue) {
-			const entry = flatItems.find((o) => o.id == val) // Intentionally loose for compatibility
-			if (entry) {
-				res.push(entry)
-			} else if (allowCustom) {
-				res.push({ id: val, label: String(val) })
-			} else {
-				res.push({ id: val, label: `?? (${val})` })
-			}
+			// Intentionally loose for compatibility
+			res.push(flatItems.find((o) => o.id == val) ?? resolveUnknownChoice(val, allowCustom, dynamicChoices))
 		}
 		if (sortSelection) {
 			res.sort((a, b) => {
@@ -89,7 +98,7 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 			})
 		}
 		return res
-	}, [value, flatItems, allowCustom, sortSelection])
+	}, [value, flatItems, allowCustom, sortSelection, dynamicChoices])
 
 	const [inputValue, setInputValue] = useState('')
 
@@ -162,7 +171,8 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 			>
 				<Combobox.InputGroup className="form-input dropdown-field-input-group dropdown-field-multi-input-group">
 					{currentValue.map((item) => (
-						<span className="dropdown-field-pill" key={String(item.id)}>
+						<span className="dropdown-field-pill" key={String(item.id)} data-status={item.status}>
+							{item.status && <DropdownChoiceStatusIcon status={item.status} className="dropdown-field-pill-status" />}
 							<span className="dropdown-field-pill-label">{item.label}</span>
 							{/* eslint-disable-next-line react/forbid-elements -- The pill's remove control, styled as part of the pill */}
 							<button
@@ -185,6 +195,7 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 						// Both, so that a label for it names and focuses the input
 						id={htmlName}
 						name={htmlName}
+						placeholder={currentValue.length === 0 ? (placeholder ?? undefined) : undefined}
 						onBlur={onBlur}
 						aria-invalid={isInvalid}
 					/>
@@ -195,6 +206,7 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 
 				<DropdownInputPopup
 					noOptionsMessage={allowCustom ? 'Begin typing to use a custom value' : undefined}
+					statusMessage={getDynamicChoicesStatus(dynamicChoices)}
 					showIndicator
 					disableUnselected={isMaxReached}
 					virtualized={!hasGroups}

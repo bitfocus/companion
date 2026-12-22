@@ -54,7 +54,7 @@ interface RenderOptions {
 	disabled?: boolean
 	checkValid?: (v: DropdownChoiceId) => boolean
 	noOptionsMessage?: string
-	badOptionPrefix?: string
+	invalidLabel?: string
 	onBlur?: () => void
 }
 
@@ -201,21 +201,25 @@ describe('Selection', () => {
 // ---------------------------------------------------------------------------
 
 describe('Bad option injection', () => {
-	it('shows default ?? (value) label when value is not in choices', () => {
+	it('shows the value with an invalid badge when value is not in choices', () => {
 		const { trigger } = renderField({ initialValue: 'unknown-id' })
-		expect(trigger).toHaveTextContent('?? (unknown-id)')
+		expect(trigger.querySelector('.dropdown-field-select-value')?.textContent).toBe('unknown-idInvalid')
+		expect(within(trigger).getByText('Invalid').closest('.status-badge')).toHaveAttribute('data-tone', 'error')
+		expect(trigger).toHaveAttribute('aria-invalid', 'true')
 	})
 
-	it('shows badOptionPrefix label when value is unknown and badOptionPrefix is set', () => {
-		const { trigger } = renderField({ initialValue: 'unknown-id', badOptionPrefix: 'Invalid' })
-		expect(trigger).toHaveTextContent('Invalid: unknown-id')
+	it('shows invalidLabel as the badge when value is unknown and invalidLabel is set', () => {
+		const { trigger } = renderField({ initialValue: 'unknown-id', invalidLabel: 'Unavailable' })
+		expect(trigger.querySelector('.dropdown-field-select-value')?.textContent).toBe('unknown-idUnavailable')
+		expect(within(trigger).getByText('Unavailable').closest('.status-badge')).toBeInTheDocument()
 	})
 
 	it('injects the bad option into the listbox so it is visible as an option', async () => {
 		const { trigger, user } = renderField({ initialValue: 'unknown-id' })
 		await user.click(trigger)
 		const listbox = getListbox()
-		expect(within(listbox).getByRole('option', { name: '?? (unknown-id)' })).toBeInTheDocument()
+		const option = within(listbox).getByRole('option', { name: 'unknown-id Invalid' })
+		expect(within(option).getByText('Invalid').closest('.status-badge')).toHaveAttribute('data-tone', 'error')
 	})
 
 	it('does not inject a bad option when value is known', async () => {

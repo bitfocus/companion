@@ -2,25 +2,25 @@ import { action, autorun, computed, makeObservable, observable } from 'mobx'
 import { useLayoutEffect } from 'react'
 import { safeGetLocalStorage, safeSetLocalStorage } from '~/Helpers/SafeStorage.js'
 import {
-	parseThemePreference,
-	resolveTheme,
-	THEME_STORAGE_KEY,
-	type ResolvedTheme,
-	type ThemePreference,
-} from './resolveTheme.js'
+	COLOR_MODE_STORAGE_KEY,
+	parseColorModePreference,
+	resolveColorMode,
+	type ColorModePreference,
+	type ResolvedColorMode,
+} from './resolveColorMode.js'
 
-export type { ResolvedTheme, ThemePreference } from './resolveTheme.js'
+export type { ResolvedColorMode, ColorModePreference } from './resolveColorMode.js'
 
 const SYSTEM_DARK_QUERY = '(prefers-color-scheme: dark)'
 
-class ThemeStore {
-	preference: ThemePreference
+class ColorModeStore {
+	preference: ColorModePreference
 	systemPrefersDark: boolean
-	/** Number of mounted pages that always show the dark theme */
+	/** Number of mounted pages that always show dark mode */
 	forceDarkCount = 0
 
 	constructor() {
-		this.preference = parseThemePreference(safeGetLocalStorage(THEME_STORAGE_KEY))
+		this.preference = parseColorModePreference(safeGetLocalStorage(COLOR_MODE_STORAGE_KEY))
 
 		// Absent only outside a browser (jsdom in tests), where there is no system setting to follow
 		const systemQuery = typeof window.matchMedia === 'function' ? window.matchMedia(SYSTEM_DARK_QUERY) : null
@@ -47,20 +47,20 @@ class ThemeStore {
 		window.addEventListener(
 			'storage',
 			action((e: StorageEvent) => {
-				if (e.key === THEME_STORAGE_KEY) this.preference = parseThemePreference(e.newValue)
+				if (e.key === COLOR_MODE_STORAGE_KEY) this.preference = parseColorModePreference(e.newValue)
 			})
 		)
 
-		autorun(() => applyTheme(this.resolved))
+		autorun(() => applyColorMode(this.resolved))
 	}
 
-	get resolved(): ResolvedTheme {
-		return resolveTheme(this.preference, this.systemPrefersDark, this.forceDarkCount > 0 ? 'dark' : null)
+	get resolved(): ResolvedColorMode {
+		return resolveColorMode(this.preference, this.systemPrefersDark, this.forceDarkCount > 0 ? 'dark' : null)
 	}
 
-	setPreference(preference: ThemePreference): void {
+	setPreference(preference: ColorModePreference): void {
 		this.preference = preference
-		safeSetLocalStorage(THEME_STORAGE_KEY, preference)
+		safeSetLocalStorage(COLOR_MODE_STORAGE_KEY, preference)
 	}
 
 	pushForceDark(): void {
@@ -72,23 +72,23 @@ class ThemeStore {
 	}
 }
 
-/** Show a theme: the tokens follow `data-theme`, and `color-scheme` gives native controls and scrollbars the same */
-function applyTheme(theme: ResolvedTheme): void {
+/** Show a color mode: the tokens follow `data-theme` (named as the user guide, built with Docusaurus, sets it, so both can share tokens), and `color-scheme` gives native controls and scrollbars the same */
+function applyColorMode(mode: ResolvedColorMode): void {
 	const root = document.documentElement
-	root.dataset.theme = theme
-	root.style.colorScheme = theme
+	root.dataset.theme = mode
+	root.style.colorScheme = mode
 
 	// The browser chrome (mobile address bar, PWA title bar) matches the app frame
 	const frameColour = getComputedStyle(root).getPropertyValue('--color-app-frame-bg').trim()
 	if (frameColour) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', frameColour)
 }
 
-export const themeStore = new ThemeStore()
+export const colorModeStore = new ColorModeStore()
 
-/** Always show the dark theme while the calling page is mounted, whatever the user chose */
-export function useForceDarkTheme(): void {
+/** Always show dark mode while the calling page is mounted, whatever the user chose */
+export function useForceDarkMode(): void {
 	useLayoutEffect(() => {
-		themeStore.pushForceDark()
-		return () => themeStore.popForceDark()
+		colorModeStore.pushForceDark()
+		return () => colorModeStore.popForceDark()
 	}, [])
 }

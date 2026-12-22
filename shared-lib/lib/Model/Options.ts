@@ -404,6 +404,11 @@ export const CompanionInputFieldDropdownExtendedSchema = z.object({
 	choices: z.array(DropdownChoiceSchema),
 	allowCustom: z.boolean().optional(),
 	regex: z.string().optional(),
+	/**
+	 * Config fields only: the choices come from the connection while a config panel is open. 'waiting' until it has
+	 * provided them, then 'ready'. The value is validated as if allowCustom were set. Default: static choices
+	 */
+	dynamicChoices: z.enum(['waiting', 'ready']).optional(),
 })
 export type CompanionInputFieldDropdownExtended = z.infer<typeof CompanionInputFieldDropdownExtendedSchema>
 
@@ -423,6 +428,11 @@ export const CompanionInputFieldMultiDropdownExtendedSchema = z.object({
 
 	allowCustom: z.boolean().optional(),
 	regex: z.string().optional(),
+	/**
+	 * Config fields only: the choices come from the connection while a config panel is open. 'waiting' until it has
+	 * provided them, then 'ready'. The value is validated as if allowCustom were set. Default: static choices
+	 */
+	dynamicChoices: z.enum(['waiting', 'ready']).optional(),
 })
 export type CompanionInputFieldMultiDropdownExtended = z.infer<typeof CompanionInputFieldMultiDropdownExtendedSchema>
 
@@ -505,8 +515,9 @@ export type ExtendedInputField = z.infer<(typeof ExtendedInputFieldSchemas)[numb
 export const PresetLocalVariableInputFieldSchema = z
 	.discriminatedUnion('type', [
 		CompanionInputFieldTextInputExtendedSchema,
-		CompanionInputFieldDropdownExtendedSchema,
-		CompanionInputFieldMultiDropdownExtendedSchema,
+		// Dynamic choices are only for connection config
+		CompanionInputFieldDropdownExtendedSchema.omit({ dynamicChoices: true }),
+		CompanionInputFieldMultiDropdownExtendedSchema.omit({ dynamicChoices: true }),
 		CompanionInputFieldNumberExtendedSchema,
 		CompanionInputFieldCheckboxExtendedSchema,
 		CompanionInputFieldColorExtendedSchema,
@@ -600,8 +611,8 @@ export const AuthorableInputFieldSchema = z
 			default: z.number(),
 		}),
 		CompanionInputFieldCheckboxExtendedSchema.omit({ ...NOT_AUTHORABLE_FIELD_PROPERTIES, displayToggle: true }),
-		CompanionInputFieldDropdownExtendedSchema.omit(NOT_AUTHORABLE_FIELD_PROPERTIES),
-		CompanionInputFieldMultiDropdownExtendedSchema.omit(NOT_AUTHORABLE_FIELD_PROPERTIES),
+		CompanionInputFieldDropdownExtendedSchema.omit({ ...NOT_AUTHORABLE_FIELD_PROPERTIES, dynamicChoices: true }),
+		CompanionInputFieldMultiDropdownExtendedSchema.omit({ ...NOT_AUTHORABLE_FIELD_PROPERTIES, dynamicChoices: true }),
 		// The value of a colour is always a CSS string, so it isn't stored (see toCompanionInputField)
 		CompanionInputFieldColorExtendedSchema.omit({ ...NOT_AUTHORABLE_FIELD_PROPERTIES, returnType: true }),
 		CompanionInputFieldExpressionExtendedSchema.omit(NOT_AUTHORABLE_FIELD_PROPERTIES),

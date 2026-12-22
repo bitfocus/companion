@@ -1,6 +1,4 @@
-import { TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Alert, AlertDescription } from '~/components/ui/alert'
 import { Input } from '~/components/ui/input'
 import { Switch } from '~/components/ui/switch'
 import { useConfig } from '~/hooks/useConfig'
@@ -43,12 +41,8 @@ export function DangerousFeaturesSection(): React.JSX.Element {
 		<>
 			<p className="text-muted-foreground text-sm">
 				These features allow code to run on this computer. They are disabled by default and should only be enabled if
-				you understand and accept the risk - especially if Companion is reachable over a network.
+				you understand and accept the risk — especially if Companion is reachable over a network.
 			</p>
-			<Alert variant="destructive">
-				<TriangleAlert className="h-4 w-4" />
-				<AlertDescription className="leading-relaxed">Only enable these in a trusted environment.</AlertDescription>
-			</Alert>
 
 			<SettingsCard>
 				<SettingsRow

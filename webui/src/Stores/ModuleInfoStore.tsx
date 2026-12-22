@@ -12,6 +12,7 @@ import type {
 	ModuleStoreListCacheStore,
 	ModuleStoreModuleInfoStore,
 } from '@companion-app/shared/Model/ModulesStore.js'
+import { formatModuleShortName } from '~/Components/moduleNameParts.js'
 import { trpc } from '~/Resources/TRPC'
 import { assertNever } from '~/Resources/util.js'
 
@@ -147,7 +148,8 @@ export class ModuleInfoStore {
 	})
 
 	getModuleFriendlyName(moduleType: ModuleInstanceType, moduleId: string): string | undefined {
-		return this.allModules.get(`${moduleType}:${moduleId}`)?.display.name?.replace(/;.*/, '...')
+		const display = this.allModules.get(`${moduleType}:${moduleId}`)?.display
+		return display ? formatModuleShortName(display) : undefined
 	}
 }
 

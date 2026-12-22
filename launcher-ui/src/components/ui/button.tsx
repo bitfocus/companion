@@ -43,7 +43,14 @@ function Button({
 	size = 'default',
 	...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>): React.JSX.Element {
-	return <ButtonPrimitive data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />
+	return (
+		<ButtonPrimitive
+			data-slot="button"
+			data-variant={variant}
+			className={cn(buttonVariants({ variant, size, className }))}
+			{...props}
+		/>
+	)
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

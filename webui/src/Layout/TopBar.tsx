@@ -8,7 +8,8 @@ import {
 	faLifeRing,
 	faLock,
 	faMagnifyingGlass,
-	faPalette,
+	faMoon,
+	faSun,
 } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { useLocation } from '@tanstack/react-router'
@@ -18,8 +19,8 @@ import { PopoverActionMenu, type MenuItemProps } from '~/Components/ActionMenu.j
 import { Button } from '~/Components/Button.js'
 import { Popover } from '~/Components/Popover.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { THEME_CHOICES } from '~/Theme/themeChoices.js'
-import { themeStore } from '~/Theme/ThemeState.js'
+import { COLOR_MODE_CHOICES } from '~/Theme/colorModeChoices.js'
+import { colorModeStore } from '~/Theme/ColorModeState.js'
 import { IS_APPLE_PLATFORM } from '~/util/platform.js'
 import { useAdminLock } from './AdminLockContext.js'
 import { BetaBadge } from './BetaBadge.js'
@@ -66,7 +67,7 @@ export const TopBar = observer(function TopBar({ page }: TopBarProps) {
 
 				<TopBarUpdateNotice />
 				<TopBarSearchButton />
-				<TopBarThemeMenu />
+				<TopBarColorModeMenu />
 				<TopBarHelpMenu />
 
 				{canLock && (
@@ -157,24 +158,24 @@ function TopBarUpdateNotice() {
 	)
 }
 
-/** Light, dark, or follow the system. The trigger shows the current choice */
-const TopBarThemeMenu = observer(function TopBarThemeMenu() {
-	const preference = themeStore.preference
-	const current = THEME_CHOICES.find((choice) => choice.id === preference) ?? THEME_CHOICES[0]
+/** Light, dark, or follow the system */
+const TopBarColorModeMenu = observer(function TopBarColorModeMenu() {
+	const preference = colorModeStore.preference
+	const current = COLOR_MODE_CHOICES.find((choice) => choice.id === preference) ?? COLOR_MODE_CHOICES[0]
 
-	const menuItems: MenuItemProps[] = THEME_CHOICES.map((choice) => ({
+	const menuItems: MenuItemProps[] = COLOR_MODE_CHOICES.map((choice) => ({
 		id: choice.id,
 		label: choice.label,
 		icon: choice.id === preference ? faCheck : choice.icon,
 		tooltip: choice.description,
-		do: () => themeStore.setPreference(choice.id),
+		do: () => colorModeStore.setPreference(choice.id),
 	}))
 
 	return (
 		<Popover.Root>
-			{/* A fixed palette icon, so the control is recognisable whichever theme is chosen; the menu shows the choice */}
-			<Popover.Trigger color={null} className="top-bar-icon-button" title={`Theme: ${current.label}`}>
-				<FontAwesomeIcon icon={faPalette} />
+			{/* The mode being shown, even when it comes from following the system; the menu and tooltip show the choice */}
+			<Popover.Trigger color={null} className="top-bar-icon-button" title={`Color mode: ${current.label}`}>
+				<FontAwesomeIcon icon={colorModeStore.resolved === 'dark' ? faMoon : faSun} />
 			</Popover.Trigger>
 			<Popover.Popup side="bottom" align="end">
 				<PopoverActionMenu menuItems={menuItems} />

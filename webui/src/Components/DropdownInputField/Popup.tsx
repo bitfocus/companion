@@ -6,6 +6,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { CheckIcon, PlusIcon } from 'lucide-react'
 import React, { useCallback, useContext, useRef, type Ref } from 'react'
 import type { DropdownChoice } from '@companion-app/shared/Model/Common.js'
+import type { DropdownChoiceStatus } from '../DropdownChoices.js'
 import { MenuPortalContext } from '../MenuPortalContext'
 
 // A type rather than an interface, so that it satisfies base-ui's Group index signature
@@ -15,11 +16,13 @@ export type DropdownGroupBase = {
 	items: DropdownChoice[]
 }
 
-/** Extended choice that can carry a display hint for the indicator slot. */
-export type DropdownChoiceWithMeta = DropdownChoice & { plusIndicator?: boolean }
+/** Extended choice that can carry a display hint for the indicator slot, or the status of an unknown value */
+export type DropdownChoiceWithMeta = DropdownChoice & { plusIndicator?: boolean; status?: DropdownChoiceStatus }
 
 export interface DropdownInputPopupProps {
 	noOptionsMessage?: string
+	/** A message shown above the choices, such as that more are being searched for. It replaces the empty message */
+	statusMessage?: string
 	showIndicator?: boolean
 	/** When true, unselected items show a not-allowed cursor (selection is rejected by onValueChange). */
 	disableUnselected?: boolean
@@ -31,6 +34,7 @@ export interface DropdownInputPopupProps {
 
 export function DropdownInputPopup({
 	noOptionsMessage,
+	statusMessage,
 	showIndicator,
 	disableUnselected,
 	virtualized,
@@ -69,9 +73,15 @@ export function DropdownInputPopup({
 		<Combobox.Portal container={menuPortal ?? undefined}>
 			<Combobox.Positioner className="dropdown-field-positioner" sideOffset={8}>
 				<Combobox.Popup className="dropdown-field-popup">
-					<Combobox.Empty>
-						<div className="dropdown-field-empty">{noOptionsMessage || 'No options found.'}</div>
-					</Combobox.Empty>
+					{statusMessage ? (
+						<div className="dropdown-field-empty" role="status">
+							{statusMessage}
+						</div>
+					) : (
+						<Combobox.Empty>
+							<div className="dropdown-field-empty">{noOptionsMessage || 'No options found.'}</div>
+						</Combobox.Empty>
+					)}
 					{virtualized ? (
 						<Combobox.List
 							className={`dropdown-field-list dropdown-field-list--virtualized${disableUnselected ? ' dropdown-field-list--max-reached' : ''}`}

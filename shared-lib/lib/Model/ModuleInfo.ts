@@ -4,6 +4,11 @@ import type { ModuleInstanceType } from './Instance.js'
 export interface ModuleDisplayInfo {
 	id: string
 	name: string
+	/**
+	 * Whether the manifest set `name` itself. When false, `name` was generated from the manufacturer and
+	 * products, and the UI lays those out itself rather than showing the whole list
+	 */
+	hasCustomName: boolean
 	helpPath: string
 	bugUrl: string
 	shortname: string

@@ -64,6 +64,11 @@ function createMockParser(
 			createChildParser: (childOverrides: VariableValues) => {
 				return buildParser(raw, { ...overrides, ...childOverrides })
 			},
+			// Mirrors VariablesAndExpressionParser.createCustomElementChildParser: the global variable values, but
+			// not the overrides of the parent
+			createCustomElementChildParser: (childOverrides: VariableValues) => {
+				return buildParser(raw, { ...childOverrides })
+			},
 			// Mirrors VariablesAndExpressionParser.createIsolatedChildParser: no global variable
 			// values and only the provided overrides are resolvable.
 			createIsolatedChildParser: (childOverrides: VariableValues) => {

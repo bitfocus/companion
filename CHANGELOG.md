@@ -61,6 +61,18 @@
 - persist sibling order when removing a collection, and merge by nested ids
 - keep importing remote surfaces after an invalid one
 
+## Companion v5.1.5 - Release Notes
+
+### 🐞 BUG FIXES
+
+- Update Node.JS for CVE-2026-143945
+- add NotoSansThai font #4645 (#4646)
+- modules failing to load from a path containing # #4637
+- clear custom variable values during resets and handle overlapping grid swaps (#4644)
+- hide surface config fields when their isVisible says so
+- don't count a draw as stalled when the main thread was blocked
+- don't count a render thread starting up as a stalled draw
+
 ## Companion v5.1.4 - Release Notes
 
 ### 🐞 BUG FIXES

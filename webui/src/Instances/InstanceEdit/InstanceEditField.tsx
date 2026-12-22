@@ -83,12 +83,14 @@ export function InstanceEditField({
 					value={value as DropdownChoiceId}
 					setValue={setValue}
 					checkValid={checkValid}
+					dynamicChoices={definition.dynamicChoices}
 				/>
 			)
 		case 'multidropdown':
 			return (
 				<MultiDropdownInputField
 					htmlName={inputId}
+					placeholder={null}
 					choices={definition.choices}
 					allowCustom={definition.allowCustom}
 					minSelection={definition.minSelection}
@@ -98,6 +100,7 @@ export function InstanceEditField({
 					value={value as any}
 					setValue={setValue}
 					checkValid={checkValid}
+					dynamicChoices={definition.dynamicChoices}
 				/>
 			)
 		case 'colorpicker': {

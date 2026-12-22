@@ -16,6 +16,7 @@ import { SearchBox } from '~/Components/SearchBox'
 import { VariablesTable } from '~/Components/VariablesTable.js'
 import { usePanelCollapseHelper } from '~/Helpers/CollapseHelper.js'
 import { PageHeader } from '~/Layout/PageHeader'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { PanelHeader } from '~/Layout/PanelHeader.js'
 import { CloseButton, ContextHelpButton } from '~/Layout/PanelIcons'
 import { SplitPanels } from '~/Layout/SplitPanels.js'
@@ -131,8 +132,7 @@ export const ConnectionVariablesPage = observer(function VariablesConnectionList
 			>
 				<SplitPanels.Primary>
 					<div className="flex flex-col h-full min-h-0 gap-2">
-						{/* Top Header Card: Search */}
-						<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg flex flex-col gap-2.5 shrink-0">
+						<PageToolbar>
 							<p className="text-xs text-muted mb-0">
 								Select an active connection below to browse its available variables and their current values.
 							</p>
@@ -143,7 +143,7 @@ export const ConnectionVariablesPage = observer(function VariablesConnectionList
 								setFilter={setFilter}
 								className="w-full h-9"
 							/>
-						</div>
+						</PageToolbar>
 
 						<div className="flex-1 min-h-0 scrollable-content list-card">
 							<CollapsibleTree

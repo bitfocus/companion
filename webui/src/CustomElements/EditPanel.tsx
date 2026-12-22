@@ -16,7 +16,6 @@ import { useBuildingBlockInputsService } from '~/Controls/useBuildingBlockInputs
 import { useControlOptionsSetter } from '~/Controls/useControlOptionsSetter.js'
 import { useControlNotesSetter, useNotesEditor } from '~/Controls/useNotesEditor.js'
 import { useControlConfig } from '~/Hooks/useControlConfig.js'
-import { VariablesIsolatedContext } from '~/Hooks/useGlobalVariableDefinitions.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import { LoadingRetryOrError } from '~/Resources/Loading.js'
 import type { CustomElementEditTab } from './customElementEditTabs.js'
@@ -73,7 +72,7 @@ function CustomElementPanelContent({
 	const inputFields = useMemo(() => config.inputs.map(toCompanionInputField), [config.inputs])
 	const inputsService = useBuildingBlockInputsService(controlId)
 
-	// Its elements can use only its inputs
+	// It has no local variables of its own, only its inputs
 	const localVariablesStore = useLocalVariablesStore(controlId, null, null, inputFields)
 
 	const [styleStore] = useState(() => new LayeredStyleStore())
@@ -110,16 +109,13 @@ function CustomElementPanelContent({
 			{activeTab === 'elements' ? (
 				<div className="custom-element-elements">
 					<MyErrorBoundary>
-						{/* Its elements see only its inputs, as those of a module's composite element do */}
-						<VariablesIsolatedContext.Provider value={true}>
-							<LayeredButtonEditorStyle
-								controlId={controlId}
-								location={null}
-								bare={true}
-								styleStore={styleStore}
-								localVariablesStore={localVariablesStore}
-							/>
-						</VariablesIsolatedContext.Provider>
+						<LayeredButtonEditorStyle
+							controlId={controlId}
+							location={null}
+							bare={true}
+							styleStore={styleStore}
+							localVariablesStore={localVariablesStore}
+						/>
 					</MyErrorBoundary>
 				</div>
 			) : (

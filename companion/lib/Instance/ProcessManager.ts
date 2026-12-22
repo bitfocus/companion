@@ -26,6 +26,7 @@ import { doesModuleUseNewChildHandler } from './Connection/ApiVersions.js'
 import type { ConnectionChildHandlerApi, ConnectionChildHandlerDependencies } from './Connection/ChildHandlerApi.js'
 import { ConnectionChildHandlerLegacy } from './Connection/ChildHandlerLegacy.js'
 import { ConnectionChildHandlerNew } from './Connection/ChildHandlerNew.js'
+import { ConnectionConfigFieldsCache } from './Connection/ConfigFieldsCache.js'
 import { PreserveEnvVars } from './Environment.js'
 import type { InstanceModules } from './Modules.js'
 import {
@@ -821,6 +822,7 @@ export class InstanceProcessManager extends EventEmitter<InstanceProcessManagerE
 						dataChannel,
 						child.instanceId,
 						runtimeInfo.apiVersion,
+						moduleInfo.type === ModuleInstanceType.Connection ? ConnectionConfigFieldsCache.keyFor(moduleInfo) : null,
 						onRegisterReceived
 					)
 				} else {

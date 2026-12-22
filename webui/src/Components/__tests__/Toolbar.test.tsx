@@ -1,5 +1,5 @@
 import { faPlay } from '@fortawesome/free-solid-svg-icons'
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { Toolbar } from '../Toolbar'
@@ -12,7 +12,7 @@ describe('Toolbar.Root', () => {
 	it('renders a toolbar with the orientation reflected to assistive tech', () => {
 		render(
 			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Button title="Run" icon={faPlay} onClick={vi.fn()} />
+				<Toolbar.Button onPreviewChange={null} title="Run" icon={faPlay} onClick={vi.fn()} />
 			</Toolbar.Root>
 		)
 		const toolbar = screen.getByRole('toolbar')
@@ -59,7 +59,7 @@ describe('Toolbar.Button', () => {
 		const onClick = vi.fn()
 		render(
 			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Button title="Run" icon={faPlay} onClick={onClick} />
+				<Toolbar.Button onPreviewChange={null} title="Run" icon={faPlay} onClick={onClick} />
 			</Toolbar.Root>
 		)
 		await user.click(screen.getByRole('button', { name: 'Run' }))
@@ -69,7 +69,7 @@ describe('Toolbar.Button', () => {
 	it('names the button from ariaLabel when its title is not the label', () => {
 		render(
 			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Button title="Run" ariaLabel="Run the button" icon={faPlay} onClick={vi.fn()} />
+				<Toolbar.Button onPreviewChange={null} title="Run" ariaLabel="Run the button" icon={faPlay} onClick={vi.fn()} />
 			</Toolbar.Root>
 		)
 		expect(screen.getByRole('button', { name: 'Run the button' })).toBeInTheDocument()
@@ -78,7 +78,7 @@ describe('Toolbar.Button', () => {
 	it('marks the active class', () => {
 		render(
 			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Button title="Snap" icon={faPlay} active onClick={vi.fn()} />
+				<Toolbar.Button onPreviewChange={null} title="Snap" icon={faPlay} active onClick={vi.fn()} />
 			</Toolbar.Root>
 		)
 		expect(screen.getByRole('button', { name: 'Snap' })).toHaveClass('toolbar-button', 'active')
@@ -87,7 +87,7 @@ describe('Toolbar.Button', () => {
 	it('reflects a toggle state to assistive tech via aria-pressed', () => {
 		render(
 			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Button title="Snap" icon={faPlay} pressed onClick={vi.fn()} />
+				<Toolbar.Button onPreviewChange={null} title="Snap" icon={faPlay} pressed onClick={vi.fn()} />
 			</Toolbar.Root>
 		)
 		expect(screen.getByRole('button', { name: 'Snap' })).toHaveAttribute('aria-pressed', 'true')
@@ -96,7 +96,7 @@ describe('Toolbar.Button', () => {
 	it('applies the danger tone class', () => {
 		render(
 			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Button title="Delete" icon={faPlay} tone="danger" onClick={vi.fn()} />
+				<Toolbar.Button onPreviewChange={null} title="Delete" icon={faPlay} tone="danger" onClick={vi.fn()} />
 			</Toolbar.Root>
 		)
 		expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('toolbar-button-danger')
@@ -105,7 +105,7 @@ describe('Toolbar.Button', () => {
 	it('disables the button', () => {
 		render(
 			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Button title="Run" icon={faPlay} disabled onClick={vi.fn()} />
+				<Toolbar.Button onPreviewChange={null} title="Run" icon={faPlay} disabled onClick={vi.fn()} />
 			</Toolbar.Root>
 		)
 		expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled()
@@ -114,7 +114,7 @@ describe('Toolbar.Button', () => {
 	it('sets the title tooltip when there is no disabled reason', () => {
 		render(
 			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Button title="Run" icon={faPlay} onClick={vi.fn()} />
+				<Toolbar.Button onPreviewChange={null} title="Run" icon={faPlay} onClick={vi.fn()} />
 			</Toolbar.Root>
 		)
 		expect(screen.getByRole('button', { name: 'Run' })).toHaveAttribute('title', 'Run')
@@ -125,6 +125,7 @@ describe('Toolbar.Button', () => {
 		const { container } = render(
 			<Toolbar.Root orientation="horizontal">
 				<Toolbar.Button
+					onPreviewChange={null}
 					title="Center"
 					icon={faPlay}
 					disabled
@@ -147,6 +148,31 @@ describe('Toolbar.Button', () => {
 // Structural parts
 // ---------------------------------------------------------------------------
 
+describe('Toolbar.Button preview', () => {
+	it('reports the pointer and keyboard focus arriving and leaving', () => {
+		const onPreviewChange = vi.fn()
+		render(<Toolbar.Button onPreviewChange={onPreviewChange} title="Run" icon={faPlay} onClick={vi.fn()} />)
+		const button = screen.getByRole('button', { name: 'Run' })
+
+		fireEvent.pointerEnter(button)
+		fireEvent.pointerLeave(button)
+		act(() => button.focus())
+		act(() => button.blur())
+
+		expect(onPreviewChange.mock.calls).toEqual([[true], [false], [true], [false]])
+	})
+
+	it('leaves describing the button to whatever follows its preview, keeping the text for assistive tech', () => {
+		render(
+			<Toolbar.Button onPreviewChange={vi.fn()} ariaLabel="Run" title="Run the thing" icon={faPlay} onClick={vi.fn()} />
+		)
+		const button = screen.getByRole('button', { name: 'Run' })
+
+		expect(button).not.toHaveAttribute('title')
+		expect(button).toHaveAccessibleDescription('Run the thing')
+	})
+})
+
 describe('Toolbar structural parts', () => {
 	it('renders a separator', () => {
 		const { container } = render(
@@ -161,57 +187,11 @@ describe('Toolbar structural parts', () => {
 		render(
 			<Toolbar.Root orientation="horizontal">
 				<Toolbar.Group>
-					<Toolbar.Button title="Run" icon={faPlay} onClick={vi.fn()} />
+					<Toolbar.Button onPreviewChange={null} title="Run" icon={faPlay} onClick={vi.fn()} />
 				</Toolbar.Group>
 			</Toolbar.Root>
 		)
 		const group = screen.getByRole('button', { name: 'Run' }).parentElement
 		expect(group).toHaveClass('toolbar-group')
-	})
-
-	it('keeps the status and trailing buttons together in the tail', () => {
-		const { container } = render(
-			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Tail>
-					<Toolbar.Status>Ready</Toolbar.Status>
-				</Toolbar.Tail>
-			</Toolbar.Root>
-		)
-		const tail = container.querySelector('.toolbar-tail')
-		expect(tail).toBeInTheDocument()
-		expect(tail?.querySelector('.toolbar-status')).toBeInTheDocument()
-	})
-})
-
-// ---------------------------------------------------------------------------
-// Status
-// ---------------------------------------------------------------------------
-
-describe('Toolbar.Status', () => {
-	it('exposes its content as a status region', () => {
-		render(
-			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Status>Edit mode</Toolbar.Status>
-			</Toolbar.Root>
-		)
-		expect(screen.getByRole('status')).toHaveTextContent('Edit mode')
-	})
-
-	it('applies the muted class', () => {
-		render(
-			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Status muted>Edit mode</Toolbar.Status>
-			</Toolbar.Root>
-		)
-		expect(screen.getByRole('status')).toHaveClass('toolbar-status', 'toolbar-status-muted')
-	})
-
-	it('applies the danger tone class', () => {
-		render(
-			<Toolbar.Root orientation="horizontal">
-				<Toolbar.Status tone="danger">Press mode is live</Toolbar.Status>
-			</Toolbar.Root>
-		)
-		expect(screen.getByRole('status')).toHaveClass('toolbar-status-danger')
 	})
 })

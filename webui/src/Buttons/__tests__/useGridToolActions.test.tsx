@@ -14,6 +14,8 @@ const sent: { path: string; input: any }[] = []
 
 /** Whether the server accepts what it is sent - only a test about failure says otherwise */
 let mutationsFail = false
+/** What the server answers, for one that resolves - a transfer it refuses answers false */
+let mutationResult: unknown = true
 
 // The real `trpc` proxy is kept, so each mutation is still named by its real path - only the sending
 // is stood in for
@@ -26,6 +28,7 @@ vi.mock('~/Resources/TRPC.js', async (importOriginal) => {
 			mutateAsync: async (input: unknown) => {
 				sent.push({ path: (options.mutationKey?.[0] ?? []).join('.'), input })
 				if (mutationsFail) throw new Error('nope')
+				return mutationResult
 			},
 		}),
 	}
@@ -86,6 +89,7 @@ const pair = (from: ControlLocation, to: ControlLocation) => ({ fromLocation: fr
 beforeEach(() => {
 	sent.length = 0
 	mutationsFail = false
+	mutationResult = true
 })
 
 describe('what fits on the grid', () => {
@@ -118,7 +122,14 @@ describe('transferring buttons', () => {
 		const { actions } = setup({ occupied: (l) => l.row === 1 })
 		const pairs = [pair(at(1, 1), at(2, 1)), pair(at(1, 2), at(2, 2))]
 
-		act(() => actions().transfer('move', pairs, () => undefined))
+		act(() =>
+			actions().transfer(
+				'move',
+				pairs,
+				() => undefined,
+				() => undefined
+			)
+		)
 
 		expect(sent).toEqual([{ path: 'controls.gridBatchTransfer', input: { operation: 'move', pairs } }])
 	})
@@ -126,7 +137,14 @@ describe('transferring buttons', () => {
 	it('selects where the buttons landed, rather than where they used to be', () => {
 		const { store, actions } = setup({ occupied: (l) => l.row === 1 })
 
-		act(() => actions().transfer('move', [pair(at(1, 1), at(2, 1))], () => undefined))
+		act(() =>
+			actions().transfer(
+				'move',
+				[pair(at(1, 1), at(2, 1))],
+				() => undefined,
+				() => undefined
+			)
+		)
 
 		expect(store.selectedLocations).toEqual([at(2, 1)])
 	})
@@ -135,7 +153,7 @@ describe('transferring buttons', () => {
 		const { actions, onGridChanged } = setup({ occupied: (l) => l.row === 1 })
 		const onApplied = vi.fn()
 
-		act(() => actions().transfer('move', [pair(at(1, 1), at(2, 1))], onApplied))
+		act(() => actions().transfer('move', [pair(at(1, 1), at(2, 1))], onApplied, () => undefined))
 
 		expect(onApplied).toHaveBeenCalled()
 		expect(onGridChanged).toHaveBeenCalled()
@@ -145,7 +163,14 @@ describe('transferring buttons', () => {
 		const { actions, onGridChanged } = setup({ occupied: (l) => l.row === 1 })
 		const pairs = [pair(at(1, 1), at(2, 1)), pair(at(1, 2), at(2, 2))]
 
-		act(() => actions().transfer('move', pairs, () => undefined))
+		act(() =>
+			actions().transfer(
+				'move',
+				pairs,
+				() => undefined,
+				() => undefined
+			)
+		)
 
 		expect(onGridChanged).toHaveBeenCalledWith(pairs)
 	})
@@ -154,7 +179,9 @@ describe('transferring buttons', () => {
 		const { actions, asked } = setup()
 		const onApplied = vi.fn()
 
-		act(() => actions().transfer('copy', [pair(at(1, 1), at(2, 1)), pair(at(1, 2), at(2, 2))], onApplied))
+		act(() =>
+			actions().transfer('copy', [pair(at(1, 1), at(2, 1)), pair(at(1, 2), at(2, 2))], onApplied, () => undefined)
+		)
 
 		expect(asked[0].title).toBe('Overwrite 2 buttons')
 		expect(sent).toEqual([])
@@ -165,7 +192,7 @@ describe('transferring buttons', () => {
 		const { store, actions } = setup()
 		const onApplied = vi.fn()
 
-		act(() => actions().transfer('copy', [pair(at(1, 1), at(2, 1))], onApplied))
+		act(() => actions().transfer('copy', [pair(at(1, 1), at(2, 1))], onApplied, () => undefined))
 
 		expect(store.selectionCount).toBe(0)
 		expect(onApplied).not.toHaveBeenCalled()
@@ -174,7 +201,7 @@ describe('transferring buttons', () => {
 	it('goes ahead once that is confirmed', () => {
 		const { actions, answerLast } = setup()
 		const onApplied = vi.fn()
-		act(() => actions().transfer('copy', [pair(at(1, 1), at(2, 1))], onApplied))
+		act(() => actions().transfer('copy', [pair(at(1, 1), at(2, 1))], onApplied, () => undefined))
 
 		answerLast()
 
@@ -185,7 +212,14 @@ describe('transferring buttons', () => {
 	it('names a single button in the singular, since counting to one is not helpful', () => {
 		const { actions, asked } = setup()
 
-		act(() => actions().transfer('copy', [pair(at(1, 1), at(2, 1))], () => undefined))
+		act(() =>
+			actions().transfer(
+				'copy',
+				[pair(at(1, 1), at(2, 1))],
+				() => undefined,
+				() => undefined
+			)
+		)
 
 		expect(asked[0].title).toBe('Overwrite 1 button')
 	})
@@ -193,7 +227,14 @@ describe('transferring buttons', () => {
 	it('does nothing at all when there is nothing to carry', () => {
 		const { actions } = setup({ occupied: () => false })
 
-		act(() => actions().transfer('copy', [pair(at(1, 1), at(2, 1))], () => undefined))
+		act(() =>
+			actions().transfer(
+				'copy',
+				[pair(at(1, 1), at(2, 1))],
+				() => undefined,
+				() => undefined
+			)
+		)
 
 		expect(sent).toEqual([])
 	})
@@ -201,7 +242,14 @@ describe('transferring buttons', () => {
 	it('refuses a region that would hang off the grid, rather than placing the part that fits', () => {
 		const { actions, asked } = setup({ occupied: (l) => l.row === 1 })
 
-		act(() => actions().transfer('move', [pair(at(1, 1), at(2, 1)), pair(at(1, 2), at(9, 9))], () => undefined))
+		act(() =>
+			actions().transfer(
+				'move',
+				[pair(at(1, 1), at(2, 1)), pair(at(1, 2), at(9, 9))],
+				() => undefined,
+				() => undefined
+			)
+		)
 
 		expect(sent).toEqual([])
 		expect(asked).toEqual([])
@@ -212,7 +260,14 @@ describe('transferring buttons', () => {
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 		const { actions } = setup({ occupied: (l) => l.row === 1 })
 
-		act(() => actions().transfer('swap', [pair(at(1, 1), at(2, 1))], () => undefined))
+		act(() =>
+			actions().transfer(
+				'swap',
+				[pair(at(1, 1), at(2, 1))],
+				() => undefined,
+				() => undefined
+			)
+		)
 
 		await vi.waitFor(() => expect(errors).toHaveBeenCalledWith(expect.stringContaining('swap failed')))
 		errors.mockRestore()
@@ -270,6 +325,35 @@ describe('pasting the clipboard', () => {
 		expect(asked[0].buttonLabel).toBe('OK')
 		expect(() => asked[0].confirm()).not.toThrow()
 		expect(sent).toEqual([])
+	})
+
+	it.each([
+		['the request fails', () => (mutationsFail = true)],
+		['the server refuses it', () => (mutationResult = false)],
+	])('gives a cut back when %s, so the paste can be tried again', async (_name, fail) => {
+		fail()
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+		const { store, actions } = setup({ occupied: (l) => l.row === 1 })
+		act(() => store.setClipboard([at(1, 1)], 'cut'))
+
+		act(() => actions().pasteAt(at(2, 4)))
+
+		await vi.waitFor(() => expect(store.clipboard).toEqual({ locations: [at(1, 1)], mode: 'cut' }))
+		errors.mockRestore()
+	})
+
+	it('leaves a newer cut or copy alone when an earlier paste fails', async () => {
+		mutationsFail = true
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+		const { store, actions } = setup({ occupied: (l) => l.row === 1 })
+		act(() => store.setClipboard([at(1, 1)], 'cut'))
+
+		act(() => actions().pasteAt(at(2, 4)))
+		act(() => store.setClipboard([at(3, 3)], 'copy'))
+
+		await vi.waitFor(() => expect(errors).toHaveBeenCalled())
+		expect(store.clipboard).toEqual({ locations: [at(3, 3)], mode: 'copy' })
+		errors.mockRestore()
 	})
 
 	it('does nothing with an empty clipboard', () => {

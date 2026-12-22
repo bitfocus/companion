@@ -170,7 +170,8 @@ export function validateInputValue(
 			return adaptResult(
 				validateDropdownValue(value, {
 					choices: definition.choices,
-					allowCustom: definition.allowCustom,
+					// Dynamic choices only exist while a config panel is open, so any value may be valid
+					allowCustom: definition.allowCustom || !!definition.dynamicChoices,
 					regex: definition.regex,
 				} satisfies Completed<DropdownValidationOptions>)
 			)
@@ -179,7 +180,8 @@ export function validateInputValue(
 			return adaptResult(
 				validateMultiDropdownValue(value, {
 					choices: definition.choices,
-					allowCustom: definition.allowCustom,
+					// Dynamic choices only exist while a config panel is open, so any value may be valid
+					allowCustom: definition.allowCustom || !!definition.dynamicChoices,
 					regex: definition.regex,
 					minSelection: definition.minSelection,
 					maxSelection: definition.maxSelection,

@@ -7,6 +7,7 @@ import { Form } from '~/Components/Form.js'
 import { ProgressBar } from '~/Components/ProgressBar.js'
 import { SecretTextInputField } from '~/Components/SecretTextInputField.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { ConnectionStatusLine } from './ConnectionStatusLine.js'
 import './AppSplash.css'
 import { makeAbsolutePath } from '~/Resources/util.js'
 
@@ -23,27 +24,22 @@ export function AppLoading({ progress, connected }: AppLoadingProps): React.JSX.
 					<img src={makeAbsolutePath('/img/icons/128x128.png')} alt="Bitfocus Companion" />
 				</div>
 
-				<h3 className="text-lg font-bold text-body mb-1">
-					{connected ? 'Syncing Configuration' : 'Connecting to Companion'}
-				</h3>
-
-				<p className="text-xs text-muted mb-6 leading-relaxed">
-					{connected ? 'Loading surfaces, modules, and controls…' : 'Establishing real-time connection…'}
-				</p>
-
 				{connected ? (
-					<div className="w-full space-y-2">
-						<ProgressBar className="h-2 rounded-full overflow-hidden" value={progress} />
-						<div className="flex justify-between text-2xs text-muted font-mono font-medium px-0.5">
-							<span>Loading workspace</span>
+					<>
+						<h3 className="app-splash-title">Loading configuration</h3>
+						<p className="app-splash-text">Loading surfaces, modules and controls</p>
+						<div className="app-splash-progress">
+							<ProgressBar className="app-splash-progress-bar" value={progress} />
 							<span>{Math.round(progress)}%</span>
 						</div>
-					</div>
+					</>
 				) : (
-					<div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-muted/60 border border-border/70 text-xs text-muted font-medium shadow-xs">
-						<span className="w-2 h-2 rounded-full bg-tone-warning-fill animate-pulse" />
-						<span>Locating server…</span>
-					</div>
+					<>
+						<h3 className="app-splash-title">Connecting to Companion</h3>
+						<div className="app-splash-status">
+							<ConnectionStatusLine />
+						</div>
+					</>
 				)}
 			</div>
 		</div>
@@ -103,8 +99,8 @@ export const AppAuthWrapper = observer(function AppAuthWrapper({ setUnlocked }: 
 					</span>
 				</div>
 
-				<h3 className="text-lg font-bold text-body mb-1">Companion is locked</h3>
-				<p className="text-xs text-muted mb-6 leading-relaxed">
+				<h3 className="app-splash-title">Companion is locked</h3>
+				<p className="app-splash-text">
 					{installName ? (
 						<>
 							Enter the admin password to unlock <strong>{installName}</strong>.

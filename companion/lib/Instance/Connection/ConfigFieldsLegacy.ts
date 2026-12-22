@@ -237,6 +237,7 @@ function translateDropdownField(
 		choices: field.choices,
 		allowCustom: field.allowCustom,
 		regex: field.regex,
+		dynamicChoices: undefined, // Not supported from old modules
 	}
 }
 function translateMultiDropdownField(
@@ -254,6 +255,7 @@ function translateMultiDropdownField(
 		minSelection: field.minSelection,
 		maxSelection: field.maxSelection,
 		sortSelection: undefined, // Not supported from old modules
+		dynamicChoices: undefined, // Not supported from old modules
 	}
 }
 function translateCustomVariableField(

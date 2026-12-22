@@ -13,6 +13,7 @@ import { StatusBadge } from '~/Components/StatusBadge.js'
 import { SwitchInputField } from '~/Components/SwitchInputField.js'
 import type { PageEmptyStateProps } from '~/Layout/PageEmptyState.js'
 import { PageHeader } from '~/Layout/PageHeader.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { SplitPanels } from '~/Layout/SplitPanels.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { makeAbsolutePath } from '~/Resources/util.js'
@@ -92,8 +93,7 @@ export const SettingsBackupsPage = observer(function UserConfig() {
 			>
 				<SplitPanels.Primary>
 					<div className="flex flex-col h-full min-h-0 gap-2">
-						{/* Top Header Card: Toolbar */}
-						<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg flex flex-col gap-2.5 shrink-0">
+						<PageToolbar>
 							<div className="flex flex-wrap items-center gap-2">
 								<Button color="primary" size="sm" onClick={doAddNew}>
 									<FontAwesomeIcon icon={faAdd} className="me-1.5" /> Add Backup Rule
@@ -102,7 +102,7 @@ export const SettingsBackupsPage = observer(function UserConfig() {
 							<p className="text-xs text-muted mb-0">
 								Automatically back up Companion configuration files on a schedule.
 							</p>
-						</div>
+						</PageToolbar>
 
 						<div className="flex-1 min-h-0 scrollable-container list-card p-2">
 							<BackupsTable editRule={doEditRule} />

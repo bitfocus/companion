@@ -41,6 +41,8 @@ interface ElementPropertiesEditorProps {
 	 * The elements of a custom element can't, as it is drawn inside the button rather than being it
 	 */
 	hasExternalUsage: boolean
+	/** Whether the elements are those of a button in the grid, so can use its `this:` variables */
+	isLocatedInGrid: boolean
 }
 
 export const ElementPropertiesEditor = observer(function ElementPropertiesEditor({
@@ -49,6 +51,7 @@ export const ElementPropertiesEditor = observer(function ElementPropertiesEditor
 	localVariablesStore,
 	isPropertyOverridden,
 	hasExternalUsage,
+	isLocatedInGrid,
 }: ElementPropertiesEditorProps) {
 	return (
 		<ElementPropertiesProvider
@@ -56,6 +59,7 @@ export const ElementPropertiesEditor = observer(function ElementPropertiesEditor
 			localVariablesStore={localVariablesStore}
 			isPropertyOverridden={isPropertyOverridden}
 			isPinnedView={false}
+			isLocatedInGrid={isLocatedInGrid}
 		>
 			<Form row className="gap-2 property-inspector" onSubmit={PreventDefaultHandler}>
 				<ElementCommonProperties elementProps={elementProps} hasExternalUsage={hasExternalUsage} />

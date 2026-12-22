@@ -470,6 +470,28 @@ describe('ButtonGridStore', () => {
 			expect(store.clipboard).toBeNull()
 		})
 
+		it('says what the next escape does, in the same order as going back', () => {
+			store.selectWithModifiers(at(2, 2), NO_MODIFIERS)
+			store.setClipboard([at(1, 1)], 'copy')
+			expect(store.backStep(actions)?.label).toBe('Deselect')
+
+			store.goBack(actions)
+			expect(store.backStep(actions)?.kind).toBe('clipboard')
+
+			store.goBack(actions)
+			expect(store.backStep(actions)).toBeNull()
+		})
+
+		it('is forgotten before press mode is left', () => {
+			store.setTool('press', actions)
+			store.setClipboard([at(1, 1)], 'copy')
+			expect(store.backStep(actions)?.kind).toBe('clipboard')
+
+			store.goBack(actions)
+			expect(store.activeToolId).toBe('press')
+			expect(store.backStep(actions)?.label).toBe('Exit')
+		})
+
 		it('stops marking them once cleared', () => {
 			store.setClipboard([at(1, 1)], 'copy')
 			store.clearClipboard()
@@ -568,6 +590,7 @@ describe('ButtonGridStore', () => {
 			expect(actions.transfer).toHaveBeenCalledWith(
 				'copy',
 				[{ fromLocation: at(1, 1), toLocation: at(2, 2) }],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})
@@ -638,6 +661,7 @@ describe('ButtonGridStore', () => {
 					{ fromLocation: at(1, 1), toLocation: at(2, 2) },
 					{ fromLocation: at(1, 2), toLocation: at(2, 3) },
 				],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})
@@ -657,6 +681,7 @@ describe('ButtonGridStore', () => {
 			expect(actions.transfer).toHaveBeenCalledWith(
 				'copy',
 				[{ fromLocation: at(3, 3), toLocation: at(2, 2) }],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})
@@ -676,6 +701,7 @@ describe('ButtonGridStore', () => {
 					{ fromLocation: at(2, 1), toLocation: at(1, 5) },
 					{ fromLocation: at(2, 2), toLocation: at(1, 6) },
 				],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})
@@ -693,6 +719,7 @@ describe('ButtonGridStore', () => {
 			expect(actions.transfer).toHaveBeenCalledWith(
 				'copy',
 				[{ fromLocation: at(1, 1, 1), toLocation: at(1, 1, 2) }],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})
@@ -1398,6 +1425,7 @@ describe('ButtonGridStore', () => {
 					{ fromLocation: at(1, 1), toLocation: at(3, 4) },
 					{ fromLocation: at(1, 2), toLocation: at(3, 5) },
 				],
+				expect.any(Function),
 				expect.any(Function)
 			)
 		})

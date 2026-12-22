@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { getInterfaceOptions } from '../interfaceOptions.js'
 
 const INTERFACES = [
-	{ id: '0.0.0.0', label: 'All Interfaces: IPv4 Only' },
+	{ id: '0.0.0.0', label: 'All interfaces: IPv4 only' },
 	{ id: '127.0.0.1', label: 'localhost: 127.0.0.1' },
 ]
 

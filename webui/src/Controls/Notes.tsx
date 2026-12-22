@@ -12,9 +12,16 @@ export function AddNoteButton({ state }: { state: NotesEditorState }): React.JSX
 	if (state.hasNote || state.isEditing) return null
 
 	return (
-		<Button color="secondary" variant="ghost" size="sm" className="notes-add" onClick={state.startEditing}>
+		<Button
+			color="secondary"
+			variant="ghost"
+			size="sm"
+			className="notes-add"
+			onClick={state.startEditing}
+			title="Add note"
+		>
 			<FontAwesomeIcon icon={faNoteSticky} />
-			Add note
+			<span className="notes-add-label">Add note</span>
 		</Button>
 	)
 }

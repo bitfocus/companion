@@ -1908,28 +1908,28 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@companion-module/base@npm:2.3.0-nightly-main-20261211-234546-0cf415a":
-  version: 2.3.0-nightly-main-20261211-234546-0cf415a
-  resolution: "@companion-module/base@npm:2.3.0-nightly-main-20261211-234546-0cf415a"
+"@companion-module/base@npm:2.3.0-nightly-main-20261221-222004-f2a5e21":
+  version: 2.3.0-nightly-main-20261221-222004-f2a5e21
+  resolution: "@companion-module/base@npm:2.3.0-nightly-main-20261221-222004-f2a5e21"
   dependencies:
-    colord: "npm:^2.13.0"
+    colord: "npm:^2.14.1"
     zod: "npm:^4.6.7"
-  checksum: 10c0/64d5156d5035e51be9c87985ee57357126ab666a7ca2eb62c99543d54246618cb50bde6199b2e1672686c9ee93c54a5b7dc05ad5b2ce9dc65138b6ba61f97afe
+  checksum: 10c0/14c025b98c95dac19a72c9fcc24faef04e3e51ec991a5d60522f44edab97b402ff1fd9f5339a3aaf040a12016591cd85be5cb8fd49d867c4772011a3706f77a6
   languageName: node
   linkType: hard
 
-"@companion-module/host@npm:1.3.0-nightly-main-20261211-234553-0cf415a":
-  version: 1.3.0-nightly-main-20261211-234553-0cf415a
-  resolution: "@companion-module/host@npm:1.3.0-nightly-main-20261211-234553-0cf415a"
+"@companion-module/host@npm:1.3.0-nightly-main-20261221-222012-f2a5e21":
+  version: 1.3.0-nightly-main-20261221-222012-f2a5e21
+  resolution: "@companion-module/host@npm:1.3.0-nightly-main-20261221-222012-f2a5e21"
   dependencies:
     "@companion-module/base": "npm:~2.2.2"
-    colord: "npm:^2.13.0"
+    colord: "npm:^2.14.1"
     debounce-fn: "npm:^7.0.0"
     fast-deep-equal: "npm:^3.1.3"
     p-queue: "npm:^10.0.0"
     semver: "npm:^7.8.6"
     zod: "npm:^4.6.7"
-  checksum: 10c0/87976f13a85d270e23ea79271f3639ad10b205db49ac36d28acc88768cb7b83bc8f2d096496d268ce43ebb35b15d91c096ec31d371b6d30363cfa7b2424794c3
+  checksum: 10c0/39d4818e01507bebe3564035211ac196e8fefacacee7c5be929c55b2143b029b718c9c2edcc8ee7a7039d635d6928e7b69ce427de38c9b69a24b95c565db8738
   languageName: node
   linkType: hard
 
@@ -10568,7 +10568,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"colord-for-expressions@npm:colord@^2.14.1, colord@npm:^2.10.0, colord@npm:^2.13.0, colord@npm:^2.14.1, colord@npm:^2.9.3":
+"colord-for-expressions@npm:colord@^2.14.1, colord@npm:^2.10.0, colord@npm:^2.14.1, colord@npm:^2.9.3":
   version: 2.14.1
   resolution: "colord@npm:2.14.1"
   checksum: 10c0/3c6f000932dbe06dbe0c08d331802db8f69a04a4d9dd488a643f3880d0344e3a675a9c6b294fe1b8a6752c3dc85998d7084fea9b13c64be385764552710c5ce3
@@ -11048,18 +11048,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"cross-spawn@npm:7.0.6":
-  version: 7.0.6
-  resolution: "cross-spawn@npm:7.0.6"
-  dependencies:
-    path-key: "npm:^3.1.0"
-    shebang-command: "npm:^2.0.0"
-    which: "npm:^2.0.1"
-  checksum: 10c0/053ea8b2135caff68a9e81470e845613e374e7309a47731e81639de3eaeb90c3d01af0e0b44d2ab9d50b43467223b88567dfeb3262db942dc063b9976718ffc1
-  languageName: node
-  linkType: hard
-
-"cross-spawn@npm:^7.0.1, cross-spawn@npm:^7.0.3, cross-spawn@npm:^7.0.6":
+"cross-spawn@npm:^7.0.1, cross-spawn@npm:^7.0.3, cross-spawn@npm:^7.0.6, cross-spawn@npm:^7.1.2":
   version: 7.1.2
   resolution: "cross-spawn@npm:7.1.2"
   dependencies:
@@ -15341,18 +15330,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"js-yaml@npm:4.2.0":
-  version: 4.2.0
-  resolution: "js-yaml@npm:4.2.0"
-  dependencies:
-    argparse: "npm:^2.0.1"
-  bin:
-    js-yaml: bin/js-yaml.js
-  checksum: 10c0/1916456c118746603b067d74bbcbb0445d9a1d5e474ad4ae775e7b20525bed902e01d9d97dd0c81fcd8d4f596162309d0eb057f4aa38f3e9647f14075e9dea45
-  languageName: node
-  linkType: hard
-
-"js-yaml@npm:^4.1.0":
+"js-yaml@npm:^4.1.0, js-yaml@npm:^4.3.0":
   version: 4.3.3
   resolution: "js-yaml@npm:4.3.3"
   dependencies:
@@ -15364,13 +15342,13 @@ __metadata:
   linkType: hard
 
 "js-yaml@npm:^5.4.1":
-  version: 5.5.1
-  resolution: "js-yaml@npm:5.5.1"
+  version: 5.6.0
+  resolution: "js-yaml@npm:5.6.0"
   dependencies:
     argparse: "npm:^3.0.3"
   bin:
     js-yaml: bin/js-yaml.mjs
-  checksum: 10c0/bfbb271056717cbdea2a49a2be9ea3bb427cc92c75848bf7982d64c59982f9355c8dae4b40b32ef475c6ae6f35d7e5383719ac8075d39e48d99e97c2ebc72a84
+  checksum: 10c0/ce17a1209c69bdba8725dda4e9a2067eba89461dda23ed24cdfec7dab968b39e5fe1610c5d3cf2ab28588a2c93744ca270bbeb6f50dc618f076e5bd10c94e7fd
   languageName: node
   linkType: hard
 
@@ -17120,12 +17098,12 @@ __metadata:
   linkType: hard
 
 "minimatch@npm:^11.0.1, minimatch@npm:^11.0.5, minimatch@npm:^11.0.8":
-  version: 11.0.12
-  resolution: "minimatch@npm:11.0.12"
+  version: 11.0.13
+  resolution: "minimatch@npm:11.0.13"
   dependencies:
     "@isaacs/nonrecursive-glob-match": "npm:^1.1.0"
     brace-expansion: "npm:^5.0.12"
-  checksum: 10c0/b223b4a53e35af58dff361c277abcdda8ad78333c30fb15944337322d8eb383075b90047bdbac42932212a79eec4fc4d214b2f639012e50741c8a5ae4b7a1a39
+  checksum: 10c0/4f6e8c5f2a0832c24827452e30006566542ee799146badf286fb15981ba2569d215c42cf975514730b93328a13a172c24d1a6362af3ae09244899efc6edfe308
   languageName: node
   linkType: hard
 
@@ -20679,30 +20657,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"semver@npm:7.8.4":
-  version: 7.8.4
-  resolution: "semver@npm:7.8.4"
-  bin:
-    semver: bin/semver.js
-  checksum: 10c0/81b7c296fd7927b80f67fa516b75fa1017caac8167795320de28e76ccbc6f7f01763c30ecd10d6a0d8fd089708ab0548a5aebb94b0870e99c2a2b4600a46389b
-  languageName: node
-  linkType: hard
-
 "semver@npm:^5.5.0":
-  version: 5.7.2
-  resolution: "semver@npm:5.7.2"
+  version: 5.7.3
+  resolution: "semver@npm:5.7.3"
   bin:
     semver: bin/semver
-  checksum: 10c0/e4cf10f86f168db772ae95d86ba65b3fd6c5967c94d97c708ccb463b778c2ee53b914cd7167620950fc07faf5a564e6efe903836639e512a1aa15fbc9667fa25
+  checksum: 10c0/46308a549dd9d9b9dd2b89c47acce5905e81d456d1e105880c07f31a93469fcd4416c9b6cf437cbcad22093ba8371bca2ad6c4a874c6f073af3500645f236979
   languageName: node
   linkType: hard
 
 "semver@npm:^6.2.0, semver@npm:^6.3.1":
-  version: 6.3.1
-  resolution: "semver@npm:6.3.1"
+  version: 6.3.2
+  resolution: "semver@npm:6.3.2"
   bin:
     semver: bin/semver.js
-  checksum: 10c0/e3d79b609071caa78bcb6ce2ad81c7966a46a7431d9d58b8800cfa9cb6a63699b3899a0e4bcce36167a284578212d9ae6942b6929ba4aa5015c079a67751d42d
+  checksum: 10c0/210073b9a7ca6e854ae003d2a735937ac9bce09b34975f28e1dd4c9fce41c1ebfa11aa2babf25ed72c1c79037db39ef7cfba441d05888d558745f47becc14c8f
   languageName: node
   linkType: hard
 

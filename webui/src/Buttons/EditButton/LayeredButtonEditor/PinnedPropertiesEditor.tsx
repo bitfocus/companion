@@ -34,6 +34,8 @@ interface PinnedPropertiesEditorProps {
 	styleStore: LayeredStyleStore
 	localVariablesStore: LocalVariablesStore
 	isPropertyOverridden: IsPropertyOverridden
+	/** Whether the elements are those of a button in the grid, so can use its `this:` variables */
+	isLocatedInGrid: boolean
 }
 
 /**
@@ -48,6 +50,7 @@ export const PinnedPropertiesEditor = observer(function PinnedPropertiesEditor({
 	styleStore,
 	localVariablesStore,
 	isPropertyOverridden,
+	isLocatedInGrid,
 }: PinnedPropertiesEditorProps) {
 	const { compositeElementDefinitions } = useContext(RootAppStoreContext)
 
@@ -93,6 +96,7 @@ export const PinnedPropertiesEditor = observer(function PinnedPropertiesEditor({
 			localVariablesStore={localVariablesStore}
 			isPropertyOverridden={isPropertyOverridden}
 			isPinnedView={true}
+			isLocatedInGrid={isLocatedInGrid}
 		>
 			{sections.length === 0 ? (
 				<NonIdealState icon={faThumbtack}>

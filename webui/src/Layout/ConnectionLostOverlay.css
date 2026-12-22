@@ -1,4 +1,94 @@
 /* Sits above modals (--modal2-zindex: 1055) - the app is unusable while either overlay is showing. */
 .fullscreen-overlay {
 	z-index: 15000;
+	position: fixed;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	background-color: color-mix(in srgb, var(--color-backdrop) 60%, transparent);
+	backdrop-filter: blur(4px);
+
+	.fullscreen-overlay-card {
+		width: 100%;
+		max-width: 480px;
+		padding: 24px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		background-color: var(--color-surface);
+		color: var(--color-body);
+		border: 1px solid var(--color-border);
+		border-radius: 12px;
+	}
+
+	.fullscreen-overlay-header {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+
+		h3 {
+			margin: 0;
+			font-size: var(--text-lg);
+			font-weight: 500;
+		}
+	}
+
+	.fullscreen-overlay-icon {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: var(--text-lg);
+	}
+
+	.fullscreen-overlay-text {
+		margin: 0;
+		font-size: var(--text-sm);
+		line-height: 1.5;
+		color: var(--color-muted);
+	}
+
+	.fullscreen-overlay-help {
+		padding-top: 16px;
+		border-top: 1px solid var(--color-border);
+		font-size: var(--text-sm);
+
+		h4 {
+			margin: 0 0 8px;
+			font-size: var(--text-sm);
+			font-weight: 500;
+		}
+
+		ol {
+			margin: 0;
+			padding: 0;
+			list-style: none;
+			counter-reset: step;
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+		}
+
+		li {
+			counter-increment: step;
+			display: flex;
+			gap: 12px;
+			color: var(--color-muted);
+
+			&::before {
+				content: counter(step);
+				width: 8px;
+				flex-shrink: 0;
+				font-family: var(--font-mono);
+				font-variant-numeric: tabular-nums;
+			}
+		}
+	}
+
+	.fullscreen-overlay-actions {
+		display: flex;
+		justify-content: flex-end;
+		margin-top: 8px;
+	}
 }

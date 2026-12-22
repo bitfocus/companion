@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
-import type { DropdownChoicesOrGroups } from '../DropdownChoices.js'
+import type { DropdownChoicesOrGroups, DynamicChoicesState } from '../DropdownChoices.js'
 import { MenuPortalContext } from '../MenuPortalContext.js'
 import { MultiDropdownInputField } from '../MultiDropdownInputField.js'
 
@@ -47,6 +47,8 @@ interface RenderOptions {
 	disabled?: boolean
 	onBlur?: () => void
 	checkValid?: (v: DropdownChoiceId[]) => boolean
+	placeholder?: string | null
+	dynamicChoices?: DynamicChoicesState
 }
 
 function ControlledMultiDropdown({
@@ -59,6 +61,7 @@ function ControlledMultiDropdown({
 		<MenuPortalContext.Provider value={document.body}>
 			<MultiDropdownInputField
 				choices={CHOICES}
+				placeholder={null}
 				{...rest}
 				htmlName={undefined}
 				value={value}
@@ -100,15 +103,52 @@ describe('Rendering (static)', () => {
 		expect(labels).toContain('Banana')
 	})
 
+	it('shows the placeholder while nothing is selected', () => {
+		const { input } = renderField({ initialValue: [], placeholder: 'Pick some fruit' })
+		expect(input).toHaveAttribute('placeholder', 'Pick some fruit')
+	})
+
+	it('hides the placeholder once something is selected', () => {
+		const { input } = renderField({ initialValue: ['apple'], placeholder: 'Pick some fruit' })
+		expect(input).not.toHaveAttribute('placeholder')
+	})
+
 	it('shows no pills when selection is empty', () => {
 		const { container } = renderField({ initialValue: [] })
 		expect(container.querySelectorAll('.dropdown-field-pill')).toHaveLength(0)
 	})
 
-	it('shows a ?? (id) pill for an unknown value when allowCustom is false', () => {
-		const { container } = renderField({ initialValue: ['unknown-id'] })
+	it('shows an invalid pill for a selected empty id which is not a choice', () => {
+		const { container } = renderField({ initialValue: [''] })
+		expect(container.querySelector('.dropdown-field-pill')?.getAttribute('data-status')).toBe('invalid')
+	})
+
+	it('shows an invalid pill for an unknown value when allowCustom is false', () => {
+		const { container } = renderField({ initialValue: ['apple', 'unknown-id'] })
+		const pills = container.querySelectorAll('.dropdown-field-pill')
+		expect(Array.from(pills).map((p) => p.querySelector('.dropdown-field-pill-label')?.textContent)).toEqual([
+			'Apple',
+			'unknown-id',
+		])
+		expect(Array.from(pills).map((p) => p.getAttribute('data-status'))).toEqual([null, 'invalid'])
+		expect(pills[1]).toHaveTextContent('Invalid')
+	})
+
+	it('shows a not found pill for a value missing from ready dynamic choices', () => {
+		const { container } = renderField({ initialValue: ['apple', 'kiwi'], dynamicChoices: 'ready' })
+		const pills = container.querySelectorAll('.dropdown-field-pill')
+		expect(Array.from(pills).map((p) => p.querySelector('.dropdown-field-pill-label')?.textContent)).toEqual([
+			'Apple',
+			'kiwi',
+		])
+		expect(Array.from(pills).map((p) => p.getAttribute('data-status'))).toEqual([null, 'not-found'])
+	})
+
+	it('shows the raw value pill while waiting for dynamic choices', () => {
+		const { container } = renderField({ choices: [], initialValue: ['kiwi'], dynamicChoices: 'waiting' })
 		const pills = container.querySelectorAll('.dropdown-field-pill-label')
-		expect(pills[0]?.textContent).toBe('?? (unknown-id)')
+		expect(pills[0]?.textContent).toBe('kiwi')
+		expect(container.querySelector('.dropdown-field-pill')?.getAttribute('data-status')).toBe('searching')
 	})
 
 	it('shows the raw value pill when allowCustom is true and value not in choices', () => {

@@ -181,6 +181,7 @@ describe('when a button is dropped on the grid', () => {
 		expect(actions.transfer).toHaveBeenCalledWith(
 			'swap',
 			[{ fromLocation: at(1, 1), toLocation: at(2, 3) }],
+			expect.any(Function),
 			expect.any(Function)
 		)
 	})
