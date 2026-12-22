@@ -45,6 +45,7 @@ export const DirectClientTransportDefinition: LinkTransportDefinition<DirectClie
 			type: 'bonjour-device',
 			label: 'Installation',
 			tooltip: 'Installations on this network that accept direct connections, or Manual to enter an address',
+			valueFormat: 'address',
 		},
 		{
 			id: 'address',

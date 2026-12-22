@@ -1,7 +1,7 @@
 import EventEmitter from 'node:events'
 import { isIPv4, isIPv6 } from 'node:net'
+import { isDeepStrictEqual } from 'node:util'
 import { Bonjour, type Browser, type DiscoveredService } from '@julusian/bonjour-service'
-import isEqual from 'fast-deep-equal'
 import z from 'zod'
 import type {
 	BonjourQuery,
@@ -110,7 +110,7 @@ export class ServiceBonjourDiscovery extends ServiceBase {
 						// Send the initial data
 						for (const query of session.queries) {
 							for (const svc of query.browser.services) {
-								const uiSvc = self.#convertService(session.id, svc, query.filter)
+								const uiSvc = self.#convertService(session.id, svc, query.filter, query.queryIndex)
 								if (uiSvc) yield { type: 'up', service: uiSvc } satisfies ClientBonjourEvent
 							}
 						}
@@ -135,14 +135,16 @@ export class ServiceBonjourDiscovery extends ServiceBase {
 		id: string,
 		svc: DiscoveredService,
 		filter: BonjourBrowserFilter,
+		queryIndex: number,
 		oldSvc?: DiscoveredService
 	): void {
-		const uiSvc = this.#convertService(id, svc, filter)
-		const oldUiSvc = oldSvc ? this.#convertService(id, oldSvc, filter) : null
+		const uiSvc = this.#convertService(id, svc, filter, queryIndex)
+		const oldUiSvc = oldSvc ? this.#convertService(id, oldSvc, filter, queryIndex) : null
 
-		// Skip emitting if nothing the client cares about changed: a txt field changed but txt is not
-		// surfaced, or the service matched the filter neither before nor after (both null).
-		if (oldSvc && isEqual(oldUiSvc, uiSvc)) return
+		// Skip emitting if nothing the client cares about changed, or the service matched the filter neither
+		// before nor after (both null).
+		// Not fast-deep-equal, which calls a txt key named valueOf
+		if (oldSvc && isDeepStrictEqual(oldUiSvc, uiSvc)) return
 
 		if (uiSvc) {
 			this.#serviceEvents.emit(id, { type: 'up', service: uiSvc })
@@ -153,7 +155,12 @@ export class ServiceBonjourDiscovery extends ServiceBase {
 		}
 	}
 
-	#convertService(id: string, svc: DiscoveredService, filter: BonjourBrowserFilter): ClientBonjourService | null {
+	#convertService(
+		id: string,
+		svc: DiscoveredService,
+		filter: BonjourBrowserFilter,
+		queryIndex: number
+	): ClientBonjourService | null {
 		// Future: whether to include ipv4, ipv6 should be configurable, but this is fine for now
 		let addresses = svc.addresses
 		switch (filter.addressFamily) {
@@ -191,12 +198,13 @@ export class ServiceBonjourDiscovery extends ServiceBase {
 			subId: id,
 			fqdn: svc.fqdn,
 			name: svc.name,
+			hostname: svc.host,
+			type: filter.type,
+			protocol: filter.protocol,
+			queryIndex,
 			port: svc.port,
-			// type: svc.type,
-			// protocol: svc.protocol,
-			// txt: svc.txt,
-			// host: svc.host,
 			addresses: addresses,
+			txt: normaliseTxt(svc.txt),
 		}
 	}
 
@@ -241,27 +249,28 @@ export class ServiceBonjourDiscovery extends ServiceBase {
 			source,
 			queries: [],
 		}
-		for (const filter of filters) {
+		for (const [queryIndex, filter] of filters.entries()) {
 			// Create new browser
 			this.logger.info(`Starting discovery of: ${JSON.stringify(filter)}`)
 			const browser = this.#server.find(filter)
 			session.queries.push({
 				browser,
 				filter,
+				queryIndex,
 			})
 
 			// Setup event handlers
 			browser.on('up', (svc) => {
-				this.#handleServiceUpOrUpdate(id, svc, filter)
+				this.#handleServiceUpOrUpdate(id, svc, filter, queryIndex)
 			})
 			browser.on('down', (svc) => {
 				this.#serviceEvents.emit(id, { type: 'down', fqdn: svc.fqdn })
 			})
 			browser.on('txt-update', (svc, oldSvc) => {
-				this.#handleServiceUpOrUpdate(id, svc, filter, oldSvc)
+				this.#handleServiceUpOrUpdate(id, svc, filter, queryIndex, oldSvc)
 			})
 			browser.on('srv-update', (svc, oldSvc) => {
-				this.#handleServiceUpOrUpdate(id, svc, filter, oldSvc)
+				this.#handleServiceUpOrUpdate(id, svc, filter, queryIndex, oldSvc)
 			})
 		}
 
@@ -317,6 +326,8 @@ interface BonjourBrowserSession {
 	queries: Array<{
 		browser: Browser
 		filter: BonjourBrowserFilter
+		/** Its position in the queries, where the first is preferred */
+		queryIndex: number
 	}>
 }
 
@@ -327,4 +338,13 @@ interface BonjourBrowserFilter {
 	txt: Record<string, string> | undefined
 	addressFamily: 'ipv4' | 'ipv6' | 'ipv4+6' | undefined
 	excludeTxt: Record<string, string> | undefined
+}
+
+/** The txt record, with a key without a value (decoded as undefined) as '' */
+function normaliseTxt(txt: Record<string, string | undefined> | undefined): Record<string, string> {
+	const result: Record<string, string> = {}
+	for (const [key, value] of Object.entries(txt ?? {})) {
+		result[key] = value ?? ''
+	}
+	return result
 }

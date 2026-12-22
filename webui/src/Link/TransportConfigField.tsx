@@ -119,9 +119,10 @@ export const TransportConfigField = observer(function TransportConfigField({
 			control = (
 				<BonjourDeviceInputField
 					id={inputId}
-					value={typeof value === 'string' ? value : null}
-					setValue={(v) => setValue(v === null ? null : String(v))}
+					value={value}
+					setValue={setValue}
 					source={{ type: 'link-transport', transportType, fieldId: definition.id }}
+					options={definition}
 				/>
 			)
 			break

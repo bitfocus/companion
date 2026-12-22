@@ -164,8 +164,13 @@ function expectedSvc(overrides: Record<string, any> = {}): Record<string, any> {
 		subId: 'conn1::q1',
 		fqdn: 'My Service._http._tcp.local',
 		name: 'My Service',
+		hostname: 'host.local',
+		type: 'http',
+		protocol: 'tcp',
+		queryIndex: 0,
 		port: 80,
 		addresses: ['192.168.1.5'],
+		txt: {},
 		...overrides,
 	}
 }
@@ -310,7 +315,10 @@ describe('ServiceBonjourDiscovery', () => {
 			expect(browser.filter).toMatchObject({ type: 'comp-link-ws', protocol: 'tcp', addressFamily: 'ipv4' })
 
 			browser.emit('up', makeSvc())
-			expect(await p).toEqual({ type: 'up', service: expectedSvc({ subId: 'link:direct-client::bonjourHost' }) })
+			expect(await p).toEqual({
+				type: 'up',
+				service: expectedSvc({ subId: 'link:direct-client::bonjourHost', type: 'comp-link-ws' }),
+			})
 			await sub.cleanup()
 		})
 
@@ -334,7 +342,14 @@ describe('ServiceBonjourDiscovery', () => {
 
 			browser.emit('up', makeSvc({ fqdn: 'self', txt: { linkId: 'new' } }))
 			browser.emit('up', makeSvc({ txt: { linkId: 'old' } }))
-			expect(await p).toEqual({ type: 'up', service: expectedSvc({ subId: 'link:direct-client::bonjourHost' }) })
+			expect(await p).toEqual({
+				type: 'up',
+				service: expectedSvc({
+					subId: 'link:direct-client::bonjourHost',
+					type: 'comp-link-ws',
+					txt: { linkId: 'old' },
+				}),
+			})
 			await sub.cleanup()
 		})
 
@@ -475,7 +490,7 @@ describe('ServiceBonjourDiscovery', () => {
 			const browser = await getBrowser(server!)
 			browser.emit('up', makeSvc({ fqdn: 'self._http._tcp.local', txt: { linkId: 'self', other: 'x' } }))
 			browser.emit('up', makeSvc({ txt: { linkId: 'someone-else' } }))
-			expect(await p).toEqual({ type: 'up', service: expectedSvc() })
+			expect(await p).toEqual({ type: 'up', service: expectedSvc({ txt: { linkId: 'someone-else' } }) })
 			await sub.cleanup()
 		})
 
@@ -526,7 +541,7 @@ describe('ServiceBonjourDiscovery', () => {
 
 	// ── txt-update / srv-update dedup ─────────────────────────────────────────
 	describe('updates', () => {
-		it('does not re-emit when only an unsurfaced field (txt) changes', async () => {
+		it('re-emits when only the txt record changes', async () => {
 			const { service, server } = createService()
 			const sub = await subscribe(service, INPUT)
 			const p = kick(sub)
@@ -534,14 +549,25 @@ describe('ServiceBonjourDiscovery', () => {
 			const browser = await getBrowser(server!)
 			const original = makeSvc({ txt: { a: '1' } })
 			browser.emit('up', original)
-			expect(await p).toEqual({ type: 'up', service: expectedSvc() })
+			expect(await p).toEqual({ type: 'up', service: expectedSvc({ txt: { a: '1' } }) })
 
-			// Only txt changed (not surfaced to the client) -> no emit. Proven by the next
-			// real change being the very next value the client receives.
 			browser.emit('txt-update', makeSvc({ txt: { a: '2' } }), original)
-			browser.emit('srv-update', makeSvc({ port: 81, txt: { a: '2' } }), makeSvc({ txt: { a: '2' } }))
+			expect(await sub.next()).toEqual({ type: 'up', service: expectedSvc({ txt: { a: '2' } }) })
+			await sub.cleanup()
+		})
 
-			expect(await sub.next()).toEqual({ type: 'up', service: expectedSvc({ port: 81 }) })
+		it('compares a txt record with a valueOf key as data', async () => {
+			const { service, server } = createService()
+			const sub = await subscribe(service, INPUT)
+			const p = kick(sub)
+
+			const browser = await getBrowser(server!)
+			const original = makeSvc({ txt: { valueOf: '1' } })
+			browser.emit('up', original)
+			expect(await p).toEqual({ type: 'up', service: expectedSvc({ txt: { valueOf: '1' } }) })
+
+			browser.emit('txt-update', makeSvc({ txt: { valueOf: '2' } }), original)
+			expect(await sub.next()).toEqual({ type: 'up', service: expectedSvc({ txt: { valueOf: '2' } }) })
 			await sub.cleanup()
 		})
 
@@ -667,7 +693,7 @@ describe('ServiceBonjourDiscovery', () => {
 			browserA.emit('up', makeSvc())
 			expect(await p).toEqual({ type: 'up', service: expectedSvc() })
 			browserB.emit('up', makeSvc())
-			expect(await sub.next()).toEqual({ type: 'up', service: expectedSvc() })
+			expect(await sub.next()).toEqual({ type: 'up', service: expectedSvc({ type: 'https', queryIndex: 1 }) })
 
 			// browserB drops it -> client gets a `down` even though browserA still has it
 			browserB.emit('down', makeSvc())

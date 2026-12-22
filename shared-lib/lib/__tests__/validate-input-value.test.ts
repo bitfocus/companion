@@ -103,6 +103,7 @@ describe('validateInputValue', () => {
 			id: 'test',
 			type: 'bonjour-device',
 			label: 'Test',
+			valueFormat: 'address',
 		}
 
 		it('should always return undefined', () => {
@@ -121,6 +122,55 @@ describe('validateInputValue', () => {
 				validationError: undefined,
 				validationWarnings: [],
 			})
+		})
+	})
+
+	describe("bonjour-device with valueFormat 'service'", () => {
+		const definition: CompanionInputFieldBonjourDeviceExtended = {
+			id: 'test',
+			type: 'bonjour-device',
+			label: 'Test',
+			valueFormat: 'service',
+		}
+		const service = {
+			name: 'Studio',
+			fqdn: 'Studio._oca._udp.local',
+			hostname: 'studio.local',
+			type: 'oca',
+			protocol: 'udp',
+			host: '10.0.0.1',
+			port: 65000,
+			txt: { model: 'X1' },
+		}
+
+		it('accepts a service, and one converted from host:port', () => {
+			for (const value of [service, { ...service, fqdn: null, hostname: null }]) {
+				expect(validateInputValue(definition, value)).toEqual({
+					sanitisedValue: value,
+					validationError: undefined,
+					validationWarnings: [],
+					validity: true,
+				})
+			}
+		})
+
+		it('accepts null or undefined as Manual', () => {
+			for (const value of [null, undefined]) {
+				expect(validateInputValue(definition, value)).toEqual({
+					sanitisedValue: null,
+					validationError: undefined,
+					validationWarnings: [],
+					validity: true,
+				})
+			}
+		})
+
+		it('rejects a host:port string or a malformed service', () => {
+			for (const value of ['10.0.0.1:65000', { ...service, protocol: 'sctp' }, { ...service, txt: { a: 1 } }, 5]) {
+				expect(validateInputValue(definition, value).validationError).toBe(
+					'Value must be a discovered service, or null'
+				)
+			}
 		})
 	})
 

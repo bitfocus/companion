@@ -14,7 +14,7 @@ import {
 	type ValueValidationResult,
 } from '@companion-module/host/validate'
 import { ParseExpression } from './Expressions.js'
-import { isExpressionOrValue, type SomeCompanionInputField } from './Model/Options.js'
+import { BonjourDeviceServiceValueSchema, isExpressionOrValue, type SomeCompanionInputField } from './Model/Options.js'
 import { stringifyVariableValue } from './Model/Variables.js'
 import { assertNever } from './Util.js'
 
@@ -163,8 +163,15 @@ export function validateInputValue(
 			return makeResult(value ?? '', undefined, false)
 
 		case 'bonjour-device':
-			// Nothing to check
-			return makeResult(value, undefined, false)
+			// A `host:port` string: nothing to check
+			if (definition.valueFormat !== 'service') return makeResult(value, undefined, false)
+
+			// null is 'Manual'
+			if (value === null || value === undefined) return makeResult(null, undefined)
+			if (!BonjourDeviceServiceValueSchema.safeParse(value).success) {
+				return makeResult(value, 'Value must be a discovered service, or null')
+			}
+			return makeResult(value, undefined)
 
 		case 'dropdown':
 			return adaptResult(
