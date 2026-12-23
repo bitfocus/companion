@@ -3,6 +3,7 @@ import { SomeButtonModelSchema } from '../ButtonModel.js'
 import { CustomActionModelSchema } from '../CustomActionModel.js'
 import { CustomElementModelSchema } from '../CustomElementModel.js'
 import { CustomFeedbackModelSchema } from '../CustomFeedbackModel.js'
+import { CustomPresetModelSchema } from '../CustomPresetModel.js'
 import { CustomVariableDefinitionSchema } from '../CustomVariableModel.js'
 import { ExpressionVariableModelSchema } from '../ExpressionVariableModel.js'
 import {
@@ -113,6 +114,10 @@ export const ExportV18FullSchema = z.object({
 	).optional(),
 	customElements: exportV18Section(
 		z.record(z.string(), CustomElementModelSchema).default(() => ({})),
+		ExportV17EmptyCollectionsSchema.default(() => [])
+	).optional(),
+	customPresets: exportV18Section(
+		z.record(z.string(), CustomPresetModelSchema).default(() => ({})),
 		ExportV17EmptyCollectionsSchema.default(() => [])
 	).optional(),
 	connections: ExportV18InstancesSectionSchema.optional(),

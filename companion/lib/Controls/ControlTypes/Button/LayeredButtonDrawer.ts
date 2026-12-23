@@ -1,5 +1,5 @@
 import debounceFn from 'debounce-fn'
-import { formatLocation, type BankControlId, type PresetControlId } from '@companion-app/shared/ControlId.js'
+import { formatLocation, type PresetControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation, ControlLocationString } from '@companion-app/shared/Model/Common.js'
 import type { ResolvedFeedbackStyleOverride } from '@companion-app/shared/Model/EntityModel.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
@@ -21,7 +21,9 @@ import LogController, { type Logger } from '../../../Log/Controller.js'
 import type { VariableDependency, VariableDependencyListener } from '../../../Variables/DependencyRegistry.js'
 import type { ControlDependencies } from '../../ControlDependencies.js'
 import type { ControlEntityInstance } from '../../Entities/EntityInstance.js'
+import type { ButtonInputVariables } from '../../Entities/EntityListPoolButton.js'
 import type { IButtonDrawer } from '../../IButtonDrawer.js'
+import type { ButtonControlId } from './Base.js'
 import { normalizeLoadedElements } from './LayerUtils.js'
 
 /** Anything that can visit the draw elements (e.g. the reference collector/updater visitors). */
@@ -35,6 +37,8 @@ export interface DrawElementsVisitor {
  */
 export interface LayeredButtonDrawerEntitySource {
 	getLocalVariableEntities(): ControlEntityInstance[]
+	/** The `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
+	getInputVariables(): ButtonInputVariables | null
 	/**
 	 * @param defaultNoTopBar the button's resolved top-bar state, so legacy feedback sizes scale correctly
 	 */
@@ -116,7 +120,7 @@ class DrawDependency<T> {
 export class LayeredButtonDrawer implements IButtonDrawer, VariableDependencyListener<null> {
 	protected readonly logger: Logger
 	protected readonly deps: ControlDependencies
-	protected readonly controlId: BankControlId | PresetControlId
+	protected readonly controlId: ButtonControlId | PresetControlId
 	readonly #host: LayeredButtonDrawerHost
 
 	protected drawElementsList: SomeButtonGraphicsElement[] = []
@@ -160,7 +164,7 @@ export class LayeredButtonDrawer implements IButtonDrawer, VariableDependencyLis
 
 	constructor(
 		deps: ControlDependencies,
-		controlId: BankControlId | PresetControlId,
+		controlId: ButtonControlId | PresetControlId,
 		host: LayeredButtonDrawerHost,
 		drawType: DrawStyleLayeredButtonModel['drawType'] = 'button'
 	) {
@@ -268,7 +272,8 @@ export class LayeredButtonDrawer implements IButtonDrawer, VariableDependencyLis
 		this.#variablesChangedDuringDraw = changedDuringDraw
 		this.#drawnVariableDependency.arm()
 		try {
-			const injectedVariableValues: VariableValues = {}
+			const inputVariables = this.#host.entities?.getInputVariables() ?? null
+			const injectedVariableValues: VariableValues = { ...inputVariables?.values }
 			const location = this.deps.pageStore.getLocationOfControlId(this.controlId)
 
 			const parser = this.deps.variableValues.createVariablesAndExpressionParser(
@@ -277,6 +282,7 @@ export class LayeredButtonDrawer implements IButtonDrawer, VariableDependencyLis
 				injectedVariableValues,
 				location ? this.deps.getPageVariableEntities(location.pageNumber) : null
 			)
+			if (inputVariables) parser.addComputedVariables(inputVariables.expressions)
 
 			const locationStr = location ? formatLocation(location) : null
 

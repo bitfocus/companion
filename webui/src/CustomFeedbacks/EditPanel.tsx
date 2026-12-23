@@ -71,7 +71,7 @@ function CustomFeedbackPanelContent({
 
 	const inputFields = useMemo(() => config.inputs.map(toCompanionInputField), [config.inputs])
 	const inputsService = useBuildingBlockInputsService(controlId)
-	const localVariablesStore = useLocalVariablesStore(controlId, config.localVariables, null, inputFields)
+	const localVariablesStore = useLocalVariablesStore(controlId, config.localVariables, null, inputFields, null)
 
 	return (
 		<div className="flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -116,6 +116,7 @@ function CustomFeedbackPanelContent({
 							<BuildingBlockInputsEditor
 								service={inputsService}
 								inputs={config.inputs}
+								takenIds={null}
 								usedAs="feedback"
 								collapseStorageId={`custom_feedback_inputs_${controlId}`}
 							/>

@@ -123,6 +123,7 @@ export class ControlCustomElement
 						this.#elements
 					),
 			},
+			() => false,
 			() => {
 				this.commitChange()
 				// The preview of every element is drawn with the default values of the inputs, so must be drawn again

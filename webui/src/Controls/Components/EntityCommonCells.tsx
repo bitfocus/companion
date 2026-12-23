@@ -106,6 +106,8 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 									Variable name
 									<InlineHelpIcon className="ms-1">
 										The name to give this value as a {localVariablePrefix} variable
+										{localVariablesStore?.hasReservedNames &&
+											". It can't have the id of an input, as each input is a local variable of a placed button"}
 									</InlineHelpIcon>
 									<CopyButton
 										size="sm"
@@ -121,7 +123,7 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 										id={variableNameId}
 										value={entity.variableName ?? ''}
 										setValue={service.setVariableName}
-										checkValid={(str) => str === '' || isLabelValid(str)}
+										checkValid={(str) => str === '' || (isLabelValid(str) && !localVariablesStore?.isNameReserved(str))}
 										disabled={readonly}
 									/>
 								</Grid.Col>

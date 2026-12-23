@@ -195,6 +195,7 @@ export class ImportExportController {
 			customActions: hasEntries(full?.customActions?.items),
 			customFeedbacks: hasEntries(full?.customFeedbacks?.items),
 			customElements: hasEntries(full?.customElements?.items),
+			customPresets: hasEntries(full?.customPresets?.items),
 			surfacesKnown: hasEntries(full?.surfaces) || hasEntries(full?.surfaceGroups),
 			surfacesInstances: hasEntries(full?.surfaceInstances?.items),
 			surfacesRemote: hasEntries(full?.remoteSurfaces),
@@ -683,6 +684,11 @@ export class ImportExportController {
 		if (shouldReset(config.customElements)) {
 			this.#controlsController.replaceCustomElementCollections([])
 			await this.#controlsController.deleteAllControlsOfType('custom-element')
+		}
+
+		if (shouldReset(config.customPresets)) {
+			this.#controlsController.replaceCustomPresetCollections([])
+			await this.#controlsController.deleteAllControlsOfType('custom-preset')
 		}
 
 		if (shouldReset(config.userconfig)) {

@@ -274,13 +274,14 @@ describe('EntityListPool - read-only by construction', () => {
 		const readonly = new ControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('disc0') }).deps,
 			vi.fn(),
-			true
+			true,
+			() => null
 		)
 		const editable = new EditableControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('disc1') }).deps,
 			vi.fn(),
-			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		expect(readonly.isEditable).toBe(false)
@@ -291,7 +292,8 @@ describe('EntityListPool - read-only by construction', () => {
 		const pool = new ControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('ro00') }).deps,
 			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		// Compile-time: these properties do not exist on the read-only pool type.
@@ -310,8 +312,8 @@ describe('EntityListPool - read-only by construction', () => {
 		const pool = new EditableControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('rw00') }).deps,
 			vi.fn(),
-			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		expect(typeof pool.stepAdd).toBe('function')
@@ -325,7 +327,8 @@ describe('EntityListPool - read-only by construction', () => {
 		const pool = new ControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('ro02') }).deps,
 			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		const variable = feedbackModel({ connectionId: 'internal', definitionId: 'user_value', variableName: 'tap' })
@@ -339,7 +342,8 @@ describe('EntityListPool - read-only by construction', () => {
 		const pool = new ControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('ro01') }).deps,
 			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		// Loading the cached data must work on a read-only pool

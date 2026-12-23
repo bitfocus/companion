@@ -111,8 +111,36 @@ export abstract class ButtonEntityListPoolBase
 		}
 	}
 
-	constructor(props: ControlEntityListPoolProps, sendRuntimePropsChange: () => void, isLayeredButton: boolean) {
+	/** The `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
+	readonly #getInputVariables: () => ButtonInputVariables | null
+
+	/** The `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
+	getInputVariables(): ButtonInputVariables | null {
+		return this.#getInputVariables()
+	}
+
+	/** Whether the button has an input with an id, which a local variable can't then be named */
+	protected isInputId(id: string): boolean {
+		const inputVariables = this.#getInputVariables()
+		return (
+			!!inputVariables &&
+			(Object.hasOwn(inputVariables.values, `options:${id}`) ||
+				Object.hasOwn(inputVariables.expressions, `options:${id}`))
+		)
+	}
+
+	/**
+	 * @param getInputVariables The `$(options:*)` variables of the button, which only a custom preset has
+	 */
+	constructor(
+		props: ControlEntityListPoolProps,
+		sendRuntimePropsChange: () => void,
+		isLayeredButton: boolean,
+		getInputVariables: () => ButtonInputVariables | null
+	) {
 		super(props, isLayeredButton, [])
+
+		this.#getInputVariables = getInputVariables
 
 		this.#pageStore = props.pageStore
 		this.#getPageVariableEntities = props.getPageVariableEntities
@@ -182,13 +210,17 @@ export abstract class ButtonEntityListPoolBase
 	): VariablesAndExpressionParser {
 		const location = this.#pageStore.getLocationOfControlId(this.controlId)
 
-		return this.variableValues.createVariablesAndExpressionParser(
+		const inputVariables = this.#getInputVariables()
+
+		const parser = this.variableValues.createVariablesAndExpressionParser(
 			location,
 			this.getLocalVariableEntities(),
-			overrideVariableValues,
+			inputVariables ? { ...inputVariables.values, ...overrideVariableValues } : overrideVariableValues,
 			location ? this.#getPageVariableEntities(location.pageNumber) : null,
 			options
 		)
+		if (inputVariables) parser.addComputedVariables(inputVariables.expressions)
+		return parser
 	}
 
 	asNormalButtonSteps(): NormalButtonSteps {
@@ -786,7 +818,14 @@ export class ControlEntityListPoolButton extends ButtonEntityListPoolBase implem
  * and step/action-set-edit mutators (added by the editing mixins, which also set `isEditable = true`). Normal
  * layered buttons construct this.
  */
-export class EditableControlEntityListPoolButton extends WithStepEditing(WithEntityEditing(ButtonEntityListPoolBase)) {}
+export class EditableControlEntityListPoolButton extends WithStepEditing(WithEntityEditing(ButtonEntityListPoolBase)) {
+	entitySetVariableName(listId: SomeSocketEntityLocation, id: string, name: string): boolean {
+		// An input becomes a local variable of the same name on each button placed from a custom preset
+		if (this.isInputId(name)) return false
+
+		return super.entitySetVariableName(listId, id, name)
+	}
+}
 
 /**
  * A button's entity pool: read-only or editable. Buttons hold this union so the button runtime can use the
@@ -802,8 +841,16 @@ export type SomeButtonEntityPool = ControlEntityListPoolButton | EditableControl
 export type ButtonEntityPoolConstructor<TPool extends SomeButtonEntityPool> = new (
 	props: ControlEntityListPoolProps,
 	sendRuntimePropsChange: () => void,
-	isLayeredButton: boolean
+	isLayeredButton: boolean,
+	getInputVariables: () => ButtonInputVariables | null
 ) => TPool
+
+/** The `$(options:*)` variables of a button, by id, which only a custom preset has (its inputs) */
+export interface ButtonInputVariables {
+	readonly values: VariableValues
+	/** Those of the expression inputs, worked out when they are read */
+	readonly expressions: Record<string, string>
+}
 
 /** An advanced feedback's value is the style the module gave, which can only be checked to be an object */
 function isFeedbackStyle(value: FeedbackValue): value is CompanionFeedbackButtonStyleResult {

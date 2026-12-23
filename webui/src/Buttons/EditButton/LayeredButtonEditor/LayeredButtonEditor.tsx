@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from 'react'
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { LayeredButtonModel, NormalButtonRuntimeProps } from '@companion-app/shared/Model/ButtonModel.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import type { CustomPresetModel } from '@companion-app/shared/Model/CustomPresetModel.js'
+import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import { NonIdealState } from '~/Components/NonIdealState.js'
 import { ResizeHandle } from '~/Components/ResizeHandle.js'
 import { LayeredStyleElementsProvider } from '~/Controls/Components/LayeredStyleElementsContext.js'
@@ -26,15 +28,20 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 	controlId,
 	runtimeProps,
 	location,
+	inputFields,
 	activeMainTab,
 }: {
-	config: LayeredButtonModel
+	/** A button, or a custom preset which is built like one */
+	config: LayeredButtonModel | CustomPresetModel
 	controlId: SomeControlId
 	runtimeProps: NormalButtonRuntimeProps
-	location: ControlLocation
+	/** The location of the button, or null if it is not on the grid (eg a custom preset) */
+	location: ControlLocation | null
+	/** The inputs of a custom preset, which its fields can use as `$(options:<id>)`, or null for a button */
+	inputFields: SomeCompanionInputField[] | null
 	activeMainTab: string
 }) {
-	const configRef = useRef<LayeredButtonModel>(config)
+	const configRef = useRef<LayeredButtonModel | CustomPresetModel>(config)
 	configRef.current = config // update the ref every render
 
 	const [styleStore] = useState(() => {
@@ -50,13 +57,28 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 		styleStore.updateOverridesData(config.feedbacks || [])
 	}, [styleStore, config.feedbacks])
 
-	const localVariablesStore = useLocalVariablesStore(controlId, config.localVariables, location.pageNumber, null)
+	// Each input of a custom preset is a local variable of a placed button, so a local variable can't have its id.
+	// Static text holds no value, so isn't one
+	const reservedLocalVariableNames = useMemo(
+		() =>
+			inputFields ? new Set(inputFields.flatMap((field) => (field.type === 'static-text' ? [] : [field.id]))) : null,
+		[inputFields]
+	)
+	const localVariablesStore = useLocalVariablesStore(
+		controlId,
+		config.localVariables,
+		location?.pageNumber ?? null,
+		inputFields,
+		reservedLocalVariableNames
+	)
+	// The entity editors take a missing location as undefined
+	const entitiesLocation = location ?? undefined
 
 	return (
 		<div className="grow flex flex-col min-h-0">
 			<MyErrorBoundary>
 				<ButtonEditorTabs
-					location={location}
+					location={entitiesLocation}
 					controlId={controlId}
 					steps={config.steps || {}}
 					runtimeProps={runtimeProps}
@@ -90,7 +112,7 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 										<LayeredStyleElementsProvider styleStore={styleStore}>
 											<FeedbackOverridesTab
 												controlId={controlId}
-												location={location}
+												location={entitiesLocation}
 												feedbacks={config.feedbacks}
 												localVariablesStore={localVariablesStore}
 											/>
@@ -107,7 +129,7 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 										<LocalVariablesEditor
 											description={null}
 											controlId={controlId}
-											location={location}
+											location={entitiesLocation}
 											variables={config.localVariables}
 											localVariablesStore={localVariablesStore}
 										/>
@@ -122,6 +144,7 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 									{/* Wrap the entity-category, for :first-child to work */}
 									<MyErrorBoundary>
 										<ControlOptionsEditor
+											controlType={config.type}
 											options={config.options}
 											configRef={configRef}
 											controlId={controlId}

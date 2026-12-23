@@ -44,6 +44,8 @@ export class LocalVariablesStore {
 	#values = observable.map<string, VariableValue | undefined>()
 	/** The inputs of a custom action, exposed to it as `$(options:x)` */
 	#inputs = observable.array<SomeCompanionInputField>([], { deep: false })
+	/** The names a local variable can't have, as something else becomes a local variable with that name */
+	#reservedNames = observable.set<string>()
 
 	constructor(controlId: SomeControlId) {
 		this.controlId = controlId
@@ -52,11 +54,25 @@ export class LocalVariablesStore {
 			setEntities: action,
 			setPageVariables: action,
 			setInputs: action,
+			setReservedNames: action,
 		})
 	}
 
 	setInputs(inputs: SomeCompanionInputField[]): void {
 		this.#inputs.replace(inputs)
+	}
+
+	setReservedNames(names: ReadonlySet<string>): void {
+		this.#reservedNames.replace([...names])
+	}
+
+	/** Whether there are names a local variable can't have */
+	get hasReservedNames(): boolean {
+		return this.#reservedNames.size > 0
+	}
+
+	isNameReserved = (name: string): boolean => {
+		return this.#reservedNames.has(name)
 	}
 
 	setEntities(localVariables: SomeEntityModel[]): void {
@@ -150,7 +166,8 @@ export function useLocalVariablesStore(
 	controlId: SomeControlId,
 	localVariables: SomeEntityModel[] | null,
 	pageNumber: number | null,
-	inputs: SomeCompanionInputField[] | null
+	inputs: SomeCompanionInputField[] | null,
+	reservedNames: ReadonlySet<string> | null
 ): LocalVariablesStore {
 	const store = useMemo(() => new LocalVariablesStore(controlId), [controlId])
 
@@ -161,6 +178,10 @@ export function useLocalVariablesStore(
 	useEffect(() => {
 		store.setInputs(inputs ?? [])
 	}, [store, inputs])
+
+	useEffect(() => {
+		store.setReservedNames(reservedNames ?? new Set())
+	}, [store, reservedNames])
 
 	const pageVariables = usePageVariableEntities(pageNumber)
 	useEffect(() => {

@@ -73,7 +73,7 @@ function CustomElementPanelContent({
 	const inputsService = useBuildingBlockInputsService(controlId)
 
 	// It has no local variables of its own, only its inputs
-	const localVariablesStore = useLocalVariablesStore(controlId, null, null, inputFields)
+	const localVariablesStore = useLocalVariablesStore(controlId, null, null, inputFields, null)
 
 	const [styleStore] = useState(() => new LayeredStyleStore())
 	useMemo(() => styleStore.updateData(config.elements), [styleStore, config.elements])
@@ -126,6 +126,7 @@ function CustomElementPanelContent({
 								<BuildingBlockInputsEditor
 									service={inputsService}
 									inputs={config.inputs}
+									takenIds={null}
 									usedAs="element"
 									collapseStorageId={`custom_element_inputs_${controlId}`}
 								/>

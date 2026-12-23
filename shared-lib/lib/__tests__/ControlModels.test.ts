@@ -1,10 +1,12 @@
 import type { JsonValue } from 'type-fest'
 import { describe, expect, test } from 'vitest'
+import { CUSTOM_CONNECTION_ID } from '../ConnectionId.js'
 import {
 	CreateBankControlId,
 	CreateCustomActionControlId,
 	CreateCustomElementControlId,
 	CreateCustomFeedbackControlId,
+	CreateCustomPresetControlId,
 	CreatePageControlId,
 	CreatePresetControlId,
 	CreateTriggerControlId,
@@ -30,6 +32,11 @@ import { isControlModelForId, SomeControlModelSchema, zodStoredControlId } from 
 import { CustomActionModelSchema, getCustomActionCallsExcludedFrom } from '../Model/CustomActionModel.js'
 import { CustomElementModelSchema, getCustomElementUsesExcludedFrom } from '../Model/CustomElementModel.js'
 import { CustomFeedbackModelSchema, getCustomFeedbackCallsExcludedFrom } from '../Model/CustomFeedbackModel.js'
+import {
+	CustomPresetModelSchema,
+	getCustomPresetButtonOptions,
+	getCustomPresetOfReference,
+} from '../Model/CustomPresetModel.js'
 import { EntityModelType } from '../Model/EntityModel.js'
 import { EventInstanceSchema } from '../Model/EventModel.js'
 import { ExpressionVariableModelSchema } from '../Model/ExpressionVariableModel.js'
@@ -580,6 +587,53 @@ describe('PageControlModelSchema', () => {
 	})
 })
 
+describe('CustomPresetModelSchema', () => {
+	test('a minimal custom preset is an empty button with the listing defaults', () => {
+		const model = CustomPresetModelSchema.parse({ type: 'custom-preset' })
+		expect(model.options).toEqual({
+			name: 'New custom preset',
+			description: '',
+			sortOrder: 0,
+			stepProgression: 'auto',
+			stepExpression: '',
+			rotaryActions: false,
+			canModifyStyleInApis: false,
+			notes: '',
+		})
+		expect(model.style).toEqual({ layers: [] })
+		expect(model.inputs).toEqual([])
+	})
+})
+
+describe('getCustomPresetButtonOptions', () => {
+	test('the button keeps the options but those which list the preset', () => {
+		const model = CustomPresetModelSchema.parse({
+			type: 'custom-preset',
+			options: { name: 'Mine', description: 'Desc', sortOrder: 4, collectionId: 'col', rotaryActions: true },
+		})
+
+		expect(getCustomPresetButtonOptions(model.options)).toEqual({
+			stepProgression: 'auto',
+			stepExpression: '',
+			rotaryActions: true,
+			canModifyStyleInApis: false,
+			notes: '',
+		})
+	})
+})
+
+describe('getCustomPresetOfReference', () => {
+	test('a linked button placed from a custom preset is of that custom preset', () => {
+		expect(getCustomPresetOfReference({ connectionId: CUSTOM_CONNECTION_ID, presetId: 'abc' })).toBe(
+			CreateCustomPresetControlId('abc')
+		)
+	})
+
+	test('a linked button placed from the presets of a connection is of no custom preset', () => {
+		expect(getCustomPresetOfReference({ connectionId: 'conn1', presetId: 'abc' })).toBeNull()
+	})
+})
+
 describe('SomeControlModelSchema', () => {
 	test.each([
 		['button-layered', { type: 'button-layered' }],
@@ -587,6 +641,7 @@ describe('SomeControlModelSchema', () => {
 		['expression-variable', { type: 'expression-variable' }],
 		['custom-action', { type: 'custom-action' }],
 		['custom-feedback', { type: 'custom-feedback' }],
+		['custom-preset', { type: 'custom-preset' }],
 		['page', { type: 'page' }],
 		['pageup', { type: 'pageup' }],
 	])('parses a %s control', (type, control) => {

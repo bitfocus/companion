@@ -129,8 +129,11 @@ export class ControlCustomFeedback
 			getDefaultInputVariables: () => buildCustomActionInputVariables(this.buildingBlockInputs.getDefaultValues()),
 		})
 
-		this.buildingBlockInputs = new BuildingBlockInputs(entityInputReferences(deps.internalModule, this.entities), () =>
-			this.commitChange()
+		this.buildingBlockInputs = new BuildingBlockInputs(
+			entityInputReferences(deps.internalModule, this.entities),
+			// Its local variables are `$(local:*)`, apart from its inputs
+			() => false,
+			() => this.commitChange()
 		)
 
 		this.options = this.optionsSchema.parse({})

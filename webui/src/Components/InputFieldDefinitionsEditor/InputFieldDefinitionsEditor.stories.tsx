@@ -16,12 +16,16 @@ const withPortal: Decorator = (Story) => (
 
 function StatefulEditor({
 	initialFields,
+	takenIds,
 	readonly,
 }: {
 	initialFields: AuthorableInputField[]
+	/** Ids which something else has, such as the local variables of a custom preset */
+	takenIds: string[]
 	readonly: boolean
 }): React.JSX.Element {
 	const [fields, setFields] = useState(initialFields)
+	const takenIdsSet = useMemo(() => new Set(takenIds), [takenIds])
 
 	const service = useMemo(
 		(): InputFieldDefinitionsService => ({
@@ -50,6 +54,7 @@ function StatefulEditor({
 					subheading={null}
 					headingActions={null}
 					fields={fields}
+					takenIds={takenIdsSet}
 					service={service}
 					readonly={readonly}
 					localVariablesStore={null}
@@ -73,6 +78,7 @@ type Story = StoryObj<typeof meta>
 export const Empty: Story = {
 	args: {
 		initialFields: [],
+		takenIds: [],
 		readonly: false,
 	},
 }
@@ -93,6 +99,7 @@ export const SomeInputs: Story = {
 			},
 			{ type: 'checkbox', id: 'auto', label: 'Auto transition', default: true },
 		],
+		takenIds: [],
 		readonly: false,
 	},
 }
@@ -100,6 +107,16 @@ export const SomeInputs: Story = {
 export const Readonly: Story = {
 	args: {
 		initialFields: [{ type: 'textinput', id: 'name', label: 'Name', default: 'Camera 1' }],
+		takenIds: [],
 		readonly: true,
+	},
+}
+
+/** Some ids are taken by something else: `camera` is invalid, and a new Number input is `number_2` */
+export const TakenIds: Story = {
+	args: {
+		initialFields: [{ type: 'number', id: 'camera', label: 'Camera', default: 1, min: 1, max: 8 }],
+		takenIds: ['camera', 'number'],
+		readonly: false,
 	},
 }

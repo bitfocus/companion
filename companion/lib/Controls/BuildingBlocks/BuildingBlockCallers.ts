@@ -1,4 +1,4 @@
-import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import { isControlIdOfKind, type SomeControlId } from '@companion-app/shared/ControlId.js'
 import { getCustomActionCallDefinition } from '@companion-app/shared/Model/CustomActionModel.js'
 import { getCustomElementUseDefinition } from '@companion-app/shared/Model/CustomElementModel.js'
 import { getCustomFeedbackCallDefinition } from '@companion-app/shared/Model/CustomFeedbackModel.js'
@@ -6,6 +6,7 @@ import { isCustomActionCall, isCustomFeedbackUse } from '@companion-app/shared/M
 import type { ExpressionableOptionsObject } from '@companion-app/shared/Model/Options.js'
 import type { ControlStore } from '../ControlStore.js'
 import { renameCustomElementInputInUses } from '../CustomElements/CustomElementUses.js'
+import { renameCustomPresetInputInUses } from '../CustomPresets/CustomPresetUses.js'
 import type { ControlEntityInstance } from '../Entities/EntityInstance.js'
 
 /**
@@ -59,6 +60,11 @@ export function renameBuildingBlockInputInCallers(
 		renameCustomElementInputInUses(controlStore, buildingBlockControlId, fromId, toId)
 		return
 	}
+	// A custom preset is used by the buttons linked to it
+	if (isControlIdOfKind(buildingBlockControlId, 'custom-preset')) {
+		renameCustomPresetInputInUses(controlStore, buildingBlockControlId, fromId, toId)
+		return
+	}
 
 	updateBuildingBlockCallers(controlStore, buildingBlockControlId, (entity) => {
 		if (!(fromId in entity.rawOptions)) return false
@@ -87,6 +93,11 @@ export function removeBuildingBlockInputInCallers(
 	// A custom element is used by elements rather than entities
 	if (getCustomElementUseDefinition(buildingBlockControlId)) {
 		renameCustomElementInputInUses(controlStore, buildingBlockControlId, inputId, null)
+		return
+	}
+	// A custom preset is used by the buttons linked to it
+	if (isControlIdOfKind(buildingBlockControlId, 'custom-preset')) {
+		renameCustomPresetInputInUses(controlStore, buildingBlockControlId, inputId, null)
 		return
 	}
 
