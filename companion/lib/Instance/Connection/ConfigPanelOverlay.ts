@@ -93,6 +93,8 @@ export class ConfigPanelSessionState {
 		text: Map<string, string>
 		buttons: Set<string>
 		runningButtons: Set<string>
+		/** Aborted when the session ends, to end the presses waiting on it */
+		ended: AbortController
 	} | null = null
 	#nextSessionId = 1
 
@@ -110,15 +112,27 @@ export class ConfigPanelSessionState {
 		if (this.#session) return null
 
 		const id = this.#nextSessionId++
-		this.#session = { id, choices: new Map(), text: new Map(), buttons: new Set(), runningButtons: new Set() }
+		this.#session = {
+			id,
+			choices: new Map(),
+			text: new Map(),
+			buttons: new Set(),
+			runningButtons: new Set(),
+			ended: new AbortController(),
+		}
 		return id
 	}
 
 	/** Stop the running session, returning its id, or null when there is none */
 	stop(): number | null {
 		const id = this.#session?.id ?? null
-		this.#session = null
+		this.#end()
 		return id
+	}
+
+	#end(): void {
+		this.#session?.ended.abort(new Error('The config panel session has ended'))
+		this.#session = null
 	}
 
 	/**
@@ -127,7 +141,7 @@ export class ConfigPanelSessionState {
 	 */
 	abandon(sessionId: number): boolean {
 		if (this.#session?.id !== sessionId) return false
-		this.#session = null
+		this.#end()
 		return true
 	}
 
@@ -152,14 +166,15 @@ export class ConfigPanelSessionState {
 
 	/**
 	 * Begin a press of a button, when it has a handler and is not already running
-	 * @returns the id of the session to send the press to, or null when the button can't be pressed
+	 * @returns the id of the session to send the press to, and a signal which aborts when that session ends, or null
+	 * when the button can't be pressed
 	 */
-	beginPress(fieldId: string): number | null {
+	beginPress(fieldId: string): { sessionId: number; sessionEnded: AbortSignal } | null {
 		const session = this.#session
 		if (!session?.buttons.has(fieldId) || session.runningButtons.has(fieldId)) return null
 
 		session.runningButtons.add(fieldId)
-		return session.id
+		return { sessionId: session.id, sessionEnded: session.ended.signal }
 	}
 
 	/**

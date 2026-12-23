@@ -61,8 +61,12 @@ import type {
 	UpdateFeedbackValuesMessage,
 } from './IpcTypesNew.js'
 
-/** How long a module may take to handle a press of a config panel button, such as a scan of the network */
-const CONFIG_PANEL_BUTTON_PRESS_TIMEOUT = 60000
+/**
+ * A press of a config panel button runs for as long as the module takes, such as a scan of the network, so it shows as
+ * running until the module replies. It ends sooner only when the session or the process does, so this is just the
+ * longest a timer allows
+ */
+const CONFIG_PANEL_BUTTON_PRESS_TIMEOUT = 2 ** 31 - 1
 
 export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, ConnectionChildHandlerApi {
 	logger: Logger
@@ -326,8 +330,9 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	}
 
 	async pressConfigPanelButton(fieldId: string): Promise<void> {
-		const sessionId = this.#configPanel?.beginPress(fieldId) ?? null
-		if (sessionId === null) throw new Error('The button can not be pressed now')
+		const press = this.#configPanel?.beginPress(fieldId) ?? null
+		if (!press) throw new Error('The button can not be pressed now')
+		const { sessionId, sessionEnded } = press
 
 		// Show it as running in every open panel
 		this.#deps.configPanelUpdated(this.connectionId)
@@ -337,7 +342,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 				'pressConfigPanelButton',
 				{ sessionId, fieldId },
 				undefined,
-				CONFIG_PANEL_BUTTON_PRESS_TIMEOUT
+				CONFIG_PANEL_BUTTON_PRESS_TIMEOUT,
+				sessionEnded
 			)
 		} finally {
 			if (this.#configPanel?.endPress(sessionId, fieldId)) this.#deps.configPanelUpdated(this.connectionId)

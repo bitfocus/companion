@@ -251,14 +251,31 @@ describe('config panel buttons', () => {
 		expect(state.beginPress('rescan')).toBeNull()
 
 		state.applyUpdate({ sessionId: id, choices: {}, text: {}, buttons: ['rescan'] })
-		expect(state.beginPress('rescan')).toBe(id)
+		expect(state.beginPress('rescan')?.sessionId).toBe(id)
 		expect(state.overlay?.runningButtons).toEqual(new Set(['rescan']))
 		expect(state.beginPress('rescan')).toBeNull()
 
 		expect(state.endPress(id, 'rescan')).toBe(true)
 		expect(state.overlay?.runningButtons).toEqual(new Set())
 		expect(state.endPress(id, 'rescan')).toBe(false)
-		expect(state.beginPress('rescan')).toBe(id)
+		expect(state.beginPress('rescan')?.sessionId).toBe(id)
+	})
+
+	test('session: a press waits on the session, which aborts it when stopped or abandoned', () => {
+		const state = new ConfigPanelSessionState(fields)
+		const id = state.start()!
+		state.applyUpdate({ sessionId: id, choices: {}, text: {}, buttons: ['rescan'] })
+		const stopped = state.beginPress('rescan')!
+
+		expect(stopped.sessionEnded.aborted).toBe(false)
+		state.stop()
+		expect(stopped.sessionEnded.aborted).toBe(true)
+
+		const failedId = state.start()!
+		state.applyUpdate({ sessionId: failedId, choices: {}, text: {}, buttons: ['rescan'] })
+		const abandoned = state.beginPress('rescan')!
+		state.abandon(failedId)
+		expect(abandoned.sessionEnded.aborted).toBe(true)
 	})
 
 	test('session: ending a press of a session which has been stopped changes nothing', () => {
