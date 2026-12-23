@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EmulatorKeyMapping } from '@companion-app/shared/Model/Common.js'
-import { buildEmulatorKeymap, EmulatorKeyTracker, type EmulatorKeyEvent } from '../Keymaps.js'
+import { buildEmulatorKeymap, EmulatorKeyTracker, isEmulatorKey, type EmulatorKeyEvent } from '../Keymaps.js'
 
 function config(
 	grid: boolean,
@@ -98,6 +98,20 @@ describe('buildEmulatorKeymap', () => {
 	it('ignores mappings which are not an array', () => {
 		const keymap = buildEmulatorKeymap(config(false, false, 'bad' as unknown as EmulatorKeyMapping[]))
 		expect(keymap.size).toBe(0)
+	})
+})
+
+describe('isEmulatorKey', () => {
+	const keymap = buildEmulatorKeymap(config(false, false, [{ code: 'F5', row: 0, column: 0 }]))
+
+	it('is a mapped key, including its auto-repeat', () => {
+		expect(isEmulatorKey(keymap, key('F5'))).toBe(true)
+		expect(isEmulatorKey(keymap, key('F5', { repeat: true }))).toBe(true)
+	})
+
+	it('is not an unmapped key, or a shortcut', () => {
+		expect(isEmulatorKey(keymap, key('F6'))).toBe(false)
+		expect(isEmulatorKey(keymap, key('F5', { ctrlKey: true }))).toBe(false)
 	})
 })
 

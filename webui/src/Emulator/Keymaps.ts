@@ -77,6 +77,14 @@ export interface EmulatorKeyEvent {
 }
 
 /**
+ * Whether a key is the emulator's, so its browser action (such as F5 reloading, or Space scrolling) should be cancelled.
+ * Auto-repeats are too, but a shortcut, such as ctrl+1 to change tab, isn't
+ */
+export function isEmulatorKey(keymap: EmulatorKeymap, e: EmulatorKeyEvent): boolean {
+	return !e.ctrlKey && !e.metaKey && !e.altKey && keymap.has(e.code)
+}
+
+/**
  * Tracks the buttons held down by keys, so that releasing a key releases the button its press pressed, even if the
  * keymap has changed since
  */

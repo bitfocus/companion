@@ -19,6 +19,6 @@ While an emulator is open in a browser tab, the keyboard can press its buttons:
 
 ![The keyboard settings of an emulator, with a foot pedal's Page Up and Page Down keys mapped to two buttons](images/emulator-keyboard.png 'Emulator keyboard settings')
 
-Keys pressed while holding Ctrl, Alt or Cmd are ignored, so browser shortcuts such as switching tab don't press buttons.
+Keys pressed while holding Ctrl, Alt or Cmd are ignored, so browser shortcuts such as switching tab don't press buttons. A key which presses a button doesn't also do what it normally does in the browser, so a mapped F5 doesn't reload the page.
 
 Additional settings for each emulator are available in the [Surfaces page](../3_config/connect/surfaces.md#surface-settings).

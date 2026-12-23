@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
-import { EmulatorKeyTracker, type EmulatorKeymap } from './Keymaps.js'
+import { EmulatorKeyTracker, isEmulatorKey, type EmulatorKeymap } from './Keymaps.js'
 
 type ButtonPressFn = (location: ControlLocation, pressed: boolean) => void
 
@@ -48,6 +48,7 @@ export function useKeyboardListener(emulatorId: string, keymap: EmulatorKeymap):
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (!emulatorId || isTypingTarget(e.target)) return
+			if (isEmulatorKey(keymap, e)) e.preventDefault()
 
 			const target = tracker.keyDown(keymap, e)
 			if (target) {
