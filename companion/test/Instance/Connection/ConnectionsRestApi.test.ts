@@ -1314,6 +1314,35 @@ describe('REST API v1 — Connections', () => {
 			expect(res.body.error.details['config.password']).toContain('secret')
 		})
 
+		test('rejects a value for a button, which has none', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValueOnce(createConnectionConfigs())
+
+			const mockInstance = {
+				requestConfigFields: async () => [
+					{ id: 'host', type: 'textinput' as const, label: 'Host', default: '' },
+					{
+						id: 'rescan',
+						type: 'button' as const,
+						label: 'Rescan',
+						disabledWhileDirty: false,
+						pressState: 'unavailable' as const,
+					},
+				],
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.patch('/api/v2/connections/v1/conn-1')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send({ config: { host: 'localhost', rescan: true } })
+
+			expect(res.status).toBe(400)
+			expect(res.body.error.details['config.rescan']).toContain('button')
+			expect(instanceController.setConnectionLabelAndConfig).not.toHaveBeenCalled()
+		})
+
 		test('rejects secrets field that should be in config', async () => {
 			const { app, instanceController, validToken } = createService()
 

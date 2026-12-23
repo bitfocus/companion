@@ -302,6 +302,10 @@ export class ConnectionOperations {
 					errors[`config.${key}`] = `Field "${key}" is a secret and must be sent in "secrets", not "config"`
 					continue
 				}
+				if (field.type === 'button') {
+					errors[`config.${key}`] = `Field "${key}" is a button, which has no value`
+					continue
+				}
 				const result = validateInputValue(field, value as any)
 				if (result.validationError) errors[`config.${key}`] = result.validationError
 			}
