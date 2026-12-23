@@ -924,6 +924,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 							})
 
 							this.triggerUpdateDevicesList()
+							return null
 						}
 					}
 					return 'device not found'
