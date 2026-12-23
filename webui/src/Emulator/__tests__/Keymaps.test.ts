@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { buildEmulatorKeymap, EmulatorKeyTracker, type EmulatorKeyEvent } from '../Keymaps.js'
 
+function config(grid: boolean, remotes: boolean): Parameters<typeof buildEmulatorKeymap>[0] {
+	return { emulator_keyboard_grid_enable: grid, emulator_control_enable: remotes }
+}
+
 function key(code: string, extra: Partial<EmulatorKeyEvent> = {}): EmulatorKeyEvent {
 	return { code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...extra }
 }
 
 describe('buildEmulatorKeymap', () => {
 	it('maps the keyboard grid', () => {
-		const keymap = buildEmulatorKeymap(false)
+		const keymap = buildEmulatorKeymap(config(true, false))
 		expect(keymap.get('Digit1')).toEqual([0, 0])
 		expect(keymap.get('Digit0')).toEqual([9, 0])
 		expect(keymap.get('KeyQ')).toEqual([0, 1])
@@ -17,8 +21,18 @@ describe('buildEmulatorKeymap', () => {
 		expect(keymap.get('PageDown')).toBeUndefined()
 	})
 
+	it('is empty with everything disabled', () => {
+		expect(buildEmulatorKeymap(config(false, false)).size).toBe(0)
+	})
+
+	it('maps the remote keys without the grid', () => {
+		const keymap = buildEmulatorKeymap(config(false, true))
+		expect(keymap.get('F5')).toEqual([1, 1])
+		expect(keymap.get('KeyQ')).toBeUndefined()
+	})
+
 	it('maps the remote keys over the grid', () => {
-		const keymap = buildEmulatorKeymap(true)
+		const keymap = buildEmulatorKeymap(config(true, true))
 		expect(keymap.get('PageDown')).toEqual([2, 0])
 		expect(keymap.get('F5')).toEqual([1, 1])
 		expect(keymap.get('ArrowLeft')).toEqual([1, 0])
@@ -31,7 +45,7 @@ describe('buildEmulatorKeymap', () => {
 })
 
 describe('EmulatorKeyTracker', () => {
-	const keymap = buildEmulatorKeymap(false)
+	const keymap = buildEmulatorKeymap(config(true, false))
 
 	it('presses and releases a button', () => {
 		const tracker = new EmulatorKeyTracker()
@@ -64,7 +78,7 @@ describe('EmulatorKeyTracker', () => {
 		expect(tracker.keyDown(keymap, key('KeyB'))).toEqual([4, 3])
 
 		// Released in another window, then pressed again after the keymap changed
-		const newKeymap = buildEmulatorKeymap(true)
+		const newKeymap = buildEmulatorKeymap(config(true, true))
 		expect(tracker.keyDown(newKeymap, key('KeyB'))).toEqual([3, 0])
 		expect(tracker.keyUp(key('KeyB'))).toEqual([3, 0])
 	})
@@ -73,7 +87,7 @@ describe('EmulatorKeyTracker', () => {
 		const tracker = new EmulatorKeyTracker()
 		expect(tracker.keyDown(keymap, key('KeyB'))).toEqual([4, 3])
 
-		const newKeymap = buildEmulatorKeymap(true)
+		const newKeymap = buildEmulatorKeymap(config(true, true))
 		expect(tracker.keyUp(key('KeyB'))).toEqual([4, 3])
 		expect(tracker.keyDown(newKeymap, key('KeyB'))).toEqual([3, 0])
 	})

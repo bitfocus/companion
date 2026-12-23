@@ -57,6 +57,7 @@ export const zodControlLocationString = z
 export type ControlLocationString = z.output<typeof zodControlLocationString>
 
 export interface EmulatorConfig {
+	emulator_keyboard_grid_enable: boolean
 	emulator_control_enable: boolean
 	emulator_prompt_fullscreen: boolean
 	emulator_columns: number

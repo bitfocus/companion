@@ -1,3 +1,5 @@
+import type { EmulatorConfig } from '@companion-app/shared/Model/Common.js'
+
 /** A button of the emulator, as `[column, row]` */
 export type EmulatorKeyTarget = readonly [column: number, row: number]
 
@@ -25,14 +27,18 @@ const CLICKER_KEYS: Record<string, EmulatorKeyTarget> = {
 }
 
 /** The keymap of an emulator. The remotes take priority over the keyboard grid */
-export function buildEmulatorKeymap(enableRemotes: boolean): EmulatorKeymap {
+export function buildEmulatorKeymap(
+	config: Pick<EmulatorConfig, 'emulator_keyboard_grid_enable' | 'emulator_control_enable'>
+): EmulatorKeymap {
 	const keymap = new Map<string, EmulatorKeyTarget>()
 
-	KEYBOARD_GRID_ROWS.forEach((codes, row) => {
-		codes.forEach((code, column) => keymap.set(code, [column, row]))
-	})
+	if (config.emulator_keyboard_grid_enable) {
+		KEYBOARD_GRID_ROWS.forEach((codes, row) => {
+			codes.forEach((code, column) => keymap.set(code, [column, row]))
+		})
+	}
 
-	if (enableRemotes) {
+	if (config.emulator_control_enable) {
 		for (const [code, target] of Object.entries(CLICKER_KEYS)) keymap.set(code, target)
 	}
 

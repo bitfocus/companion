@@ -32,6 +32,7 @@ export function EmulatorRoom(id: string): string {
 }
 
 const DefaultConfig: EmulatorConfig = {
+	emulator_keyboard_grid_enable: true,
 	emulator_control_enable: false,
 	emulator_prompt_fullscreen: false,
 
@@ -60,6 +61,13 @@ const configFields: CompanionSurfaceConfigField[] = [
 	},
 	...OffsetConfigFields,
 	RotationConfigField,
+	{
+		id: 'emulator_keyboard_grid_enable',
+		type: 'checkbox',
+		label: 'Enable keyboard grid',
+		tooltip: 'Press the buttons of the top four rows with the keys 1–0, Q–P, A–; and Z–/',
+		default: DefaultConfig.emulator_keyboard_grid_enable,
+	},
 	{
 		id: 'emulator_control_enable',
 		type: 'checkbox',
