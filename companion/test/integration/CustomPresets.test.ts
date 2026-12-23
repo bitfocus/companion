@@ -5,6 +5,7 @@ import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { CustomPresetUse } from '@companion-app/shared/Model/CustomPresetModel.js'
 import { exprExpr, exprVal } from '@companion-app/shared/Model/Options.js'
 import type { SomeButtonGraphicsDrawElement } from '@companion-app/shared/Model/StyleLayersModel.js'
+import { ControlButtonPresetReference } from '../../lib/Controls/ControlTypes/Button/PresetReference.js'
 import { ControlCustomPreset } from '../../lib/Controls/ControlTypes/CustomPreset.js'
 import { createTestApp, type TestApp } from './TestApp.js'
 
@@ -159,6 +160,90 @@ describe('custom presets', () => {
 		await setText(controlId, 'After')
 		await vi.waitFor(() => expect(getButton(location)).toEqual({ type: 'preset-reference', text: 'After' }))
 		expect(stepOf()).toEqual(pressedStep)
+	})
+
+	describe('a persisted local variable of a linked button', () => {
+		const location = { pageNumber: 1, row: 0, column: 0 }
+
+		/** A custom preset with a persisted `count` starting at 0, with a button linked to it which has set it to 7 */
+		async function placeWithCount(): Promise<{ controlId: CustomPresetControlId; presetId: string; countId: string }> {
+			const preset = await createCustomPreset('Count')
+			const countId = app.addLocalVariable(preset.controlId, 'count', 'user_value', {
+				startup_value: exprVal(0),
+				persist_value: exprVal(true),
+			})
+			await setText(preset.controlId, 'Count ready')
+			await vi.waitFor(() => expect(getPresetText(preset.presetId)).toBe('Count ready'))
+
+			await app.trpc().controls.importPreset({
+				connectionId: CUSTOM_CONNECTION_ID,
+				presetId: preset.presetId,
+				location,
+				variableValues: null,
+				mode: 'reference',
+			})
+			const entity = getCountEntity()
+			getLinkedControl().entities.entitySetVariableValue('local-variables', entity.id, 7)
+			expect(countOf()).toBe(7)
+
+			return { ...preset, countId }
+		}
+
+		function getLinkedControl() {
+			const controlId = app.registry.page.store.getControlIdAt(location)
+			const control = controlId ? app.registry.controls.getControl(controlId) : undefined
+			if (!(control instanceof ControlButtonPresetReference)) throw new Error('Expected a linked button')
+			return control
+		}
+		function getCountEntity() {
+			const entity = getLinkedControl()
+				.entities.getLocalVariableEntities()
+				.find((e) => e.rawLocalVariableName === 'count')
+			if (!entity) throw new Error('Expected a count variable')
+			return entity
+		}
+		const countOf = () => getCountEntity().getUserValue()
+
+		async function setPresetStartupValue(
+			{ controlId, countId }: { controlId: CustomPresetControlId; countId: string },
+			value: number
+		): Promise<void> {
+			await app.trpc().controls.entities.setOption({
+				controlId,
+				entityLocation: 'local-variables',
+				entityId: countId,
+				key: 'startup_value',
+				value: exprVal(value),
+			})
+		}
+
+		test('keeps its value when the custom preset is edited', async () => {
+			const { controlId } = await placeWithCount()
+
+			await setText(controlId, 'Edited')
+			await vi.waitFor(() => expect(getButton(location)).toEqual({ type: 'preset-reference', text: 'Edited' }))
+			expect(countOf()).toBe(7)
+		})
+
+		test('takes a new startup value in the first edit after it is placed', async () => {
+			const preset = await placeWithCount()
+
+			await setPresetStartupValue(preset, 3)
+			await vi.waitFor(() => expect(countOf()).toBe(3))
+		})
+
+		test('takes a new startup value in the first edit after a restart', async () => {
+			const preset = await placeWithCount()
+
+			const { configDir } = app
+			await app.close()
+			app = await createTestApp({ configDir, extraModulePath: null })
+			await vi.waitFor(() => expect(getPresetText(preset.presetId)).toBe('Count ready'))
+			expect(countOf()).toBe(7)
+
+			await setPresetStartupValue(preset, 3)
+			await vi.waitFor(() => expect(countOf()).toBe(3))
+		})
 	})
 
 	test('custom presets, and the buttons linked to them, survive a restart', async () => {
