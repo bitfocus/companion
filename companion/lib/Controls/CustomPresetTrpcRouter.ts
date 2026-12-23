@@ -2,6 +2,7 @@ import type EventEmitter from 'node:events'
 import isEqual from 'fast-deep-equal'
 import { nanoid } from 'nanoid'
 import z from 'zod'
+import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
 import {
 	CreateCustomPresetControlId,
 	zodControlIds,
@@ -14,10 +15,12 @@ import type {
 	CustomPresetsUpdateInitOp,
 	CustomPresetUse,
 } from '@companion-app/shared/Model/CustomPresetModel.js'
+import type { InstanceDefinitions } from '../Instance/Definitions.js'
 import type { IPageStore } from '../Page/Store.js'
 import { zodLocation } from '../Preview/Graphics.js'
 import { mergeEventTriggers, publicProcedure, router, throttleIterator, toIterable } from '../UI/TRPC.js'
 import type { ControlChangeEvents, ControlCommonEvents } from './ControlDependencies.js'
+import type { ControlsController } from './Controller.js'
 import { moveControlInCollection, sortOrderAtEnd } from './ControlOrder.js'
 import type { ControlStore } from './ControlStore.js'
 import { ControlButtonLayered } from './ControlTypes/Button/Layered.js'
@@ -36,7 +39,9 @@ export function createCustomPresetTrpcRouter(
 	customPresetCollections: CustomPresetCollections,
 	controlStore: ControlStore,
 	factory: ControlsFactory,
-	pageStore: IPageStore
+	pageStore: IPageStore,
+	instanceDefinitions: InstanceDefinitions,
+	controlsController: ControlsController
 ) {
 	function getCustomPreset(controlId: CustomPresetControlId): ControlCustomPreset | undefined {
 		const control = controlStore.controls.get(controlId)
@@ -44,8 +49,12 @@ export function createCustomPresetTrpcRouter(
 	}
 
 	/** Add a custom preset, made from the stored model, or a new button when there is none */
-	function addCustomPreset(name: string, storage: CustomPresetModel | null): CustomPresetControlId {
-		const controlId = CreateCustomPresetControlId(nanoid())
+	function addCustomPreset(
+		name: string,
+		storage: CustomPresetModel | null
+	): { controlId: CustomPresetControlId; presetId: string } {
+		const presetId = nanoid()
+		const controlId = CreateCustomPresetControlId(presetId)
 		const newControl = factory.createCustomPreset(controlId, storage)
 
 		controlStore.controls.set(controlId, newControl)
@@ -59,7 +68,7 @@ export function createCustomPresetTrpcRouter(
 
 		newControl.start(true)
 
-		return controlId
+		return { controlId, presetId }
 	}
 
 	return router({
@@ -116,12 +125,15 @@ export function createCustomPresetTrpcRouter(
 			}),
 
 		create: publicProcedure.input(z.object({ name: z.string() })).mutation(({ input }) => {
-			return addCustomPreset(input.name, null)
+			return addCustomPreset(input.name, null).controlId
 		}),
 
-		/** Make a custom preset from a copy of a button on the grid */
+		/**
+		 * Make a custom preset from a copy of a button on the grid. When `link` is set, the button is replaced by one
+		 * linked to the new custom preset
+		 */
 		createFromButton: publicProcedure
-			.input(z.object({ location: zodLocation, name: z.string() }))
+			.input(z.object({ location: zodLocation, name: z.string(), link: z.boolean() }))
 			.mutation(({ input }) => {
 				const controlId = pageStore.getControlIdAt(input.location)
 				if (!controlId) return null
@@ -130,7 +142,7 @@ export function createCustomPresetTrpcRouter(
 				if (!(control instanceof ControlButtonLayered)) return null
 
 				const button = structuredClone(control.toJSON())
-				return addCustomPreset(input.name, {
+				const { controlId: presetControlId, presetId } = addCustomPreset(input.name, {
 					...button,
 					type: 'custom-preset',
 					inputs: [],
@@ -142,6 +154,16 @@ export function createCustomPresetTrpcRouter(
 						collectionId: undefined,
 					},
 				})
+
+				if (input.link) {
+					// The preset must be offered before a button can be linked to it
+					controlsController.publishCustomPresetDefinitionsNow()
+
+					const model = instanceDefinitions.convertPresetToReferenceControlModel(CUSTOM_CONNECTION_ID, presetId, null)
+					if (model) controlsController.importControl(input.location, model)
+				}
+
+				return presetControlId
 			}),
 
 		delete: publicProcedure.input(z.object({ controlId: zodControlIds['custom-preset'] })).mutation(({ input }) => {

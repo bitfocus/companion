@@ -516,7 +516,7 @@ describe('custom presets', () => {
 			value: exprVal('From button'),
 		})
 
-		const controlId = await app.trpc().controls.customPresets.createFromButton({ location, name: 'Saved' })
+		const controlId = await app.trpc().controls.customPresets.createFromButton({ location, name: 'Saved', link: false })
 		if (!controlId) throw new Error('Expected a custom preset')
 		const parsedId = ParseControlId(controlId)
 		if (parsedId?.type !== 'custom-preset') throw new Error('Expected a custom preset')
@@ -528,6 +528,30 @@ describe('custom presets', () => {
 		expect(app.registry.controls.getControl(controlId)?.toJSON()).toMatchObject({
 			type: 'custom-preset',
 			options: { name: 'Saved' },
+		})
+		expect(getButton(location)).toEqual({ type: 'button-layered', text: 'From button' })
+	})
+
+	test('a button can be made a custom preset, and is then linked to it', async () => {
+		const location = { pageNumber: 1, row: 2, column: 2 }
+		const buttonId = app.createButton(location)
+		await app.trpc().controls.styles.updateOption({
+			controlId: buttonId,
+			elementId: 'text0',
+			key: 'text',
+			value: exprVal('From button'),
+		})
+
+		const controlId = await app.trpc().controls.customPresets.createFromButton({ location, name: 'Made', link: true })
+		if (!controlId) throw new Error('Expected a custom preset')
+
+		expect(getButton(location)).toEqual({ type: 'preset-reference', text: 'From button' })
+		expect(await readUses(controlId)).toEqual([{ controlId: app.registry.page.store.getControlIdAt(location) }])
+
+		await setText(controlId, 'Edited')
+
+		await vi.waitFor(() => {
+			expect(getButton(location)).toEqual({ type: 'preset-reference', text: 'Edited' })
 		})
 	})
 })

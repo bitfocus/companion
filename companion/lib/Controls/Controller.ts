@@ -318,28 +318,7 @@ export class ControlsController {
 	 */
 	#publishCustomPresetDefinitions = debounceFn(
 		(): void => {
-			const customPresets: CustomPresetSource[] = []
-			for (const control of this.#store.controls.values()) {
-				const parsedId = ParseControlId(control.controlId)
-				if (!(control instanceof ControlCustomPreset) || parsedId?.type !== 'custom-preset') continue
-
-				const button = control.toPresetButton()
-				customPresets.push({
-					id: parsedId.customPresetId,
-					name: control.options.name,
-					description: control.options.description,
-					sortOrder: control.options.sortOrder,
-					collectionId: control.options.collectionId,
-					model: button.model,
-					localVariableInputs: button.localVariableInputs,
-				})
-			}
-
-			const { presets, sections } = buildCustomPresetDefinitions(
-				customPresets,
-				this.#customPresetCollections.collectionData
-			)
-			this.#deps.instance.definitions.setCustomPresetDefinitions(presets, sections)
+			this.#doPublishCustomPresetDefinitions()
 		},
 		{
 			before: false,
@@ -348,6 +327,40 @@ export class ControlsController {
 			maxWait: 200,
 		}
 	)
+
+	/**
+	 * Publish the custom presets now, rather than once their changes have settled, for when one must be placed straight
+	 * after it is made
+	 */
+	publishCustomPresetDefinitionsNow(): void {
+		this.#publishCustomPresetDefinitions.cancel()
+		this.#doPublishCustomPresetDefinitions()
+	}
+
+	#doPublishCustomPresetDefinitions(): void {
+		const customPresets: CustomPresetSource[] = []
+		for (const control of this.#store.controls.values()) {
+			const parsedId = ParseControlId(control.controlId)
+			if (!(control instanceof ControlCustomPreset) || parsedId?.type !== 'custom-preset') continue
+
+			const button = control.toPresetButton()
+			customPresets.push({
+				id: parsedId.customPresetId,
+				name: control.options.name,
+				description: control.options.description,
+				sortOrder: control.options.sortOrder,
+				collectionId: control.options.collectionId,
+				model: button.model,
+				localVariableInputs: button.localVariableInputs,
+			})
+		}
+
+		const { presets, sections } = buildCustomPresetDefinitions(
+			customPresets,
+			this.#customPresetCollections.collectionData
+		)
+		this.#deps.instance.definitions.setCustomPresetDefinitions(presets, sections)
+	}
 
 	#cleanUnknownCustomFeedbackCollectionIds(validCollectionIds: ReadonlySet<string>): void {
 		for (const control of this.#store.controls.values()) {
@@ -559,7 +572,9 @@ export class ControlsController {
 				this.#customPresetCollections,
 				this.#store,
 				this.#factory,
-				this.#deps.pageStore
+				this.#deps.pageStore,
+				this.#deps.instance.definitions,
+				this
 			),
 			expressionVariables: createExpressionVariableTrpcRouter(
 				this.#controlChangeEvents,
