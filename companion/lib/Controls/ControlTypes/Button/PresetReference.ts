@@ -248,6 +248,21 @@ export class ControlButtonPresetReference
 	}
 
 	/**
+	 * Start the button afresh from its preset: its first step, and the startup values of its local variables. If the
+	 * preset is gone, it starts afresh from the last-known data
+	 */
+	resetToDefaults(): void {
+		const updatedModel =
+			this.deps.instance.definitions.convertPresetToReferenceControlModel(
+				this.#connectionId,
+				this.#presetId,
+				this.#variableValues
+			) ?? structuredClone(this.toJSON())
+
+		this.#applyUpdatedModel(updatedModel)
+	}
+
+	/**
 	 * Switch the reference to point at another connection of the same module. The preset is re-resolved from the
 	 * new connection, re-applying the templated variable overrides. Returns false if the new connection cannot
 	 * host this reference.

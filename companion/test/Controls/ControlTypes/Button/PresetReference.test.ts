@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
 import type { PresetReferenceButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
 import { EntityModelType, FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
+import { exprVal } from '@companion-app/shared/Model/Options.js'
 import type { ControlDependencies } from '../../../../lib/Controls/ControlDependencies.js'
 import { ControlButtonPresetReference } from '../../../../lib/Controls/ControlTypes/Button/PresetReference.js'
 import { ReferencedLocationsIndex } from '../../../../lib/Controls/ReferencedLocationsIndex.js'
@@ -74,7 +75,13 @@ describe('ControlButtonPresetReference', () => {
 			getPageVariableEntities: () => null,
 			triggerEvents: null as any,
 			expressionVariableNamesMap: null as any,
-			internalModule: { entityUpgrade: vi.fn(() => undefined), visitEntityReferences: vi.fn() } as any,
+			internalModule: {
+				entityUpgrade: vi.fn(() => undefined),
+				visitEntityReferences: vi.fn(),
+				entityUpdate: vi.fn(),
+				entityDelete: vi.fn(),
+				onVariablesChanged: vi.fn(),
+			} as any,
 			instance: {
 				definitions,
 				processManager: {
@@ -84,9 +91,9 @@ describe('ControlButtonPresetReference', () => {
 				} as any,
 				getInstanceStatus: vi.fn(() => undefined),
 			} as any,
-			variableValues: {
+			variableValues: Object.assign(new EventEmitter(), {
 				createVariablesAndExpressionParser: vi.fn(() => ({ executeExpression: vi.fn() })),
-			} as any,
+			}) as any,
 			userconfig: {} as any,
 			graphics: graphics as any,
 			actionRunner: {} as any,
@@ -483,5 +490,65 @@ describe('ControlButtonPresetReference', () => {
 		// Still pointed at the original reference - nothing cleared
 		expect(control.connectionId).toBe('conn1')
 		expect(control.toJSON().presetRef.presetId).toBe('p1')
+	})
+
+	describe('resetToDefaults', () => {
+		function userValue(name: string, startup: number) {
+			return {
+				type: EntityModelType.Feedback,
+				id: `lv-${name}`,
+				connectionId: 'internal',
+				definitionId: 'user_value',
+				variableName: name,
+				options: { startup_value: exprVal(startup), persist_value: exprVal(false) },
+			} as any
+		}
+
+		const twoSteps = {
+			'0': makeModel().steps['0'],
+			'1': makeModel().steps['0'],
+		}
+
+		function countOf(control: ControlButtonPresetReference): unknown {
+			return control.entities
+				.getLocalVariableEntities()
+				.find((entity) => entity.rawLocalVariableName === 'count')
+				?.getUserValue()
+		}
+		function setCount(control: ControlButtonPresetReference, value: number) {
+			const entity = control.entities.getLocalVariableEntities().find((e) => e.rawLocalVariableName === 'count')
+			if (!entity) throw new Error('no count')
+			control.entities.entitySetVariableValue('local-variables', entity.id, value)
+		}
+
+		it('starts it afresh from its preset', () => {
+			const model = makeModel({ steps: twoSteps, localVariables: [userValue('count', 0)] })
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(model)
+			const control = createControl(model)
+			control.start(false)
+			control.entities.stepSelectCurrent('1')
+			setCount(control, 7)
+
+			control.resetToDefaults()
+
+			expect(definitions.convertPresetToReferenceControlModel).toHaveBeenCalledWith('conn1', 'p1', { channel: 1 })
+			expect(control.entities.currentStepId).toBe('0')
+			expect(countOf(control)).toBe(0)
+		})
+
+		it('starts it afresh from the last-known data when its preset is gone', () => {
+			const model = makeModel({ steps: twoSteps, localVariables: [userValue('count', 0)] })
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(null)
+			const control = createControl(model)
+			control.start(false)
+			control.entities.stepSelectCurrent('1')
+			setCount(control, 7)
+
+			control.resetToDefaults()
+
+			expect(control.entities.currentStepId).toBe('0')
+			expect(countOf(control)).toBe(0)
+			expect(control.toJSON().presetRef).toEqual(model.presetRef)
+		})
 	})
 })
