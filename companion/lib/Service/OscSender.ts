@@ -1,4 +1,5 @@
-import OSC from 'osc'
+import type { OscArgumentInput } from '@companion-app/osc'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import { ServiceOscBase } from './OscBase.js'
 
@@ -38,53 +39,11 @@ export class ServiceOscSender extends ServiceOscBase {
 	 * @param path - the OSC path
 	 * @param args - arguments to include
 	 */
-	send(host: string, port: number, path: string, args: OSC.OscMessage['args']): void {
+	send(host: string, port: number, path: string, args: OscArgumentInput | OscArgumentInput[]): void {
 		if (this.server !== undefined) {
-			this.server.send(
-				{
-					address: path,
-					args: args,
-				},
-				host,
-				port
-			)
+			this.server.sendAsync({ address: path, args: args }, host, port).catch((e: unknown) => {
+				this.logger.warn(`Failed to send to ${host}:${port} ${path}: ${stringifyError(e)}`)
+			})
 		}
 	}
-
-	/**
-	 * Send multiple OSC commands to a host
-	 * @param host - the receiving host
-	 * @param port - the receiving port
-	 * @param time - OSC 64-bit time tag (see OSC specification); <code>0</code> to send immediately
-	 * @param bundle - the packages to send
-	 */
-	sendBundle(host: string, port: number, time: number, bundle: ServiceOscSender_CompanionOSCBundle): void {
-		if (this.server !== undefined && bundle !== undefined) {
-			this.server.send(
-				{
-					// @ts-expect-error Bad typescript definitions
-					timeTag: OSC.timeTag(time),
-					packets: bundle,
-				},
-				host,
-				port
-			)
-		}
-	}
-}
-
-/**
- * An argument to include with an OSC package
- */
-export interface ServiceOscSender_CompanionOSCArgument {
-	type: string
-	value: number | string
-}
-
-/**
- * A full OSC package when sending a bundle
- */
-export interface ServiceOscSender_CompanionOSCBundle {
-	address: string
-	args: ServiceOscSender_CompanionOSCArgument[]
 }

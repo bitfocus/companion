@@ -47,6 +47,7 @@
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.3.0",
+    "@companion-app/osc": "^0.3.0",
     "@companion-app/satellite-protocol": "*",
     "@companion-app/shared": "*",
     "@companion-module/base-old": "npm:@companion-module/base@~1.15.0",
@@ -80,7 +81,6 @@
     "node-machine-id": "^1.1.12",
     "noise-handshake": "^4.2.1",
     "on-headers": "^1.1.0",
-    "osc": "2.4.5",
     "p-debounce": "^6.0.0",
     "p-queue": "^10.0.0",
     "path-to-regexp": "^9.0.1",

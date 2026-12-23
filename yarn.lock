@@ -1722,6 +1722,13 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@companion-app/osc@npm:^0.3.0":
+  version: 0.3.0
+  resolution: "@companion-app/osc@npm:0.3.0"
+  checksum: 10c0/4a4f764c2b2d343f462529a5bb5c2717e2836beebec6520ba4f6c80cbb44e190e681bd8758f48899e43e3cef16ebbe329c1a956a5f98abd017d5e5a3d05b44c7
+  languageName: node
+  linkType: hard
+
 "@companion-app/satellite-protocol@npm:*, @companion-app/satellite-protocol@workspace:satellite-protocol":
   version: 0.0.0-use.local
   resolution: "@companion-app/satellite-protocol@workspace:satellite-protocol"
@@ -6072,7 +6079,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/bundler-plugins@npm:empty-npm-package@1.0.0, bare-events@npm:empty-npm-package@1.0.0, bare-fs@npm:empty-npm-package@1.0.0, bare-path@npm:empty-npm-package@1.0.0, serialport@npm:empty-npm-package@1.0.0":
+"@sentry/bundler-plugins@npm:empty-npm-package@1.0.0, bare-events@npm:empty-npm-package@1.0.0, bare-fs@npm:empty-npm-package@1.0.0, bare-path@npm:empty-npm-package@1.0.0":
   version: 1.0.0
   resolution: "empty-npm-package@npm:1.0.0"
   checksum: 10c0/86dc2266288d7e3456205b8fe69ef30a1561d2365783439df0870124e5f4cf64b845ef3fea9b3312107d5a08e8d0b56813392be80a98825b4ad75d22b7e68ce0
@@ -10663,6 +10670,7 @@ __metadata:
   resolution: "companion@workspace:companion"
   dependencies:
     "@asteasolutions/zod-to-openapi": "npm:^9.3.0"
+    "@companion-app/osc": "npm:^0.3.0"
     "@companion-app/satellite-protocol": "npm:*"
     "@companion-app/shared": "npm:*"
     "@companion-module/base-old": "npm:@companion-module/base@~1.15.0"
@@ -10711,7 +10719,6 @@ __metadata:
     node-machine-id: "npm:^1.1.12"
     noise-handshake: "npm:^4.2.1"
     on-headers: "npm:^1.1.0"
-    osc: "npm:2.4.5"
     p-debounce: "npm:^6.0.0"
     p-queue: "npm:^10.0.0"
     path-to-regexp: "npm:^9.0.1"
@@ -15902,13 +15909,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"long@npm:4.0.0":
-  version: 4.0.0
-  resolution: "long@npm:4.0.0"
-  checksum: 10c0/50a6417d15b06104dbe4e3d4a667c39b137f130a9108ea8752b352a4cfae047531a3ac351c181792f3f8768fe17cca6b0f406674a541a86fb638aaac560d83ed
-  languageName: node
-  linkType: hard
-
 "long@npm:^3.2.0":
   version: 3.2.0
   resolution: "long@npm:3.2.0"
@@ -17684,22 +17684,6 @@ __metadata:
     type-check: "npm:^0.4.0"
     word-wrap: "npm:^1.2.5"
   checksum: 10c0/4afb687a059ee65b61df74dfe87d8d6815cd6883cb8b3d5883a910df72d0f5d029821f37025e4bccf4048873dbdb09acc6d303d27b8f76b1a80dd5a7d5334675
-  languageName: node
-  linkType: hard
-
-"osc@npm:2.4.5":
-  version: 2.4.5
-  resolution: "osc@npm:2.4.5"
-  dependencies:
-    long: "npm:4.0.0"
-    serialport: "npm:12.0.0"
-    slip: "npm:1.0.2"
-    wolfy87-eventemitter: "npm:5.2.9"
-    ws: "npm:8.18.0"
-  dependenciesMeta:
-    serialport:
-      optional: true
-  checksum: 10c0/745be9a71bb2d784046b08db5a255634835851c635d3ed97c26949b823b970ded55efc0a832a706e488ee3829ea17a0edbce8eb002223cbe0bc30c5d4f701e84
   languageName: node
   linkType: hard
 
@@ -20985,13 +20969,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"slip@npm:1.0.2":
-  version: 1.0.2
-  resolution: "slip@npm:1.0.2"
-  checksum: 10c0/f1a235ec2960c9c769c149dd6f0c21b74c7abf7f1f8b249cbe1370bae75e20f60faee25b4a951407cedd355ebab17038323f5fc800f6bab188877472566fe81a
-  languageName: node
-  linkType: hard
-
 "smart-buffer@npm:^3.0.3":
   version: 3.0.3
   resolution: "smart-buffer@npm:3.0.3"
@@ -23518,13 +23495,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"wolfy87-eventemitter@npm:5.2.9":
-  version: 5.2.9
-  resolution: "wolfy87-eventemitter@npm:5.2.9"
-  checksum: 10c0/dd218e3eb5fe2bbb7894d19b857ee7df1b711cadb6dfa177392d42b71522979d1883489057d13cf7af6785835b9807ab1f821d3dbf79ee9691ba27e72ad91c4d
-  languageName: node
-  linkType: hard
-
 "word-wrap@npm:^1.2.5":
   version: 1.2.5
   resolution: "word-wrap@npm:1.2.5"
@@ -23607,7 +23577,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:^8.18.0, ws@npm:^8.18.3, ws@npm:^8.19.0, ws@npm:^8.20.0, ws@npm:^8.21.0, ws@npm:^8.23.4":
+"ws@npm:^8.18.0, ws@npm:^8.18.3, ws@npm:^8.19.0, ws@npm:^8.20.0, ws@npm:^8.23.4":
   version: 8.23.4
   resolution: "ws@npm:8.23.4"
   peerDependencies:
