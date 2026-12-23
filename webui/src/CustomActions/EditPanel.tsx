@@ -109,19 +109,19 @@ function CustomActionPanelContent({
 				<TabArea.Root variant="pills" value={activeTab} onValueChange={setActiveTab} className="mt-1">
 					<TabArea.List>
 						<TabArea.Tab value="actions">Actions</TabArea.Tab>
-						<TabArea.Tab value="inputs">
-							<span>Inputs</span>
-							{config.inputs.length > 0 && (
-								<span className="px-1.5 py-0.5 rounded-full text-3xs font-semibold bg-primary/20 text-primary">
-									{config.inputs.length}
-								</span>
-							)}
-						</TabArea.Tab>
 						<TabArea.Tab value="variables">
 							<span>Local Variables</span>
 							{config.localVariables.length > 0 && (
 								<span className="px-1.5 py-0.5 rounded-full text-3xs font-semibold bg-primary/20 text-primary">
 									{config.localVariables.length}
+								</span>
+							)}
+						</TabArea.Tab>
+						<TabArea.Tab value="inputs">
+							<span>Inputs</span>
+							{config.inputs.length > 0 && (
+								<span className="px-1.5 py-0.5 rounded-full text-3xs font-semibold bg-primary/20 text-primary">
+									{config.inputs.length}
 								</span>
 							)}
 						</TabArea.Tab>
