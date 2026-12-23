@@ -99,9 +99,10 @@ way. Modules which support it have a **TLS certificate** setting, to choose whic
   read what Companion sends it, including passwords.
 
 When the device's certificate can't be verified, the connection shows the error **Certificate not trusted**, and the
-setting shows the certificate with its SHA-256 fingerprint. Check that this matches the certificate of the device, for
-example by opening its web interface in a browser and viewing the certificate there. If it does, click **Trust**, then
-Save. The connection then also accepts that certificate, even if it was issued for another address or has expired.
+setting shows the certificate with its SHA-256 fingerprint. Check that this matches the certificate of the device, as the
+device itself shows it, such as on its front panel or in its settings. A browser on the same network sees what
+Companion sees, so it only helps if you trust that network. If it matches, click **Trust**, then Save. The connection
+then also accepts that certificate, even if it was issued for another address or has expired.
 
 ![A certificate which is not trusted](images/connections/tls-untrusted-certificate.png)
 
