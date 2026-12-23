@@ -40,6 +40,7 @@ import { InstanceEditField } from '~/Instances/InstanceEdit/InstanceEditField.js
 import type { InstanceEditPanelService } from '~/Instances/InstanceEdit/InstanceEditPanelService.js'
 import { InstanceEditPanelStore, isConfigFieldSecret } from '~/Instances/InstanceEdit/InstanceEditPanelStore.js'
 import { InstanceSecretField } from '~/Instances/InstanceEdit/InstanceSecretField.js'
+import { InstanceTlsTrustField } from '~/Instances/InstanceEdit/InstanceTlsTrustField.js'
 import { UpdateInstanceToLatestBadge } from '~/Instances/UpdateInstanceToLatestBadge.js'
 import { getModuleVersionInfo } from '~/Instances/Util.js'
 import { ModuleDeprecationAlert, useModuleDeprecation } from '~/Modules/ModuleDeprecation.js'
@@ -449,6 +450,13 @@ const InstanceConfigFields = observer(function InstanceConfigFields<TConfig exte
 							) : (
 								<p>Buttons are not supported here</p>
 							)
+						) : fieldInfo.type === 'tls-trust' ? (
+							<InstanceTlsTrustField
+								inputId={inputId}
+								definition={fieldInfo}
+								value={configData.config[fieldInfo.id]}
+								setValue={(value) => panelStore.setConfigValue(fieldInfo.id, value)}
+							/>
 						) : isSecret ? (
 							<InstanceSecretField
 								inputId={inputId}

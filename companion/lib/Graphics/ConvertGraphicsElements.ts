@@ -646,6 +646,7 @@ function parseCompositeElementChildOptions(
 			case 'custom-variable':
 			case 'bonjour-device':
 			case 'button':
+			case 'tls-trust':
 				// Not supported
 				continue
 			default:

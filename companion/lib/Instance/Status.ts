@@ -15,6 +15,10 @@ export class InstanceStatus extends EventEmitter<InstanceStatusEvents> {
 	 * levels: null = unknown, see updateInstanceStatus for possible values
 	 */
 	readonly #instanceStatuses: Record<string, InstanceStatusEntry> = {}
+	/** The statuses given by updateInstanceStatus, which an override hides */
+	readonly #reportedStatuses = new Map<string, InstanceStatusEntry>()
+	/** Errors decided by Companion, shown in place of the reported status */
+	readonly #errorOverrides = new Map<string, InstanceStatusEntry>()
 
 	// readonly #logger = LogController.createLogger('Instance/Status')
 
@@ -95,12 +99,31 @@ export class InstanceStatus extends EventEmitter<InstanceStatusEvents> {
 				break
 		}
 
-		const oldStatusForInstance: InstanceStatusEntry | undefined = this.#instanceStatuses[instanceId]
-		const newStatusForInstance: InstanceStatusEntry = {
+		this.#reportedStatuses.set(instanceId, {
 			category: category,
 			level: level,
 			message: msg?.toString?.() ?? null,
+		})
+		this.#publishStatus(instanceId)
+	}
+
+	/**
+	 * Show an error decided by Companion in place of the status the instance reports, until it is cleared with null
+	 */
+	setErrorOverride(instanceId: string, override: { level: string; message: string } | null): void {
+		if (override) {
+			this.#errorOverrides.set(instanceId, { category: 'error', level: override.level, message: override.message })
+		} else if (!this.#errorOverrides.delete(instanceId)) {
+			return
 		}
+		this.#publishStatus(instanceId)
+	}
+
+	#publishStatus(instanceId: string): void {
+		const newStatusForInstance = this.#errorOverrides.get(instanceId) ?? this.#reportedStatuses.get(instanceId)
+		if (!newStatusForInstance) return
+
+		const oldStatusForInstance: InstanceStatusEntry | undefined = this.#instanceStatuses[instanceId]
 		this.#instanceStatuses[instanceId] = newStatusForInstance
 
 		if (!oldStatusForInstance || !isEqual(oldStatusForInstance, newStatusForInstance)) {
@@ -126,6 +149,8 @@ export class InstanceStatus extends EventEmitter<InstanceStatusEvents> {
 	 */
 	forgetInstanceStatus(instanceId: string): void {
 		delete this.#instanceStatuses[instanceId]
+		this.#reportedStatuses.delete(instanceId)
+		this.#errorOverrides.delete(instanceId)
 
 		this.emit('uiChange', {
 			type: 'remove',

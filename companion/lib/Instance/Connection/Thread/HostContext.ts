@@ -11,6 +11,7 @@ import {
 	type CompanionPresetDefinitions,
 	type CompanionPresetSection,
 	type CompanionRecordedAction,
+	type CompanionUntrustedCertificate,
 	type CompanionVariableValue,
 	type Complete,
 	type HostActionDefinition,
@@ -315,6 +316,10 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 	}
 
 	/** The connection has new content for the open config panels */
+	reportUntrustedCertificate(fieldId: string, certificate: CompanionUntrustedCertificate | null): void {
+		this.#ipcWrapper.sendWithNoCb('reportUntrustedCertificate', { fieldId, certificate })
+	}
+
 	updateConfigPanel(update: HostConfigPanelUpdate): void {
 		this.#ipcWrapper.sendWithNoCb('updateConfigPanel', {
 			sessionId: update.sessionId,

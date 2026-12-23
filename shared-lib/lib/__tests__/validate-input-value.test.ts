@@ -12,6 +12,7 @@ import type {
 	CompanionInputFieldSecretExtended,
 	CompanionInputFieldStaticTextExtended,
 	CompanionInputFieldTextInputExtended,
+	CompanionInputFieldTlsTrustExtended,
 	InternalInputFieldKeyboardKey,
 	InternalInputFieldList,
 	InternalInputFieldTable,
@@ -123,6 +124,37 @@ describe('validateInputValue', () => {
 				validationError: undefined,
 				validationWarnings: [],
 			})
+		})
+	})
+
+	describe('tls-trust', () => {
+		const definition: CompanionInputFieldTlsTrustExtended = {
+			id: 'test',
+			type: 'tls-trust',
+			label: 'Test',
+			untrustedCertificate: null,
+		}
+
+		it('accepts each mode', () => {
+			const pinned = { mode: 'pinned', publicKey: 'a'.repeat(64), fingerprint: 'b'.repeat(64), approvedFor: 'host:443' }
+			for (const value of [{ mode: 'verify' }, { mode: 'any' }, pinned]) {
+				expect(validateInputValue(definition, value)).toEqual({
+					sanitisedValue: value,
+					validationError: undefined,
+					validationWarnings: [],
+					validity: true,
+				})
+			}
+		})
+
+		it('treats a missing value as verify', () => {
+			expect(validateInputValue(definition, undefined).sanitisedValue).toEqual({ mode: 'verify' })
+		})
+
+		it('rejects a malformed value', () => {
+			for (const value of ['any', { mode: 'pinned', publicKey: 'ABC', fingerprint: 'b'.repeat(64) }, { mode: 'all' }]) {
+				expect(validateInputValue(definition, value as any).validationError).toBe('Value is not a valid TLS trust')
+			}
 		})
 	})
 

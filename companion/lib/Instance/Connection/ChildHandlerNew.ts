@@ -17,8 +17,14 @@ import {
 	optionsObjectToExpressionOptions,
 	type ExpressionableOptionsObject,
 	type SomeCompanionInputField,
+	type UntrustedCertificate,
 } from '@companion-app/shared/Model/Options.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
+import {
+	describeUntrustedCertificateReason,
+	formatCertificateFingerprint,
+	untrustedCertificateStatus,
+} from '@companion-app/shared/TlsTrust.js'
 import { assertNever, type CompanionHTTPRequest, type LogLevel, type OSCMetaArgument } from '@companion-module/base'
 import type { SharedUdpSocketMessageJoin, SharedUdpSocketMessageLeave } from '@companion-module/base/host-api'
 import type { JsonValue } from '@companion-module/host'
@@ -44,6 +50,7 @@ import type {
 	ModuleIpcWrapper,
 	ModuleToHostEventsNew,
 	RecordActionMessage,
+	ReportUntrustedCertificateMessage,
 	SaveConfigMessage,
 	SendOscMessage,
 	SetActionDefinitionsMessage,
@@ -60,6 +67,7 @@ import type {
 	UpdateFeedbackInstancesMessage,
 	UpdateFeedbackValuesMessage,
 } from './IpcTypesNew.js'
+import { UntrustedCertificateReports } from './UntrustedCertificates.js'
 
 /**
  * How long a press of a config panel button may run, such as a scan of the network. It also ends when the session or
@@ -89,6 +97,13 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 	/** The config panel session, when the module supports them */
 	#configPanel: ConfigPanelSessionState | null = null
+
+	readonly #untrustedCertificates = new UntrustedCertificateReports()
+	/**
+	 * The latest report of each field which arrived while the module was initialising, before its config fields were
+	 * known. Null once they are
+	 */
+	#pendingCertificateReports: Map<string, ReportUntrustedCertificateMessage> | null = new Map()
 
 	readonly #actionManager: ActionEntityManager
 	readonly #feedbackManager: FeedbackEntityManager
@@ -146,6 +161,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 			recordAction: this.#handleRecordAction.bind(this),
 			setCustomVariable: this.#handleSetCustomVariable.bind(this),
 			updateConfigPanel: this.#handleUpdateConfigPanel.bind(this),
+			reportUntrustedCertificate: this.#handleReportUntrustedCertificate.bind(this),
 			sharedUdpSocketJoin: this.#handleSharedUdpSocketJoin.bind(this),
 			sharedUdpSocketLeave: this.#handleSharedUdpSocketLeave.bind(this),
 			sharedUdpSocketSend: this.#handleSharedUdpSocketSend.bind(this),
@@ -209,6 +225,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	async init(config: InstanceConfig): Promise<void> {
 		this.logger = LogController.createLogger(`Instance/Connection/${config.label}`)
 		this.#label = config.label
+		this.#untrustedCertificates.configChanged(config.config)
 
 		// Ensure each entity knows its upgradeIndex
 		const allControls = this.#deps.controls.getAllControls()
@@ -250,7 +267,15 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.#configPanel =
 			msg.configFields && msg.hasConfigPanelHandler ? new ConfigPanelSessionState(msg.configFields) : null
 		config.lastUpgradeIndex = msg.newUpgradeIndex
+		// The upgrade scripts may have changed the config
+		if (msg.updatedConfig && this.#untrustedCertificates.configChanged(msg.updatedConfig as InstanceConfig['config'])) {
+			this.#untrustedCertificatesChanged()
+		}
 		this.#deps.setConnectionConfig(this.connectionId, msg.updatedConfig, msg.updatedSecrets, msg.newUpgradeIndex)
+
+		const pendingCertificateReports = this.#pendingCertificateReports
+		this.#pendingCertificateReports = null
+		for (const report of pendingCertificateReports?.values() ?? []) this.#applyCertificateReport(report)
 
 		this.#actionManager.start(config.lastUpgradeIndex)
 		this.#feedbackManager.start(config.lastUpgradeIndex)
@@ -265,6 +290,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	async updateConfigAndLabel(config: InstanceConfig): Promise<void> {
 		this.logger = LogController.createLogger(`Instance/Connection/${config.label}`)
 		this.#label = config.label
+
+		if (this.#untrustedCertificates.configChanged(config.config)) this.#untrustedCertificatesChanged()
 
 		await this.#ipcWrapper.sendWithCb('updateConfig', {
 			config: config.config,
@@ -347,6 +374,58 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		} finally {
 			if (this.#configPanel?.endPress(sessionId, fieldId)) this.#deps.configPanelUpdated(this.connectionId)
 		}
+	}
+
+	getUntrustedCertificates(): ReadonlyMap<string, UntrustedCertificate> {
+		return this.#untrustedCertificates.certificates
+	}
+
+	/**
+	 * Handle a report from the child process of a certificate it did not trust, or of one being trusted
+	 */
+	async #handleReportUntrustedCertificate(msg: ReportUntrustedCertificateMessage): Promise<void> {
+		// A module may connect during init, before the fields to check the report against are known
+		if (this.#pendingCertificateReports) {
+			this.#pendingCertificateReports.set(msg.fieldId, msg)
+			return
+		}
+
+		this.#applyCertificateReport(msg)
+	}
+
+	#applyCertificateReport(msg: ReportUntrustedCertificateMessage): void {
+		const result = this.#untrustedCertificates.report(this.#staticConfigFields, msg)
+		switch (result.type) {
+			case 'unchanged':
+				return
+			case 'rejected':
+				this.logger.warn(`Ignoring a certificate report: ${result.reason}`)
+				return
+			case 'reported': {
+				const certificate = result.certificate
+				this.#sendToModuleLog(
+					'warn',
+					`The TLS certificate of ${certificate.host}:${certificate.port} is not trusted: ${describeUntrustedCertificateReason(certificate)}. SHA-256 ${formatCertificateFingerprint(certificate.fingerprint)}`
+				)
+				break
+			}
+			case 'cleared':
+				break
+			default:
+				assertNever(result)
+				return
+		}
+
+		this.#untrustedCertificatesChanged()
+	}
+
+	#untrustedCertificatesChanged(): void {
+		this.#deps.instanceStatus.setErrorOverride(
+			this.connectionId,
+			untrustedCertificateStatus(this.#untrustedCertificates.certificates.values())
+		)
+		// The config panels show the certificates
+		this.#deps.configPanelUpdated(this.connectionId)
 	}
 
 	/**
@@ -590,6 +669,9 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 */
 	cleanup(): void {
 		this.#rejectPendingIpc()
+
+		// The module reports them again once it is running
+		if (this.#untrustedCertificates.clear()) this.#untrustedCertificatesChanged()
 
 		this.#deps.actionRecorder.connectionAvailabilityChange(this.connectionId, false)
 		this.#deps.sharedUdpManager.leaveAllFromOwner(this.connectionId)

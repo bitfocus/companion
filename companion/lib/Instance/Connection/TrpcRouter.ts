@@ -12,6 +12,7 @@ import type { InstanceController, InstanceControllerEvents } from '../Controller
 import { computeInstanceConfigState } from '../EditConfigState.js'
 import { applyConfigPanelOverlay } from './ConfigPanelOverlay.js'
 import { ConnectionOperationError, ConnectionOperations } from './ConnectionOperations.js'
+import { applyUntrustedCertificates } from './UntrustedCertificates.js'
 
 /**
  * Ensure every field has a unique id.
@@ -237,7 +238,12 @@ async function loadConnectionConfigState(
 
 				return {
 					type: 'config',
-					fields: ensureUniqueFieldIds(applyConfigPanelOverlay(fields, instance.getConfigPanelOverlay())),
+					fields: ensureUniqueFieldIds(
+						applyUntrustedCertificates(
+							applyConfigPanelOverlay(fields, instance.getConfigPanelOverlay()),
+							instance.getUntrustedCertificates()
+						)
+					),
 					useNewLayout: instance.usesNewConfigLayout,
 					config: instanceConf.config,
 					secrets: instanceConf.secrets || {},

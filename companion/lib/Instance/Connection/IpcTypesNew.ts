@@ -8,6 +8,7 @@ import type {
 	CompanionHTTPRequest,
 	CompanionHTTPResponse,
 	CompanionOptionValues,
+	CompanionUntrustedCertificate,
 	CompanionVariableValue,
 	InstanceStatus,
 	LogLevel,
@@ -60,6 +61,8 @@ export interface ModuleToHostEventsNew {
 	setCustomVariable: (msg: SetCustomVariableMessage) => never
 	/** The connection has new content for the open config panels */
 	updateConfigPanel: (msg: UpdateConfigPanelMessage) => never
+	/** The latest certificate of a tls-trust field was not trusted, or null once one was trusted */
+	reportUntrustedCertificate: (msg: ReportUntrustedCertificateMessage) => never
 
 	sharedUdpSocketJoin: (msg: SharedUdpSocketMessageJoin) => string
 	sharedUdpSocketLeave: (msg: SharedUdpSocketMessageLeave) => void
@@ -172,6 +175,10 @@ export interface UpdateConfigPanelMessage {
 	text: Record<string, string>
 	/** The ids of the buttons which have a handler, replacing the previous list, or null when it has not changed */
 	buttons: string[] | null
+}
+export interface ReportUntrustedCertificateMessage {
+	fieldId: string
+	certificate: CompanionUntrustedCertificate | null
 }
 export interface PressConfigPanelButtonMessage {
 	sessionId: number

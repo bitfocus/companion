@@ -88,3 +88,22 @@ test('modules', async ({ page }) => {
 	await expect(secondary(page).getByText('4.3.0', { exact: true })).toBeVisible()
 	await shootPanel(secondary(page), `${IMAGES}/module-manage`, false)
 })
+
+// Last, as it leaves the vision mixer with a certificate which isn't trusted
+test('a self-signed certificate', async ({ page }) => {
+	await gotoApp(page, '/connections')
+	await connectionRow(page, 'Demo: Vision Mixer').click()
+	await secondary(page).getByRole('combobox', { name: 'Simulated status' }).click()
+	await page.getByRole('option', { name: 'Self-signed certificate' }).click()
+	await secondary(page).getByRole('button', { name: 'Save changes' }).click()
+
+	const field = secondary(page).locator('.tls-trust-field')
+	await expect(field.getByRole('button', { name: 'Trust' })).toBeVisible()
+	await expect(connectionRow(page, 'Demo: Vision Mixer')).toContainText('Certificate not trusted')
+	// The setting, with its label
+	await shoot(
+		page,
+		await unionClip(page, [secondary(page).getByText('TLS certificate', { exact: true }), field]),
+		`${IMAGES}/connections/tls-untrusted-certificate`
+	)
+})

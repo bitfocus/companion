@@ -48,6 +48,27 @@ describe('HostContext setStatus', () => {
 	})
 })
 
+describe('HostContext reportUntrustedCertificate', () => {
+	test('forwards a certificate, and its clearing', () => {
+		const { hostContext, sendWithNoCb } = createHostContext()
+		const certificate = {
+			host: '10.0.0.1',
+			port: 443,
+			publicKey: 'a'.repeat(64),
+			fingerprint: 'b'.repeat(64),
+			reason: 'self-signed',
+		} as const
+
+		hostContext.reportUntrustedCertificate('tlsTrust', certificate)
+		hostContext.reportUntrustedCertificate('tlsTrust', null)
+
+		expect(payloadsFor(sendWithNoCb, 'reportUntrustedCertificate')).toEqual([
+			{ fieldId: 'tlsTrust', certificate },
+			{ fieldId: 'tlsTrust', certificate: null },
+		])
+	})
+})
+
 describe('HostContext setActionDefinitions', () => {
 	function actionDefinition(overrides: Partial<HostActionDefinition> = {}): HostActionDefinition {
 		return {

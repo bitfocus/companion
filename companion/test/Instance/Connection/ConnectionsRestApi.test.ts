@@ -1701,6 +1701,41 @@ describe('REST API v1 — Connections', () => {
 			for (const field of res.body.data) expect(field).not.toHaveProperty('pressState')
 		})
 
+		test('reports a tls-trust field, without an untrusted certificate', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const [field] = translateConnectionConfigFields([{ id: 'tlsTrust', type: 'tls-trust', label: 'TLS certificate' }])
+			const mockInstance = {
+				// Even if a field were given with a certificate, it is left out
+				requestConfigFields: async () => [
+					{
+						...field,
+						untrustedCertificate: {
+							host: '10.0.0.1',
+							port: 443,
+							publicKey: 'a'.repeat(64),
+							fingerprint: 'b'.repeat(64),
+							reason: 'self-signed',
+						},
+					},
+				],
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject([
+				{ id: 'tlsTrust', type: 'tls-trust', label: 'TLS certificate', default: { mode: 'verify' } },
+			])
+			expect(res.body.data[0]).not.toHaveProperty('untrustedCertificate')
+		})
+
 		test('returns a null number default', async () => {
 			const { app, instanceController, validToken } = createService()
 
