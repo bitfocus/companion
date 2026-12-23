@@ -591,6 +591,46 @@ describe('ControlButtonPresetReference', () => {
 			expect(countOf(control)).toBe(3)
 		})
 
+		it('takes the new startup value of a persisted local variable in the first edit after it is placed', () => {
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(persistedCountModel(0, 'placed'))
+			const control = createControl(persistedCountModel(0, 'placed'))
+			control.start(false)
+			setCount(control, 7)
+
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(persistedCountModel(3, 'changed'))
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+
+			expect(countOf(control)).toBe(3)
+		})
+
+		it('takes the new startup value of a persisted local variable in the first edit after a restart', () => {
+			// Restarted with a persisted value of 7, before the custom presets are published
+			const control = createControl(persistedCountModel(7, 'placed'))
+			control.start(false)
+
+			// Published as the button was built from it
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(persistedCountModel(0, 'placed'))
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+			expect(countOf(control)).toBe(7)
+
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(persistedCountModel(3, 'changed'))
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+
+			expect(countOf(control)).toBe(3)
+		})
+
+		it('keeps a persisted value in the first edit after it is placed, which leaves its startup value', () => {
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(persistedCountModel(0, 'placed'))
+			const control = createControl(persistedCountModel(0, 'placed'))
+			control.start(false)
+			setCount(control, 7)
+
+			definitions.convertPresetToReferenceControlModel.mockReturnValue(persistedCountModel(0, 'changed'))
+			definitions.emit('updatePresets', CUSTOM_CONNECTION_ID)
+
+			expect(countOf(control)).toBe(7)
+		})
+
 		it('resetToDefaults starts it afresh from its preset', () => {
 			const model = makeModel({ steps: twoSteps, localVariables: [userValue('count', 0)], presetRef: customPresetRef })
 			definitions.convertPresetToReferenceControlModel.mockReturnValue(model)

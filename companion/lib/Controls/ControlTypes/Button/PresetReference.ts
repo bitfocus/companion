@@ -109,7 +109,7 @@ export class ControlButtonPresetReference
 	/**
 	 * The startup value of each user value local variable in the preset it was last rebuilt from, by name. A persisted
 	 * value overwrites the startup value of the button's own variable, so this tells whether the preset changed it.
-	 * Not known until the first rebuild after a restart
+	 * Not known until the button is seen to match its preset
 	 */
 	#presetStartupValues: ReadonlyMap<string, unknown> | null = null
 
@@ -159,6 +159,15 @@ export class ControlButtonPresetReference
 		})
 
 		this.#loadModel(storage, isImport)
+		if (getCustomPresetOfReference(storage.presetRef)) {
+			this.#baselinePresetStartupValues(
+				this.deps.instance.definitions.convertPresetToReferenceControlModel(
+					this.#connectionId,
+					this.#presetId,
+					this.#variableValues
+				)
+			)
+		}
 
 		// Refresh the cached data whenever the source preset definitions change
 		this.deps.instance.definitions.on('updatePresets', this.#onPresetUpdate)
@@ -203,11 +212,25 @@ export class ControlButtonPresetReference
 
 		// Ignore updates that don't actually change our preset (e.g. a module re-reporting identical presets),
 		// so we don't needlessly discard cached feedback values and re-subscribe.
-		if (updatedModel.checksum !== undefined && updatedModel.checksum === this.#lastPresetChecksum) return
+		if (updatedModel.checksum !== undefined && updatedModel.checksum === this.#lastPresetChecksum) {
+			this.#baselinePresetStartupValues(updatedModel)
+			return
+		}
 
 		// A custom preset is rebuilt on every edit of it, so its buttons carry on as they were. A module's preset
 		// changing can mean their state no longer fits it, so they start afresh
 		this.#applyUpdatedModel(updatedModel, getCustomPresetOfReference(updatedModel.presetRef) !== null)
+	}
+
+	/**
+	 * Record the startup values of the preset, if the button was built from it as it is now. Before a runtime write to a
+	 * persisted variable, so a change to its startup value in the first edit is seen
+	 */
+	#baselinePresetStartupValues(sourceModel: PresetReferenceButtonModel | null): void {
+		if (this.#presetStartupValues || !sourceModel) return
+		if (sourceModel.checksum === undefined || sourceModel.checksum !== this.#lastPresetChecksum) return
+
+		this.#presetStartupValues = getUserValueStartupValues(sourceModel.localVariables)
 	}
 
 	/**
