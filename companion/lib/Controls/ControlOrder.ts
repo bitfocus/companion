@@ -9,6 +9,16 @@ export interface OrderedControl {
 }
 
 /**
+ * The sort order which puts a control at the end of the list, after every other of its kind
+ * @param controls Every control of its kind
+ */
+export function sortOrderAtEnd(controls: Iterable<OrderedControl>): number {
+	let maxSortOrder = 0
+	for (const control of controls) maxSortOrder = Math.max(maxSortOrder, control.options.sortOrder)
+	return maxSortOrder + 1
+}
+
+/**
  * Move a control into a collection, at a position among the others in it, renumbering their sort order
  * @param controls Every control of its kind
  * @param moving The control to move
