@@ -90,6 +90,16 @@ describe('REST API option fields', () => {
 			pattern: '/^a/',
 			supportsVariables: true,
 		})
+		expect(convert({ ...BASE, type: 'internal:keyboard-key', default: null })).toEqual({
+			...PUBLIC_VALUE,
+			type: 'text',
+			default: '',
+			multiline: false,
+			placeholder: null,
+			minLength: null,
+			pattern: null,
+			supportsVariables: false,
+		})
 
 		expect(
 			convert({

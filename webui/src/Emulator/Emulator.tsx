@@ -4,7 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useSubscription } from '@trpc/tanstack-react-query'
 import { observer } from 'mobx-react-lite'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { EmulatorConfig } from '@companion-app/shared/Model/Common.js'
 import { Button } from '~/Components/Button.js'
 import { Form } from '~/Components/Form.js'
@@ -16,6 +16,7 @@ import { trpc } from '~/Resources/TRPC.js'
 import { PreventDefaultHandler, useMountEffect } from '~/Resources/util.js'
 import { EmulatorButtons } from './Buttons.js'
 import { useEmulatorImageCache } from './ImageCache.js'
+import { buildEmulatorKeymap } from './Keymaps.js'
 import { EmulatorLockedPage } from './LockedState.js'
 
 export const Emulator = observer(function Emulator() {
@@ -27,6 +28,8 @@ export const Emulator = observer(function Emulator() {
 	const doRetryLoad = useCallback(() => config.reset(), [config])
 
 	const { imagesSub, getImage } = useEmulatorImageCache(emulatorId, !!config.data)
+
+	const keymap = useMemo(() => (config.data ? buildEmulatorKeymap(config.data) : new Map()), [config.data])
 
 	useWakeLock()
 
@@ -44,7 +47,7 @@ export const Emulator = observer(function Emulator() {
 							getImage={getImage}
 							columns={config.data.emulator_columns}
 							rows={config.data.emulator_rows}
-							enableExtendedKeymap={!!config.data.emulator_control_enable}
+							keymap={keymap}
 						/>
 					)}
 				</>

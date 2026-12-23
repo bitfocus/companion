@@ -119,6 +119,18 @@ describe('TableInputField', () => {
 			expect(screen.getAllByTitle('Remove row')).toHaveLength(2)
 		})
 
+		it('renders an internal field in a cell', () => {
+			const keyDefinition: InternalInputFieldTable = {
+				id: 'test',
+				type: 'internal:table',
+				label: 'Test Table',
+				columns: [{ id: 'code', type: 'internal:keyboard-key', label: 'Key', default: null }],
+				default: [],
+			}
+			render(<Controlled definition={keyDefinition} initialValue={[{ code: 'PageDown' }]} />)
+			expect(screen.getByRole('combobox')).toHaveValue('Page Down')
+		})
+
 		it('shows no table when value is empty', () => {
 			const { container } = render(<Controlled definition={definition} initialValue={[]} />)
 			expect(container.querySelector('table')).toBeNull()

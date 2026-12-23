@@ -313,6 +313,20 @@ function toOptionField(field: SomeCompanionInputField): OptionField {
 				pattern: field.regex ?? null,
 				supportsVariables: !!field.useVariables,
 			}
+		case 'internal:keyboard-key':
+			// A KeyboardEvent.code, which may be one the editor doesn't list. Unset is '', so no minLength is reported for
+			// the default to break, but a value is still validated as required
+			return {
+				...base,
+				type: 'text',
+				default: field.default ?? '',
+				supportsExpressions,
+				multiline: false,
+				placeholder: null,
+				minLength: null,
+				pattern: null,
+				supportsVariables: false,
+			}
 		case 'expression':
 			// The value is always an expression, so it can't be toggled to be one
 			return { ...base, type: 'expression', default: field.default ?? '', supportsExpressions: false }

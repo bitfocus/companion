@@ -37,6 +37,23 @@ test('restricting the pages of a group', async ({ page }) => {
 	)
 })
 
+test('emulator keyboard settings', async ({ page }) => {
+	await gotoApp(page, '/surfaces')
+	await primary(page).locator('.surface-row', { hasText: 'emulator:studio' }).click()
+	// The settings are one grid of labels and inputs, so the clip runs from the first label to the end of the table
+	const mappings = secondary(page).locator('table', { has: page.getByRole('combobox', { name: 'Key' }) })
+	await expect(mappings.getByRole('combobox', { name: 'Key' })).toHaveCount(2)
+	await shoot(
+		page,
+		await unionClip(page, [
+			secondary(page).locator('label', { hasText: 'Enable keyboard grid' }),
+			mappings,
+			secondary(page).getByRole('button', { name: 'Add row' }),
+		]),
+		'6_interactive-buttons/images/emulator-keyboard'
+	)
+})
+
 test('remote surfaces', async ({ page }) => {
 	await withViewport(page, { width: 1440, height: 560 }, async () => {
 		await openSurfacesTab(page, 'Remote & Discover')

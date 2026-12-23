@@ -21,6 +21,7 @@ import type {
 	CompanionInputFieldNumberExtended,
 	CompanionInputFieldStaticTextExtended,
 	CompanionInputFieldTextInputExtended,
+	InternalInputFieldTable,
 } from './Options.js'
 
 /**
@@ -413,3 +414,4 @@ export type CompanionSurfaceConfigField =
 	| CompanionInputFieldNumberExtended
 	| CompanionInputFieldCheckboxExtended
 	| CompanionInputFieldCustomVariableExtended
+	| InternalInputFieldTable

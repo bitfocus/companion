@@ -265,6 +265,10 @@ export function validateInputValue(
 			return makeResult(sanitisedRows, undefined)
 		}
 
+		case 'internal:keyboard-key':
+			if (typeof value !== 'string' || !value) return makeResult(value, 'A key is required')
+			return makeResult(value, undefined)
+
 		case 'internal:connection_id':
 		case 'internal:connection_collection':
 		case 'internal:custom_variable':

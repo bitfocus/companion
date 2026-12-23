@@ -90,6 +90,7 @@ const ALL_FIELDS: SomeCompanionInputField[] = [
 	{ type: 'internal:vertical-alignment', label: 'Vertical alignment', id: 'valign', default: 'center' },
 	{ type: 'internal:text-styles', label: 'Text styles', id: 'text_styles', default: [] },
 	{ type: 'internal:image-file', label: 'Image', id: 'image', default: null },
+	{ type: 'internal:keyboard-key', label: 'Keyboard key', id: 'keyboard_key', default: null },
 	{
 		type: 'internal:table',
 		label: 'Table',

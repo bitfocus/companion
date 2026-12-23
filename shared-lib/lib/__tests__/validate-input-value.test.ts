@@ -12,6 +12,7 @@ import type {
 	CompanionInputFieldSecretExtended,
 	CompanionInputFieldStaticTextExtended,
 	CompanionInputFieldTextInputExtended,
+	InternalInputFieldKeyboardKey,
 	InternalInputFieldList,
 	InternalInputFieldTable,
 	InternalInputFieldTime,
@@ -246,6 +247,30 @@ describe('validateInputValue', () => {
 				sanitisedValue: 123,
 				validationError: undefined,
 				validationWarnings: [],
+			})
+		})
+	})
+
+	describe('internal:keyboard-key', () => {
+		const definition: InternalInputFieldKeyboardKey = {
+			id: 'test',
+			type: 'internal:keyboard-key',
+			label: 'Test',
+			default: null,
+		}
+
+		it('accepts a key code', () => {
+			expect(validateInputValue(definition, 'PageDown')).toMatchObject({
+				sanitisedValue: 'PageDown',
+				validationError: undefined,
+				validity: true,
+			})
+		})
+
+		it.each([null, undefined, '', 12])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'A key is required',
+				validity: false,
 			})
 		})
 	})

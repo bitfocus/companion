@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
-import { dsanMastercueKeymap, EmulatorKeyTracker, keyboardKeymap, logitecKeymap } from './Keymaps.js'
+import { EmulatorKeyTracker, isEmulatorKey, type EmulatorKeymap } from './Keymaps.js'
 
 type ButtonPressFn = (location: ControlLocation, pressed: boolean) => void
 
@@ -38,16 +38,8 @@ function isTypingTarget(target: EventTarget | null): boolean {
 	return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
-export function useKeyboardListener(emulatorId: string, enableExtendedKeymap: boolean): void {
+export function useKeyboardListener(emulatorId: string, keymap: EmulatorKeymap): void {
 	const pressedMutation = useMutationExt(trpc.surfaces.emulatorPressed.mutationOptions())
-
-	const keymap = useMemo(() => {
-		if (enableExtendedKeymap) {
-			return { ...keyboardKeymap, ...logitecKeymap, ...dsanMastercueKeymap }
-		} else {
-			return keyboardKeymap
-		}
-	}, [enableExtendedKeymap])
 
 	// Outlives keymap changes, so a held key still releases the button it pressed
 	const tracker = useMemo(() => new EmulatorKeyTracker(), [])
@@ -56,6 +48,7 @@ export function useKeyboardListener(emulatorId: string, enableExtendedKeymap: bo
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (!emulatorId || isTypingTarget(e.target)) return
+			if (isEmulatorKey(keymap, e)) e.preventDefault()
 
 			const target = tracker.keyDown(keymap, e)
 			if (target) {

@@ -1,73 +1,87 @@
-export type KeyMap = Record<string | number, [number, number] | undefined>
+import type { EmulatorConfig } from '@companion-app/shared/Model/Common.js'
 
 /** A button of the emulator, as `[column, row]` */
 export type EmulatorKeyTarget = readonly [column: number, row: number]
 
-// Added last row for logitec controllers (PageUp, PageDown, F5, Escape, .)
-export const keyboardKeymap: KeyMap = {
-	Digit1: [0, 0],
-	Digit2: [1, 0],
-	Digit3: [2, 0],
-	Digit4: [3, 0],
-	Digit5: [4, 0],
-	Digit6: [5, 0],
-	Digit7: [6, 0],
-	Digit8: [7, 0],
-	Digit9: [8, 0],
-	Digit0: [9, 0],
-	KeyQ: [0, 1],
-	KeyW: [1, 1],
-	KeyE: [2, 1],
-	KeyR: [3, 1],
-	KeyT: [4, 1],
-	KeyY: [5, 1],
-	KeyU: [6, 1],
-	KeyI: [7, 1],
-	KeyO: [8, 1],
-	KeyP: [9, 1],
-	KeyA: [0, 2],
-	KeyS: [1, 2],
-	KeyD: [2, 2],
-	KeyF: [3, 2],
-	KeyG: [4, 2],
-	KeyH: [5, 2],
-	KeyJ: [6, 2],
-	KeyK: [7, 2],
-	KeyL: [8, 2],
-	Semicolon: [9, 2],
-	KeyZ: [0, 3],
-	KeyX: [1, 3],
-	KeyC: [2, 3],
-	KeyV: [3, 3],
-	KeyB: [4, 3],
-	KeyN: [5, 3],
-	KeyM: [6, 3],
-	Comma: [7, 3],
-	Period: [8, 3],
-	Slash: [9, 3],
+/** The buttons each key presses, by `KeyboardEvent.code` */
+export type EmulatorKeymap = ReadonlyMap<string, EmulatorKeyTarget>
+
+const KEYBOARD_GRID_ROWS = [
+	['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'],
+	['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'],
+	['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon'],
+	['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'],
+]
+
+const CLICKER_KEYS: Record<string, EmulatorKeyTarget> = {
+	// Logitech R400
+	PageUp: [1, 0],
+	PageDown: [2, 0],
+	Period: [3, 0],
+	F5: [1, 1],
+	Escape: [2, 1],
+	// DSan Mastercue
+	ArrowLeft: [1, 0],
+	ArrowRight: [2, 0],
+	KeyB: [3, 0],
 }
 
-export const logitecKeymap: KeyMap = {
-	33: [1, 0], // PageUp
-	34: [2, 0], // PageDown
-	190: [3, 0], // Period - Clashes with above
-	116: [1, 1], // F5?
-	27: [2, 1], // Escape
+function isGridIndex(value: unknown): value is number {
+	return typeof value === 'number' && Number.isInteger(value) && value >= 0
 }
 
-export const dsanMastercueKeymap: KeyMap = {
-	37: [1, 0], // ArrowLeft
-	39: [2, 0], // ArrowRight
-	66: [3, 0], // KeyB - Clashes with above
+/**
+ * The keymap of an emulator. A custom mapping takes priority over the remotes, which take priority over the keyboard
+ * grid. Incomplete custom mappings are skipped, and the first of several for the same key wins
+ */
+export function buildEmulatorKeymap(
+	config: Pick<EmulatorConfig, 'emulator_keyboard_grid_enable' | 'emulator_control_enable' | 'emulator_key_mappings'>
+): EmulatorKeymap {
+	const keymap = new Map<string, EmulatorKeyTarget>()
+
+	if (config.emulator_keyboard_grid_enable) {
+		KEYBOARD_GRID_ROWS.forEach((codes, row) => {
+			codes.forEach((code, column) => keymap.set(code, [column, row]))
+		})
+	}
+
+	if (config.emulator_control_enable) {
+		for (const [code, target] of Object.entries(CLICKER_KEYS)) keymap.set(code, target)
+	}
+
+	// A key mapped twice presses the button nearest the top left. Not the first stored, as the table editor reorders them
+	const custom = new Map<string, EmulatorKeyTarget>()
+	// Edited as a generic table, so don't trust its shape
+	const mappings = Array.isArray(config.emulator_key_mappings) ? config.emulator_key_mappings : []
+	for (const mapping of mappings) {
+		if (!mapping) continue
+		if (typeof mapping.code !== 'string' || !mapping.code) continue
+		if (!isGridIndex(mapping.column) || !isGridIndex(mapping.row)) continue
+
+		const existing = custom.get(mapping.code)
+		if (existing && (existing[1] < mapping.row || (existing[1] === mapping.row && existing[0] <= mapping.column)))
+			continue
+		custom.set(mapping.code, [mapping.column, mapping.row])
+	}
+	for (const [code, target] of custom) keymap.set(code, target)
+
+	return keymap
 }
 
 export interface EmulatorKeyEvent {
 	code: string
-	keyCode: number
 	repeat: boolean
 	ctrlKey: boolean
 	metaKey: boolean
 	altKey: boolean
+}
+
+/**
+ * Whether a key is the emulator's, so its browser action (such as F5 reloading, or Space scrolling) should be cancelled.
+ * Auto-repeats are too, but a shortcut, such as ctrl+1 to change tab, isn't
+ */
+export function isEmulatorKey(keymap: EmulatorKeymap, e: EmulatorKeyEvent): boolean {
+	return !e.ctrlKey && !e.metaKey && !e.altKey && keymap.has(e.code)
 }
 
 /**
@@ -78,12 +92,12 @@ export class EmulatorKeyTracker {
 	readonly #held = new Map<string, EmulatorKeyTarget>()
 
 	/** The button a keydown presses, or null if it presses nothing */
-	keyDown(keymap: KeyMap, e: EmulatorKeyEvent): EmulatorKeyTarget | null {
+	keyDown(keymap: EmulatorKeymap, e: EmulatorKeyEvent): EmulatorKeyTarget | null {
 		// A shortcut, such as ctrl+1 to change tab, isn't meant for the emulator
 		// A fresh keydown of a held key means its keyup was missed (eg released in another window), so press again
 		if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return null
 
-		const target = keymap[e.code] ?? keymap[e.keyCode]
+		const target = keymap.get(e.code)
 		if (!target) return null
 
 		this.#held.set(e.code, target)

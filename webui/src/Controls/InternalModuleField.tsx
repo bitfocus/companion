@@ -10,6 +10,7 @@ import { DateInputField } from '~/Components/DateInputField.js'
 import type { DropdownChoicesOrGroups } from '~/Components/DropdownChoices.js'
 import { DropdownInputField } from '~/Components/DropdownInputField.js'
 import { ImageInputField } from '~/Components/ImageInputField.js'
+import { KeyboardKeyInputField } from '~/Components/KeyboardKeyInputField.js'
 import { MultiDropdownInputField } from '~/Components/MultiDropdownInputField.js'
 import { TextStylesInputField } from '~/Components/TextStylesInputField.js'
 import { TimeInputField } from '~/Components/TimeInputField.js'
@@ -155,6 +156,15 @@ export function InternalModuleField(
 				/>
 			)
 		}
+		case 'internal:keyboard-key':
+			return (
+				<KeyboardKeyInputField
+					id={id}
+					value={optionValueAsStringOrNull(value)}
+					setValue={setValue}
+					disabled={readonly}
+				/>
+			)
 		default:
 			// Use fallback
 			return null

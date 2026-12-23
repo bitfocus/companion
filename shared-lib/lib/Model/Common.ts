@@ -57,10 +57,20 @@ export const zodControlLocationString = z
 export type ControlLocationString = z.output<typeof zodControlLocationString>
 
 export interface EmulatorConfig {
+	emulator_keyboard_grid_enable: boolean
 	emulator_control_enable: boolean
+	emulator_key_mappings: EmulatorKeyMapping[]
 	emulator_prompt_fullscreen: boolean
 	emulator_columns: number
 	emulator_rows: number
+}
+
+/** A row of the emulator's custom key mappings table. A row being edited may be incomplete */
+export interface EmulatorKeyMapping {
+	/** The `KeyboardEvent.code` of the key */
+	code: string | null
+	row: number | null
+	column: number | null
 }
 
 export interface EmulatorImage {
