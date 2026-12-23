@@ -861,6 +861,11 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 * Handle saving an updated config and/or secrets object from the child process
 	 */
 	async #handleSaveConfig(msg: SaveConfigMessage): Promise<void> {
+		// The module forgets the report of a field it changed, as for a change from the user
+		if (msg.config && this.#untrustedCertificates.configChanged(msg.config as InstanceConfig['config'])) {
+			this.#untrustedCertificatesChanged()
+		}
+
 		// Save config and secrets, but do not automatically call this module's updateConfig again
 		this.#deps.setConnectionConfig(this.connectionId, msg.config || null, msg.secrets || null, null)
 	}
