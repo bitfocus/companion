@@ -3,7 +3,11 @@ import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { ActionEntityModel, SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import type { InstanceConfig } from '@companion-app/shared/Model/Instance.js'
-import type { ExpressionableOptionsObject, SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
+import type {
+	ExpressionableOptionsObject,
+	SomeCompanionInputField,
+	UntrustedCertificate,
+} from '@companion-app/shared/Model/Options.js'
 import type { JsonValue } from '@companion-module/host'
 import type { CustomActionRunFrame } from '../../Controls/CustomActionRunFrame.js'
 import type { ControlEntityInstance } from '../../Controls/Entities/EntityInstance.js'
@@ -54,7 +58,7 @@ export interface ConnectionChildHandlerDependencies {
 	readonly trackIpcMessage: (instanceId: string, direction: 'sent' | 'received', bytes: number) => void
 	/** The static config fields of each module version */
 	readonly configFieldsCache: ConnectionConfigFieldsCache
-	/** The content of the connection's config panel session has changed */
+	/** What the connection's config panels show has changed: the content of its session, or its untrusted certificates */
 	readonly configPanelUpdated: (connectionId: string) => void
 }
 
@@ -88,6 +92,8 @@ export interface ConnectionChildHandlerApi extends ChildProcessHandlerBase {
 	 * @throws if the button can't be pressed now, or the module failed to handle the press
 	 */
 	pressConfigPanelButton(fieldId: string): Promise<void>
+	/** The certificates the module reported as not trusted, by the id of their tls-trust field */
+	getUntrustedCertificates(): ReadonlyMap<string, UntrustedCertificate>
 
 	/**
 	 * Send all feedback instances to the child process

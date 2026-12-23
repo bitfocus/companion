@@ -19,6 +19,7 @@ import {
 	optionsObjectToExpressionOptions,
 	type ExpressionableOptionsObject,
 	type SomeCompanionInputField,
+	type UntrustedCertificate,
 } from '@companion-app/shared/Model/Options.js'
 import type { VariableDefinition } from '@companion-app/shared/Model/Variables.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
@@ -312,6 +313,10 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	}
 	getConfigPanelOverlay(): ConfigPanelOverlay | null {
 		return null
+	}
+	/** tls-trust fields are not supported by modules of this api */
+	getUntrustedCertificates(): ReadonlyMap<string, UntrustedCertificate> {
+		return new Map()
 	}
 
 	/**

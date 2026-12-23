@@ -11,6 +11,7 @@ import {
 	type CompanionPresetDefinitions,
 	type CompanionPresetSection,
 	type CompanionRecordedAction,
+	type CompanionUntrustedCertificate,
 	type CompanionVariableValue,
 	type Complete,
 	type HostActionDefinition,
@@ -312,6 +313,11 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 	 */
 	setCustomVariable(controlId: string, customVariableId: string, value: CompanionVariableValue | undefined): void {
 		this.#ipcWrapper.sendWithNoCb('setCustomVariable', { controlId, customVariableId, value })
+	}
+
+	/** The connection could not trust the certificate of a tls-trust field, or null once it trusts it again */
+	reportUntrustedCertificate(fieldId: string, certificate: CompanionUntrustedCertificate | null): void {
+		this.#ipcWrapper.sendWithNoCb('reportUntrustedCertificate', { fieldId, certificate })
 	}
 
 	/** The connection has new content for the open config panels */

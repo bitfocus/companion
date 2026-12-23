@@ -218,6 +218,7 @@ export const OptionsInputControl = observer(function OptionsInputControl({
 		case 'bonjour-device':
 		case 'secret-text':
 		case 'button':
+		case 'tls-trust':
 			// Not supported here
 			break
 		default: {

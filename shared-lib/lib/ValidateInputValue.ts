@@ -14,7 +14,12 @@ import {
 	type ValueValidationResult,
 } from '@companion-module/host/validate'
 import { ParseExpression } from './Expressions.js'
-import { BonjourDeviceServiceValueSchema, isExpressionOrValue, type SomeCompanionInputField } from './Model/Options.js'
+import {
+	BonjourDeviceServiceValueSchema,
+	isExpressionOrValue,
+	TlsTrustValueSchema,
+	type SomeCompanionInputField,
+} from './Model/Options.js'
 import { stringifyVariableValue } from './Model/Variables.js'
 import { assertNever } from './Util.js'
 
@@ -172,6 +177,12 @@ export function validateInputValue(
 			if (!BonjourDeviceServiceValueSchema.safeParse(value).success) {
 				return makeResult(value, 'Value must be a discovered service, or null')
 			}
+			return makeResult(value, undefined)
+
+		case 'tls-trust':
+			// A config saved before the field existed only accepts verified certificates
+			if (value === undefined) return makeResult({ mode: 'verify' }, undefined)
+			if (!TlsTrustValueSchema.safeParse(value).success) return makeResult(value, 'Value is not a valid TLS trust')
 			return makeResult(value, undefined)
 
 		case 'dropdown':

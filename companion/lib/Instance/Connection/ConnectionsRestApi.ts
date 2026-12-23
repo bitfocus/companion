@@ -253,6 +253,13 @@ export const ConfigFieldResponseSchema = z
 				.describe('Whether the button is disabled while the config panel has unsaved changes.'),
 		}),
 		ConfigFieldBaseResponseSchema.extend({
+			type: z
+				.literal('tls-trust')
+				.describe(
+					'Which TLS certificates the connection accepts. The value is { mode: "verify" }, { mode: "any" }, or { mode: "pinned", publicKey, fingerprint } with the SHA-256 of the public key and of the certificate as lowercase hex.'
+				),
+		}),
+		ConfigFieldBaseResponseSchema.extend({
 			type: z.literal('static-text').describe('Read-only text shown alongside other config fields.'),
 			value: z.string().describe('Static text content to display.').meta({ example: 'Network settings' }),
 		}),
@@ -309,14 +316,22 @@ export const ConfigFieldResponseSchema = z
 	.meta({ id: 'ConnectionConfigField' })
 
 /**
- * Remove what a config field shows of the config panel session. The api has no session, so it would always say the
- * field is idle
+ * Remove what a config field shows of the state of the config panel: the api has no session, so a button would always
+ * say it is idle, and untrusted certificates are only for the user to approve in the panel
  */
 function withoutConfigPanelState(field: SomeCompanionInputField): object {
-	if (field.type !== 'button') return field
-
-	const { pressState: _pressState, ...rest } = field
-	return rest
+	switch (field.type) {
+		case 'button': {
+			const { pressState: _pressState, ...rest } = field
+			return rest
+		}
+		case 'tls-trust': {
+			const { untrustedCertificate: _untrustedCertificate, ...rest } = field
+			return rest
+		}
+		default:
+			return field
+	}
 }
 
 export type ConnectionResponse = z.infer<typeof ConnectionResponseSchema>

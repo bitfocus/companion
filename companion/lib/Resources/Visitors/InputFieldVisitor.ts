@@ -43,6 +43,7 @@ export function visitInputFieldReferences(
 			case 'bonjour-device':
 			case 'secret-text':
 			case 'button':
+			case 'tls-trust':
 			case 'internal:connection_collection':
 			case 'internal:custom_variable':
 			case 'internal:date':

@@ -564,11 +564,59 @@ export const CompanionInputFieldButtonExtendedSchema = z.object({
 })
 export type CompanionInputFieldButtonExtended = z.infer<typeof CompanionInputFieldButtonExtendedSchema>
 
+const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/)
+
+/** The value of a `tls-trust` config field: which TLS certificates the connection accepts */
+export const TlsTrustValueSchema = z.discriminatedUnion('mode', [
+	/** Only certificates which pass normal verification */
+	z.object({ mode: z.literal('verify') }),
+	/** Also a certificate with this public key, whatever its hostname, expiry and issuer */
+	z.object({
+		mode: z.literal('pinned'),
+		/** The SHA-256 of the public key of the certificate (SPKI DER), as lowercase hex. This is what is enforced */
+		publicKey: Sha256HexSchema,
+		/** The SHA-256 of the whole certificate (DER), as lowercase hex. Shown, for the user to check */
+		fingerprint: Sha256HexSchema,
+		subject: z.string().optional(),
+		/** The `host:port` the certificate was first trusted at. Shown only: the public key is trusted at any address */
+		approvedFor: z.string().optional(),
+	}),
+	/** Any certificate. This is insecure */
+	z.object({ mode: z.literal('any') }),
+])
+export type TlsTrustValue = z.infer<typeof TlsTrustValueSchema>
+
+/** A certificate the module did not trust, which it reported for the user to approve */
+export const UntrustedCertificateSchema = z.object({
+	host: z.string(),
+	port: z.number(),
+	/** The SHA-256 of the public key of the certificate (SPKI DER), as lowercase hex */
+	publicKey: Sha256HexSchema,
+	/** The SHA-256 of the whole certificate (DER), as lowercase hex */
+	fingerprint: Sha256HexSchema,
+	reason: z.enum(['self-signed', 'expired', 'unknown-issuer', 'wrong-hostname', 'changed', 'other']),
+	/** The error code given by node, eg `DEPTH_ZERO_SELF_SIGNED_CERT` */
+	errorCode: z.string().optional(),
+	subject: z.string().optional(),
+	issuer: z.string().optional(),
+	/** When the certificate expires, as an ISO 8601 string */
+	validTo: z.string().optional(),
+})
+export type UntrustedCertificate = z.infer<typeof UntrustedCertificateSchema>
+
+export const CompanionInputFieldTlsTrustExtendedSchema = z.object({
+	...fieldShape('tls-trust', TlsTrustValueSchema, false),
+	/** The certificate the module last reported as not trusted, for the user to approve, or null when there is none */
+	untrustedCertificate: UntrustedCertificateSchema.nullable(),
+})
+export type CompanionInputFieldTlsTrustExtended = z.infer<typeof CompanionInputFieldTlsTrustExtendedSchema>
+
 /** The input fields only available for connection config */
 export const SomeCompanionConfigInputFieldSchemas = [
 	CompanionInputFieldBonjourDeviceExtendedSchema,
 	CompanionInputFieldSecretExtendedSchema,
 	CompanionInputFieldButtonExtendedSchema,
+	CompanionInputFieldTlsTrustExtendedSchema,
 ] as const
 export type SomeCompanionConfigInputField = z.infer<(typeof SomeCompanionConfigInputFieldSchemas)[number]>
 

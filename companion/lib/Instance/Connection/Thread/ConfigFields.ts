@@ -14,6 +14,7 @@ import {
 	type CompanionInputFieldSecretExtended,
 	type CompanionInputFieldStaticTextExtended,
 	type CompanionInputFieldTextInputExtended,
+	type CompanionInputFieldTlsTrustExtended,
 	type PresetLocalVariableInputField,
 	type SomeCompanionInputField,
 } from '@companion-app/shared/Model/Options.js'
@@ -71,6 +72,15 @@ export function translateConnectionConfigFields(fields: SomeCompanionConfigField
 						// The config panel session says when it can be pressed
 						pressState: 'unavailable',
 					} satisfies Complete<CompanionInputFieldButtonExtended>
+				case 'tls-trust':
+					return {
+						...translateCommonFields(o),
+						type: 'tls-trust',
+						width: o.width,
+						default: { mode: 'verify' },
+						// Companion adds the certificate the module reported
+						untrustedCertificate: null,
+					} satisfies Complete<CompanionInputFieldTlsTrustExtended>
 
 				case 'static-text':
 					return translateStaticTextField(o, o.width)
