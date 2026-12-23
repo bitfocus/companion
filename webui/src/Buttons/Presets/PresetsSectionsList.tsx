@@ -39,7 +39,9 @@ export const PresetsSectionsList = observer(function PresetsCategoryList({
 
 	// The mode newly placed presets actually use - forced to 'copy' when the module can't support references,
 	// regardless of the stored preference (which is left untouched so it applies again on a 2.0+ module).
-	const [storedPlacementMode] = usePresetPlacementMode()
+	// Remembered per module, so linking can suit one module's presets and copying another's
+	const placementScope = connectionInfo?.moduleId ?? selectedConnectionId
+	const [storedPlacementMode] = usePresetPlacementMode(placementScope)
 	const placementMode = supportsReferences ? storedPlacementMode : 'copy'
 
 	const allSections = useComputed(
@@ -153,7 +155,7 @@ export const PresetsSectionsList = observer(function PresetsCategoryList({
 					<>
 						<div className="presets-placement-toolbar">
 							<p>Drag a preset onto the grid.</p>
-							<PresetPlacementModeToggle supportsReferences={supportsReferences} />
+							<PresetPlacementModeToggle scope={placementScope} supportsReferences={supportsReferences} />
 						</div>
 						<div className="collapsible-tree presets-sections-tree">{sections}</div>
 					</>
@@ -163,8 +165,14 @@ export const PresetsSectionsList = observer(function PresetsCategoryList({
 	)
 })
 
-function PresetPlacementModeToggle({ supportsReferences }: { supportsReferences: boolean }): React.JSX.Element {
-	const [mode, setMode] = usePresetPlacementMode()
+function PresetPlacementModeToggle({
+	scope,
+	supportsReferences,
+}: {
+	scope: string
+	supportsReferences: boolean
+}): React.JSX.Element {
+	const [mode, setMode] = usePresetPlacementMode(scope)
 
 	// When the module doesn't support references, presets are always placed as a copy regardless of the
 	// stored preference. The stored value is left untouched so it takes effect again on a 2.0+ module.

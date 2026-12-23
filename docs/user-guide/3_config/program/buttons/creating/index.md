@@ -49,7 +49,8 @@ toggle at the top of the Presets tab:
 
 ![Preset placement toggle](images/preset-placement.png 'Preset placement toggle')
 
-The choice is remembered by your browser, and only affects presets you place from then on.
+The choice is remembered by your browser for each module, so you can link the presets of one module and copy those of
+another. It only affects presets you place from then on.
 
 A linked button works exactly like a normal button: it runs its actions, shows its feedbacks and can have
 steps. What you can't do is change how it is set up, as that is managed by the preset. When you select a linked
