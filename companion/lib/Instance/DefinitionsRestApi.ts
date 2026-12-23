@@ -8,6 +8,7 @@ import type {
 	ClientFeedbackDefinition,
 } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { EntityModelType, FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
+import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import { SomeButtonGraphicsElementSchema } from '@companion-app/shared/Model/StyleLayersModel.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import LogController from '../Log/Controller.js'
@@ -27,6 +28,7 @@ import {
 } from '../Service/RestApi/typedRoute.js'
 import type { InstanceController } from './Controller.js'
 import type { CompositeElementDefinition, EntityDefinitionOfType, InstanceDefinitions } from './Definitions.js'
+import { OptionFieldFromInternalSchema, OptionFieldSchema, type OptionField } from './OptionFieldRestApi.js'
 
 export const DEFINITIONS_API_BASE_PATH = '/definitions/v1'
 const DEFINITIONS_API_TAGS = ['Definitions']
@@ -34,25 +36,6 @@ const DEFINITIONS_API_TAGS = ['Definitions']
 const logger = LogController.createLogger('Instance/DefinitionsRestApi')
 
 const EXAMPLE_CONNECTION_ID = 'KJA1isEECHRDBTFjx-7tf'
-
-/**
- * An input field of an action, a feedback or a style element. These are the same fields the web UI renders, so only
- * the common properties are described here; the rest depend on the `type`.
- */
-export const OptionFieldSchema = z
-	.object({
-		id: z
-			.string()
-			.describe('Option id, used as the key in the options of an action, a feedback or a style element.')
-			.meta({ example: 'input' }),
-		type: z
-			.string()
-			.describe('Field type, such as "textinput", "number", "dropdown" or "checkbox".')
-			.meta({ example: 'dropdown' }),
-		label: z.string().describe('Display label of the field.').meta({ example: 'Input' }),
-	})
-	.catchall(z.unknown())
-	.meta({ id: 'OptionField' })
 
 const connectionIdParamSchema = z
 	.string()
@@ -86,12 +69,17 @@ function buildOrOmit<T>(what: string, build: () => T): T | null {
 	}
 }
 
+/** The input fields of a definition, as the REST API describes them */
+function toOptionFields(fields: SomeCompanionInputField[]): OptionField[] {
+	return fields.map((field) => OptionFieldFromInternalSchema.parse(field))
+}
+
 const ActionDefinitionExample = {
 	connectionId: EXAMPLE_CONNECTION_ID,
 	id: 'program',
 	label: 'Set input on Program',
 	description: null,
-	options: [
+	options: toOptionFields([
 		{
 			id: 'input',
 			type: 'dropdown',
@@ -102,7 +90,7 @@ const ActionDefinitionExample = {
 				{ id: 2, label: 'Camera 2' },
 			],
 		},
-	],
+	]),
 	canLearnOptionValues: false,
 	returnsValue: false,
 }
@@ -139,7 +127,7 @@ function buildActionDefinitionResponse(
 		id,
 		label: definition.label,
 		description: definition.description ?? null,
-		options: definition.options,
+		options: toOptionFields(definition.options),
 		canLearnOptionValues: definition.hasLearn,
 		returnsValue: !!definition.actionHasResult,
 	} satisfies ActionDefinitionResponse)
@@ -150,7 +138,7 @@ const FeedbackDefinitionExample = {
 	id: 'tally_program',
 	label: 'Input is on Program',
 	description: null,
-	options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
+	options: toOptionFields([{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }]),
 	canLearnOptionValues: false,
 	feedbackType: FeedbackEntitySubType.Boolean as const,
 	supportsInvert: true,
@@ -198,7 +186,7 @@ function buildFeedbackDefinitionResponse(
 		id,
 		label: definition.label,
 		description: definition.description ?? null,
-		options: definition.options,
+		options: toOptionFields(definition.options),
 		canLearnOptionValues: definition.hasLearn,
 		feedbackType: definition.feedbackType as FeedbackDefinitionResponse['feedbackType'],
 		supportsInvert: definition.feedbackType === FeedbackEntitySubType.Boolean && definition.showInvert,
@@ -222,7 +210,7 @@ const ElementDefinitionExample = {
 		{
 			id: 'content',
 			label: 'Content',
-			fields: [{ id: 'text', type: 'textinput', label: 'Button text string', default: '' }],
+			fields: toOptionFields([{ id: 'text', type: 'textinput', label: 'Button text string', default: '' }]),
 		},
 	],
 }
@@ -255,6 +243,10 @@ export const ElementDefinitionResponseSchema = z
 
 export type ElementDefinitionResponse = z.infer<typeof ElementDefinitionResponseSchema>
 
+function toResponseSection(section: ElementSchemaSection): ElementDefinitionResponse['sections'][number] {
+	return { id: section.id, label: section.label, fields: toOptionFields(section.fields) }
+}
+
 type BuiltinElementType = Exclude<keyof typeof elementSchemas, 'composite'>
 
 /** The element types that are the same on every button. A composite element is defined by its connection */
@@ -276,7 +268,7 @@ function buildBuiltinElementDefinitionResponse(type: BuiltinElementType): Elemen
 		elementId: type,
 		name,
 		description: null,
-		sections: elementSchemas[type],
+		sections: elementSchemas[type].map(toResponseSection),
 	} satisfies ElementDefinitionResponse)
 }
 
@@ -300,7 +292,7 @@ function buildCompositeElementDefinitionResponse(
 		elementId: definition.id,
 		name: definition.name,
 		description: definition.description ?? null,
-		sections,
+		sections: sections.map(toResponseSection),
 	} satisfies ElementDefinitionResponse)
 }
 

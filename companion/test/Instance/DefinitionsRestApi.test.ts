@@ -20,6 +20,23 @@ import {
 } from '../Service/RestApi/RestApiTestHelpers.js'
 
 const { store: tokenStore, mint } = createTestTokenStore()
+
+/** The number field the test definitions have, as the REST API describes it */
+const INPUT_FIELD = {
+	id: 'input',
+	type: 'number',
+	label: 'Input',
+	description: null,
+	tooltip: null,
+	default: 1,
+	supportsExpressions: true,
+	min: 1,
+	max: 8,
+	step: null,
+	integer: false,
+	clampToRange: false,
+	allowAuto: false,
+}
 const readToken = mint(['read'])
 
 const ACTIONS_PATH = `${REST_API_BASE_PATH}${DEFINITIONS_API_BASE_PATH}/actions`
@@ -144,7 +161,7 @@ describe('REST API action definitions', () => {
 				id: 'program',
 				label: 'Set program',
 				description: null,
-				options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
+				options: [INPUT_FIELD],
 				canLearnOptionValues: false,
 				returnsValue: false,
 			},
@@ -153,7 +170,7 @@ describe('REST API action definitions', () => {
 				id: 'button_text',
 				label: 'Set button text',
 				description: null,
-				options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
+				options: [INPUT_FIELD],
 				canLearnOptionValues: true,
 				returnsValue: true,
 			},
@@ -222,7 +239,7 @@ describe('REST API feedback definitions', () => {
 				id: 'level',
 				label: 'Level',
 				description: null,
-				options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
+				options: [INPUT_FIELD],
 				canLearnOptionValues: false,
 				feedbackType: 'value',
 				supportsInvert: false,
@@ -233,7 +250,7 @@ describe('REST API feedback definitions', () => {
 				id: 'tally',
 				label: 'Tally',
 				description: null,
-				options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
+				options: [INPUT_FIELD],
 				canLearnOptionValues: false,
 				feedbackType: 'boolean',
 				supportsInvert: true,
@@ -244,7 +261,7 @@ describe('REST API feedback definitions', () => {
 				id: 'variable_value',
 				label: 'Variable value',
 				description: null,
-				options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
+				options: [INPUT_FIELD],
 				canLearnOptionValues: false,
 				feedbackType: 'boolean',
 				supportsInvert: false,
@@ -300,7 +317,28 @@ describe('REST API element definitions', () => {
 			name: 'Text',
 			description: null,
 		})
-		expect(text.sections).toEqual(JSON.parse(JSON.stringify(elementSchemas.text)))
+		// Every field of every built-in type is described, in the sections of the web UI
+		for (const definition of builtin) {
+			const sections = elementSchemas[definition.type as keyof typeof elementSchemas]
+			expect(
+				definition.sections.map((s: any) => [s.id, s.label, s.fields.map((f: any) => f.id)]),
+				definition.type
+			).toEqual(sections.map((s) => [s.id, s.label, s.fields.map((f) => f.id)]))
+		}
+		expect(text.sections.find((s: any) => s.id === 'content').fields[0]).toEqual({
+			id: 'text',
+			type: 'text',
+			label: 'Button text string',
+			description: null,
+			tooltip: null,
+			default: '',
+			supportsExpressions: true,
+			multiline: false,
+			placeholder: null,
+			minLength: null,
+			pattern: null,
+			supportsVariables: true,
+		})
 		expect(builtin.find((d: any) => d.type === 'canvas').name).toBe('Canvas')
 	})
 
@@ -315,14 +353,15 @@ describe('REST API element definitions', () => {
 			'conn2/meter',
 		])
 		expect(composites[0]).toMatchObject({ name: 'Clock', description: 'Time of day' })
-		expect(composites[2].sections).toEqual([
-			...JSON.parse(JSON.stringify(elementSchemas.composite)),
-			{
-				id: 'properties',
-				label: 'Properties',
-				fields: [{ id: 'opt:level', type: 'number', label: 'Level', default: 0, min: 0, max: 100 }],
-			},
+		expect(composites[2].sections.map((s: any) => s.id)).toEqual([
+			...elementSchemas.composite.map((s) => s.id),
+			'properties',
 		])
+		expect(composites[2].sections.at(-1)).toEqual({
+			id: 'properties',
+			label: 'Properties',
+			fields: [{ ...INPUT_FIELD, id: 'opt:level', label: 'Level', default: 0, min: 0, max: 100 }],
+		})
 		expect(res.body.meta.total).toBe(res.body.data.length)
 	})
 
