@@ -65,7 +65,7 @@ describe('UntrustedCertificateReports', () => {
 	})
 
 	it('keeps a report when its value is resent with the properties in another order', () => {
-		const pinned = { mode: 'pinned', publicKey: 'a'.repeat(64), fingerprint: 'b'.repeat(64) }
+		const pinned = { mode: 'pinned', publicKey: 'd'.repeat(64), fingerprint: 'e'.repeat(64) }
 		const reports = new UntrustedCertificateReports()
 		reports.configChanged({ tlsTrust: pinned })
 		reports.report(fields, { fieldId: 'tlsTrust', certificate })
@@ -85,6 +85,39 @@ describe('UntrustedCertificateReports', () => {
 
 		expect(reports.configChanged({ tlsTrust: { mode: 'verify', valueOf: 'x', toString: 'y' } })).toBe(false)
 		expect(reports.configChanged({ tlsTrust: { mode: 'any', valueOf: 'x' } })).toBe(true)
+	})
+
+	it('ignores a repeat of the report it has', () => {
+		const reports = new UntrustedCertificateReports()
+
+		reports.report(fields, { fieldId: 'tlsTrust', certificate })
+		expect(reports.report(fields, { fieldId: 'tlsTrust', certificate: { ...certificate } })).toEqual({
+			type: 'unchanged',
+		})
+		expect(reports.report(fields, { fieldId: 'tlsTrust', certificate: { ...certificate, reason: 'expired' } })).toEqual(
+			{
+				type: 'reported',
+				certificate: { ...certificate, reason: 'expired' },
+			}
+		)
+	})
+
+	it.each([
+		['pinned to its key', { mode: 'pinned', publicKey: certificate.publicKey, fingerprint: 'c'.repeat(64) }],
+		['any', { mode: 'any' }],
+	])('ignores a report of a certificate the value already trusts, %s', (_name, tlsTrust) => {
+		const reports = new UntrustedCertificateReports()
+		reports.configChanged({ tlsTrust })
+
+		expect(reports.report(fields, { fieldId: 'tlsTrust', certificate })).toEqual({ type: 'unchanged' })
+		expect(reports.certificates.size).toBe(0)
+	})
+
+	it('keeps a report of another key than the pinned one', () => {
+		const reports = new UntrustedCertificateReports()
+		reports.configChanged({ tlsTrust: { mode: 'pinned', publicKey: 'd'.repeat(64), fingerprint: 'c'.repeat(64) } })
+
+		expect(reports.report(fields, { fieldId: 'tlsTrust', certificate })).toEqual({ type: 'reported', certificate })
 	})
 
 	it('forgets every report when cleared', () => {

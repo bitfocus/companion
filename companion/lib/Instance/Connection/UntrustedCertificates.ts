@@ -6,6 +6,7 @@ import {
 	type SomeCompanionInputField,
 	type UntrustedCertificate,
 } from '@companion-app/shared/Model/Options.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import type { ReportUntrustedCertificateMessage } from './IpcTypesNew.js'
 
 export type UntrustedCertificateReportResult =
@@ -23,6 +24,23 @@ function isSameTrustValue(a: unknown, b: unknown): boolean {
 	const parsedB = TlsTrustValueSchema.safeParse(b)
 	if (parsedA.success && parsedB.success) return isEqual(parsedA.data, parsedB.data)
 	return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** Whether a value of a tls-trust field accepts a certificate whatever its verification */
+function isTrustedBy(value: unknown, certificate: UntrustedCertificate): boolean {
+	const trust = TlsTrustValueSchema.safeParse(value)
+	if (!trust.success) return false
+	switch (trust.data.mode) {
+		case 'verify':
+			return false
+		case 'pinned':
+			return trust.data.publicKey === certificate.publicKey
+		case 'any':
+			return true
+		default:
+			assertNever(trust.data)
+			return false
+	}
 }
 
 /**
@@ -57,6 +75,11 @@ export class UntrustedCertificateReports {
 
 		const parsed = UntrustedCertificateSchema.safeParse(msg.certificate)
 		if (!parsed.success) return { type: 'rejected', reason: `the certificate for "${msg.fieldId}" is malformed` }
+
+		// A connection made before the module had the new value can report a certificate the value already trusts
+		if (isTrustedBy(this.#lastConfig[msg.fieldId], parsed.data)) return { type: 'unchanged' }
+		// The host drops repeats too, but a log line and a reload of the open panels for each retry is too much
+		if (isEqual(this.#certificates.get(msg.fieldId), parsed.data)) return { type: 'unchanged' }
 
 		this.#certificates.set(msg.fieldId, parsed.data)
 		return { type: 'reported', certificate: parsed.data }

@@ -90,6 +90,13 @@ describe('InstanceTlsTrustField', () => {
 		expect(screen.getByText(/SHA-256 52:03:FA:00/)).toBeInTheDocument()
 	})
 
+	it('shows the issuer alone, and leaves out an expiry which is not a date', () => {
+		renderField(undefined, { ...certificate, subject: undefined, issuer: 'Device CA', validTo: 'never' })
+
+		expect(screen.getByText('Issuer: Device CA')).toBeInTheDocument()
+		expect(screen.queryByText(/Expires/)).not.toBeInTheDocument()
+	})
+
 	it('warns that any certificate is insecure', () => {
 		renderField({ mode: 'any' }, null)
 

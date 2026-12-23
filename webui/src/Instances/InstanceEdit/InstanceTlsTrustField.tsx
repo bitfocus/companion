@@ -110,6 +110,9 @@ function UntrustedCertificateNote({
 }): React.JSX.Element {
 	const doTrust = useCallback(() => trust(trustUntrustedCertificate(certificate)), [trust, certificate])
 
+	const expires = certificate.validTo ? new Date(certificate.validTo) : null
+	const validTo = expires && !isNaN(expires.getTime()) ? expires : null
+
 	return (
 		<Note
 			tone="danger"
@@ -121,16 +124,16 @@ function UntrustedCertificateNote({
 			}
 		>
 			The certificate of {certificate.host}:{certificate.port} is not trusted:{' '}
-			{describeUntrustedCertificateReason(certificate)}. Check the fingerprint matches the device before trusting it,
-			for example in its web interface
+			{describeUntrustedCertificateReason(certificate)}. Check the fingerprint matches what the device itself shows,
+			such as on its front panel or in its settings, before trusting it
 			<NoteDetail>SHA-256 {formatCertificateFingerprint(certificate.fingerprint)}</NoteDetail>
-			{(certificate.subject || certificate.validTo) && (
+			{(certificate.subject || certificate.issuer || validTo) && (
 				<div className="tls-trust-field-certificate-details">
 					{certificate.subject && <span>Subject: {certificate.subject}</span>}
 					{certificate.issuer && certificate.issuer !== certificate.subject && (
 						<span>Issuer: {certificate.issuer}</span>
 					)}
-					{certificate.validTo && <span>Expires: {new Date(certificate.validTo).toLocaleDateString()}</span>}
+					{validTo && <span>Expires: {validTo.toLocaleDateString()}</span>}
 				</div>
 			)}
 		</Note>

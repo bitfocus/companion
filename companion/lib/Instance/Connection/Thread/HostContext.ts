@@ -315,11 +315,12 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 		this.#ipcWrapper.sendWithNoCb('setCustomVariable', { controlId, customVariableId, value })
 	}
 
-	/** The connection has new content for the open config panels */
+	/** The connection could not trust the certificate of a tls-trust field, or null once it trusts it again */
 	reportUntrustedCertificate(fieldId: string, certificate: CompanionUntrustedCertificate | null): void {
 		this.#ipcWrapper.sendWithNoCb('reportUntrustedCertificate', { fieldId, certificate })
 	}
 
+	/** The connection has new content for the open config panels */
 	updateConfigPanel(update: HostConfigPanelUpdate): void {
 		this.#ipcWrapper.sendWithNoCb('updateConfigPanel', {
 			sessionId: update.sessionId,

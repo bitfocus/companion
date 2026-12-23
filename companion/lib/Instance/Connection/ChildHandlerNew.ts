@@ -670,8 +670,9 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	cleanup(): void {
 		this.#rejectPendingIpc()
 
-		// The module reports them again once it is running
+		// The module reports them again once it is running. The next process's reports are held until its init returns
 		if (this.#untrustedCertificates.clear()) this.#untrustedCertificatesChanged()
+		this.#pendingCertificateReports = new Map()
 
 		this.#deps.actionRecorder.connectionAvailabilityChange(this.connectionId, false)
 		this.#deps.sharedUdpManager.leaveAllFromOwner(this.connectionId)
