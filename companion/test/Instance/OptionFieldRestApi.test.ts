@@ -354,11 +354,15 @@ describe('REST API option fields', () => {
 
 	test('rejects the fields which are only for connection config', () => {
 		expect(() => convert({ ...BASE, type: 'secret-text' })).toThrow()
-		expect(() => convert({ ...BASE, type: 'bonjour-device' })).toThrow()
+		expect(() => convert({ ...BASE, type: 'bonjour-device', valueFormat: 'address' })).toThrow()
+	})
+
+	test('gives a number without limits null limits', () => {
+		expect(convert({ ...BASE, type: 'number', default: 1 })).toMatchObject({ min: null, max: null })
 	})
 
 	test('rejects a field whose converted form does not fit the schema', () => {
-		expect(() => convert({ ...BASE, type: 'number', default: 1 } as any)).toThrow()
+		expect(() => convert({ ...BASE, type: 'number', default: 1, min: '0' } as any)).toThrow()
 	})
 
 	test('the public schema accepts what the conversion produces, so a response can be checked again', () => {

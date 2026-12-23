@@ -77,8 +77,8 @@ const ExpressionFieldSchema = z
 const NumberFieldSchema = z
 	.object({
 		...valueShape('number', z.number().nullable()),
-		min: z.number().describe('The lowest value.'),
-		max: z.number().describe('The highest value.'),
+		min: z.number().nullable().describe('The lowest value, or null for no lower limit.'),
+		max: z.number().nullable().describe('The highest value, or null for no upper limit.'),
 		step: z.number().nullable().describe('The amount the value goes up or down by when stepped.'),
 		integer: z.boolean().describe('Whether the value must be a whole number.'),
 		clampToRange: z
@@ -291,7 +291,7 @@ export const OptionFieldSchema: z.ZodType<OptionField> = z
 	})
 
 /** Fields which describe a value, and which only the web UI uses, such as how it lays them out, are left out */
-function toOptionField(field: SomeCompanionInputField): z.input<typeof OptionFieldSchema> {
+function toOptionField(field: SomeCompanionInputField): OptionField {
 	const base = {
 		id: field.id,
 		label: field.label,
@@ -322,8 +322,8 @@ function toOptionField(field: SomeCompanionInputField): z.input<typeof OptionFie
 				type: 'number',
 				default: field.default,
 				supportsExpressions,
-				min: field.min,
-				max: field.max,
+				min: field.min ?? null,
+				max: field.max ?? null,
 				step: field.step ?? null,
 				integer: !!field.asInteger,
 				clampToRange: !!field.clampValues,
