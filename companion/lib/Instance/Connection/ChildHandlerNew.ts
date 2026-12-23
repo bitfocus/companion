@@ -62,11 +62,10 @@ import type {
 } from './IpcTypesNew.js'
 
 /**
- * A press of a config panel button runs for as long as the module takes, such as a scan of the network, so it shows as
- * running until the module replies. It ends sooner only when the session or the process does, so this is just the
- * longest a timer allows
+ * How long a press of a config panel button may run, such as a scan of the network. It also ends when the session or
+ * the process does
  */
-const CONFIG_PANEL_BUTTON_PRESS_TIMEOUT = 2 ** 31 - 1
+const CONFIG_PANEL_BUTTON_PRESS_TIMEOUT = 5 * 60 * 1000
 
 export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, ConnectionChildHandlerApi {
 	logger: Logger
