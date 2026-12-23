@@ -8,6 +8,7 @@ import {
 	type InstanceConfig,
 } from '@companion-app/shared/Model/Instance.js'
 import type { InstanceStatusEntry } from '@companion-app/shared/Model/InstanceStatus.js'
+import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import type { Logger } from '../../Log/Controller.js'
 import { RestApiError } from '../../Service/RestApi/errors.js'
 import {
@@ -306,6 +307,17 @@ export const ConfigFieldResponseSchema = z
 		}),
 	])
 	.meta({ id: 'ConnectionConfigField' })
+
+/**
+ * Remove what a config field shows of the config panel session. The api has no session, so it would always say the
+ * field is idle
+ */
+function withoutConfigPanelState(field: SomeCompanionInputField): object {
+	if (field.type !== 'button') return field
+
+	const { pressState: _pressState, ...rest } = field
+	return rest
+}
 
 export type ConnectionResponse = z.infer<typeof ConnectionResponseSchema>
 export type ConnectionCreateBody = z.infer<typeof ConnectionCreateBodySchema>
@@ -765,7 +777,9 @@ const connectionEndpointSpecs: RestEndpointSpec<ConnectionsRestContext>[] = [
 
 				try {
 					const fields = await connectionOperations.getConnectionConfigFields(connectionId)
-					const response = connectionConfigFieldsResponseSchema.parse(successResponse(fields))
+					const response = connectionConfigFieldsResponseSchema.parse(
+						successResponse(fields.map(withoutConfigPanelState))
+					)
 
 					return { body: response }
 				} catch (e) {

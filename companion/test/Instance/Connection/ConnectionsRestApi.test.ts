@@ -1639,7 +1639,7 @@ describe('REST API v1 — Connections', () => {
 			expect(res.body.data).toMatchObject([{ id: 'device', type: 'dropdown', choices: [], dynamicChoices: 'waiting' }])
 		})
 
-		test('reports a button of a current module, which can not be pressed outside of a config panel', async () => {
+		test('reports a button of a current module, without the state of the config panel session', async () => {
 			const { app, instanceController, validToken } = createService()
 
 			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
@@ -1666,16 +1666,10 @@ describe('REST API v1 — Connections', () => {
 
 			expect(res.status).toBe(200)
 			expect(res.body.data).toMatchObject([
-				{
-					id: 'refresh',
-					type: 'button',
-					label: 'Refresh',
-					tooltip: 'Read from the device',
-					disabledWhileDirty: true,
-					pressState: 'unavailable',
-				},
-				{ id: 'rescan', type: 'button', label: 'Rescan', disabledWhileDirty: false, pressState: 'unavailable' },
+				{ id: 'refresh', type: 'button', label: 'Refresh', tooltip: 'Read from the device', disabledWhileDirty: true },
+				{ id: 'rescan', type: 'button', label: 'Rescan', disabledWhileDirty: false },
 			])
+			for (const field of res.body.data) expect(field).not.toHaveProperty('pressState')
 		})
 
 		test('returns a null number default', async () => {
