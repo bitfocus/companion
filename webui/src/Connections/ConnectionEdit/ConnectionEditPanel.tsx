@@ -197,6 +197,13 @@ function useInstanceEditPanelService(
 	const setConfigMutation = useMutationExt(trpc.instances.connections.setConfig.mutationOptions())
 	const setModuleAndVersionMutation = useMutationExt(trpc.instances.connections.setModuleAndVersion.mutationOptions())
 	const deleteMutation = useMutationExt(trpc.instances.connections.delete.mutationOptions())
+	const pressConfigButtonMutation = useMutationExt(trpc.instances.connections.pressConfigButton.mutationOptions())
+
+	const pressConfigButton = useCallback(
+		async (fieldId: string): Promise<string | null> =>
+			pressConfigButtonMutation.mutateAsync({ connectionId: instanceId, fieldId }),
+		[pressConfigButtonMutation, instanceId]
+	)
 
 	const setModuleAndVersion = useCallback(
 		async (
@@ -284,8 +291,10 @@ function useInstanceEditPanelService(
 
 			setModuleAndVersion,
 
+			pressConfigButton,
+
 			closePanel,
 		}),
-		[instanceId, deleteInstance, saveConfig, setModuleAndVersion, closePanel]
+		[instanceId, deleteInstance, saveConfig, setModuleAndVersion, pressConfigButton, closePanel]
 	)
 }

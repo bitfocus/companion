@@ -36,6 +36,12 @@ export interface InstanceEditPanelService<TConfig extends ClientInstanceConfigBa
 		updatePolicy: InstanceVersionUpdatePolicy
 	) => Promise<string | null>
 
+	/**
+	 * Press a button of the config, which the module handles. Returns an error message to display, or null on
+	 * success. Null when this kind of instance has no config buttons
+	 */
+	pressConfigButton: ((fieldId: string) => Promise<string | null>) | null
+
 	deleteInstance: (currentLabel: string) => void
 
 	closePanel: () => void

@@ -645,6 +645,7 @@ function parseCompositeElementChildOptions(
 			case 'static-text':
 			case 'custom-variable':
 			case 'bonjour-device':
+			case 'button':
 				// Not supported
 				continue
 			default:

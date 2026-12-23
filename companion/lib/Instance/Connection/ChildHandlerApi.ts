@@ -83,6 +83,11 @@ export interface ConnectionChildHandlerApi extends ChildProcessHandlerBase {
 	stopConfigPanelSession(): void
 	/** The content of the running config panel session, or null when there is none */
 	getConfigPanelOverlay(): ConfigPanelOverlay | null
+	/**
+	 * Press a button of the config panel. Resolves once the module has handled the press
+	 * @throws if the button can't be pressed now, or the module failed to handle the press
+	 */
+	pressConfigPanelButton(fieldId: string): Promise<void>
 
 	/**
 	 * Send all feedback instances to the child process

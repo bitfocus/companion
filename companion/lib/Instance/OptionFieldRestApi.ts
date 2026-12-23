@@ -497,6 +497,7 @@ function toOptionField(field: SomeCompanionInputField): OptionField {
 			}
 		case 'secret-text':
 		case 'bonjour-device':
+		case 'button':
 			throw new Error(`A ${field.type} field is only for connection config`)
 		default:
 			assertNever(field)

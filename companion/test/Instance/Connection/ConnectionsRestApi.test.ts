@@ -1314,6 +1314,35 @@ describe('REST API v1 — Connections', () => {
 			expect(res.body.error.details['config.password']).toContain('secret')
 		})
 
+		test('rejects a value for a button, which has none', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValueOnce(createConnectionConfigs())
+
+			const mockInstance = {
+				requestConfigFields: async () => [
+					{ id: 'host', type: 'textinput' as const, label: 'Host', default: '' },
+					{
+						id: 'rescan',
+						type: 'button' as const,
+						label: 'Rescan',
+						disabledWhileDirty: false,
+						pressState: 'unavailable' as const,
+					},
+				],
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.patch('/api/v2/connections/v1/conn-1')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send({ config: { host: 'localhost', rescan: true } })
+
+			expect(res.status).toBe(400)
+			expect(res.body.error.details['config.rescan']).toContain('button')
+			expect(instanceController.setConnectionLabelAndConfig).not.toHaveBeenCalled()
+		})
+
 		test('rejects secrets field that should be in config', async () => {
 			const { app, instanceController, validToken } = createService()
 
@@ -1637,6 +1666,39 @@ describe('REST API v1 — Connections', () => {
 
 			expect(res.status).toBe(200)
 			expect(res.body.data).toMatchObject([{ id: 'device', type: 'dropdown', choices: [], dynamicChoices: 'waiting' }])
+		})
+
+		test('reports a button of a current module, without the state of the config panel session', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const mockInstance = {
+				requestConfigFields: async () =>
+					translateConnectionConfigFields([
+						{
+							id: 'refresh',
+							type: 'button',
+							label: 'Refresh',
+							tooltip: 'Read from the device',
+							disabledWhileDirty: true,
+						},
+						{ id: 'rescan', type: 'button', label: 'Rescan' },
+					]),
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject([
+				{ id: 'refresh', type: 'button', label: 'Refresh', tooltip: 'Read from the device', disabledWhileDirty: true },
+				{ id: 'rescan', type: 'button', label: 'Rescan', disabledWhileDirty: false },
+			])
+			for (const field of res.body.data) expect(field).not.toHaveProperty('pressState')
 		})
 
 		test('returns a null number default', async () => {

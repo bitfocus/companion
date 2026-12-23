@@ -4,6 +4,7 @@ import {
 	CompanionFieldVariablesSupport,
 	type CompanionInputFieldBaseExtended,
 	type CompanionInputFieldBonjourDeviceExtended,
+	type CompanionInputFieldButtonExtended,
 	type CompanionInputFieldCheckboxExtended,
 	type CompanionInputFieldColorExtended,
 	type CompanionInputFieldCustomVariableExtended,
@@ -60,6 +61,16 @@ export function translateConnectionConfigFields(fields: SomeCompanionConfigField
 						minLength: o.minLength,
 						regex: o.regex,
 					} satisfies Complete<CompanionInputFieldSecretExtended>
+				case 'button':
+					return {
+						...translateCommonFields(o),
+						type: 'button',
+						width: o.width,
+						default: undefined,
+						disabledWhileDirty: o.disabledWhileDirty ?? false,
+						// The config panel session says when it can be pressed
+						pressState: 'unavailable',
+					} satisfies Complete<CompanionInputFieldButtonExtended>
 
 				case 'static-text':
 					return translateStaticTextField(o, o.width)

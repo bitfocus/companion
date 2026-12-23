@@ -8,25 +8,32 @@ export interface ConfigPanelOverlay {
 	readonly choices: ReadonlyMap<string, DropdownChoice[]>
 	/** The text of static-text fields, by field id */
 	readonly text: ReadonlyMap<string, string>
+	/** The ids of the buttons which have a handler */
+	readonly buttons: ReadonlySet<string>
+	/** The ids of the buttons with a press running */
+	readonly runningButtons: ReadonlySet<string>
 }
 
 export interface SanitisedConfigPanelUpdate {
 	choices: Map<string, DropdownChoice[]>
 	text: Map<string, string>
+	/** The ids of the buttons which have a handler, or null when they have not changed */
+	buttons: Set<string> | null
 	/** The ids of the fields the update could not be applied to */
 	rejectedIds: string[]
 }
 
 /**
  * Check an update from the module against its config fields, as the module process is not trusted: choices are only
- * kept for dropdowns with dynamicChoices, and text for static-text fields. Malformed choices are dropped.
+ * kept for dropdowns with dynamicChoices, text for static-text fields, and handlers for buttons. Malformed choices are
+ * dropped.
  */
 export function sanitiseConfigPanelUpdate(
 	fields: SomeCompanionInputField[],
 	update: UpdateConfigPanelMessage
 ): SanitisedConfigPanelUpdate {
 	const fieldsById = new Map(fields.map((field) => [field.id, field]))
-	const result: SanitisedConfigPanelUpdate = { choices: new Map(), text: new Map(), rejectedIds: [] }
+	const result: SanitisedConfigPanelUpdate = { choices: new Map(), text: new Map(), buttons: null, rejectedIds: [] }
 
 	for (const [fieldId, choices] of Object.entries(update.choices ?? {})) {
 		const field = fieldsById.get(fieldId)
@@ -58,6 +65,18 @@ export function sanitiseConfigPanelUpdate(
 		result.text.set(fieldId, text)
 	}
 
+	if (Array.isArray(update.buttons)) {
+		result.buttons = new Set()
+		for (const fieldId of update.buttons) {
+			if (typeof fieldId !== 'string' || fieldsById.get(fieldId)?.type !== 'button') {
+				result.rejectedIds.push(String(fieldId))
+				continue
+			}
+
+			result.buttons.add(fieldId)
+		}
+	}
+
 	return result
 }
 
@@ -68,7 +87,15 @@ export function sanitiseConfigPanelUpdate(
 export class ConfigPanelSessionState {
 	readonly #fields: SomeCompanionInputField[]
 
-	#session: { id: number; choices: Map<string, DropdownChoice[]>; text: Map<string, string> } | null = null
+	#session: {
+		id: number
+		choices: Map<string, DropdownChoice[]>
+		text: Map<string, string>
+		buttons: Set<string>
+		runningButtons: Set<string>
+		/** Aborted when the session ends, to end the presses waiting on it */
+		ended: AbortController
+	} | null = null
 	#nextSessionId = 1
 
 	constructor(fields: SomeCompanionInputField[]) {
@@ -85,15 +112,27 @@ export class ConfigPanelSessionState {
 		if (this.#session) return null
 
 		const id = this.#nextSessionId++
-		this.#session = { id, choices: new Map(), text: new Map() }
+		this.#session = {
+			id,
+			choices: new Map(),
+			text: new Map(),
+			buttons: new Set(),
+			runningButtons: new Set(),
+			ended: new AbortController(),
+		}
 		return id
 	}
 
 	/** Stop the running session, returning its id, or null when there is none */
 	stop(): number | null {
 		const id = this.#session?.id ?? null
-		this.#session = null
+		this.#end()
 		return id
+	}
+
+	#end(): void {
+		this.#session?.ended.abort(new Error('The config panel session has ended'))
+		this.#session = null
 	}
 
 	/**
@@ -102,7 +141,7 @@ export class ConfigPanelSessionState {
 	 */
 	abandon(sessionId: number): boolean {
 		if (this.#session?.id !== sessionId) return false
-		this.#session = null
+		this.#end()
 		return true
 	}
 
@@ -117,17 +156,42 @@ export class ConfigPanelSessionState {
 		const sanitised = sanitiseConfigPanelUpdate(this.#fields, update)
 		for (const [fieldId, choices] of sanitised.choices) session.choices.set(fieldId, choices)
 		for (const [fieldId, text] of sanitised.text) session.text.set(fieldId, text)
+		if (sanitised.buttons) session.buttons = sanitised.buttons
 
 		return {
-			changed: sanitised.choices.size > 0 || sanitised.text.size > 0,
+			changed: sanitised.choices.size > 0 || sanitised.text.size > 0 || !!sanitised.buttons,
 			rejectedIds: sanitised.rejectedIds,
 		}
+	}
+
+	/**
+	 * Begin a press of a button, when it has a handler and is not already running
+	 * @returns the id of the session to send the press to, and a signal which aborts when that session ends, or null
+	 * when the button can't be pressed
+	 */
+	beginPress(fieldId: string): { sessionId: number; sessionEnded: AbortSignal } | null {
+		const session = this.#session
+		if (!session?.buttons.has(fieldId) || session.runningButtons.has(fieldId)) return null
+
+		session.runningButtons.add(fieldId)
+		return { sessionId: session.id, sessionEnded: session.ended.signal }
+	}
+
+	/**
+	 * End a press of a button
+	 * @returns whether it was still running, in a session which is still running
+	 */
+	endPress(sessionId: number, fieldId: string): boolean {
+		const session = this.#session
+		if (session?.id !== sessionId) return false
+
+		return session.runningButtons.delete(fieldId)
 	}
 }
 
 /**
  * Show the content of a config panel session in the config fields: the choices of dynamic dropdowns, which are
- * 'ready' once the session has provided them, and the text of static-text fields
+ * 'ready' once the session has provided them, the text of static-text fields, and which buttons can be pressed
  */
 export function applyConfigPanelOverlay(
 	fields: SomeCompanionInputField[],
@@ -145,6 +209,10 @@ export function applyConfigPanelOverlay(
 			case 'static-text': {
 				const text = overlay.text.get(field.id)
 				return text !== undefined ? { ...field, value: text } : field
+			}
+			case 'button': {
+				if (overlay.runningButtons.has(field.id)) return { ...field, pressState: 'running' }
+				return overlay.buttons.has(field.id) ? { ...field, pressState: 'ready' } : field
 			}
 			default:
 				return field

@@ -217,6 +217,7 @@ export const OptionsInputControl = observer(function OptionsInputControl({
 		}
 		case 'bonjour-device':
 		case 'secret-text':
+		case 'button':
 			// Not supported here
 			break
 		default: {

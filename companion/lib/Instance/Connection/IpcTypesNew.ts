@@ -123,6 +123,8 @@ export interface HostToModuleEventsNew {
 	startConfigPanel: (msg: ConfigPanelSessionMessage) => void
 	/** The last config panel of the connection has closed */
 	stopConfigPanel: (msg: ConfigPanelSessionMessage) => void
+	/** A button of the config panel has been pressed. Replies once the module has handled it, or errors if that failed */
+	pressConfigPanelButton: (msg: PressConfigPanelButtonMessage) => void
 
 	sharedUdpSocketMessage: (msg: SharedUdpSocketMessage) => never
 	sharedUdpSocketError: (msg: SharedUdpSocketError) => never
@@ -168,6 +170,12 @@ export interface UpdateConfigPanelMessage {
 	choices: Record<string, DropdownChoice[]>
 	/** The new text of static-text fields, by field id */
 	text: Record<string, string>
+	/** The ids of the buttons which have a handler, replacing the previous list, or null when it has not changed */
+	buttons: string[] | null
+}
+export interface PressConfigPanelButtonMessage {
+	sessionId: number
+	fieldId: string
 }
 
 export type GetConfigFieldsMessage = Record<string, never>

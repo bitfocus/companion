@@ -184,6 +184,11 @@ const ipcWrapper = new IpcWrapper<ModuleToHostEventsNew, HostToModuleEventsNew>(
 
 			await instance.stopConfigPanel(msg.sessionId)
 		},
+		pressConfigPanelButton: async (msg): Promise<void> => {
+			if (!instance || !instanceInitialized) throw new Error('Not initialized')
+
+			await instance.pressConfigPanelButton(msg.sessionId, msg.fieldId)
+		},
 		sharedUdpSocketMessage: async (msg): Promise<void> => {
 			if (!instance || !instanceInitialized) throw new Error('Not initialized')
 

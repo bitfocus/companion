@@ -1908,19 +1908,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@companion-module/base@npm:2.3.0-nightly-main-20261222-195832-64b5150":
-  version: 2.3.0-nightly-main-20261222-195832-64b5150
-  resolution: "@companion-module/base@npm:2.3.0-nightly-main-20261222-195832-64b5150"
+"@companion-module/base@npm:2.3.0-nightly-main-20261223-201741-b281b66":
+  version: 2.3.0-nightly-main-20261223-201741-b281b66
+  resolution: "@companion-module/base@npm:2.3.0-nightly-main-20261223-201741-b281b66"
   dependencies:
     colord: "npm:^2.14.1"
     zod: "npm:^4.6.7"
-  checksum: 10c0/cff6a0a198d9286f3e224389222434215c3f1f1b6f30711be38088f4976d26c83572081b6cd1d8986dba2f406ec9ec45fd0d7e2d65a5ed5d636409fa8a84382b
+  checksum: 10c0/dab5e68b99707c6da61c735b80d334d8581ae9acfe0dc5992e4e0552d9a8c80041428490d9124e2606ef14d4d6fd1abf786764e004568d17dcb18910e384d400
   languageName: node
   linkType: hard
 
-"@companion-module/host@npm:1.3.0-nightly-main-20261222-195840-64b5150":
-  version: 1.3.0-nightly-main-20261222-195840-64b5150
-  resolution: "@companion-module/host@npm:1.3.0-nightly-main-20261222-195840-64b5150"
+"@companion-module/host@npm:1.3.0-nightly-main-20261223-201747-b281b66":
+  version: 1.3.0-nightly-main-20261223-201747-b281b66
+  resolution: "@companion-module/host@npm:1.3.0-nightly-main-20261223-201747-b281b66"
   dependencies:
     "@companion-module/base": "npm:~2.2.2"
     colord: "npm:^2.14.1"
@@ -1929,7 +1929,7 @@ __metadata:
     p-queue: "npm:^10.0.0"
     semver: "npm:^7.8.6"
     zod: "npm:^4.6.7"
-  checksum: 10c0/78322978725c3d1fbba6b67171e8af4fa46ec932144a99d4bf030b6c9278478eeb7439de437f0229198b15b9fce2d9874675462661304c84bce8e102a86130be
+  checksum: 10c0/29b9a0bef624b0a7166902d9b8d4948f2cd006ccb760d930d531d23250a718445808fec6acb43bd8975391d8c121df6ad5d3667ab55e390aaea3148902f8040f
   languageName: node
   linkType: hard
 

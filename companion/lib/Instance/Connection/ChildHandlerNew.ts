@@ -61,6 +61,12 @@ import type {
 	UpdateFeedbackValuesMessage,
 } from './IpcTypesNew.js'
 
+/**
+ * How long a press of a config panel button may run, such as a scan of the network. It also ends when the session or
+ * the process does
+ */
+const CONFIG_PANEL_BUTTON_PRESS_TIMEOUT = 5 * 60 * 1000
+
 export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, ConnectionChildHandlerApi {
 	logger: Logger
 
@@ -320,6 +326,27 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 	getConfigPanelOverlay(): ConfigPanelOverlay | null {
 		return this.#configPanel?.overlay ?? null
+	}
+
+	async pressConfigPanelButton(fieldId: string): Promise<void> {
+		const press = this.#configPanel?.beginPress(fieldId) ?? null
+		if (!press) throw new Error('The button can not be pressed now')
+		const { sessionId, sessionEnded } = press
+
+		// Show it as running in every open panel
+		this.#deps.configPanelUpdated(this.connectionId)
+
+		try {
+			await this.#ipcWrapper.sendWithCb(
+				'pressConfigPanelButton',
+				{ sessionId, fieldId },
+				undefined,
+				CONFIG_PANEL_BUTTON_PRESS_TIMEOUT,
+				sessionEnded
+			)
+		} finally {
+			if (this.#configPanel?.endPress(sessionId, fieldId)) this.#deps.configPanelUpdated(this.connectionId)
+		}
 	}
 
 	/**

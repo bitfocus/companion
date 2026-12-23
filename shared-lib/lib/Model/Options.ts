@@ -552,10 +552,23 @@ export const PresetLocalVariableInputFieldSchema = z
 	.meta({ id: 'PresetLocalVariableInputField' })
 export type PresetLocalVariableInputField = z.infer<typeof PresetLocalVariableInputFieldSchema>
 
+export const CompanionInputFieldButtonExtendedSchema = z.object({
+	...fieldShape('button', NoValueSchema, false),
+	/** Disable the button while the config panel has unsaved changes, as the press acts on the saved config */
+	disabledWhileDirty: z.boolean(),
+	/**
+	 * Whether the button can be pressed: 'unavailable' while the config panel session has no handler for it, 'running'
+	 * while a press is being handled, otherwise 'ready'
+	 */
+	pressState: z.enum(['unavailable', 'ready', 'running']),
+})
+export type CompanionInputFieldButtonExtended = z.infer<typeof CompanionInputFieldButtonExtendedSchema>
+
 /** The input fields only available for connection config */
 export const SomeCompanionConfigInputFieldSchemas = [
 	CompanionInputFieldBonjourDeviceExtendedSchema,
 	CompanionInputFieldSecretExtendedSchema,
+	CompanionInputFieldButtonExtendedSchema,
 ] as const
 export type SomeCompanionConfigInputField = z.infer<(typeof SomeCompanionConfigInputFieldSchemas)[number]>
 

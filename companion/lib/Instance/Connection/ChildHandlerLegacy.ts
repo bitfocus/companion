@@ -307,6 +307,9 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	readonly hasConfigPanelHandler = false
 	startConfigPanelSession(): void {}
 	stopConfigPanelSession(): void {}
+	async pressConfigPanelButton(_fieldId: string): Promise<void> {
+		throw new Error('Config panel buttons are not supported')
+	}
 	getConfigPanelOverlay(): ConfigPanelOverlay | null {
 		return null
 	}
