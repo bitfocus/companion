@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import { CompanionFieldVariablesSupport, type SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
-import { OptionFieldFromInternalSchema, OptionFieldSchema } from '../../lib/Instance/OptionFieldRestApi.js'
+import {
+	ConnectionConfigFieldFromInternalSchema,
+	ConnectionConfigFieldSchema,
+	OptionFieldFromInternalSchema,
+	OptionFieldSchema,
+} from '../../lib/Instance/OptionFieldRestApi.js'
 
 const BASE = { id: 'f', label: 'Field' }
 const PUBLIC_BASE = { id: 'f', label: 'Field', description: null, tooltip: null }
@@ -378,5 +383,124 @@ describe('REST API option fields', () => {
 	test('the public schema accepts what the conversion produces, so a response can be checked again', () => {
 		const converted = convert({ ...BASE, type: 'dropdown', default: 1, choices: [{ id: 1, label: 'One' }] })
 		expect(OptionFieldSchema.parse(converted)).toEqual(converted)
+	})
+})
+
+describe('REST API connection config fields', () => {
+	function convertConfig(field: SomeCompanionInputField): unknown {
+		return ConnectionConfigFieldFromInternalSchema.parse(field)
+	}
+
+	test('describes the shared types without saying whether they support expressions or variables', () => {
+		expect(
+			convertConfig({
+				...BASE,
+				type: 'textinput',
+				default: 'abc',
+				regex: '/^a/',
+				useVariables: CompanionFieldVariablesSupport.InternalParser,
+				isVisibleUi: { type: 'expression', fn: '$(options:x)' },
+				width: 6,
+			})
+		).toEqual({
+			...PUBLIC_BASE,
+			type: 'text',
+			default: 'abc',
+			multiline: false,
+			placeholder: null,
+			minLength: null,
+			pattern: '/^a/',
+		})
+		expect(convertConfig({ ...BASE, type: 'checkbox', default: false })).toEqual({
+			...PUBLIC_BASE,
+			type: 'boolean',
+			default: false,
+		})
+		expect(
+			convertConfig({ ...BASE, type: 'colorpicker', default: '#fff', enableAlpha: true, returnType: 'string' })
+		).toEqual({
+			...PUBLIC_BASE,
+			type: 'color',
+			default: '#fff',
+			valueFormat: 'css',
+			allowTransparency: true,
+			presets: [],
+		})
+		expect(convertConfig({ ...BASE, type: 'static-text', value: 'Read me' })).toEqual({
+			...PUBLIC_BASE,
+			type: 'staticText',
+			text: 'Read me',
+		})
+	})
+
+	test('describes secrets and bonjour devices', () => {
+		expect(convertConfig({ ...BASE, type: 'secret-text', minLength: 4 })).toEqual({
+			...PUBLIC_BASE,
+			type: 'secret',
+			default: '',
+			minLength: 4,
+			pattern: null,
+		})
+		expect(
+			convertConfig({ ...BASE, type: 'bonjour-device', valueFormat: 'service', identityExpression: '$(this:name)' })
+		).toEqual({ ...PUBLIC_BASE, type: 'bonjourDevice', default: null, valueFormat: 'service' })
+	})
+
+	test('describes buttons and tls trust, without the state of the config panel', () => {
+		expect(
+			convertConfig({
+				...BASE,
+				type: 'button',
+				disabledWhileDirty: true,
+				pressState: 'running',
+			})
+		).toEqual({ ...PUBLIC_BASE, type: 'button', disabledWhileDirty: true })
+		expect(
+			convertConfig({
+				...BASE,
+				type: 'tls-trust',
+				untrustedCertificate: {
+					host: '10.0.0.1',
+					port: 443,
+					publicKey: 'a'.repeat(64),
+					fingerprint: 'b'.repeat(64),
+					reason: 'self-signed',
+				},
+			})
+		).toEqual({ ...PUBLIC_BASE, type: 'tlsTrust', default: { mode: 'verify' } })
+	})
+
+	test('says choices are dynamic, and that any value is accepted for them', () => {
+		const choices = [{ id: true, label: 'Yes' } as any]
+		expect(convertConfig({ ...BASE, type: 'dropdown', default: true as any, choices })).toEqual({
+			...PUBLIC_BASE,
+			type: 'select',
+			default: true,
+			choices: [{ value: true, label: 'Yes', disabled: false }],
+			dynamicChoices: false,
+			allowCustomValues: false,
+			customValuePattern: null,
+		})
+		expect(
+			convertConfig({ ...BASE, type: 'multidropdown', default: [], choices: [], dynamicChoices: 'waiting' })
+		).toEqual({
+			...PUBLIC_BASE,
+			type: 'multiSelect',
+			default: [],
+			choices: [],
+			dynamicChoices: true,
+			...MULTI_SELECT_DEFAULTS,
+			allowCustomValues: true,
+		})
+	})
+
+	test('rejects the fields which are only for actions, feedbacks and style elements', () => {
+		expect(() => convertConfig({ ...BASE, type: 'expression', default: '1' })).toThrow()
+		expect(() => convertConfig({ ...BASE, type: 'internal:time' })).toThrow()
+	})
+
+	test('the public schema accepts what the conversion produces, so a response can be checked again', () => {
+		const converted = convertConfig({ ...BASE, type: 'number', default: null, allowNull: true })
+		expect(ConnectionConfigFieldSchema.parse(converted)).toEqual(converted)
 	})
 })

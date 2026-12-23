@@ -1562,50 +1562,60 @@ describe('REST API v1 — Connections', () => {
 				.send()
 
 			expect(res.status).toBe(200)
-			expect(res.body.data).toHaveLength(5)
-
-			expect(res.body.data[0]).toEqual({
-				id: 'host',
-				type: 'textinput',
-				label: 'Host',
-				default: 'localhost',
-				placeholder: 'IP or hostname',
-				isVisible: true,
-			})
-
-			expect(res.body.data[1]).toEqual({
-				id: 'port',
-				type: 'number',
-				label: 'Port',
-				default: 4455,
-				min: 1,
-				max: 65535,
-				step: 1,
-			})
-
-			expect(res.body.data[2]).toEqual({
-				id: 'protocol',
-				type: 'dropdown',
-				label: 'Protocol',
-				default: 'ws',
-				choices: [
-					{ id: 'ws', label: 'WebSocket' },
-					{ id: 'wss', label: 'WebSocket Secure' },
-				],
-			})
-
-			expect(res.body.data[3]).toEqual({
-				id: 'password',
-				type: 'secret-text',
-				label: 'Password',
-			})
-
-			expect(res.body.data[4]).toEqual({
-				id: 'info',
-				type: 'static-text',
-				label: 'Info',
-				value: 'Some info text',
-			})
+			expect(res.body.data).toEqual([
+				{
+					id: 'host',
+					type: 'text',
+					label: 'Host',
+					description: null,
+					tooltip: null,
+					default: 'localhost',
+					multiline: false,
+					placeholder: 'IP or hostname',
+					minLength: null,
+					pattern: null,
+				},
+				{
+					id: 'port',
+					type: 'number',
+					label: 'Port',
+					description: null,
+					tooltip: null,
+					default: 4455,
+					min: 1,
+					max: 65535,
+					step: 1,
+					integer: false,
+					clampToRange: false,
+					allowAuto: false,
+				},
+				{
+					id: 'protocol',
+					type: 'select',
+					label: 'Protocol',
+					description: null,
+					tooltip: null,
+					default: 'ws',
+					choices: [
+						{ value: 'ws', label: 'WebSocket', disabled: false },
+						{ value: 'wss', label: 'WebSocket Secure', disabled: false },
+					],
+					dynamicChoices: false,
+					allowCustomValues: false,
+					customValuePattern: null,
+				},
+				{
+					id: 'password',
+					type: 'secret',
+					label: 'Password',
+					description: null,
+					tooltip: null,
+					default: '',
+					minLength: null,
+					pattern: null,
+				},
+				{ id: 'info', type: 'staticText', label: 'Info', description: null, tooltip: null, text: 'Some info text' },
+			])
 		})
 
 		test.each([
@@ -1643,17 +1653,17 @@ describe('REST API v1 — Connections', () => {
 
 			expect(res.status).toBe(200)
 			expect(res.body.data).toMatchObject([
-				{ id: 'warning', type: 'static-text', label: '', value: 'Use at your own risk' },
-				{ id: 'port', type: 'textinput', label: 'Target Port', default: '7000' },
+				{ id: 'warning', type: 'staticText', label: '', text: 'Use at your own risk' },
+				{ id: 'port', type: 'text', label: 'Target Port', default: '7000' },
 				{
 					id: 'rejectUnauthorized',
-					type: 'dropdown',
+					type: 'select',
 					label: 'Unauthorized Certificates',
 					// Stored as-is in the config, so must be reported as-is
 					default: true,
 					choices: [
-						{ id: true, label: 'Reject' },
-						{ id: false, label: 'Accept' },
+						{ value: true, label: 'Reject' },
+						{ value: false, label: 'Accept' },
 					],
 				},
 			])
@@ -1686,7 +1696,9 @@ describe('REST API v1 — Connections', () => {
 				.send()
 
 			expect(res.status).toBe(200)
-			expect(res.body.data).toMatchObject([{ id: 'device', type: 'dropdown', choices: [], dynamicChoices: 'waiting' }])
+			expect(res.body.data).toMatchObject([
+				{ id: 'device', type: 'select', choices: [], dynamicChoices: true, allowCustomValues: true },
+			])
 		})
 
 		test('reports a button of a current module, without the state of the config panel session', async () => {
@@ -1752,7 +1764,7 @@ describe('REST API v1 — Connections', () => {
 
 			expect(res.status).toBe(200)
 			expect(res.body.data).toMatchObject([
-				{ id: 'tlsTrust', type: 'tls-trust', label: 'TLS certificate', default: { mode: 'verify' } },
+				{ id: 'tlsTrust', type: 'tlsTrust', label: 'TLS certificate', default: { mode: 'verify' } },
 			])
 			expect(res.body.data[0]).not.toHaveProperty('untrustedCertificate')
 		})
@@ -1775,8 +1787,8 @@ describe('REST API v1 — Connections', () => {
 				.send()
 
 			expect(res.status).toBe(200)
-			expect(res.body.data).toEqual([
-				{ id: 'fps', type: 'number', label: 'FPS', default: null, min: 1, max: 60, allowNull: true },
+			expect(res.body.data).toMatchObject([
+				{ id: 'fps', type: 'number', label: 'FPS', default: null, min: 1, max: 60, allowAuto: true },
 			])
 		})
 
