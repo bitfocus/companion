@@ -121,7 +121,15 @@ export class InstanceStatus extends EventEmitter<InstanceStatusEvents> {
 
 	#publishStatus(instanceId: string): void {
 		const newStatusForInstance = this.#errorOverrides.get(instanceId) ?? this.#reportedStatuses.get(instanceId)
-		if (!newStatusForInstance) return
+		if (!newStatusForInstance) {
+			// An override was cleared before the instance reported a status of its own
+			if (this.#instanceStatuses[instanceId]) {
+				delete this.#instanceStatuses[instanceId]
+				this.emit('uiChange', { type: 'remove', instanceId: instanceId })
+				this.emit('status_change', this.#instanceStatuses)
+			}
+			return
+		}
 
 		const oldStatusForInstance: InstanceStatusEntry | undefined = this.#instanceStatuses[instanceId]
 		this.#instanceStatuses[instanceId] = newStatusForInstance

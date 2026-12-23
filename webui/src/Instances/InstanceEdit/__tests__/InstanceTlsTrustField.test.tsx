@@ -96,8 +96,8 @@ describe('InstanceTlsTrustField', () => {
 		expect(screen.getByText(/anyone on the network can pretend to be the device/)).toBeInTheDocument()
 	})
 
-	it('reports a malformed value', () => {
-		renderField({ mode: 'pinned' }, null)
+	it.each([[{ mode: 'pinned' }], [null]])('reports a malformed value of %j', (value) => {
+		renderField(value, null)
 
 		expect(screen.getByText(/The value is not valid/)).toBeInTheDocument()
 	})

@@ -34,7 +34,7 @@ export function InstanceTlsTrustField({
 	setValue,
 }: InstanceTlsTrustFieldProps): React.JSX.Element {
 	// A config saved before the field existed only accepts verified certificates
-	const parsed = TlsTrustValueSchema.safeParse(rawValue ?? { mode: 'verify' })
+	const parsed = TlsTrustValueSchema.safeParse(rawValue === undefined ? { mode: 'verify' } : rawValue)
 	const value: TlsTrustValue | null = parsed.success ? parsed.data : null
 
 	const setMode = useCallback(

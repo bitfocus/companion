@@ -64,6 +64,20 @@ describe('UntrustedCertificateReports', () => {
 		expect([...reports.certificates.keys()]).toEqual(['otherTrust'])
 	})
 
+	it('keeps a report when its value is resent with the properties in another order', () => {
+		const pinned = { mode: 'pinned', publicKey: 'a'.repeat(64), fingerprint: 'b'.repeat(64) }
+		const reports = new UntrustedCertificateReports()
+		reports.configChanged({ tlsTrust: pinned })
+		reports.report(fields, { fieldId: 'tlsTrust', certificate })
+
+		expect(
+			reports.configChanged({
+				tlsTrust: { fingerprint: pinned.fingerprint, publicKey: pinned.publicKey, mode: 'pinned' },
+			})
+		).toBe(false)
+		expect(reports.certificates.size).toBe(1)
+	})
+
 	it('forgets every report when cleared', () => {
 		const reports = new UntrustedCertificateReports()
 		expect(reports.clear()).toBe(false)

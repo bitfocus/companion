@@ -56,6 +56,18 @@ describe('InstanceStatus', () => {
 			expect(status.getInstanceStatus('conn1')).toBeUndefined()
 		})
 
+		it('removes the status when cleared before the instance reported one', () => {
+			const status = new InstanceStatus()
+			const uiChange = vi.fn()
+			status.on('uiChange', uiChange)
+
+			status.setErrorOverride('conn1', override)
+			status.setErrorOverride('conn1', null)
+
+			expect(status.getInstanceStatus('conn1')).toBeUndefined()
+			expect(uiChange).toHaveBeenLastCalledWith({ type: 'remove', instanceId: 'conn1' })
+		})
+
 		it('is forgotten with the instance', () => {
 			const status = new InstanceStatus()
 			status.setErrorOverride('conn1', override)

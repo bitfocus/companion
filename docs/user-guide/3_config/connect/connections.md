@@ -105,8 +105,8 @@ Save. The connection then also accepts that certificate, even if it was issued f
 
 ![A certificate which is not trusted](images/connections/tls-untrusted-certificate.png)
 
-If the device later presents a different certificate, it is not trusted, and is shown for you to check again. A device
-which renews its certificate with the same key keeps working.
+If the device later presents a different certificate which can't be verified either, it is not trusted, and is shown for
+you to check again. A device which renews its certificate with the same key keeps working.
 
 ## Updating a connection
 

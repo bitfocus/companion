@@ -1,3 +1,4 @@
+import isEqual from 'fast-deep-equal'
 import type { InstanceConfig } from '@companion-app/shared/Model/Instance.js'
 import {
 	UntrustedCertificateSchema,
@@ -57,7 +58,7 @@ export class UntrustedCertificateReports {
 	configChanged(config: InstanceConfig['config']): boolean {
 		let cleared = false
 		for (const fieldId of this.#certificates.keys()) {
-			if (JSON.stringify(config[fieldId]) !== JSON.stringify(this.#lastConfig[fieldId])) {
+			if (!isEqual(config[fieldId], this.#lastConfig[fieldId])) {
 				this.#certificates.delete(fieldId)
 				cleared = true
 			}
