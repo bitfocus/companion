@@ -98,6 +98,7 @@ export function validateInputValue(
 
 	switch (definition.type) {
 		case 'static-text':
+		case 'button':
 			// Not editable - nothing to validate
 			return makeResult(undefined, undefined, false)
 

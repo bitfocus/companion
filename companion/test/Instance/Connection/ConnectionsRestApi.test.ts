@@ -1639,6 +1639,45 @@ describe('REST API v1 — Connections', () => {
 			expect(res.body.data).toMatchObject([{ id: 'device', type: 'dropdown', choices: [], dynamicChoices: 'waiting' }])
 		})
 
+		test('reports a button of a current module, which can not be pressed outside of a config panel', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const mockInstance = {
+				requestConfigFields: async () =>
+					translateConnectionConfigFields([
+						{
+							id: 'refresh',
+							type: 'button',
+							label: 'Refresh',
+							tooltip: 'Read from the device',
+							disabledWhileDirty: true,
+						},
+						{ id: 'rescan', type: 'button', label: 'Rescan' },
+					]),
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject([
+				{
+					id: 'refresh',
+					type: 'button',
+					label: 'Refresh',
+					tooltip: 'Read from the device',
+					disabledWhileDirty: true,
+					pressState: 'unavailable',
+				},
+				{ id: 'rescan', type: 'button', label: 'Rescan', disabledWhileDirty: false, pressState: 'unavailable' },
+			])
+		})
+
 		test('returns a null number default', async () => {
 			const { app, instanceController, validToken } = createService()
 

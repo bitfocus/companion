@@ -142,6 +142,21 @@ export function createConnectionsTrpcRouter(
 				}
 			}),
 
+		pressConfigButton: publicProcedure
+			.input(z.object({ connectionId: z.string(), fieldId: z.string() }))
+			.mutation(async ({ input }) => {
+				const instance = instanceController.processManager.getConnectionChild(input.connectionId)
+				if (!instance) return 'The connection is not running'
+
+				try {
+					await instance.pressConfigPanelButton(input.fieldId)
+				} catch (e) {
+					return stringifyError(e)
+				}
+
+				return null
+			}),
+
 		setConfig: publicProcedure
 			.input(
 				z.object({

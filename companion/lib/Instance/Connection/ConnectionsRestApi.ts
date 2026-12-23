@@ -244,6 +244,14 @@ export const ConfigFieldResponseSchema = z
 			regex: z.string().optional().describe('Regular expression that string values must match.'),
 		}),
 		ConfigFieldBaseResponseSchema.extend({
+			type: z
+				.literal('button')
+				.describe('A button the module handles while the config panel is open. It has no value.'),
+			disabledWhileDirty: z
+				.boolean()
+				.describe('Whether the button is disabled while the config panel has unsaved changes.'),
+		}),
+		ConfigFieldBaseResponseSchema.extend({
 			type: z.literal('static-text').describe('Read-only text shown alongside other config fields.'),
 			value: z.string().describe('Static text content to display.').meta({ example: 'Network settings' }),
 		}),

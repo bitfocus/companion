@@ -35,6 +35,7 @@ import { SwitchInputField } from '~/Components/SwitchInputField.js'
 import { TextInputFieldSimple } from '~/Components/TextInputField.js'
 import { StaticTextFieldText } from '~/Controls/StaticTextField.js'
 import { useSaveShortcut } from '~/Hooks/useSaveShortcut.js'
+import { InstanceConfigButtonField } from '~/Instances/InstanceEdit/InstanceConfigButtonField.js'
 import { InstanceEditField } from '~/Instances/InstanceEdit/InstanceEditField.js'
 import type { InstanceEditPanelService } from '~/Instances/InstanceEdit/InstanceEditPanelService.js'
 import { InstanceEditPanelStore, isConfigFieldSecret } from '~/Instances/InstanceEdit/InstanceEditPanelStore.js'
@@ -175,6 +176,9 @@ const InstanceDeprecationAlert = observer(function InstanceDeprecationAlert<TCon
 })
 
 function InstanceFieldLabel({ fieldInfo }: { fieldInfo: SomeCompanionInputField }) {
+	// The button shows its own label
+	if (fieldInfo.type === 'button') return null
+
 	return (
 		<>
 			{fieldInfo.label}
@@ -425,6 +429,7 @@ const InstanceConfigFields = observer(function InstanceConfigFields<TConfig exte
 				const inputId = `${idPrefix}_${fieldInfo.id}`
 
 				const isSecret = isConfigFieldSecret(fieldInfo)
+				const pressConfigButton = panelStore.service.pressConfigButton
 				return (
 					<InstanceFormRow
 						key={fieldInfo.id}
@@ -433,7 +438,18 @@ const InstanceConfigFields = observer(function InstanceConfigFields<TConfig exte
 						isVisible={isVisible}
 						useNewLayout={configData.useNewLayout}
 					>
-						{isSecret ? (
+						{fieldInfo.type === 'button' ? (
+							pressConfigButton ? (
+								<InstanceConfigButtonField
+									inputId={inputId}
+									definition={fieldInfo}
+									isDirty={panelStore.isDirty()}
+									press={pressConfigButton}
+								/>
+							) : (
+								<p>Buttons are not supported here</p>
+							)
+						) : isSecret ? (
 							<InstanceSecretField
 								inputId={inputId}
 								definition={fieldInfo}

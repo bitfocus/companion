@@ -158,6 +158,8 @@ function useInstanceEditPanelService(
 
 			setModuleAndVersion,
 
+			pressConfigButton: null,
+
 			closePanel,
 		}),
 		[instanceId, deleteInstance, saveConfig, setModuleAndVersion, closePanel]

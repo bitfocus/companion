@@ -320,6 +320,7 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 			sessionId: update.sessionId,
 			choices: update.choices,
 			text: update.text,
+			buttons: update.buttons,
 		})
 	}
 

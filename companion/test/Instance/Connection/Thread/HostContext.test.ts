@@ -450,12 +450,14 @@ describe('HostContext updateConfigPanel', () => {
 			sessionId: 3,
 			choices: { device: [{ id: 'a', label: 'A' }] },
 			text: { info: 'Found 1' },
+			buttons: ['rescan'],
 		})
 
 		expect(sendWithNoCb).toHaveBeenCalledWith('updateConfigPanel', {
 			sessionId: 3,
 			choices: { device: [{ id: 'a', label: 'A' }] },
 			text: { info: 'Found 1' },
+			buttons: ['rescan'],
 		})
 	})
 })

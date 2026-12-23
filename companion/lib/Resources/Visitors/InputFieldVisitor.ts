@@ -42,6 +42,7 @@ export function visitInputFieldReferences(
 			case 'custom-variable':
 			case 'bonjour-device':
 			case 'secret-text':
+			case 'button':
 			case 'internal:connection_collection':
 			case 'internal:custom_variable':
 			case 'internal:date':

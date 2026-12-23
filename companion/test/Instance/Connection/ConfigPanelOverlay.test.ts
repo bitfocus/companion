@@ -12,6 +12,7 @@ const fields: SomeCompanionInputField[] = [
 	{ id: 'inputs', type: 'multidropdown', label: 'Inputs', choices: [], default: [], dynamicChoices: 'waiting' },
 	{ id: 'mode', type: 'dropdown', label: 'Mode', choices: [], default: '' },
 	{ id: 'host', type: 'textinput', label: 'Host', default: '' },
+	{ id: 'rescan', type: 'button', label: 'Rescan', disabledWhileDirty: false, pressState: 'unavailable' },
 ] as SomeCompanionInputField[]
 
 describe('sanitiseConfigPanelUpdate', () => {
@@ -20,6 +21,7 @@ describe('sanitiseConfigPanelUpdate', () => {
 			sessionId: 1,
 			choices: { device: [{ id: 'a', label: 'A' }], inputs: [] },
 			text: { info: 'Found 1' },
+			buttons: null,
 		})
 
 		expect(result.choices).toEqual(
@@ -37,6 +39,7 @@ describe('sanitiseConfigPanelUpdate', () => {
 			sessionId: 1,
 			choices: { mode: [], host: [], missing: [], info: [], device: 'nope' as any },
 			text: { device: 'text', missing: 'text', info: 5 as any },
+			buttons: null,
 		})
 
 		expect(result.choices.size).toBe(0)
@@ -57,6 +60,7 @@ describe('sanitiseConfigPanelUpdate', () => {
 				] as any,
 			},
 			text: {},
+			buttons: null,
 		})
 
 		expect(result.choices.get('device')).toEqual([
@@ -71,7 +75,7 @@ describe('ConfigPanelSessionState', () => {
 		const state = new ConfigPanelSessionState(fields)
 
 		expect(state.overlay).toBeNull()
-		expect(state.applyUpdate({ sessionId: 1, choices: {}, text: { info: 'x' } })).toEqual({
+		expect(state.applyUpdate({ sessionId: 1, choices: {}, text: { info: 'x' }, buttons: null })).toEqual({
 			changed: false,
 			rejectedIds: [],
 		})
@@ -104,11 +108,18 @@ describe('ConfigPanelSessionState', () => {
 		const state = new ConfigPanelSessionState(fields)
 		const id = state.start()!
 
-		expect(state.applyUpdate({ sessionId: id, choices: { device: [{ id: 'a', label: 'A' }] }, text: {} })).toEqual({
+		expect(
+			state.applyUpdate({ sessionId: id, choices: { device: [{ id: 'a', label: 'A' }] }, text: {}, buttons: null })
+		).toEqual({
 			changed: true,
 			rejectedIds: [],
 		})
-		state.applyUpdate({ sessionId: id, choices: { device: [{ id: 'b', label: 'B' }] }, text: { info: 'Hi' } })
+		state.applyUpdate({
+			sessionId: id,
+			choices: { device: [{ id: 'b', label: 'B' }] },
+			text: { info: 'Hi' },
+			buttons: null,
+		})
 
 		expect(state.overlay?.choices).toEqual(new Map([['device', [{ id: 'b', label: 'B' }]]]))
 		expect(state.overlay?.text).toEqual(new Map([['info', 'Hi']]))
@@ -118,7 +129,7 @@ describe('ConfigPanelSessionState', () => {
 		const state = new ConfigPanelSessionState(fields)
 		const id = state.start()!
 
-		expect(state.applyUpdate({ sessionId: id, choices: { mode: [] }, text: {} })).toEqual({
+		expect(state.applyUpdate({ sessionId: id, choices: { mode: [] }, text: {}, buttons: null })).toEqual({
 			changed: false,
 			rejectedIds: ['mode'],
 		})
@@ -127,12 +138,14 @@ describe('ConfigPanelSessionState', () => {
 	test('drops an update from a session which has been stopped', () => {
 		const state = new ConfigPanelSessionState(fields)
 		const oldId = state.start()!
-		state.applyUpdate({ sessionId: oldId, choices: {}, text: { info: 'old' } })
+		state.applyUpdate({ sessionId: oldId, choices: {}, text: { info: 'old' }, buttons: null })
 		state.stop()
 		state.start()
 
 		// Sent by the old session before it was stopped, but arrived after the new one started
-		expect(state.applyUpdate({ sessionId: oldId, choices: {}, text: { info: 'stale' } }).changed).toBe(false)
+		expect(state.applyUpdate({ sessionId: oldId, choices: {}, text: { info: 'stale' }, buttons: null }).changed).toBe(
+			false
+		)
 		expect(state.overlay?.text.size).toBe(0)
 	})
 })
@@ -146,6 +159,8 @@ describe('applyConfigPanelOverlay', () => {
 		const result = applyConfigPanelOverlay(fields, {
 			choices: new Map([['device', [{ id: 'a', label: 'A' }]]]),
 			text: new Map(),
+			buttons: new Set(),
+			runningButtons: new Set(),
 		})
 
 		expect(result.find((f) => f.id === 'device')).toMatchObject({
@@ -156,16 +171,31 @@ describe('applyConfigPanelOverlay', () => {
 	})
 
 	test('shows an empty list of choices as ready', () => {
-		const result = applyConfigPanelOverlay(fields, { choices: new Map([['inputs', []]]), text: new Map() })
+		const result = applyConfigPanelOverlay(fields, {
+			choices: new Map([['inputs', []]]),
+			text: new Map(),
+			buttons: new Set(),
+			runningButtons: new Set(),
+		})
 
 		expect(result.find((f) => f.id === 'inputs')).toMatchObject({ choices: [], dynamicChoices: 'ready' })
 	})
 
 	test('replaces the text of static-text fields, including with an empty string', () => {
-		const withText = applyConfigPanelOverlay(fields, { choices: new Map(), text: new Map([['info', 'Found 2']]) })
+		const withText = applyConfigPanelOverlay(fields, {
+			choices: new Map(),
+			text: new Map([['info', 'Found 2']]),
+			buttons: new Set(),
+			runningButtons: new Set(),
+		})
 		expect(withText.find((f) => f.id === 'info')).toMatchObject({ value: 'Found 2' })
 
-		const withEmpty = applyConfigPanelOverlay(withText, { choices: new Map(), text: new Map([['info', '']]) })
+		const withEmpty = applyConfigPanelOverlay(withText, {
+			choices: new Map(),
+			text: new Map([['info', '']]),
+			buttons: new Set(),
+			runningButtons: new Set(),
+		})
 		expect(withEmpty.find((f) => f.id === 'info')).toMatchObject({ value: '' })
 	})
 
@@ -173,8 +203,96 @@ describe('applyConfigPanelOverlay', () => {
 		const result = applyConfigPanelOverlay(fields, {
 			choices: new Map([['mode', [{ id: 'x', label: 'X' }]]]),
 			text: new Map(),
+			buttons: new Set(),
+			runningButtons: new Set(),
 		})
 
 		expect(result.find((f) => f.id === 'mode')).toBe(fields.find((f) => f.id === 'mode'))
+	})
+})
+
+describe('config panel buttons', () => {
+	test('sanitise: keeps the ids of button fields, and leaves the buttons unchanged when not sent', () => {
+		const result = sanitiseConfigPanelUpdate(fields, {
+			sessionId: 1,
+			choices: {},
+			text: {},
+			buttons: ['rescan', 'host', 'missing', 5 as any],
+		})
+
+		expect(result.buttons).toEqual(new Set(['rescan']))
+		expect(result.rejectedIds).toEqual(['host', 'missing', '5'])
+
+		expect(sanitiseConfigPanelUpdate(fields, { sessionId: 1, choices: {}, text: {}, buttons: null }).buttons).toBeNull()
+	})
+
+	test('session: replaces the buttons with each list sent', () => {
+		const state = new ConfigPanelSessionState(fields)
+		const id = state.start()!
+
+		expect(state.applyUpdate({ sessionId: id, choices: {}, text: {}, buttons: ['rescan'] })).toEqual({
+			changed: true,
+			rejectedIds: [],
+		})
+		expect(state.overlay?.buttons).toEqual(new Set(['rescan']))
+
+		state.applyUpdate({ sessionId: id, choices: {}, text: { info: 'x' }, buttons: null })
+		expect(state.overlay?.buttons).toEqual(new Set(['rescan']))
+
+		state.applyUpdate({ sessionId: id, choices: {}, text: {}, buttons: [] })
+		expect(state.overlay?.buttons).toEqual(new Set())
+	})
+
+	test('session: a button can be pressed once it has a handler, and only once at a time', () => {
+		const state = new ConfigPanelSessionState(fields)
+		expect(state.beginPress('rescan')).toBeNull()
+
+		const id = state.start()!
+		expect(state.beginPress('rescan')).toBeNull()
+
+		state.applyUpdate({ sessionId: id, choices: {}, text: {}, buttons: ['rescan'] })
+		expect(state.beginPress('rescan')).toBe(id)
+		expect(state.overlay?.runningButtons).toEqual(new Set(['rescan']))
+		expect(state.beginPress('rescan')).toBeNull()
+
+		expect(state.endPress(id, 'rescan')).toBe(true)
+		expect(state.overlay?.runningButtons).toEqual(new Set())
+		expect(state.endPress(id, 'rescan')).toBe(false)
+		expect(state.beginPress('rescan')).toBe(id)
+	})
+
+	test('session: ending a press of a session which has been stopped changes nothing', () => {
+		const state = new ConfigPanelSessionState(fields)
+		const oldId = state.start()!
+		state.applyUpdate({ sessionId: oldId, choices: {}, text: {}, buttons: ['rescan'] })
+		state.beginPress('rescan')
+		state.stop()
+
+		const newId = state.start()!
+		state.applyUpdate({ sessionId: newId, choices: {}, text: {}, buttons: ['rescan'] })
+		state.beginPress('rescan')
+
+		expect(state.endPress(oldId, 'rescan')).toBe(false)
+		expect(state.overlay?.runningButtons).toEqual(new Set(['rescan']))
+	})
+
+	test('overlay: shows a button as ready once it has a handler, and running during a press', () => {
+		const overlay = (buttons: string[], runningButtons: string[]) => ({
+			choices: new Map(),
+			text: new Map(),
+			buttons: new Set(buttons),
+			runningButtons: new Set(runningButtons),
+		})
+		const pressState = (result: SomeCompanionInputField[]) => {
+			const field = result.find((f) => f.id === 'rescan')
+			return field?.type === 'button' ? field.pressState : undefined
+		}
+
+		expect(pressState(applyConfigPanelOverlay(fields, null))).toBe('unavailable')
+		expect(pressState(applyConfigPanelOverlay(fields, overlay([], [])))).toBe('unavailable')
+		expect(pressState(applyConfigPanelOverlay(fields, overlay(['rescan'], [])))).toBe('ready')
+		expect(pressState(applyConfigPanelOverlay(fields, overlay(['rescan'], ['rescan'])))).toBe('running')
+		// A press keeps running after its handler is removed
+		expect(pressState(applyConfigPanelOverlay(fields, overlay([], ['rescan'])))).toBe('running')
 	})
 })
