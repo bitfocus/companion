@@ -1,5 +1,6 @@
 import { faPlus, faTrash } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import classNames from 'classnames'
 import { nanoid } from 'nanoid'
 import { useCallback, useId, useMemo, useRef } from 'react'
 import type { JsonValue } from 'type-fest'
@@ -95,15 +96,20 @@ export function TableInputField({
 	return (
 		<div>
 			{sortedRows.length > 0 && (
-				<Table size="sm" responsive={false} className="mb-1">
+				// Fixed, as an input's intrinsic width would otherwise stop a column shrinking to fit the panel. The other
+				// columns share the width a number (whose value would be hidden by its steppers) leaves
+				<Table size="sm" responsive={false} className="mb-1 table-fixed">
 					<thead>
 						<tr>
 							{columns.map((col) => (
-								<th key={col.id} className="font-normal text-muted ps-0">
+								<th
+									key={col.id}
+									className={classNames('font-normal text-muted ps-0', { 'w-20': col.type === 'number' })}
+								>
 									{col.label}
 								</th>
 							))}
-							<th />
+							<th className="w-11" />
 						</tr>
 					</thead>
 					<tbody>
@@ -128,7 +134,7 @@ export function TableInputField({
 										/>
 									</td>
 								))}
-								<td className="ps-1" style={{ width: 1 }}>
+								<td className="ps-1 align-middle">
 									<Button
 										color="danger"
 										size="sm"

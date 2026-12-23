@@ -26,9 +26,16 @@ const CLICKER_KEYS: Record<string, EmulatorKeyTarget> = {
 	KeyB: [3, 0],
 }
 
-/** The keymap of an emulator. The remotes take priority over the keyboard grid */
+function isGridIndex(value: unknown): value is number {
+	return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
+/**
+ * The keymap of an emulator. A custom mapping takes priority over the remotes, which take priority over the keyboard
+ * grid. Incomplete custom mappings are skipped, and the first of several for the same key wins
+ */
 export function buildEmulatorKeymap(
-	config: Pick<EmulatorConfig, 'emulator_keyboard_grid_enable' | 'emulator_control_enable'>
+	config: Pick<EmulatorConfig, 'emulator_keyboard_grid_enable' | 'emulator_control_enable' | 'emulator_key_mappings'>
 ): EmulatorKeymap {
 	const keymap = new Map<string, EmulatorKeyTarget>()
 
@@ -41,6 +48,22 @@ export function buildEmulatorKeymap(
 	if (config.emulator_control_enable) {
 		for (const [code, target] of Object.entries(CLICKER_KEYS)) keymap.set(code, target)
 	}
+
+	// A key mapped twice presses the button nearest the top left. Not the first stored, as the table editor reorders them
+	const custom = new Map<string, EmulatorKeyTarget>()
+	// Edited as a generic table, so don't trust its shape
+	const mappings = Array.isArray(config.emulator_key_mappings) ? config.emulator_key_mappings : []
+	for (const mapping of mappings) {
+		if (!mapping) continue
+		if (typeof mapping.code !== 'string' || !mapping.code) continue
+		if (!isGridIndex(mapping.column) || !isGridIndex(mapping.row)) continue
+
+		const existing = custom.get(mapping.code)
+		if (existing && (existing[1] < mapping.row || (existing[1] === mapping.row && existing[0] <= mapping.column)))
+			continue
+		custom.set(mapping.code, [mapping.column, mapping.row])
+	}
+	for (const [code, target] of custom) keymap.set(code, target)
 
 	return keymap
 }

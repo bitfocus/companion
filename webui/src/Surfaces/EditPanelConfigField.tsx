@@ -14,6 +14,7 @@ import { Grid } from '~/Components/Grid'
 import { InlineHelpIcon } from '~/Components/InlineHelp'
 import { NumberInputField } from '~/Components/NumberInputField'
 import { SwitchInputField } from '~/Components/SwitchInputField'
+import { TableInputField } from '~/Components/TableInputField.js'
 import { TextInputFieldSimple } from '~/Components/TextInputField'
 import { InputFeatureIcons, type InputFeatureIconsProps } from '~/Controls/InputFeatures'
 import { InternalCustomVariableDropdown } from '~/Controls/InternalModuleField'
@@ -140,6 +141,18 @@ export const EditPanelConfigField = observer(function EditPanelConfigField({
 			break
 		case 'custom-variable':
 			control = <InternalCustomVariableDropdown id={inputId} value={value} setValue={setValue2} includeNone={true} />
+			break
+		case 'internal:table':
+			control = (
+				<TableInputField
+					definition={definition}
+					value={Array.isArray(value) ? (value as Record<string, JsonValue>[]) : undefined}
+					setValue={setValue2}
+					localVariablesStore={null}
+					entityType={null}
+					isLocatedInGrid={false}
+				/>
+			)
 			break
 		default:
 			assertNever(definition)

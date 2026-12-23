@@ -122,3 +122,23 @@ export const SingleColumn: Story = {
 		initialValue: [{ value: 25 }, { value: 75 }],
 	},
 }
+
+export const InternalFieldColumn: Story = {
+	args: {
+		definition: {
+			id: 'mappings',
+			type: 'internal:table',
+			label: 'Key mappings',
+			columns: [
+				{ id: 'code', type: 'internal:keyboard-key', label: 'Key', default: null },
+				{ id: 'row', type: 'number', label: 'Row', min: 0, max: 99, step: 1, default: 0 },
+				{ id: 'column', type: 'number', label: 'Column', min: 0, max: 99, step: 1, default: 0 },
+			],
+			default: [],
+		} satisfies InternalInputFieldTable,
+		initialValue: [
+			{ code: 'PageDown', row: 0, column: 5 },
+			{ code: 'KeyB', row: 0, column: 6 },
+		],
+	},
+}

@@ -10,6 +10,10 @@ export function EmulatorListFooter(): React.JSX.Element {
 						&quot;Enable keyboard grid&quot; in the Surface Settings.
 					</div>
 					<div className="mt-2">
+						Any other key can press a button by adding it to the &quot;Custom key mappings&quot; in the Surface
+						Settings.
+					</div>
+					<div className="mt-2">
 						If enabled in the Surface Settings, a Logitech R400/Mastercue/DSan will send a button press to button: 2
 						(Back), 3 (forward), 4 (black), and for logitech: 10/11 (Start and stop) on each page.
 					</div>

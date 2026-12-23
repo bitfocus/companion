@@ -47,6 +47,7 @@ export function visitInputFieldReferences(
 			case 'internal:date':
 			case 'internal:horizontal-alignment':
 			case 'internal:image-file':
+			case 'internal:keyboard-key':
 			case 'internal:list':
 			case 'internal:page':
 			case 'internal:surface_serial':

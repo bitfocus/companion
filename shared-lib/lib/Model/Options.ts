@@ -319,6 +319,12 @@ export const InternalInputFieldPngImageSchema = z.object({
 })
 export type InternalInputFieldPngImage = z.infer<typeof InternalInputFieldPngImageSchema>
 
+/** A key on the keyboard, as its `KeyboardEvent.code` (the physical key, whatever the layout) */
+export const InternalInputFieldKeyboardKeySchema = z.object(
+	fieldShape('internal:keyboard-key', z.string().nullable(), true)
+)
+export type InternalInputFieldKeyboardKey = z.infer<typeof InternalInputFieldKeyboardKeySchema>
+
 const TableRowSchema = z.record(z.string(), JsonValueSchema)
 
 const InternalInputFieldTableBaseSchema = z.object(fieldShape('internal:table', z.array(TableRowSchema), true))
@@ -572,6 +578,7 @@ const InternalInputFieldSimpleSchemas = [
 	InternalInputFieldVerticalAlignmentSchema,
 	InternalInputFieldTextStylesSchema,
 	InternalInputFieldPngImageSchema,
+	InternalInputFieldKeyboardKeySchema,
 ] as const
 export type InternalInputField =
 	z.infer<(typeof InternalInputFieldSimpleSchemas)[number]> | InternalInputFieldTable | InternalInputFieldList

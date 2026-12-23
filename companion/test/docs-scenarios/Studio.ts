@@ -44,7 +44,8 @@ import {
  *
  * The installation is named "Studio A", and its prometheus metrics and REST API are enabled.
  *
- * The surfaces are two emulators: one for the studio, and one in the "Audio desk" group, which may only show the
+ * The surfaces are two emulators: one for the studio (with the PageUp and PageDown keys of a foot pedal mapped to Cut
+ * and Auto), and one in the "Audio desk" group, which may only show the
  * Studio and Audio pages, and a control panel (the demo surface module) which Companion connects to over the network. Another control panel
  * has been discovered, but not connected to.
  */
@@ -423,7 +424,16 @@ async function atFixedTime<T>(time: number, run: () => Promise<T>): Promise<T> {
 /** The surfaces the surfaces page describes */
 async function createSurfaces(app: TestApp): Promise<void> {
 	const surfaces = app.trpc().surfaces
-	await surfaces.emulatorAdd({ baseId: 'studio', name: 'Studio', rows: 4, columns: 8 })
+	const studio = await surfaces.emulatorAdd({ baseId: 'studio', name: 'Studio', rows: 4, columns: 8 })
+	// A foot pedal which cuts and takes
+	await surfaces.surfaceSetConfigKey({
+		surfaceId: studio,
+		key: 'emulator_key_mappings',
+		value: [
+			{ code: 'PageUp', row: STUDIO.cut.row, column: STUDIO.cut.column },
+			{ code: 'PageDown', row: STUDIO.auto.row, column: STUDIO.auto.column },
+		],
+	})
 	const audioDesk = await surfaces.emulatorAdd({ baseId: 'audio-desk', name: 'Audio desk', rows: 2, columns: 4 })
 
 	const group = await surfaces.groupAdd({ baseId: 'audio', name: 'Audio desk' })
