@@ -1493,6 +1493,79 @@ describe('VariablesAndExpressionParser', () => {
 		})
 	})
 
+	describe('addComputedVariables', () => {
+		it('works out the expression, and reports what it reads', () => {
+			const parser = createParser()
+			parser.addComputedVariables({ 'options:next': '$(test:num) + 1' })
+
+			const expression = parser.executeExpression('$(options:next) * 2', undefined)
+			expect(expression).toMatchObject({ ok: true, value: 86 })
+			expect([...expression.variableIds].sort()).toEqual(['options:next', 'test:num'])
+
+			const text = parser.parseVariables('Next $(options:next)')
+			expect(text.text).toBe('Next 43')
+			expect([...text.variableIds].sort()).toEqual(['options:next', 'test:num'])
+		})
+
+		it('reports what it reads each time it is read', () => {
+			const parser = createParser()
+			parser.addComputedVariables({ 'options:next': '$(test:num) + 1' })
+
+			parser.executeExpression('$(options:next)', undefined)
+			expect([...parser.executeExpression('$(options:next)', undefined).variableIds]).toContain('test:num')
+		})
+
+		it('lets a given value take precedence', () => {
+			const parser = newParser(mockUserConfig, null as any, defaultVariables, new Map(), null, { 'options:next': 5 })
+			parser.addComputedVariables({ 'options:next': '$(test:num) + 1' })
+
+			expect(parser.executeExpression('$(options:next)', undefined)).toMatchObject({ ok: true, value: 5 })
+		})
+
+		it('can use another, and stops when they read each other', () => {
+			const parser = createParser()
+			parser.addComputedVariables({
+				'options:a': '$(options:b) + 1',
+				'options:b': '$(test:num)',
+				'options:c': '$(options:d)',
+				'options:d': '$(options:c)',
+			})
+
+			const result = parser.executeExpression('$(options:a)', undefined)
+			expect(result).toMatchObject({ ok: true, value: 43 })
+			expect(result.variableIds).toContain('test:num')
+
+			expect(parser.parseVariables('$(options:c)').text).toBe('$RE')
+		})
+
+		it('passes on a clock cycle', () => {
+			const parser = createParser()
+			parser.addComputedVariables({ 'options:wave': 'oscillate(1000)' })
+
+			expect(parser.executeExpression('$(options:wave)', undefined).clockCycleMs).toBe(1000)
+			expect(parser.parseVariables('Wave $(options:wave)').clockCycleMs).toBe(1000)
+			expect(
+				parser.parseEntityOption(exprVal('$(options:wave)'), { allowExpression: false, parseVariables: true })
+					.clockCycleMs
+			).toBe(1000)
+		})
+
+		it('is worked out with the values of its own parser in a child parser', () => {
+			const parser = newParser(mockUserConfig, null as any, {}, new Map(), null, { 'options:camera': 1 })
+			parser.addComputedVariables({ 'options:next': '$(options:camera) + 1' })
+			const child = parser.createChildParser({ 'options:camera': 10 })
+
+			expect(child.executeExpression('$(options:next)', undefined)).toMatchObject({ ok: true, value: 2 })
+		})
+
+		it('is not seen by a custom element child parser', () => {
+			const parser = createParser()
+			parser.addComputedVariables({ 'options:next': '$(test:num) + 1' })
+
+			expect(parser.createCustomElementChildParser({}).parseVariables('$(options:next)').text).toBe('$NA')
+		})
+	})
+
 	describe('createCustomElementChildParser', () => {
 		it('resolves the given option values and the global variables', () => {
 			const parser = newParser(mockUserConfig, null as any, defaultVariables, new Map(), null, null)

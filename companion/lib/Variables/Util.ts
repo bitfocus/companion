@@ -56,6 +56,8 @@ export type VariablesCache = Map<string, VariableValue | undefined>
 export interface ParseVariablesResult {
 	text: string
 	variableIds: Set<string>
+	/** The clock cycle of what it read, if any read is worked out from a clock-sensitive expression */
+	clockCycleMs: number
 }
 
 export interface VisitEntityOptionValueOptions {
@@ -206,10 +208,12 @@ export function parseVariablesInString(
 		return {
 			text: '',
 			variableIds: new Set(),
+			clockCycleMs: 0,
 		}
 	}
 
 	const referencedVariableIds = new Set<string>()
+	let clockCycleMs = 0
 
 	let matchCount = 0
 	let matches: RegExpExecArray | null
@@ -238,8 +242,12 @@ export function parseVariablesInString(
 
 			if (typeof cachedValue === 'function') {
 				// Value is being lazy evaluated
-				value = cachedValue()
-				cachedVariableValues.set(fullId, value)
+				const computed = cachedValue()
+				value = computed.value
+				for (const id of computed.variableIds) {
+					referencedVariableIds.add(id)
+				}
+				clockCycleMs = combineClockCycles(clockCycleMs, computed.clockCycleMs)
 			} else {
 				value = cachedValue
 			}
@@ -256,6 +264,7 @@ export function parseVariablesInString(
 				for (const id of result.variableIds) {
 					referencedVariableIds.add(id)
 				}
+				clockCycleMs = combineClockCycles(clockCycleMs, result.clockCycleMs)
 			} else {
 				// Variable has no value
 				value = undefinedValue
@@ -276,6 +285,7 @@ export function parseVariablesInString(
 	return {
 		text: string,
 		variableIds: referencedVariableIds,
+		clockCycleMs,
 	}
 }
 
@@ -313,15 +323,25 @@ export function replaceAllVariables(string: string, newLabel: string, preserveLa
 }
 
 /**
+ * A variable value which is worked out when it is read. What it read is reported as read by whatever reads it, so that
+ * is re-evaluated when those change
+ */
+export interface ComputedVariableValue {
+	value: VariableValue | undefined
+	variableIds: ReadonlySet<string>
+	clockCycleMs: number
+}
+
+/**
  * A view of a simple cache for variable values, allowing for lazy evaluation
- * and writing back of lazily computed values.
+ * and writing back of looked up values. A lazy value isn't written back, as it caches itself.
  *
  * Variable ids in this interface have type `${connectionLabel}:${variableId}`,
  * e.g. `"custom:foo"`.  They are not enclosed in `$()`.
  */
 export interface VariableValueCache {
 	has(id: string): boolean
-	get(id: string): VariableValue | (() => VariableValue | undefined) | undefined
+	get(id: string): VariableValue | (() => ComputedVariableValue) | undefined
 	set(id: string, value: VariableValue | undefined): void
 }
 
@@ -357,8 +377,12 @@ export function executeExpression(
 
 				if (typeof rawValue === 'function') {
 					// Value is being lazy evaluated
-					value = rawValue()
-					cachedVariableValues.set(fullId, value)
+					const computed = rawValue()
+					value = computed.value
+					for (const id of computed.variableIds) {
+						referencedVariableIds.add(id)
+					}
+					clockCycleMs = combineClockCycles(clockCycleMs, computed.clockCycleMs)
 				} else {
 					value = rawValue
 				}
@@ -402,6 +426,7 @@ export function executeExpression(
 					for (const id of parsedValue.variableIds) {
 						referencedVariableIds.add(id)
 					}
+					clockCycleMs = combineClockCycles(clockCycleMs, parsedValue.clockCycleMs)
 				}
 			}
 
@@ -454,6 +479,7 @@ export function executeExpression(
 				for (const varId of result.variableIds) {
 					referencedVariableIds.add(varId)
 				}
+				clockCycleMs = combineClockCycles(clockCycleMs, result.clockCycleMs)
 
 				return result.text
 			},

@@ -167,6 +167,7 @@ export class ElementExpressionHelper<T> {
 			for (const variable of result.variableIds) {
 				this.#references.usedVariables.add(variable)
 			}
+			this.#references.clockCycleMs = combineClockCycles(this.#references.clockCycleMs, result.clockCycleMs)
 
 			return String(result.text)
 		} catch (_e) {

@@ -146,10 +146,12 @@ describe('variable parsing', () => {
 		expect(parseVariablesInString('$(abc:def)', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: '$RE_2_1',
 			variableIds: new Set(['abc:def', 'abc:second', 'abc:def']),
+			clockCycleMs: 0,
 		})
 		expect(parseVariablesInString('$(abc:second)', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: '$RE_1_2',
 			variableIds: new Set(['abc:second', 'abc:def', 'abc:second']),
+			clockCycleMs: 0,
 		})
 	})
 
@@ -164,14 +166,17 @@ describe('variable parsing', () => {
 		expect(parseVariablesInString('$(abc:def)', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: 'second',
 			variableIds: new Set(['abc:def']),
+			clockCycleMs: 0,
 		})
 		expect(parseVariablesInString('$(abc:$(abc:def))', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: 'val2',
 			variableIds: new Set(['abc:def', 'abc:second']),
+			clockCycleMs: 0,
 		})
 		expect(parseVariablesInString('$(abc:$(abc:third))', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: VARIABLE_UNKNOWN_VALUE,
 			variableIds: new Set(['abc:third', 'abc:nope']),
+			clockCycleMs: 0,
 		})
 	})
 
@@ -187,6 +192,7 @@ describe('variable parsing', () => {
 		expect(parseVariablesInString('$(internal:custom_textual)', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: 'hello',
 			variableIds: new Set(['custom:textual']),
+			clockCycleMs: 0,
 		})
 		expect(
 			parseVariablesInString(
@@ -198,6 +204,7 @@ describe('variable parsing', () => {
 		).toEqual({
 			text: 'The answer to the Ultimate Question of Life, the Universe and Everything: 42',
 			variableIds: new Set(['custom:numeric']),
+			clockCycleMs: 0,
 		})
 		expect(
 			parseVariablesInString(
@@ -209,6 +216,7 @@ describe('variable parsing', () => {
 		).toEqual({
 			text: 'false: now place variable ref at start',
 			variableIds: new Set(['custom:bool']),
+			clockCycleMs: 0,
 		})
 	})
 })
