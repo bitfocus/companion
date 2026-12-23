@@ -8,6 +8,7 @@ import type { InternalInputFieldTable, SomeCompanionInputField } from '@companio
 import { getInputFeatures } from '~/Controls/InputFeatures.js'
 import type { LocalVariablesStore } from '~/Controls/LocalVariablesStore.js'
 import { OptionsInputControl } from '~/Controls/OptionsInputControl.js'
+import { usePendingValue } from '~/Hooks/usePendingValue.js'
 import { Button } from './Button.js'
 import { FormLabel } from './Form.js'
 import { Table } from './Table.js'
@@ -30,7 +31,8 @@ function firstNumberColId(columns: SomeCompanionInputField[]): string | undefine
 interface TableInputFieldProps {
 	definition: InternalInputFieldTable
 	value: Record<string, JsonValue>[] | undefined
-	setValue: (rows: Record<string, JsonValue>[]) => void
+	/** Rejects if the value couldn't be saved */
+	setValue: (rows: Record<string, JsonValue>[]) => Promise<void> | void
 	disabled?: boolean
 	localVariablesStore: LocalVariablesStore | null
 	entityType: EntityModelType | null
@@ -50,32 +52,35 @@ export function TableInputField({
 	const baseId = useId()
 	const sortColId = useMemo(() => firstNumberColId(columns), [columns])
 
+	// Each edit replaces the whole table, so a quick second one must build on the first
+	const [currentValue, commit] = usePendingValue(value, setValue)
+
 	const sortedRows = useMemo(() => {
-		const rows = value ?? []
+		const rows = currentValue ?? []
 		if (!sortColId) return rows
 		return [...rows].sort((a, b) => Number(a[sortColId] ?? 0) - Number(b[sortColId] ?? 0))
-	}, [value, sortColId])
+	}, [currentValue, sortColId])
 
 	const sortedRowsRef = useRef(sortedRows)
 	sortedRowsRef.current = sortedRows
 
-	const valueRef = useRef(value)
-	valueRef.current = value
+	const currentValueRef = useRef(currentValue)
+	currentValueRef.current = currentValue
 
 	const addRow = useCallback(() => {
-		setValue([...(valueRef.current ?? []), newRow(columns)])
-	}, [columns, setValue])
+		commit([...(currentValueRef.current ?? []), newRow(columns)])
+	}, [columns, commit])
 
 	const removeRow = useCallback(
 		(rowIndex: number) => {
-			setValue(sortedRowsRef.current.filter((_, i) => i !== rowIndex))
+			commit(sortedRowsRef.current.filter((_, i) => i !== rowIndex))
 		},
-		[setValue]
+		[commit]
 	)
 
 	const updateCell = useCallback(
 		(rowIndex: number, colId: string, cellValue: JsonValue | undefined) => {
-			setValue(
+			commit(
 				sortedRowsRef.current.map((row, i) => {
 					if (i !== rowIndex) return row
 					// A cleared cell has no value, as it would once sent as JSON
@@ -84,7 +89,7 @@ export function TableInputField({
 				})
 			)
 		},
-		[setValue]
+		[commit]
 	)
 
 	return (

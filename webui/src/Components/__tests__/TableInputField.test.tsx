@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import type { JsonValue } from 'type-fest'
@@ -235,6 +235,81 @@ describe('TableInputField', () => {
 
 			const [rows] = setValue.mock.lastCall!
 			expect(rows[0].label).toBe('world')
+		})
+	})
+
+	describe('Edits before the value is updated', () => {
+		function Uncontrolled({
+			value,
+			setValue,
+		}: {
+			value: Record<string, JsonValue>[]
+			setValue: (rows: Record<string, JsonValue>[]) => Promise<void> | void
+		}) {
+			return (
+				<RootAppStoreContext.Provider value={mockStore as RootAppStore}>
+					<MenuPortalContext.Provider value={document.body}>
+						<TableInputField
+							definition={definition}
+							value={value}
+							setValue={setValue}
+							localVariablesStore={null}
+							entityType={null}
+							isLocatedInGrid={false}
+						/>
+					</MenuPortalContext.Provider>
+				</RootAppStoreContext.Provider>
+			)
+		}
+
+		it('builds a second edit on the first', async () => {
+			const setValue = vi.fn()
+			const user = userEvent.setup()
+			const initial = [{ value: 10, color: 0xff0000 }]
+			render(<Uncontrolled value={initial} setValue={setValue} />)
+
+			await user.click(screen.getByRole('button', { name: /add row/i }))
+			// The new row sorts first. Built on the original value instead, this would remove the only row
+			await user.click(screen.getAllByTitle('Remove row')[0])
+
+			expect(setValue).toHaveBeenCalledTimes(2)
+			const [rows] = setValue.mock.calls[1]
+			expect(rows).toEqual([initial[0]])
+		})
+
+		it('keeps a later edit when the echo of an earlier one arrives', async () => {
+			const setValue = vi.fn()
+			const user = userEvent.setup()
+			const { rerender } = render(<Uncontrolled value={[]} setValue={setValue} />)
+
+			await user.click(screen.getByRole('button', { name: /add row/i }))
+			await user.click(screen.getAllByTitle('Remove row')[0])
+
+			// The add's echo arrives, but the removal is still pending
+			rerender(<Uncontrolled value={setValue.mock.calls[0][0]} setValue={setValue} />)
+			expect(screen.queryAllByTitle('Remove row')).toHaveLength(0)
+
+			await user.click(screen.getByRole('button', { name: /add row/i }))
+			expect(setValue.mock.calls[2][0]).toHaveLength(1)
+		})
+
+		it('shows the value again when a save fails', async () => {
+			const user = userEvent.setup()
+			render(<Uncontrolled value={[]} setValue={async () => Promise.reject(new Error('device not found'))} />)
+
+			await user.click(screen.getByRole('button', { name: /add row/i }))
+			await waitFor(() => expect(screen.queryAllByTitle('Remove row')).toHaveLength(0))
+		})
+
+		it('shows a new value once it arrives', async () => {
+			const user = userEvent.setup()
+			const { rerender } = render(<Uncontrolled value={[{ value: 10, color: 0 }]} setValue={vi.fn()} />)
+
+			await user.click(screen.getByRole('button', { name: /add row/i }))
+			expect(screen.getAllByTitle('Remove row')).toHaveLength(2)
+
+			rerender(<Uncontrolled value={[{ value: 5, color: 0 }]} setValue={vi.fn()} />)
+			expect(screen.getAllByTitle('Remove row')).toHaveLength(1)
 		})
 	})
 
