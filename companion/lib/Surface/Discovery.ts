@@ -13,6 +13,7 @@ import type {
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DiscoveredRemoteSurfaceInfo } from '@companion-surface/host'
 import LogController from '../Log/Controller.js'
+import { DISABLE_MDNS } from '../Resources/Constants.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 
 const SATELLITE_MDNS_SERVICE_TYPE = 'comp-sat-app'
@@ -47,7 +48,9 @@ export function getSatelliteServices(
  */
 export class ServiceSurfaceDiscovery {
 	readonly #logger = LogController.createLogger('Surface/Discovery')
-	readonly #bonjour = new Bonjour({}, (err: unknown) => this.#logger.warn(`mDNS error: ${stringifyError(err)}`))
+	readonly #bonjour = DISABLE_MDNS
+		? undefined
+		: new Bonjour({}, (err: unknown) => this.#logger.warn(`mDNS error: ${stringifyError(err)}`))
 
 	#satelliteBrowser: Browser | undefined
 	/** Browses the pre-5.2 type, which is longer than RFC 6763 allows. TODO: remove in 6.0 */
@@ -62,9 +65,12 @@ export class ServiceSurfaceDiscovery {
 	#knownSurfaces = new Map<string, Map<string, DiscoveredRemoteSurfaceInfo>>()
 
 	constructor() {
+		const bonjour = this.#bonjour
+		if (!bonjour) return
+
 		try {
-			this.#satelliteBrowser = this.#watchSatelliteType(SATELLITE_MDNS_SERVICE_TYPE)
-			this.#legacySatelliteBrowser = this.#watchSatelliteType(LEGACY_SATELLITE_MDNS_SERVICE_TYPE)
+			this.#satelliteBrowser = this.#watchSatelliteType(bonjour, SATELLITE_MDNS_SERVICE_TYPE)
+			this.#legacySatelliteBrowser = this.#watchSatelliteType(bonjour, LEGACY_SATELLITE_MDNS_SERVICE_TYPE)
 
 			this.#satelliteExpireInterval = setInterval(() => {
 				this.#satelliteBrowser?.expire()
@@ -76,7 +82,7 @@ export class ServiceSurfaceDiscovery {
 	}
 
 	quit(): void {
-		this.#bonjour.destroy()
+		this.#bonjour?.destroy()
 
 		if (this.#satelliteExpireInterval) clearInterval(this.#satelliteExpireInterval)
 	}
@@ -128,8 +134,8 @@ export class ServiceSurfaceDiscovery {
 		}
 	}
 
-	#watchSatelliteType(type: string): Browser {
-		const browser = this.#bonjour.find({ type, protocol: 'tcp' })
+	#watchSatelliteType(bonjour: Bonjour, type: string): Browser {
+		const browser = bonjour.find({ type, protocol: 'tcp' })
 		browser.on('up', (service) => {
 			this.#logger.debug(
 				`Found companion satellite device ${service.name} at ${service.addresses?.[0]}:${service.port}`

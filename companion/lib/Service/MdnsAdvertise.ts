@@ -9,7 +9,7 @@ import { LINK_PROTOCOL_VERSIONS } from '../Link/Protocol/Versions.js'
 import { DIRECT_MDNS_LINK_ID_TXT, DIRECT_MDNS_SERVICE_TYPE } from '../Link/Transports/Direct/Constants.js'
 import { DirectServerBuiltinTransport } from '../Link/Transports/Direct/index.js'
 import type { AppInfo } from '../Registry.js'
-import { DISABLE_IPv6 } from '../Resources/Constants.js'
+import { DISABLE_IPv6, DISABLE_MDNS } from '../Resources/Constants.js'
 import { ServiceBase } from './Base.js'
 
 /**
@@ -61,7 +61,7 @@ export class ServiceMdnsAdvertise extends ServiceBase {
 	}
 
 	listen(): void {
-		if (this.#bonjour !== undefined) return
+		if (this.#bonjour !== undefined || DISABLE_MDNS) return
 
 		try {
 			this.#bonjour = new Bonjour({}, (err: unknown) => this.logger.warn(`mDNS error: ${stringifyError(err)}`))

@@ -38,6 +38,9 @@ process.env.DEBUG_DISABLE_RENDER_THREADING = '1'
 // Bind the network services to ipv4 - tests connect via 127.0.0.1, and some sandboxed
 // environments have no ipv6 at all (binding '::' fails with EAFNOSUPPORT)
 process.env.DISABLE_IPV6 = '1'
+// Keep to the app itself: don't show the devices discovered on the network (eg in the docs screenshots), nor
+// announce the app to them
+process.env.DISABLE_MDNS = '1'
 
 // Explicit annotations - the inferred types are too large for declaration emit to serialize
 type AppRouterCallerFactory = TRPCRouterCaller<AppRouter['_def']['_config']['$types'], AppRouter['_def']['record']>

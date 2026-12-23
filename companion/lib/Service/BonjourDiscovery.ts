@@ -14,6 +14,7 @@ import { assertNever } from '@companion-app/shared/Util.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import type { InstanceController } from '../Instance/Controller.js'
 import type { LinkController } from '../Link/Controller.js'
+import { DISABLE_MDNS } from '../Resources/Constants.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import { ServiceBase } from './Base.js'
 
@@ -66,6 +67,8 @@ export class ServiceBonjourDiscovery extends ServiceBase {
 	 * Start the service if it is not already running
 	 */
 	protected listen(): void {
+		if (DISABLE_MDNS) return
+
 		if (this.#server === undefined) {
 			try {
 				this.#server = new Bonjour({}, (err: unknown) => this.logger.warn(`mDNS error: ${stringifyError(err)}`))
