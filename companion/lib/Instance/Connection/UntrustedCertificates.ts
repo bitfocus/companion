@@ -1,6 +1,7 @@
 import isEqual from 'fast-deep-equal'
 import type { InstanceConfig } from '@companion-app/shared/Model/Instance.js'
 import {
+	TlsTrustValueSchema,
 	UntrustedCertificateSchema,
 	type SomeCompanionInputField,
 	type UntrustedCertificate,
@@ -12,6 +13,17 @@ export type UntrustedCertificateReportResult =
 	| { type: 'rejected'; reason: string }
 	| { type: 'reported'; certificate: UntrustedCertificate }
 	| { type: 'cleared' }
+
+/**
+ * Whether two values of a tls-trust field are the same, whatever the order of their properties. A valid value is
+ * compared as parsed, without any unknown properties a REST client may have sent
+ */
+function isSameTrustValue(a: unknown, b: unknown): boolean {
+	const parsedA = TlsTrustValueSchema.safeParse(a)
+	const parsedB = TlsTrustValueSchema.safeParse(b)
+	if (parsedA.success && parsedB.success) return isEqual(parsedA.data, parsedB.data)
+	return JSON.stringify(a) === JSON.stringify(b)
+}
 
 /**
  * The certificates a connection reported as not trusted, by the id of their tls-trust field. Kept in memory only: the
@@ -58,7 +70,7 @@ export class UntrustedCertificateReports {
 	configChanged(config: InstanceConfig['config']): boolean {
 		let cleared = false
 		for (const fieldId of this.#certificates.keys()) {
-			if (!isEqual(config[fieldId], this.#lastConfig[fieldId])) {
+			if (!isSameTrustValue(config[fieldId], this.#lastConfig[fieldId])) {
 				this.#certificates.delete(fieldId)
 				cleared = true
 			}

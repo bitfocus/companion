@@ -78,6 +78,15 @@ describe('UntrustedCertificateReports', () => {
 		expect(reports.certificates.size).toBe(1)
 	})
 
+	it('compares a value with unknown properties without calling them', () => {
+		const reports = new UntrustedCertificateReports()
+		reports.configChanged({ tlsTrust: { mode: 'verify' } })
+		reports.report(fields, { fieldId: 'tlsTrust', certificate })
+
+		expect(reports.configChanged({ tlsTrust: { mode: 'verify', valueOf: 'x', toString: 'y' } })).toBe(false)
+		expect(reports.configChanged({ tlsTrust: { mode: 'any', valueOf: 'x' } })).toBe(true)
+	})
+
 	it('forgets every report when cleared', () => {
 		const reports = new UntrustedCertificateReports()
 		expect(reports.clear()).toBe(false)
