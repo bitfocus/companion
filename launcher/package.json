@@ -19,15 +19,15 @@
 		"file-stream-rotator": "^1.0.0",
 		"fs-extra": "^11.4.1",
 		"nanoid": "^6.0.2",
-		"plist": "^5.2.1",
+		"plist": "^5.2.2",
 		"semver": "^7.8.6",
 		"strip-ansi": "^7.2.0",
-		"systeminformation": "^6.0.2",
+		"systeminformation": "^6.1.1",
 		"thread-tools": "^0.2.0"
 	},
 	"devDependencies": {
 		"@types/plist": "^3.0.5",
-		"electron": "45.7.0",
+		"electron": "45.8.2",
 		"electron-builder": "26.18.1",
 		"electron-reloader": "^2.0.0"
 	}
