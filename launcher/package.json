@@ -21,7 +21,7 @@
 		"nanoid": "^6.0.2",
 		"plist": "^5.2.2",
 		"semver": "^7.8.6",
-		"strip-ansi": "^7.2.0",
+		"strip-ansi": "^8.0.0",
 		"systeminformation": "^6.1.1",
 		"thread-tools": "^0.2.0"
 	},

@@ -1716,7 +1716,7 @@ __metadata:
     nanoid: "npm:^6.0.2"
     plist: "npm:^5.2.2"
     semver: "npm:^7.8.6"
-    strip-ansi: "npm:^7.2.0"
+    strip-ansi: "npm:^8.0.0"
     systeminformation: "npm:^6.1.1"
     thread-tools: "npm:^0.2.0"
   languageName: unknown
@@ -9083,10 +9083,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ansi-regex@npm:^6.2.2":
-  version: 6.2.2
-  resolution: "ansi-regex@npm:6.2.2"
-  checksum: 10c0/05d4acb1d2f59ab2cf4b794339c7b168890d44dda4bf0ce01152a8da0213aca207802f930442ce8cd22d7a92f44907664aac6508904e75e038fa944d2601b30f
+"ansi-regex@npm:^6.2.2, ansi-regex@npm:^6.6.0":
+  version: 6.6.0
+  resolution: "ansi-regex@npm:6.6.0"
+  checksum: 10c0/a151a7bee21f74765c1bbc50cb778ca8d5138e01683b123aa63a5e5f4ae02cb9cff50598bd2ace4429917be7d312ec70a6d140e53030da76597202a018ce9899
   languageName: node
   linkType: hard
 
@@ -21469,12 +21469,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"strip-ansi@npm:^7.0.1, strip-ansi@npm:^7.1.0, strip-ansi@npm:^7.1.2, strip-ansi@npm:^7.2.0":
+"strip-ansi@npm:^7.0.1, strip-ansi@npm:^7.1.0, strip-ansi@npm:^7.1.2":
   version: 7.2.0
   resolution: "strip-ansi@npm:7.2.0"
   dependencies:
     ansi-regex: "npm:^6.2.2"
   checksum: 10c0/544d13b7582f8254811ea97db202f519e189e59d35740c46095897e254e4f1aa9fe1524a83ad6bc5ad67d4dd6c0281d2e0219ed62b880a6238a16a17d375f221
+  languageName: node
+  linkType: hard
+
+"strip-ansi@npm:^8.0.0":
+  version: 8.0.0
+  resolution: "strip-ansi@npm:8.0.0"
+  dependencies:
+    ansi-regex: "npm:^6.6.0"
+  checksum: 10c0/ec439ec8a53d88697fa092e7bdab8e045f7856886319a06bbb742b77a6186181e0b2763484664a7efa930e4dba7b489aef8e251e0140989f275bc058aa1b1613
   languageName: node
   linkType: hard
 
