@@ -862,7 +862,13 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 */
 	async #handleSaveConfig(msg: SaveConfigMessage): Promise<void> {
 		// The module forgets the report of a field it changed, as for a change from the user
-		if (msg.config && this.#untrustedCertificates.configChanged(msg.config as InstanceConfig['config'])) {
+		const config = msg.config
+		if (
+			typeof config === 'object' &&
+			config !== null &&
+			!Array.isArray(config) &&
+			this.#untrustedCertificates.configChanged(config as InstanceConfig['config'])
+		) {
 			this.#untrustedCertificatesChanged()
 		}
 
