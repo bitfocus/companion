@@ -43,7 +43,7 @@ describe('InstanceTlsTrustField', () => {
 		renderField({ mode: 'verify' }, certificate, setValue)
 
 		expect(screen.getByText(/is not trusted: self-signed/)).toBeInTheDocument()
-		expect(screen.getByText(/SHA-256 52:03:FA:00/)).toBeInTheDocument()
+		expect(screen.getByText(/^52:03:FA:00/)).toBeInTheDocument()
 
 		fireEvent.click(screen.getByRole('button', { name: 'Trust' }))
 		expect(setValue).toHaveBeenCalledWith({
@@ -87,7 +87,7 @@ describe('InstanceTlsTrustField', () => {
 		expect(
 			screen.getByText(/Also trusts the certificate "device.local", first trusted at 10.0.0.5:443/)
 		).toBeInTheDocument()
-		expect(screen.getByText(/SHA-256 52:03:FA:00/)).toBeInTheDocument()
+		expect(screen.getByText(/^52:03:FA:00/)).toBeInTheDocument()
 	})
 
 	it('shows the issuer alone, and leaves out an expiry which is not a date', () => {

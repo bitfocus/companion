@@ -4,6 +4,10 @@
 	gap: 0.5rem;
 	min-width: 0;
 
+	.tls-trust-field-fingerprint {
+		word-break: break-all;
+	}
+
 	.tls-trust-field-certificate-details {
 		display: flex;
 		flex-wrap: wrap;

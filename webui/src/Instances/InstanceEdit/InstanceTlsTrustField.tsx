@@ -63,7 +63,7 @@ export function InstanceTlsTrustField({
 				<Note tone="neutral" icon={faLock} actions={null}>
 					Also trusts the certificate{value.subject ? ` "${value.subject}"` : ''}
 					{value.approvedFor ? `, first trusted at ${value.approvedFor}` : ''}
-					<NoteDetail>SHA-256 {formatCertificateFingerprint(value.fingerprint)}</NoteDetail>
+					<CertificateFingerprint fingerprint={value.fingerprint} />
 				</Note>
 			)}
 
@@ -83,12 +83,22 @@ export function InstanceTlsTrustField({
 				(isTrustUnsaved ? (
 					<Note tone="neutral" icon={faLock} actions={null}>
 						Save to trust the certificate of {certificate.host}:{certificate.port}
-						<NoteDetail>SHA-256 {formatCertificateFingerprint(certificate.fingerprint)}</NoteDetail>
+						<CertificateFingerprint fingerprint={certificate.fingerprint} />
 					</Note>
 				) : (
 					<UntrustedCertificateNote certificate={certificate} trust={setValue} />
 				))}
 		</div>
+	)
+}
+
+/** The fingerprint wraps within itself, rather than leaving its label on a line of its own */
+function CertificateFingerprint({ fingerprint }: { fingerprint: string }): React.JSX.Element {
+	return (
+		<NoteDetail>
+			SHA-256{'\u00a0'}
+			<span className="tls-trust-field-fingerprint">{formatCertificateFingerprint(fingerprint)}</span>
+		</NoteDetail>
 	)
 }
 
@@ -126,7 +136,7 @@ function UntrustedCertificateNote({
 			The certificate of {certificate.host}:{certificate.port} is not trusted:{' '}
 			{describeUntrustedCertificateReason(certificate)}. Check the fingerprint matches what the device itself shows,
 			such as on its front panel or in its settings, before trusting it
-			<NoteDetail>SHA-256 {formatCertificateFingerprint(certificate.fingerprint)}</NoteDetail>
+			<CertificateFingerprint fingerprint={certificate.fingerprint} />
 			{(certificate.subject || certificate.issuer || validTo) && (
 				<div className="tls-trust-field-certificate-details">
 					{certificate.subject && <span>Subject: {certificate.subject}</span>}
