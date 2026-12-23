@@ -229,7 +229,7 @@ function DropdownInputFieldInner<TId extends DropdownChoiceId>({
 				}
 				itemToStringLabel={itemToStringLabel}
 			>
-				<Combobox.InputGroup className="form-input dropdown-field-input-group">
+				<Combobox.InputGroup className="form-input dropdown-field-input-group input-group-borders">
 					<Combobox.Input
 						className={classNames('dropdown-field-input', {
 							'dropdown-field-input-value-placeholder': inputPlaceholder !== undefined,
