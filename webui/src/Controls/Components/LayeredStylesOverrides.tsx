@@ -412,7 +412,6 @@ const PropertyValueInput = observer(function PropertyValueInput({
 				>
 					<OptionsInputControl
 						inputId={inputId}
-						allowInternalFields={true}
 						isLocatedInGrid={false}
 						entityType={EntityModelType.Feedback}
 						option={selectedProperty}

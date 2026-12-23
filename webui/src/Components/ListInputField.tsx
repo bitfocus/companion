@@ -235,7 +235,6 @@ export const ListInputField = observer(function ListInputField({
 						const input = (
 							<OptionsInputControl
 								inputId={inputId}
-								allowInternalFields={false}
 								isLocatedInGrid={isLocatedInGrid}
 								entityType={entityType}
 								option={field}

@@ -172,7 +172,6 @@ export const SchemaFieldWrapper = observer(function SchemaFieldWrapper({
 			{(elementProp, setValueFromForm, inputId) => (
 				<OptionsInputControl
 					inputId={inputId}
-					allowInternalFields={true}
 					isLocatedInGrid={false}
 					entityType={EntityModelType.Feedback}
 					option={field}
@@ -291,7 +290,6 @@ const ListSchemaFieldWrapper = observer(function ListSchemaFieldWrapper({
 								{(fieldValue, setInnerValue, inputId) => (
 									<OptionsInputControl
 										inputId={inputId}
-										allowInternalFields={true}
 										isLocatedInGrid={false}
 										entityType={EntityModelType.Feedback}
 										option={cellField}

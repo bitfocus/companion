@@ -76,7 +76,6 @@ export const LocalVariableControls = observer(function LocalVariableControls({
 	return (
 		<>
 			<OptionsInputField
-				allowInternalFields={true}
 				isLocatedInGrid={isLocatedInGrid}
 				entityType={entityType}
 				controlId={controlId}
@@ -89,7 +88,6 @@ export const LocalVariableControls = observer(function LocalVariableControls({
 				fieldSupportsExpression={true}
 			/>
 			<OptionsInputField
-				allowInternalFields={true}
 				isLocatedInGrid={isLocatedInGrid}
 				entityType={entityType}
 				controlId={controlId}
@@ -162,7 +160,6 @@ const PageVariableControls = observer(function PageVariableControls({
 	return (
 		<>
 			<OptionsInputField
-				allowInternalFields={true}
 				isLocatedInGrid={isLocatedInGrid}
 				entityType={entityType}
 				controlId={controlId}
@@ -175,7 +172,6 @@ const PageVariableControls = observer(function PageVariableControls({
 				fieldSupportsExpression={true}
 			/>
 			<OptionsInputField
-				allowInternalFields={true}
 				isLocatedInGrid={isLocatedInGrid}
 				entityType={entityType}
 				controlId={controlId}
@@ -238,7 +234,6 @@ const CustomVariableControls = observer(function CustomVariableControls({
 	return (
 		<>
 			<OptionsInputField
-				allowInternalFields={true}
 				isLocatedInGrid={isLocatedInGrid}
 				entityType={entityType}
 				controlId={controlId}
@@ -251,7 +246,6 @@ const CustomVariableControls = observer(function CustomVariableControls({
 				fieldSupportsExpression={true}
 			/>
 			<OptionsInputField
-				allowInternalFields={true}
 				isLocatedInGrid={isLocatedInGrid}
 				entityType={entityType}
 				option={CustomVariableCreateIfNotExistsOption}
@@ -365,7 +359,6 @@ export const StoreResultFields = observer(function StoreResultFields({
 	return (
 		<>
 			<OptionsInputField
-				allowInternalFields={true}
 				isLocatedInGrid={isLocatedInGrid}
 				entityType={entityType}
 				option={targetOption}

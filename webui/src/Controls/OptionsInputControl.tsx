@@ -33,7 +33,6 @@ import { StaticTextFieldText } from './StaticTextField.js'
 
 export interface OptionsInputControlProps {
 	inputId: string | undefined
-	allowInternalFields: boolean
 	isLocatedInGrid: boolean
 	entityType: EntityModelType | null
 	option: SomeCompanionInputField
@@ -46,7 +45,6 @@ export interface OptionsInputControlProps {
 
 export const OptionsInputControl = observer(function OptionsInputControl({
 	inputId,
-	allowInternalFields,
 	isLocatedInGrid,
 	entityType,
 	option,
@@ -221,22 +219,21 @@ export const OptionsInputControl = observer(function OptionsInputControl({
 		case 'secret-text':
 			// Not supported here
 			break
-		default:
-			// The 'internal module' is allowed to use some special input fields, to minimise when it reacts to changes elsewhere in the system
-			if (allowInternalFields) {
-				const internalControl = InternalModuleField(
-					inputId,
-					option,
-					isLocatedInGrid,
-					localVariablesStore,
-					!!readonly,
-					value,
-					setValue
-				)
-				if (internalControl) return internalControl
-			}
+		default: {
+			// The backend only lets the internal module define `internal:*` fields
+			const internalControl = InternalModuleField(
+				inputId,
+				option,
+				isLocatedInGrid,
+				localVariablesStore,
+				!!readonly,
+				value,
+				setValue
+			)
+			if (internalControl) return internalControl
 			// Use default below
 			break
+		}
 	}
 
 	return <InputGroupText>Unknown type "{option.type}"</InputGroupText>

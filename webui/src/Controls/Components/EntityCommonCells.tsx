@@ -159,7 +159,6 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 								<OptionsInputField
 									isLocatedInGrid={!!location}
 									entityType={entity.type}
-									allowInternalFields={isVirtualConnectionId(entity.connectionId)}
 									controlId={controlId}
 									option={FeedbackInvertOption}
 									value={'isInverted' in entity ? entity.isInverted : undefined}
@@ -190,7 +189,6 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 								key={i}
 								isLocatedInGrid={!!location}
 								entityType={entity.type}
-								allowInternalFields={isVirtualConnectionId(entity.connectionId)}
 								controlId={controlId}
 								option={opt}
 								value={(entity.options || {})[opt.id]}

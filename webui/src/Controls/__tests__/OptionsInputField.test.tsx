@@ -90,7 +90,6 @@ function renderField(option: SomeCompanionInputField, opts: RenderOptions = {}) 
 
 	let field = (
 		<OptionsInputField
-			allowInternalFields={false}
 			controlId={opts.controlId}
 			isLocatedInGrid={false}
 			entityType={null}

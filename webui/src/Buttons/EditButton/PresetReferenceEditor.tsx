@@ -205,7 +205,6 @@ function PresetReferenceVariableRow({ location, variableName, label, input, valu
 				{input ? (
 					<OptionsInputControl
 						inputId={fieldId}
-						allowInternalFields={false}
 						isLocatedInGrid
 						entityType={null}
 						option={input}

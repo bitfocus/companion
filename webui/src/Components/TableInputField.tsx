@@ -112,7 +112,6 @@ export function TableInputField({
 										</FormLabel>
 										<OptionsInputControl
 											inputId={`${baseId}-${rowIndex}-${col.id}`}
-											allowInternalFields={false}
 											isLocatedInGrid={isLocatedInGrid}
 											entityType={entityType}
 											option={col}

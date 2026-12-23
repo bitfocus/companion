@@ -29,7 +29,6 @@ import { DeferredParsingContextVariables, type LocalVariablesStore } from './Loc
 import { OptionsInputControl } from './OptionsInputControl.js'
 
 interface OptionsInputFieldProps {
-	allowInternalFields: boolean
 	controlId?: SomeControlId | null
 	isLocatedInGrid: boolean
 	entityType: EntityModelType | null
@@ -55,7 +54,6 @@ function OptionLabel({ option, features }: { option: SomeCompanionInputField; fe
 }
 
 export const OptionsInputField = observer(function OptionsInputField({
-	allowInternalFields,
 	controlId,
 	isLocatedInGrid,
 	entityType,
@@ -121,7 +119,6 @@ export const OptionsInputField = observer(function OptionsInputField({
 	let control = (
 		<OptionsInputControl
 			inputId={inputId}
-			allowInternalFields={allowInternalFields}
 			isLocatedInGrid={isLocatedInGrid}
 			entityType={entityType}
 			option={option}

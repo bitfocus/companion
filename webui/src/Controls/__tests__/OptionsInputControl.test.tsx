@@ -37,7 +37,6 @@ function localVariablesFor(option: any, actionContext: EntityListActionContext):
 			>
 				<OptionsInputControl
 					inputId="x"
-					allowInternalFields={true}
 					isLocatedInGrid={true}
 					entityType={EntityModelType.Action}
 					option={option}

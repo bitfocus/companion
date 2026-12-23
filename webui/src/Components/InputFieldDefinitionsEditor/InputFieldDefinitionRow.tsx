@@ -172,7 +172,6 @@ export const InputFieldDefinitionRow = observer(function InputFieldDefinitionRow
 
 						{defaultField && (
 							<OptionsInputField
-								allowInternalFields={true}
 								isLocatedInGrid={false}
 								entityType={null}
 								option={defaultField}
@@ -268,7 +267,6 @@ interface PlainOptionsInputFieldProps {
 function PlainOptionsInputField({ option, value, setValue, readonly }: PlainOptionsInputFieldProps): React.JSX.Element {
 	return (
 		<OptionsInputField
-			allowInternalFields={true}
 			isLocatedInGrid={false}
 			entityType={null}
 			option={option}

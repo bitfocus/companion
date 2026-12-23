@@ -283,7 +283,6 @@ const EventEditor = observer(function EventEditor({
 									key={i}
 									isLocatedInGrid={false}
 									entityType={null}
-									allowInternalFields={true}
 									option={opt}
 									value={wrappedOptions[opt.id]}
 									setValue={setWrappedValue}
