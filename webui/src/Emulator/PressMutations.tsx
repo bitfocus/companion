@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
-import { dsanMastercueKeymap, keyboardKeymap, logitecKeymap } from './Keymaps.js'
+import { dsanMastercueKeymap, EmulatorKeyTracker, keyboardKeymap, logitecKeymap } from './Keymaps.js'
 
 type ButtonPressFn = (location: ControlLocation, pressed: boolean) => void
 
@@ -33,6 +33,11 @@ export function useButtonPressHandler(emulatorId: string): ButtonPressFn {
 	)
 }
 
+function isTypingTarget(target: EventTarget | null): boolean {
+	if (!(target instanceof HTMLElement)) return false
+	return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+}
+
 export function useKeyboardListener(emulatorId: string, enableExtendedKeymap: boolean): void {
 	const pressedMutation = useMutationExt(trpc.surfaces.emulatorPressed.mutationOptions())
 
@@ -44,18 +49,21 @@ export function useKeyboardListener(emulatorId: string, enableExtendedKeymap: bo
 		}
 	}, [enableExtendedKeymap])
 
+	// Outlives keymap changes, so a held key still releases the button it pressed
+	const tracker = useMemo(() => new EmulatorKeyTracker(), [])
+
 	// Register key handlers
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (!emulatorId) return
+			if (!emulatorId || isTypingTarget(e.target)) return
 
-			const xy = keymap[e.code] ?? keymap[e.keyCode]
-			if (xy) {
-				console.log('emulator:press', emulatorId, xy)
+			const target = tracker.keyDown(keymap, e)
+			if (target) {
+				console.log('emulator:press', emulatorId, target)
 				pressedMutation.mutate({
 					id: emulatorId,
-					column: xy[0],
-					row: xy[1],
+					column: target[0],
+					row: target[1],
 					pressed: true,
 				})
 			}
@@ -64,13 +72,13 @@ export function useKeyboardListener(emulatorId: string, enableExtendedKeymap: bo
 		const onKeyUp = (e: KeyboardEvent) => {
 			if (!emulatorId) return
 
-			const xy = keymap[e.code] ?? keymap[e.keyCode]
-			if (xy) {
-				console.log('emulator:release', emulatorId, xy)
+			const target = tracker.keyUp(e)
+			if (target) {
+				console.log('emulator:release', emulatorId, target)
 				pressedMutation.mutate({
 					id: emulatorId,
-					column: xy[0],
-					row: xy[1],
+					column: target[0],
+					row: target[1],
 					pressed: false,
 				})
 			}
@@ -83,5 +91,5 @@ export function useKeyboardListener(emulatorId: string, enableExtendedKeymap: bo
 			document.removeEventListener('keydown', onKeyDown)
 			document.removeEventListener('keyup', onKeyUp)
 		}
-	}, [pressedMutation, keymap, emulatorId])
+	}, [pressedMutation, tracker, keymap, emulatorId])
 }
