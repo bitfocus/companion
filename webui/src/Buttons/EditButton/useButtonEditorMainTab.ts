@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { GetStepIds } from '@companion-app/shared/Controls.js'
 import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import { useLocalStorage } from '~/Hooks/useLocalStorage.js'
@@ -15,6 +15,15 @@ export interface ButtonEditorMainTab {
 	id: string
 	name: string
 	count?: number
+}
+
+/** Where the editor is within a button, which the buttons page keeps in its URL */
+export interface ButtonEditorPosition {
+	/** The tab asked for, or null for the one last used */
+	tab: string | null
+	/** The action step asked for, or null for the first */
+	stepId: string | null
+	setPosition: (tab: string, stepId: string | null) => void
 }
 
 export interface ButtonEditorMainTabState {
@@ -46,18 +55,31 @@ export function useButtonEditorTabs(
 /** The editor's top level tabs, with the selected one remembered by the browser */
 export function useButtonEditorMainTab(
 	steps: NormalButtonSteps,
-	extraTabs: ButtonEditorExtraTabs[]
+	extraTabs: ButtonEditorExtraTabs[],
+	position: ButtonEditorPosition
 ): ButtonEditorMainTabState {
 	const tabs = useButtonEditorTabs(steps, extraTabs)
 
-	const [activeTab, setActiveTab] = useLocalStorage('buttonEditor.activeMainTab', 'actions')
+	// The tab last chosen, for when the URL doesn't say
+	const [rememberedTab, setRememberedTab] = useLocalStorage('buttonEditor.activeMainTab', 'actions')
 
-	// Fallback to 'actions' if selected tab is invalid
+	const isTab = (id: string | null) => tabs.some((t) => t.id === id)
+	const activeTab =
+		position.tab !== null && isTab(position.tab) ? position.tab : isTab(rememberedTab) ? rememberedTab : 'actions'
+
+	// Write down the tab actually shown, whether none was asked for or it isn't one this button has
+	const { tab: positionTab, stepId, setPosition } = position
 	useEffect(() => {
-		if (!tabs.some((t) => t.id === activeTab)) {
-			setActiveTab('actions')
-		}
-	}, [tabs, activeTab, setActiveTab])
+		if (positionTab !== activeTab) setPosition(activeTab, stepId)
+	}, [positionTab, activeTab, stepId, setPosition])
+
+	const setActiveTab = useCallback(
+		(tab: string) => {
+			setRememberedTab(tab)
+			setPosition(tab, null)
+		},
+		[setRememberedTab, setPosition]
+	)
 
 	return { tabs, activeTab, setActiveTab }
 }

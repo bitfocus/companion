@@ -71,7 +71,7 @@ export function CustomElementUsesEditor({ controlId }: CustomElementUsesEditorPr
 function UseRow({ use }: { use: CustomElementUse }) {
 	return (
 		<li className="building-block-use">
-			<BuildingBlockUseName controlId={use.controlId} />
+			<BuildingBlockUseName controlId={use.controlId} buttonTab="style" />
 			{use.disabled && <div className="building-block-use-status">Disabled</div>}
 		</li>
 	)

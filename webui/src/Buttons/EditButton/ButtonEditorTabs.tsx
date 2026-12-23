@@ -13,7 +13,6 @@ import { DuplicateIcon } from '~/Components/DuplicateIcon.js'
 import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { TabArea } from '~/Components/TabArea.js'
 import { TextInputFieldSimple } from '~/Components/TextInputField.js'
-import { useLocalStorage } from '~/Hooks/useLocalStorage.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { useControlActionStepsAndSetsService } from '~/Services/Controls/ControlActionStepsAndSetsService.js'
 import type { LocalVariablesStore } from '../../Controls/LocalVariablesStore.js'
@@ -52,6 +51,9 @@ interface ButtonEditorTabsProps {
 	localVariablesStore: LocalVariablesStore
 	/** From useButtonEditorMainTab; the tab bar itself is rendered in the edit button summary card */
 	activeMainTab: string
+	/** The action step being edited, or null for the first */
+	stepId: string | null
+	setStepId: (stepId: string | null) => void
 	children?: (currentTab: string) => React.ReactNode
 }
 
@@ -64,20 +66,29 @@ export const ButtonEditorTabs = observer(function ButtonEditorTabs({
 	rotaryActions,
 	localVariablesStore,
 	activeMainTab,
+	stepId,
+	setStepId,
 	children,
 }: ButtonEditorTabsProps): React.JSX.Element {
 	const confirmRef = useRef<GenericConfirmModalRef>(null)
 
 	const stepKeys = useMemo(() => GetStepIds(steps), [steps])
 
-	const [selectedStepId, setSelectedStepId] = useLocalStorage('buttonEditor.selectedStepId', stepKeys[0] || '0')
+	const currentStepKey = stepId !== null && stepKeys.includes(stepId) ? stepId : stepKeys[0] || '0'
+	const selectedIndex = stepKeys.indexOf(currentStepKey)
 
-	// Ensure selected step exists
+	// The first step is the one shown when none is named, so it is written as none
+	const setSelectedStepId = useCallback(
+		(nextStepId: string) => setStepId(nextStepId === stepKeys[0] ? null : nextStepId),
+		[setStepId, stepKeys]
+	)
+
+	// A step which has gone (or a stale link to one) shows the first; say so
+	const missingStep =
+		activeMainTab === 'actions' && stepId !== null && stepKeys.length > 0 && !stepKeys.includes(stepId)
 	useEffect(() => {
-		if (stepKeys.length > 0 && !stepKeys.includes(selectedStepId)) {
-			setSelectedStepId(stepKeys[0] || '0')
-		}
-	}, [stepKeys, selectedStepId, setSelectedStepId])
+		if (missingStep) setStepId(null)
+	}, [missingStep, setStepId])
 
 	const service = useControlActionStepsAndSetsService(controlId, confirmRef, (newStepKey) => {
 		if (newStepKey.startsWith('step:')) {
@@ -85,8 +96,6 @@ export const ButtonEditorTabs = observer(function ButtonEditorTabs({
 		}
 	})
 
-	const selectedIndex = stepKeys.indexOf(selectedStepId)
-	const currentStepKey = selectedIndex >= 0 ? stepKeys[selectedIndex] : stepKeys[0] || '0'
 	const selectedStepProps = steps[currentStepKey]
 
 	return (

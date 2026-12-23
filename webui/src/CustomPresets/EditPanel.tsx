@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
 import type { CustomPresetControlId } from '@companion-app/shared/ControlId.js'
 import type { NormalButtonRuntimeProps } from '@companion-app/shared/Model/ButtonModel.js'
 import type { CustomPresetModel, CustomPresetOptions } from '@companion-app/shared/Model/CustomPresetModel.js'
@@ -152,6 +152,8 @@ function CustomPresetTabContent({
 	inputFields,
 	inputsService,
 }: CustomPresetTabContentProps): React.ReactNode {
+	const [stepId, setStepId] = useState<string | null>(null)
+
 	// Each input is a local variable of a placed button, so can't have the name of one of the preset's
 	const localVariableNames = useMemo(
 		() =>
@@ -195,6 +197,8 @@ function CustomPresetTabContent({
 					location={null}
 					inputFields={inputFields}
 					activeMainTab={activeTab}
+					stepId={stepId}
+					setStepId={setStepId}
 				/>
 			)
 		default:

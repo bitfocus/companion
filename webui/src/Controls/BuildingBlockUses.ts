@@ -2,8 +2,10 @@ import {
 	getControlIdKind,
 	isControlIdOfKind,
 	ParseControlId,
+	type BankControlId,
 	type SomeControlId,
 } from '@companion-app/shared/ControlId.js'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { assertNever } from '~/Resources/util.js'
 import type { CustomActionsListStore } from '~/Stores/CustomActionsListStore.js'
 import type { CustomElementsListStore } from '~/Stores/CustomElementsListStore.js'
@@ -23,7 +25,7 @@ export interface UseControlStores {
 
 /** Where to go to find a control which uses a custom action, feedback or element */
 export type UseControlLink =
-	| { readonly type: 'buttons-page'; readonly pageNumber: number }
+	| { readonly type: 'button'; readonly controlId: BankControlId; readonly location: ControlLocation }
 	| { readonly type: 'trigger'; readonly triggerId: string }
 	| { readonly type: 'custom-action'; readonly customActionId: string }
 	| { readonly type: 'custom-feedback'; readonly customFeedbackId: string }
@@ -49,8 +51,7 @@ export function describeUseControl(controlId: SomeControlId, stores: UseControlS
 			return {
 				kind: 'Button',
 				name: location ? `${location.pageNumber}/${location.row}/${location.column}` : 'Not on a page',
-				// A button can only be found by its page
-				link: location ? { type: 'buttons-page', pageNumber: location.pageNumber } : null,
+				link: location && isControlIdOfKind(controlId, 'bank') ? { type: 'button', controlId, location } : null,
 			}
 		}
 		case 'trigger': {

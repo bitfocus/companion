@@ -20,6 +20,8 @@ import copy from 'copy-to-clipboard'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ParseControlId } from '@companion-app/shared/ControlId.js'
+import { buttonsRoute, parseButtonsSplat } from '~/Buttons/ButtonsUrl.js'
+import { getLastButtonsView } from '~/Buttons/GridPageNavigation.js'
 import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { Kbd } from '~/Components/Kbd.js'
 import { Modal } from '~/Components/Modal'
@@ -307,7 +309,8 @@ const CommandPaletteContents = observer(function CommandPaletteContents() {
 					badge: `P${pageNumber}`,
 					icon: faBorderAll,
 					onSelect: () => {
-						void navigate({ to: `/buttons/${pageNumber}` as any })
+						// Keeping whatever the panel beside the grid was showing, as changing page there does
+						void navigate(buttonsRoute(pageNumber, parseButtonsSplat(getLastButtonsView()).panel))
 						closePalette()
 					},
 				})

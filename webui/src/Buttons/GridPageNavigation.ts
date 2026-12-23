@@ -1,19 +1,31 @@
+import { useSyncExternalStore } from 'react'
 import { safeGetSessionStorage, safeSetSessionStorage } from '~/Helpers/SafeStorage.js'
+import { parseButtonsSplat } from './ButtonsUrl.js'
 
-const SESSION_STORAGE_LAST_BUTTONS_PAGE = 'lastButtonsPage'
+const SESSION_STORAGE_LAST_BUTTONS_VIEW = 'lastButtonsView'
 
-/** Remember which page was being looked at, so opening /buttons again comes back to it */
-export function rememberViewedPage(pageNumber: number): void {
-	safeSetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_PAGE, pageNumber.toString())
+const listeners = new Set<() => void>()
+
+/** Remember what the buttons page was showing, so opening /buttons again comes back to it */
+export function rememberButtonsView(splat: string): void {
+	if (safeGetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_VIEW) === splat) return
+	safeSetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_VIEW, splat)
+	for (const listener of listeners) listener()
 }
 
-/** Where /buttons goes when it is opened without a page, which is wherever it was left */
-export function getLastViewedPage(): number {
-	const lastPage = Number(safeGetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_PAGE))
-	if (!isNaN(lastPage) && lastPage > 0) {
-		return lastPage
-	}
-	return 1
+/** What follows `/buttons/` when it is opened without anything, which is wherever it was left */
+export function getLastButtonsView(): string {
+	return safeGetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_VIEW) || '1'
+}
+
+function subscribe(listener: () => void): () => void {
+	listeners.add(listener)
+	return () => listeners.delete(listener)
+}
+
+/** Where a link to "the buttons page" should go: straight to wherever it was left, so the URL never has to be corrected */
+export function useLastButtonsPath(): string {
+	return `/buttons/${useSyncExternalStore(subscribe, getLastButtonsView)}`
 }
 
 /**
@@ -23,10 +35,10 @@ export function getLastViewedPage(): number {
  * before some pages were deleted, or a hand-typed number - so it is resolved to a real page rather
  * than showing an empty grid.
  */
-export function resolveViewedPage(rawPageNumber: number, pageCount: number): number {
+export function resolveViewedPage(rawPageNumber: number | null, pageCount: number): number {
 	const highestPage = Math.max(1, pageCount)
 	// Nothing in the URL means "carry on where I left off"
-	const wanted = rawPageNumber <= 0 ? getLastViewedPage() : rawPageNumber
+	const wanted = rawPageNumber ?? parseButtonsSplat(getLastButtonsView()).pageNumber ?? 1
 
 	return Math.min(Math.max(wanted, 1), highestPage)
 }

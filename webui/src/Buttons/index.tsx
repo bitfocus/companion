@@ -1,24 +1,43 @@
 import { faCalculator, faDollarSign, faGift, faLayerGroup, faThLarge } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { useMatchRoute, useNavigate, type UseNavigateResult } from '@tanstack/react-router'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { observer } from 'mobx-react-lite'
 import { nanoid } from 'nanoid'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+	useCallback,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from 'react'
 import { useMediaQuery } from 'usehooks-ts'
-import { formatLocation, isLocationOnGrid } from '@companion-app/shared/ControlId.js'
+import { formatLocation, isLocationOnGrid, type BankControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { ContextMenu } from '~/Components/ContextMenu.js'
 import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { TabArea } from '~/Components/TabArea.js'
 import { SplitPanels } from '~/Layout/SplitPanels.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
+import { assertNever, useComputed } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import { ButtonsGridPanel } from './ButtonGridPanel.js'
 import { ButtonGridStore } from './ButtonGridStore.js'
 import { ButtonGridViewProvider, type ButtonGridView } from './ButtonGridViewContext.js'
+import {
+	buildButtonsSplat,
+	buttonsRoute,
+	editorPanelAt,
+	parseButtonsSplat,
+	type ButtonEditorPanel,
+	type ButtonsPanel,
+} from './ButtonsUrl.js'
 import { EditButton } from './EditButton/EditButton.js'
-import { rememberViewedPage, resolveViewedPage } from './GridPageNavigation.js'
-import type { GridTransferPair } from './GridTools/index.js'
+import type { ButtonEditorPosition } from './EditButton/useButtonEditorMainTab.js'
+import { getLastButtonsView, rememberButtonsView, resolveViewedPage } from './GridPageNavigation.js'
+import type { GridTransferOperation, GridTransferPair } from './GridTools/index.js'
 import { locationAfterTransfer } from './GridTransferRequest.js'
 import { unionGridBounds } from './GridViewAs.js'
 import { GridViewGrowPanel } from './GridViewGrowPanel.js'
@@ -26,6 +45,7 @@ import { useGridZoom, useSurfaceZoom } from './GridZoom.js'
 import { PagesList } from './Pages.js'
 import { PageVariablesPanel } from './PageVariablesPanel.js'
 import { ConnectionPresets } from './Presets/Presets.js'
+import type { PresetsSource } from './Presets/PresetsSource.js'
 import { controlLocation, stepToNearestControl, surfaceFitZoom } from './SurfaceView/surfaceGeometry.js'
 import { useButtonContextMenu } from './useButtonContextMenu.js'
 import { useGridDropMonitor } from './useGridDropMonitor.js'
@@ -33,20 +53,41 @@ import { useGridKeyboard } from './useGridKeyboard.js'
 import { useGridToolActions } from './useGridToolActions.js'
 import { useGridViewAs } from './useGridViewAs.js'
 
-/** What the URL asks for, or 0 when it names no usable page - "wherever I was" */
-function useUrlPageNumber(): number {
-	const matchRoute = useMatchRoute()
-	const match = matchRoute({ to: '/buttons/$page' })
-
-	const pageIndex = match ? Number(match.page) : NaN
-	if (isNaN(pageIndex) || pageIndex <= 0) return 0
-
-	return pageIndex
+/** What follows `/buttons/` in the URL */
+/**
+ * What follows `/buttons/` in the URL, or null before the router has settled on it. Read from the matched
+ * route rather than matched against the location, which is still the old one on the way in from another page.
+ */
+function useButtonsSplat(): string | null {
+	return useParams({ strict: false, select: (params) => params._splat ?? null })
 }
 
-function navigateToButtonsPage(navigate: UseNavigateResult<'/buttons'>, pageNumber: number): void {
-	void navigate({ to: `/buttons/${pageNumber}`, replace: true })
-	rememberViewedPage(pageNumber)
+/** The panel tabs, as the tab bar names them */
+type PanelTab = 'grid' | 'edit' | 'pages' | 'page-variables' | 'presets'
+
+function panelTab(panel: ButtonsPanel, isLargeScreen: boolean): PanelTab {
+	switch (panel.kind) {
+		case 'default':
+			// The grid is a tab of its own only when there isn't room for it beside the panel
+			return isLargeScreen ? 'pages' : 'grid'
+		case 'pages':
+		case 'page-variables':
+		case 'presets':
+			return panel.kind
+		case 'edit':
+		case 'create':
+			return 'edit'
+		default:
+			assertNever(panel)
+			return 'pages'
+	}
+}
+
+/** How long the button being edited can be off the grid before it counts as deleted, rather than part way through a move */
+const MISSING_CONTROL_GRACE_MS = 500
+
+function isEditorPanel(panel: ButtonsPanel): panel is ButtonEditorPanel {
+	return panel.kind === 'edit' || panel.kind === 'create'
 }
 
 export const ButtonsPage = observer(function ButtonsPage() {
@@ -58,30 +99,123 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	const isLargeScreen = useMediaQuery('(min-width: 1200px)')
 
 	const [tabResetToken, setTabResetToken] = useState(nanoid())
-	const [activeTab, setActiveTab] = useState('grid')
 
 	// Selection and the active tool live here rather than in component state, so the grid cells can
 	// each subscribe to just the part that concerns them
 	const [gridStore] = useState(() => new ButtonGridStore())
-	const [selectedButton, setSelectedButton] = useState<ControlLocation | null>(null)
 
-	const navigate = useNavigate({ from: '/buttons' })
-	const rawPageNumber = useUrlPageNumber()
+	const navigate = useNavigate()
+	const splat = useButtonsSplat()
+	// Until the URL is known, show what was last shown, without writing anything back
+	const urlState = useMemo(() => parseButtonsSplat(splat ?? getLastButtonsView()), [splat])
+	const urlPanel = urlState.panel
 	const pageCount = pages.pageCount
 
 	// Resolved for this render, and the URL corrected afterwards, rather than mutating as we go
-	const pageNumber = useMemo(() => resolveViewedPage(rawPageNumber, pageCount), [rawPageNumber, pageCount])
+	const pageNumber = useMemo(() => resolveViewedPage(urlState.pageNumber, pageCount), [urlState.pageNumber, pageCount])
 
-	const setPageNumber = useCallback(
-		(pageNumber: number) => {
-			navigateToButtonsPage(navigate, pageNumber)
+	const goTo = useCallback(
+		(pageNumber: number, panel: ButtonsPanel) => {
+			// Moving around within the page leaves no history behind, so Back leaves the buttons page
+			void navigate({ ...buttonsRoute(pageNumber, panel), replace: true })
 		},
 		[navigate]
 	)
 
+	// The URL says what is shown, which is not always what it was asked to show
+	const shownSplat = buildButtonsSplat(pageNumber, urlPanel)
 	useEffect(() => {
-		if (rawPageNumber !== pageNumber) navigateToButtonsPage(navigate, pageNumber)
-	}, [rawPageNumber, pageNumber, navigate])
+		if (splat !== null && shownSplat !== splat) goTo(pageNumber, urlPanel)
+	}, [shownSplat, splat, goTo, pageNumber, urlPanel])
+
+	useEffect(() => {
+		if (splat !== null) rememberButtonsView(shownSplat)
+	}, [splat, shownSplat])
+
+	const setPageNumber = useCallback(
+		(pageNumber: number) => {
+			// The panel stays as it is, so an open editor can be used while looking at another page
+			goTo(pageNumber, urlPanel)
+		},
+		[goTo, urlPanel]
+	)
+
+	// The editor and the presets keep their place while another panel is shown, so their tabs go back to it
+	const urlEditor = isEditorPanel(urlPanel) ? urlPanel : null
+	const [lastEditor, setLastEditor] = useState<ButtonEditorPanel | null>(null)
+	useEffect(() => {
+		if (urlEditor) setLastEditor(urlEditor)
+	}, [urlEditor])
+	const editorPanel = urlEditor ?? lastEditor
+
+	const urlPresetsSource = urlPanel.kind === 'presets' ? urlPanel.source : undefined
+	const [lastPresetsSource, setLastPresetsSource] = useState<PresetsSource | null>(null)
+	useEffect(() => {
+		if (urlPresetsSource !== undefined) setLastPresetsSource(urlPresetsSource)
+	}, [urlPresetsSource])
+
+	/** Change what the editor shows, wherever it is being kept */
+	const setEditorPanel = useCallback(
+		(panel: ButtonEditorPanel | null) => {
+			if (urlEditor) {
+				goTo(pageNumber, panel ?? { kind: 'default' })
+			} else {
+				setLastEditor(panel)
+			}
+		},
+		[urlEditor, goTo, pageNumber]
+	)
+
+	// A button is found by its id, so the editor follows it wherever it is moved
+	const editorControlLocation = useComputed(
+		() => (editorPanel?.kind === 'edit' ? (pages.getLocationOfControlId(editorPanel.controlId) ?? null) : null),
+		[pages, editorPanel]
+	)
+
+	// Where the button being edited was last seen. A move empties its cell before filling the new one, so
+	// for a moment it is nowhere, and if it stays that way it was deleted and the editor stays on its cell.
+	const [lastSeenControl, setLastSeenControl] = useState<{
+		controlId: BankControlId
+		location: ControlLocation
+	} | null>(null)
+	const editorControlId = editorPanel?.kind === 'edit' ? editorPanel.controlId : null
+	useEffect(() => {
+		if (editorControlId && editorControlLocation) {
+			setLastSeenControl({ controlId: editorControlId, location: editorControlLocation })
+		}
+	}, [editorControlId, editorControlLocation])
+	const lastSeenLocation =
+		editorControlId && lastSeenControl?.controlId === editorControlId ? lastSeenControl.location : null
+
+	const editorLocation =
+		editorPanel?.kind === 'create' ? editorPanel.location : (editorControlLocation ?? lastSeenLocation)
+
+	// An empty cell stops being one once a button is made (or copied, or moved) into it
+	const createdControlId = useComputed(
+		() => (editorPanel?.kind === 'create' ? (pages.getControlIdAtLocation(editorPanel.location) ?? null) : null),
+		[pages, editorPanel]
+	)
+	useEffect(() => {
+		if (createdControlId) setEditorPanel({ kind: 'edit', controlId: createdControlId, tab: null, stepId: null })
+	}, [createdControlId, setEditorPanel])
+
+	const editorControlMissing = editorPanel?.kind === 'edit' && !editorControlLocation
+	useEffect(() => {
+		if (!editorControlMissing) return
+
+		const timer = setTimeout(() => {
+			// Without having seen it (a stale link) there is nothing to show
+			setEditorPanel(lastSeenLocation ? { kind: 'create', location: lastSeenLocation } : null)
+		}, MISSING_CONTROL_GRACE_MS)
+		return () => clearTimeout(timer)
+	}, [editorControlMissing, lastSeenLocation, setEditorPanel])
+
+	// What the grid's callbacks need, without rebuilding them (and the tools, and every cell) as it changes.
+	// Kept in a layout effect, so it is up to date before any effect could call one.
+	const latest = useRef({ editorPanel, editorLocation, setEditorPanel })
+	useLayoutEffect(() => {
+		latest.current = { editorPanel, editorLocation, setEditorPanel }
+	}, [editorPanel, editorLocation, setEditorPanel])
 
 	const gridSize = userConfig.properties?.gridSize
 
@@ -128,21 +262,35 @@ export const ButtonsPage = observer(function ButtonsPage() {
 		)
 	}, [gridStore, surfaceView, pageNumber])
 
-	const openEditor = useCallback((location: ControlLocation) => {
-		setActiveTab('edit')
-		setSelectedButton(location)
-		setTabResetToken(nanoid())
-	}, [])
+	const openEditor = useCallback(
+		(location: ControlLocation) => {
+			// Another button opens on the same tab, and the same step where it has one
+			const current = latest.current.editorPanel
+			const tab = current?.kind === 'edit' ? current.tab : null
+			const stepId = current?.kind === 'edit' ? current.stepId : null
+			goTo(location.pageNumber, editorPanelAt(pages.getControlIdAtLocation(location), location, tab, stepId))
+			setTabResetToken(nanoid())
+		},
+		[goTo, pages]
+	)
 
 	const isOccupied = useCallback(
 		(location: ControlLocation) => Boolean(pages.getControlIdAtLocation(location)),
 		[pages]
 	)
 
-	const onGridChanged = useCallback((pairs: GridTransferPair[]) => {
-		// The editor follows the button it was showing, like the selection does, rather than staying on the cell
-		setSelectedButton((location) => location && locationAfterTransfer(location, pairs))
+	const onGridChanged = useCallback((operation: GridTransferOperation, pairs: GridTransferPair[]) => {
 		setTabResetToken(nanoid())
+
+		// The editor follows the button it was showing, like the selection does, rather than staying on the cell.
+		// A moved button keeps its id and so is followed already; a copy is a new button, not yet known.
+		const { editorPanel, editorLocation, setEditorPanel } = latest.current
+		if (!editorPanel || !editorLocation || (editorPanel.kind === 'edit' && operation !== 'copy')) return
+
+		const landed = locationAfterTransfer(editorLocation, pairs)
+		if (formatLocation(landed) !== formatLocation(editorLocation)) {
+			setEditorPanel({ kind: 'create', location: landed })
+		}
 	}, [])
 
 	const actions = useGridToolActions({
@@ -154,26 +302,19 @@ export const ButtonsPage = observer(function ButtonsPage() {
 		onGridChanged,
 	})
 
-	const navigateToControl = useCallback(
-		(location: ControlLocation) => {
-			setPageNumber(location.pageNumber)
-			gridStore.setSelection([location])
-			openEditor(location)
-		},
-		[setPageNumber, gridStore, openEditor]
-	)
-
 	// A selection belongs to one page, while a half-finished copy deliberately outlives the change
 	useEffect(() => {
 		gridStore.setViewPage(pageNumber, actions)
 	}, [pageNumber, gridStore, actions])
 
-	// When screen becomes large, switch away from grid tab since it's now in its own column
+	// Arriving at a button from elsewhere (a link, a reference) selects it, as clicking it would have
+	const urlEditorLocationKey = urlEditor && editorLocation ? formatLocation(editorLocation) : null
 	useEffect(() => {
-		if (isLargeScreen && activeTab === 'grid') {
-			setActiveTab('pages')
-		}
-	}, [isLargeScreen, activeTab])
+		const { editorLocation } = latest.current
+		if (!urlEditorLocationKey || !editorLocation || editorLocation.pageNumber !== pageNumber) return
+		if (gridStore.isSelected(urlEditorLocationKey) || gridStore.selectionCount > 1) return
+		gridStore.setSelection([editorLocation])
+	}, [urlEditorLocationKey, pageNumber, gridStore])
 
 	useGridDropMonitor({ store: gridStore, gridSize, isOccupied, actions })
 
@@ -198,18 +339,54 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	// The editor edits one button. With several selected there is no one button it could mean - the
 	// last one opened is not necessarily even in the selection - and showing it beside a highlighted
 	// block invites the idea that what you type there lands on all of them.
-	const editingButton = selectedButton && selectionCount <= 1 ? selectedButton : null
+	const editingButton = editorLocation && selectionCount <= 1 ? editorLocation : null
 
 	// A viewed surface can have a control the grid does not reach; that location is not configurable
 	const editingOffGrid = !!editingButton && !!gridSize && !isLocationOnGrid(gridSize, editingButton)
 
 	// The tab exists only while there is a button for it to show, so it goes away for the length of a
 	// multiple selection, and would leave the panel blank if it was the tab you were on
+	const hidesEditor = !!urlEditor && selectionCount > 1
 	useEffect(() => {
-		if (!editingButton) {
-			setActiveTab((oldTab) => (oldTab === 'edit' ? 'pages' : oldTab))
+		if (hidesEditor) goTo(pageNumber, { kind: 'pages' })
+	}, [hidesEditor, goTo, pageNumber])
+
+	const editorPosition = useMemo<ButtonEditorPosition>(
+		() => ({
+			tab: editorPanel?.kind === 'edit' ? editorPanel.tab : null,
+			stepId: editorPanel?.kind === 'edit' ? editorPanel.stepId : null,
+			setPosition: (tab, stepId) => {
+				if (editorPanel?.kind === 'edit') setEditorPanel({ ...editorPanel, tab, stepId })
+			},
+		}),
+		[editorPanel, setEditorPanel]
+	)
+
+	const setPresetsSource = useCallback(
+		(source: PresetsSource | null) => goTo(pageNumber, { kind: 'presets', source }),
+		[goTo, pageNumber]
+	)
+
+	const setActiveTab = (tab: string) => {
+		// The tab bar names its tabs as plain strings
+		switch (tab) {
+			case 'grid':
+				goTo(pageNumber, { kind: 'default' })
+				break
+			case 'edit':
+				if (lastEditor) goTo(pageNumber, lastEditor)
+				break
+			case 'pages':
+			case 'page-variables':
+				goTo(pageNumber, { kind: tab })
+				break
+			case 'presets':
+				goTo(pageNumber, { kind: 'presets', source: lastPresetsSource })
+				break
+			default:
+				break
 		}
-	}, [editingButton])
+	}
 
 	const gridView = useMemo<ButtonGridView>(
 		() => ({ store: gridStore, actions, onContextMenu: doButtonContextMenu }),
@@ -262,7 +439,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 				<SplitPanels.Secondary>
 					<div className="secondary-panel-simple">
 						<div className="secondary-panel-inner">
-							<TabArea.Root variant="compact" value={activeTab} onValueChange={setActiveTab}>
+							<TabArea.Root variant="compact" value={panelTab(urlPanel, isLargeScreen)} onValueChange={setActiveTab}>
 								<TabArea.List>
 									{!isLargeScreen && (
 										<TabArea.Tab value="grid">
@@ -297,7 +474,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 													key={`${formatLocation(editingButton)}-${tabResetToken}`}
 													location={editingButton}
 													onKeyUp={handleKeyDownInButtons}
-													navigateToControl={navigateToControl}
+													position={editorPosition}
 												/>
 											))}
 									</MyErrorBoundary>
@@ -314,7 +491,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 								</TabArea.Panel>
 								<TabArea.Panel value="presets">
 									<MyErrorBoundary>
-										<ConnectionPresets resetToken={tabResetToken} />
+										<ConnectionPresets source={urlPresetsSource ?? null} setSource={setPresetsSource} />
 									</MyErrorBoundary>
 								</TabArea.Panel>
 							</TabArea.Root>
