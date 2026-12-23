@@ -1,24 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import { EmulatorKeyTracker, keyboardKeymap, logitecKeymap, type EmulatorKeyEvent } from '../Keymaps.js'
+import { buildEmulatorKeymap, EmulatorKeyTracker, type EmulatorKeyEvent } from '../Keymaps.js'
 
 function key(code: string, extra: Partial<EmulatorKeyEvent> = {}): EmulatorKeyEvent {
-	return { code, keyCode: 0, repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...extra }
+	return { code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...extra }
 }
 
+describe('buildEmulatorKeymap', () => {
+	it('maps the keyboard grid', () => {
+		const keymap = buildEmulatorKeymap(false)
+		expect(keymap.get('Digit1')).toEqual([0, 0])
+		expect(keymap.get('Digit0')).toEqual([9, 0])
+		expect(keymap.get('KeyQ')).toEqual([0, 1])
+		expect(keymap.get('Semicolon')).toEqual([9, 2])
+		expect(keymap.get('Slash')).toEqual([9, 3])
+		expect(keymap.get('Period')).toEqual([8, 3])
+		expect(keymap.get('PageDown')).toBeUndefined()
+	})
+
+	it('maps the remote keys over the grid', () => {
+		const keymap = buildEmulatorKeymap(true)
+		expect(keymap.get('PageDown')).toEqual([2, 0])
+		expect(keymap.get('F5')).toEqual([1, 1])
+		expect(keymap.get('ArrowLeft')).toEqual([1, 0])
+		// These clash with the grid, and the remotes win
+		expect(keymap.get('Period')).toEqual([3, 0])
+		expect(keymap.get('KeyB')).toEqual([3, 0])
+		// The rest of the grid is unaffected
+		expect(keymap.get('KeyQ')).toEqual([0, 1])
+	})
+})
+
 describe('EmulatorKeyTracker', () => {
-	const keymap = keyboardKeymap
+	const keymap = buildEmulatorKeymap(false)
 
 	it('presses and releases a button', () => {
 		const tracker = new EmulatorKeyTracker()
 		expect(tracker.keyDown(keymap, key('KeyQ'))).toEqual([0, 1])
 		expect(tracker.keyUp(key('KeyQ'))).toEqual([0, 1])
 		expect(tracker.keyUp(key('KeyQ'))).toBeNull()
-	})
-
-	it('looks up a key by keyCode when its code is not mapped', () => {
-		const tracker = new EmulatorKeyTracker()
-		expect(tracker.keyDown(logitecKeymap, key('PageDown', { keyCode: 34 }))).toEqual([2, 0])
-		expect(tracker.keyUp(key('PageDown'))).toEqual([2, 0])
 	})
 
 	it('ignores unmapped keys', () => {
@@ -45,7 +64,7 @@ describe('EmulatorKeyTracker', () => {
 		expect(tracker.keyDown(keymap, key('KeyB'))).toEqual([4, 3])
 
 		// Released in another window, then pressed again after the keymap changed
-		const newKeymap = { ...keyboardKeymap, KeyB: [3, 0] as [number, number] }
+		const newKeymap = buildEmulatorKeymap(true)
 		expect(tracker.keyDown(newKeymap, key('KeyB'))).toEqual([3, 0])
 		expect(tracker.keyUp(key('KeyB'))).toEqual([3, 0])
 	})
@@ -54,7 +73,7 @@ describe('EmulatorKeyTracker', () => {
 		const tracker = new EmulatorKeyTracker()
 		expect(tracker.keyDown(keymap, key('KeyB'))).toEqual([4, 3])
 
-		const newKeymap = { ...keyboardKeymap, KeyB: [3, 0] as [number, number] }
+		const newKeymap = buildEmulatorKeymap(true)
 		expect(tracker.keyUp(key('KeyB'))).toEqual([4, 3])
 		expect(tracker.keyDown(newKeymap, key('KeyB'))).toEqual([3, 0])
 	})
