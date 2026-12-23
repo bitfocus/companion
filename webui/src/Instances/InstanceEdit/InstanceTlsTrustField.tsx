@@ -61,8 +61,8 @@ export function InstanceTlsTrustField({
 
 			{value?.mode === 'pinned' && !isTrustUnsaved && (
 				<Note tone="neutral" icon={faLock} actions={null}>
-					Also trusts the certificate{value.subject ? ` of ${value.subject}` : ''}
-					{value.approvedFor ? `, approved for ${value.approvedFor}` : ''}
+					Also trusts the certificate{value.subject ? ` "${value.subject}"` : ''}
+					{value.approvedFor ? `, first trusted at ${value.approvedFor}` : ''}
 					<NoteDetail>SHA-256 {formatCertificateFingerprint(value.fingerprint)}</NoteDetail>
 				</Note>
 			)}

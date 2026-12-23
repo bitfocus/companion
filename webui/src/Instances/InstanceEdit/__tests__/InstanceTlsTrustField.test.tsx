@@ -85,7 +85,7 @@ describe('InstanceTlsTrustField', () => {
 		)
 
 		expect(
-			screen.getByText(/Also trusts the certificate of device.local, approved for 10.0.0.5:443/)
+			screen.getByText(/Also trusts the certificate "device.local", first trusted at 10.0.0.5:443/)
 		).toBeInTheDocument()
 		expect(screen.getByText(/SHA-256 52:03:FA:00/)).toBeInTheDocument()
 	})

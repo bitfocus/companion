@@ -578,7 +578,7 @@ export const TlsTrustValueSchema = z.discriminatedUnion('mode', [
 		/** The SHA-256 of the whole certificate (DER), as lowercase hex. Shown, for the user to check */
 		fingerprint: Sha256HexSchema,
 		subject: z.string().optional(),
-		/** The `host:port` the certificate was trusted for */
+		/** The `host:port` the certificate was first trusted at. Shown only: the public key is trusted at any address */
 		approvedFor: z.string().optional(),
 	}),
 	/** Any certificate. This is insecure */
