@@ -43,13 +43,14 @@ function makeGauge(overrides: Partial<ButtonGraphicsGaugeDrawElement> = {}): But
 		trackStyle: 'transparent',
 		trackAmount: 0,
 		...overrides,
+		markerValue: overrides.markerValue !== undefined ? overrides.markerValue : (overrides.value ?? 50),
 	}
 }
 
 describe('buildGaugeColorModel origin handling', () => {
 	test('null origin ("auto") grows the fill from the minimum on a positive range', () => {
 		const model = buildGaugeColorModel(makeGauge({ min: 0, max: 100, value: 75, origin: null }))!
-		expect(model.valuePos).toBe(75)
+		expect(model.markerPositions).toEqual([75])
 		expect(model.fillStart).toBe(0)
 		expect(model.fillEnd).toBe(75)
 	})
@@ -58,7 +59,7 @@ describe('buildGaugeColorModel origin handling', () => {
 		// The reported bug: a volume gauge -80..0. Value -20 sits 75% along the track and the fill must
 		// grow from the minimum (0) to 75 — NOT backwards from 0dB (the maximum) as a hardcoded origin of 0 did.
 		const model = buildGaugeColorModel(makeGauge({ min: -80, max: 0, value: -20, origin: null }))!
-		expect(model.valuePos).toBe(75)
+		expect(model.markerPositions).toEqual([75])
 		expect(model.fillStart).toBe(0)
 		expect(model.fillEnd).toBe(75)
 	})
@@ -95,9 +96,14 @@ describe('buildGaugeColorModel origin handling', () => {
 		// The fill grows from the minimum in both cases, and the value sits at the same 75% position.
 		expect(neg.fillStart).toBe(pos.fillStart)
 		expect(neg.fillEnd).toBe(pos.fillEnd)
-		expect(neg.valuePos).toBe(pos.valuePos)
+		expect(neg.markerPositions).toEqual(pos.markerPositions)
 		// The thresholds -40/-15/-5 normalise to the loud end of the track (50/81.25/93.75%), not backwards.
 		expect(neg.runs.map((r) => r.start)).toEqual([0, 50, 81.25, 93.75])
+	})
+
+	test('marker positions use the independent value and the gauge origin', () => {
+		const model = buildGaugeColorModel(makeGauge({ value: 25, markerValue: 75, origin: 50, symmetric: true }))!
+		expect(model.markerPositions).toEqual([12.5, 87.5])
 	})
 
 	test('an explicit numeric origin of 0 still anchors the fill at that value (bipolar/pan behaviour)', () => {

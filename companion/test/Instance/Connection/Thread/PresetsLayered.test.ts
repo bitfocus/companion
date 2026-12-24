@@ -874,7 +874,7 @@ describe('ConvertLayerPresetElements', () => {
 				multiColour: exprVal(false),
 				fillWidth: exprVal(50),
 				markerEnabled: exprVal(true),
-					markerValue: exprVal(0),
+				markerValue: exprVal(0),
 				markerColor: exprVal(0x123456),
 				markerWidth: exprVal(4),
 				trackStyle: exprVal('dimmed'),

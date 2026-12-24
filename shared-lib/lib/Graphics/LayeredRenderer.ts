@@ -694,7 +694,7 @@ export class GraphicsLayeredButtonRenderer {
 		// The trivial per-element flags/geometry (above + below) stay local to the renderer.
 		const model = buildGaugeColorModel(element)
 		if (!model) return drawBounds
-		const { valuePos, fillStart, fillEnd, hasFill, trackAmount, runs, singleColor, rgbaAt } = model
+		const { markerPositions, fillStart, fillEnd, hasFill, trackAmount, runs, singleColor, rgbaAt } = model
 
 		const trackWidth = Math.max(0, Math.min(100, finite(element.trackWidth, 100))) / 100
 		const fillWidth = Math.max(0, Math.min(100, finite(element.fillWidth, 100))) / 100
@@ -947,26 +947,7 @@ export class GraphicsLayeredButtonRenderer {
 					const cap: CanvasLineCap = element.roundedEnds ? 'round' : 'butt'
 					// The marker follows the value: its leading edge(s). In symmetric mode that's both
 					// fill edges; otherwise the single value position.
-					const markerMin = finite(element.min, 0)
-					const markerMax = finite(element.max, 100)
-					const range = markerMax - markerMin
-					const toPosition = (value: number): number =>
-						range === 0 ? 0 : Math.max(0, Math.min(100, ((value - markerMin) / range) * 100))
-					const markerValue =
-						element.markerValue === null
-							? finite(element.value, 0)
-							: finite(element.markerValue, finite(element.value, 0))
-					const markerPos = toPosition(markerValue)
-					const markerOrigin = toPosition(
-						element.origin === null ? markerMin : finite(element.origin, markerMin)
-					)
-					const positions = symmetric
-						? [
-								Math.max(0, Math.min(100, markerOrigin - markerPos / 2)),
-								Math.max(0, Math.min(100, markerOrigin + markerPos / 2)),
-							]
-						: [markerPos]
-					for (const rawP of positions) {
+					for (const rawP of markerPositions) {
 						const p = Math.max(0, Math.min(100, rawP))
 						if (isRing) {
 							// A short arc bead that follows the ring's curve, matching the fill width, ends matching
