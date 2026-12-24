@@ -370,7 +370,8 @@ export class ServiceSatelliteApi {
 				this.#bitmapCost(socket, params)
 				break
 			case 'PING':
-				socket.sendMessage(`PONG ${body}`, null, null, {})
+				// The ping's payload, if any, is echoed back as the rest of the line
+				socket.sendMessage(body ? `PONG ${body}` : 'PONG', null, null, {})
 				break
 			case 'PONG':
 				// Nothing to do

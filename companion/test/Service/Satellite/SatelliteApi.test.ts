@@ -200,7 +200,15 @@ describe('ServiceSatelliteApi', () => {
 			const { socket, processMessage } = createSocketAndInit(api, logger)
 
 			processMessage('PING a\rb\r\n')
-			expect(socket.lastMessage).toBe('PONG a\rb \n')
+			expect(socket.lastMessage).toBe('PONG a\rb\n')
+		})
+
+		test('answers a PING without a payload with a bare PONG', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('PING\n')
+			expect(socket.lastMessage).toBe('PONG\n')
 		})
 	})
 
@@ -1734,7 +1742,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=100000\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=100000 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=100000\n'])
 			expect(socket.bitmapCache?.budgetBytes).toBe(100000)
 		})
 
@@ -1750,7 +1758,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=200\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-EVICT BITMAP_IDS="a" \n', 'BITMAP-CACHE OK BYTES=200 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT BITMAP_IDS="a"\n', 'BITMAP-CACHE OK BYTES=200\n'])
 			expect(socket.bitmapCache?.entryCount).toBe(2)
 		})
 
@@ -1764,7 +1772,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=1000\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=1000 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=1000\n'])
 			expect(socket.bitmapCache?.has('a')).toBe(true)
 		})
 
@@ -1779,7 +1787,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=50\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-EVICT ALL=1 \n', 'BITMAP-CACHE OK BYTES=50 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT ALL=1\n', 'BITMAP-CACHE OK BYTES=50\n'])
 			expect(socket.bitmapCache?.entryCount).toBe(0)
 		})
 
@@ -1793,7 +1801,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=0\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-EVICT ALL=1 \n', 'BITMAP-CACHE OK BYTES=0 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT ALL=1\n', 'BITMAP-CACHE OK BYTES=0\n'])
 			expect(socket.bitmapCache).toBeNull()
 		})
 
@@ -1803,7 +1811,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=0\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=0 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=0\n'])
 			expect(socket.bitmapCache).toBeNull()
 		})
 
@@ -1848,7 +1856,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-COST BITMAP_ID=b BYTES=150\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-EVICT BITMAP_IDS="a" \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT BITMAP_IDS="a"\n'])
 		})
 
 		test('is ignored for a bitmap which has been evicted, or when not caching', () => {
@@ -2508,7 +2516,7 @@ describe('ServiceSatelliteApi', () => {
 
 			socket.sendMessage('TEST', 'OK', 'dev1', { KEY: 'value', NUM: 42, BOOL: true })
 
-			expect(socket.lastMessage).toBe('TEST OK DEVICEID="dev1" KEY="value" NUM=42 BOOL=1 \n')
+			expect(socket.lastMessage).toBe('TEST OK DEVICEID="dev1" KEY="value" NUM=42 BOOL=1\n')
 		})
 
 		test('sendMessage handles null status and deviceId', () => {
@@ -2516,7 +2524,7 @@ describe('ServiceSatelliteApi', () => {
 
 			socket.sendMessage('PONG', null, null, {})
 
-			expect(socket.lastMessage).toBe('PONG \n')
+			expect(socket.lastMessage).toBe('PONG\n')
 		})
 
 		test('sendMessage formats boolean false as 0', () => {
@@ -2524,7 +2532,7 @@ describe('ServiceSatelliteApi', () => {
 
 			socket.sendMessage('TEST', null, null, { FLAG: false })
 
-			expect(socket.lastMessage).toBe('TEST FLAG=0 \n')
+			expect(socket.lastMessage).toBe('TEST FLAG=0\n')
 		})
 
 		test('sendMessage with ERROR status', () => {
@@ -2532,7 +2540,7 @@ describe('ServiceSatelliteApi', () => {
 
 			socket.sendMessage('CMD', 'ERROR', 'dev1', { MESSAGE: 'Something went wrong' })
 
-			expect(socket.lastMessage).toBe('CMD ERROR DEVICEID="dev1" MESSAGE="Something went wrong" \n')
+			expect(socket.lastMessage).toBe('CMD ERROR DEVICEID="dev1" MESSAGE="Something went wrong"\n')
 		})
 	})
 
