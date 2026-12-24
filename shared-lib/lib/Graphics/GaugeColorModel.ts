@@ -74,17 +74,12 @@ export function buildGaugeColorModel(element: ButtonGraphicsGaugeDrawElement): G
 
 	const valuePos = norm(finite(element.value, 0))
 	const markerValue =
-		element.markerValue === null
-			? finite(element.value, 0)
-			: finite(element.markerValue, finite(element.value, 0))
+		element.markerValue === null ? finite(element.value, 0) : finite(element.markerValue, finite(element.value, 0))
 	const markerPos = norm(markerValue)
 	// `origin === null` is the "auto" default: a normal bar grows from the minimum (track position 0).
 	const originPos = norm(element.origin === null ? min : finite(element.origin, min))
 	const markerPositions = element.symmetric
-		? [
-				Math.max(0, Math.min(100, originPos - markerPos / 2)),
-				Math.max(0, Math.min(100, originPos + markerPos / 2)),
-			]
+		? [Math.max(0, Math.min(100, originPos - markerPos / 2)), Math.max(0, Math.min(100, originPos + markerPos / 2))]
 		: [markerPos]
 
 	// Active fill interval in track-position space (0–100).
