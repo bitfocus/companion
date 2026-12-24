@@ -601,12 +601,10 @@ const buttonGraphicsGaugeElementObjectSchema = z
 			],
 		})),
 		markerEnabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
-		markerValue: createExpressionOrValueSchema(z.number().nullable())
-			.catch(() => ({
-				isExpression: false as const,
-				value: null,
-			}))
-			.optional(),
+		markerValue: createExpressionOrValueSchema(z.number().nullable()).catch(() => ({
+			isExpression: false as const,
+			value: null,
+		})),
 		markerColor: ExpressionOrColorSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'rgba(255, 255, 255, 1)' as const,

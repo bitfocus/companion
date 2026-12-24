@@ -1834,32 +1834,13 @@ describe('GraphicsLayeredButtonRenderer', () => {
 			).toMatchImageSnapshot()
 		})
 
-		test('marker - independent value follows its own position in either direction', async () => {
-			const drawW = 72 - DEFAULT_PADDING.x * 2
-			const drawH = 58 - DEFAULT_PADDING.y * 2
-			const markerInset = (drawH * 0.15) / 2
-			const markerX = (value: number) =>
-				DEFAULT_PADDING.x + markerInset + (value / 100) * (drawW - markerInset * 2)
-
-			for (const [value, markerValue] of [
-				[25, 75],
-				[75, 25],
-			]) {
-				const canvas = await drawGauge(
-					makeGaugeElement({ value, markerValue, markerEnabled: true, markerColor: 0xffffff })
-				)
-				const data = canvas.getContext('2d').getImageData(0, 0, 72, 58).data
-				const y = Math.round(DEFAULT_PADDING.y + drawH / 2)
-				const whiteXs = Array.from({ length: 72 }, (_, x) => x).filter((x) => {
-					if (x < DEFAULT_PADDING.x + 8 || x > 72 - DEFAULT_PADDING.x - 8) return false
-					const pixel = (y * 72 + x) * 4
-					return (
-						data[pixel] > 230 && data[pixel + 1] > 230 && data[pixel + 2] > 230 && data[pixel + 3] > 0
-					)
-				})
-				const whiteCenter = (Math.min(...whiteXs) + Math.max(...whiteXs)) / 2
-				expect(Math.abs(whiteCenter - markerX(markerValue))).toBeLessThanOrEqual(1)
-			}
+		test.each([
+			['before', 75, 25],
+			['after', 25, 75],
+		])('marker - independent value %s the gauge value', async (_label, value, markerValue) => {
+			await expect(
+				await drawGauge(makeGaugeElement({ value, markerValue, markerEnabled: true, markerColor: 0xffffff }))
+			).toMatchImageSnapshot()
 		})
 
 		test('marker - flat caps when roundedEnds=false', async () => {

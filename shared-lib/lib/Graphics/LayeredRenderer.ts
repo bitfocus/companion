@@ -682,7 +682,7 @@ export class GraphicsLayeredButtonRenderer {
 		if (skipDraw) return drawBounds
 
 		const { x, y, width, height, maxX, maxY } = drawBounds
-		const { orientation, reverse, multiColour, trackStyle, symmetric } = element
+		const { orientation, reverse, multiColour, trackStyle } = element
 
 		const finite = (v: unknown, fallback: number): number => {
 			const n = Number(v)
