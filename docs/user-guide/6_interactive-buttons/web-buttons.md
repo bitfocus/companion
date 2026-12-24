@@ -11,7 +11,7 @@ The **Web buttons** view shows all your buttons across all pages on a single scr
 The Web buttons view does not appear to Companion as a **Surface**, so it cannot follow page changes you set up on buttons.
 :::
 
-There are many configuration options available on this page — click the cog in the top right to open the panel. Once you have configured it, bookmark the URL; your selection is stored as URL parameters.
+There are many configuration options available on this page — click the cog in the top right to open the panel. Once you have configured it, bookmark the URL; your selection is stored as URL parameters. On a phone or tablet, adding the page to your home screen keeps that URL too, so the saved app opens with the same pages and layout.
 
 ![Web Buttons Settings](images/webbuttons_settings.png 'Web Buttons Settings')
 
