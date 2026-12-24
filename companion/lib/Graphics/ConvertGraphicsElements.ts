@@ -977,6 +977,7 @@ function convertGaugeElementForDrawing(
 		fillWidth: Math.max(0, Math.min(100, helper.getNumber('fillWidth', 100))),
 		stops: stops,
 		markerEnabled: helper.getBoolean('markerEnabled', false),
+		markerValue: helper.getNumberOrNull('markerValue', null),
 		markerColor: helper.getColor('markerColor', 0xffffff),
 		markerWidth: Math.max(1, Math.min(100, helper.getNumber('markerWidth', 15))),
 		trackStyle: helper.getTolerantEnum('trackStyle', GAUGE_TRACK_STYLE_CHOICES, 'transparent'),

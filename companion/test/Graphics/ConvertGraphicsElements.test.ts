@@ -236,6 +236,7 @@ function makeGaugeEl(overrides: Partial<ButtonGraphicsGaugeElement> = {}): Butto
 			{ value: 85, color: 0xff0000, gradient: false },
 		]),
 		markerEnabled: val(false),
+		markerValue: val(null),
 		markerColor: val(0xffffff),
 		markerWidth: val(15),
 		trackStyle: val('transparent'),
@@ -3695,6 +3696,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			expect(el.multiColour).toBe(true)
 			expect(el.fillWidth).toBe(100)
 			expect(el.markerEnabled).toBe(false)
+			expect(el.markerValue).toBe(null)
 			expect(el.markerColor).toBe(0xffffff)
 			expect(el.markerWidth).toBe(15)
 			expect(el.trackStyle).toBe('transparent')
@@ -3711,6 +3713,27 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			expect(el.min).toBe(-232)
 			expect(el.max).toBe(24)
 			expect(el.origin).toBe(-100)
+		})
+
+		test('legacy gauge marker keeps auto mode when markerValue is absent', async () => {
+			const element = makeGaugeEl({ value: val(73) })
+			delete (element as Partial<ButtonGraphicsGaugeElement>).markerValue
+
+			const el = gaugeDrawEl(await convertGauge(element))
+			expect(el.markerValue).toBe(null)
+		})
+
+		test('explicit marker value stays independent from the gauge value', async () => {
+			const el = gaugeDrawEl(await convertGauge(makeGaugeEl({ value: val(73), markerValue: val(24) })))
+			expect(el.markerValue).toBe(24)
+
+			const zero = gaugeDrawEl(await convertGauge(makeGaugeEl({ value: val(73), markerValue: val(0) })))
+			expect(zero.markerValue).toBe(0)
+		})
+
+		test('invalid marker expression falls back to auto mode', async () => {
+			const el = gaugeDrawEl(await convertGauge(makeGaugeEl({ value: val(73), markerValue: expr('invalid') })))
+			expect(el.markerValue).toBe(null)
 		})
 
 		test('origin resolves an empty/"auto" value to null (grow from minimum), keeping real numbers', async () => {

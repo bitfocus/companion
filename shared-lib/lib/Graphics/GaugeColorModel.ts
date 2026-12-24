@@ -21,17 +21,17 @@ export interface GaugeColorRun {
 }
 
 /**
- * The parts of a gauge that are expensive/fiddly to compute and must be identical between the on-screen
- * pixel renderer (`GraphicsLayeredButtonRenderer`) and the LED baker (`bakeGaugeToLeds`): the fill
- * interval, the color runs and the fill color. Everything works in 0–100 "track-position" space
- * (0 = the min/start end, 100 = the max/end); the caller maps that onto its own pixels or LED segments.
+ * The fill interval, color runs and fill color are shared between the on-screen pixel renderer
+ * (`GraphicsLayeredButtonRenderer`) and the LED baker (`bakeGaugeToLeds`). Marker positions are also resolved here
+ * so the renderer uses the same value mapping. Everything works in 0–100 "track-position" space (0 = the min/start
+ * end, 100 = the max/end); callers map that onto their own pixels or LED segments.
  *
  * Trivial per-element flags (`symmetric`, `trackStyle`, `multiColour`, geometry, …) are intentionally
  * NOT here — each caller reads those straight off the element.
  */
 export interface GaugeColorModel {
-	/** Where the current value sits on the 0–100 track. */
-	valuePos: number
+	/** The marker position(s) on the 0–100 track, with symmetric gauges using both fill edges. */
+	markerPositions: number[]
 	/**
 	 * The filled ("lit") interval on the 0–100 track. Normally `[0, value]`, but for centre-bar / pan /
 	 * symmetric (stereo-width) gauges the fill is a band anywhere on the track, so it needs both ends.
@@ -73,8 +73,14 @@ export function buildGaugeColorModel(element: ButtonGraphicsGaugeDrawElement): G
 	}
 
 	const valuePos = norm(finite(element.value, 0))
+	const markerValue =
+		element.markerValue === null ? finite(element.value, 0) : finite(element.markerValue, finite(element.value, 0))
+	const markerPos = norm(markerValue)
 	// `origin === null` is the "auto" default: a normal bar grows from the minimum (track position 0).
 	const originPos = norm(element.origin === null ? min : finite(element.origin, min))
+	const markerPositions = element.symmetric
+		? [Math.max(0, Math.min(100, originPos - markerPos / 2)), Math.max(0, Math.min(100, originPos + markerPos / 2))]
+		: [markerPos]
 
 	// Active fill interval in track-position space (0–100).
 	// Non-symmetric: from the origin toward the value (handles normal bars, centre-bar, pan).
@@ -130,5 +136,5 @@ export function buildGaugeColorModel(element: ButtonGraphicsGaugeDrawElement): G
 		return { r: lerp(c0.r, c1.r, t), g: lerp(c0.g, c1.g, t), b: lerp(c0.b, c1.b, t), a: lerp(c0.a, c1.a, t) }
 	}
 
-	return { valuePos, fillStart, fillEnd, hasFill, trackAmount, runs, singleColor, rgbaAt }
+	return { markerPositions, fillStart, fillEnd, hasFill, trackAmount, runs, singleColor, rgbaAt }
 }

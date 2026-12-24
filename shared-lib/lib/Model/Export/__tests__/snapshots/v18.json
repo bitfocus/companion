@@ -3370,6 +3370,36 @@
 					},
 					"$ref": "#/$defs/ExpressionOrBoolean"
 				},
+				"markerValue": {
+					"default": {
+						"isExpression": false,
+						"value": null
+					},
+					"anyOf": [
+						{
+							"type": "object",
+							"properties": {
+								"value": {
+									"type": [
+										"number",
+										"null"
+									]
+								},
+								"isExpression": {
+									"type": "boolean",
+									"const": false
+								}
+							},
+							"required": [
+								"value",
+								"isExpression"
+							]
+						},
+						{
+							"$ref": "#/$defs/Expression"
+						}
+					]
+				},
 				"markerColor": {
 					"default": {
 						"isExpression": false,
@@ -3459,6 +3489,7 @@
 				"fillWidth",
 				"stops",
 				"markerEnabled",
+				"markerValue",
 				"markerColor",
 				"markerWidth",
 				"trackStyle",

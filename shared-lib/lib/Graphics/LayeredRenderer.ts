@@ -682,7 +682,7 @@ export class GraphicsLayeredButtonRenderer {
 		if (skipDraw) return drawBounds
 
 		const { x, y, width, height, maxX, maxY } = drawBounds
-		const { orientation, reverse, multiColour, trackStyle, symmetric } = element
+		const { orientation, reverse, multiColour, trackStyle } = element
 
 		const finite = (v: unknown, fallback: number): number => {
 			const n = Number(v)
@@ -694,7 +694,7 @@ export class GraphicsLayeredButtonRenderer {
 		// The trivial per-element flags/geometry (above + below) stay local to the renderer.
 		const model = buildGaugeColorModel(element)
 		if (!model) return drawBounds
-		const { valuePos, fillStart, fillEnd, hasFill, trackAmount, runs, singleColor, rgbaAt } = model
+		const { markerPositions, fillStart, fillEnd, hasFill, trackAmount, runs, singleColor, rgbaAt } = model
 
 		const trackWidth = Math.max(0, Math.min(100, finite(element.trackWidth, 100))) / 100
 		const fillWidth = Math.max(0, Math.min(100, finite(element.fillWidth, 100))) / 100
@@ -947,8 +947,7 @@ export class GraphicsLayeredButtonRenderer {
 					const cap: CanvasLineCap = element.roundedEnds ? 'round' : 'butt'
 					// The marker follows the value: its leading edge(s). In symmetric mode that's both
 					// fill edges; otherwise the single value position.
-					const positions = symmetric ? [fillStart, fillEnd] : [valuePos]
-					for (const rawP of positions) {
+					for (const rawP of markerPositions) {
 						const p = Math.max(0, Math.min(100, rawP))
 						if (isRing) {
 							// A short arc bead that follows the ring's curve, matching the fill width, ends matching

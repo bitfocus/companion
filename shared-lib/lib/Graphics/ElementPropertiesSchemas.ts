@@ -744,6 +744,17 @@ export const gaugeElementSchema: ElementSchemaSection[] = [
 				default: false,
 			},
 			{
+				type: 'number',
+				id: 'markerValue',
+				label: 'Value',
+				tooltip: 'Leave empty to follow the gauge value, or set a separate value for the marker.',
+				default: null,
+				allowNull: true,
+				min: -1000000,
+				max: 1000000,
+				step: 1,
+			},
+			{
 				type: 'colorpicker',
 				id: 'markerColor',
 				label: 'Color',

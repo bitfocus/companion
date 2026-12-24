@@ -140,6 +140,7 @@ export interface ButtonGraphicsGaugeDrawElement
 	fillWidth: number
 	stops: Record<string, JsonValue>[]
 	markerEnabled: boolean
+	markerValue: number | null
 	markerColor: ColorValue
 	markerWidth: number
 	trackStyle: 'transparent' | 'dimmed'
@@ -600,6 +601,10 @@ const buttonGraphicsGaugeElementObjectSchema = z
 			],
 		})),
 		markerEnabled: ExpressionOrBooleanSchema.catch(() => ({ isExpression: false as const, value: false })),
+		markerValue: createExpressionOrValueSchema(z.number().nullable()).catch(() => ({
+			isExpression: false as const,
+			value: null,
+		})),
 		markerColor: ExpressionOrColorSchema.catch(() => ({
 			isExpression: false as const,
 			value: 'rgba(255, 255, 255, 1)' as const,
