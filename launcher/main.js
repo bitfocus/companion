@@ -455,26 +455,47 @@ if (!lock) {
 		// 	mode:'detach'
 		// })
 
+		void loadLauncherUiPage(thisWindow, 'launcher.html')
+
+		window.on('closed', () => {
+			window = null
+			updateTrayMenu()
+		})
+
+		// The tray menu's show/hide item follows the window
+		window.on('show', updateTrayMenu)
+		window.on('hide', updateTrayMenu)
+
+		window.on('ready-to-show', () => {
+			showWindow()
+		})
+
+		window.on('close', (e) => {
+			e.preventDefault()
+
+			performQuit()
+		})
+	}
+
+	/** Register the listeners which outlive the window, as it is recreated each time it is shown */
+	function registerListeners() {
 		app.on('second-instance', (_event, _commandLine, _workingDirectory, _additionalData) => {
 			// Someone tried to run a second instance, we should focus our window.
 			showWindow()
 		})
 
-		loadLauncherUiPage(thisWindow, 'launcher.html').then(() => {
-			thisWindow.webContents.setBackgroundThrottling(false)
-		})
-
 		let width = 0
 		ipcMain.on('setHeight', (e, height) => {
 			// console.log('height', height)
+			if (!window) return
 
 			// Cache the width, otherwise it can keep on growing unexpectedly on some machines
 			if (width === 0) {
-				const oldSize = thisWindow.getSize()
+				const oldSize = window.getSize()
 				width = oldSize[0]
 			}
 
-			thisWindow.setBounds({ width: width, height: height })
+			window.setBounds({ width: width, height: height })
 		})
 
 		ipcMain.on('info', () => {
@@ -495,7 +516,7 @@ if (!lock) {
 		})
 
 		ipcMain.on('launcher-minimize', () => {
-			thisWindow.hide()
+			window?.destroy()
 		})
 
 		ipcMain.on('launcher-open-gui', () => {
@@ -522,7 +543,7 @@ if (!lock) {
 				// Resend the unchanged config, so the launcher drops the rejected value
 				sendAppInfo()
 				electron.dialog
-					.showMessageBox(thisWindow, {
+					.showMessageBox(window, {
 						type: 'warning',
 						message: 'Port must be between 1024 and 65535',
 					})
@@ -561,7 +582,7 @@ if (!lock) {
 		ipcMain.on('pick-developer-modules-path', () => {
 			console.log('pick dev modules path')
 			electron.dialog
-				.showOpenDialog(getSettingsWindow() || thisWindow, {
+				.showOpenDialog(getSettingsWindow() || window, {
 					properties: ['openDirectory'],
 				})
 				.then((r) => {
@@ -685,26 +706,6 @@ if (!lock) {
 				sendAppInfo()
 			}
 		})
-
-		window.on('closed', () => {
-			window = null
-		})
-
-		// The tray menu's show/hide item follows the window
-		window.on('show', updateTrayMenu)
-		window.on('hide', updateTrayMenu)
-
-		window.on('ready-to-show', () => {
-			if (!uiConfig.get('start_minimised')) {
-				showWindow()
-			}
-		})
-
-		window.on('close', (e) => {
-			e.preventDefault()
-
-			performQuit()
-		})
 	}
 
 	function createTray() {
@@ -818,16 +819,20 @@ if (!lock) {
 	}
 
 	function toggleWindow() {
-		if (!window) return
-		if (window.isVisible()) {
-			window.hide()
+		if (window?.isVisible()) {
+			// Destroy rather than hide, as a hidden window keeps waking the cpu
+			window.destroy()
 		} else {
 			showWindow()
 		}
 	}
 
 	function showWindow() {
-		if (!window) return
+		if (!window) {
+			// It will be shown once it is ready
+			createWindow()
+			return
+		}
 		window.show()
 		window.focus()
 	}
@@ -915,7 +920,8 @@ if (!lock) {
 			}
 
 			createTray()
-			createWindow()
+			registerListeners()
+			if (!uiConfig.get('start_minimised')) createWindow()
 
 			electron.powerMonitor.on('suspend', () => {
 				if (child && child.child) {
@@ -1171,7 +1177,7 @@ if (!lock) {
 		})
 
 	app.on('window-all-closed', () => {
-		app.quit()
+		// Keep running in the tray
 	})
 
 	app.on('activate', () => {
