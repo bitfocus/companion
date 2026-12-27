@@ -328,10 +328,26 @@ describe('publicProcedure errors', () => {
 		expect(formatTrpcError(shape, bug).data).toEqual({ code: 'X', userError: false })
 	})
 
-	it('reports invalid input', async () => {
+	it('reports invalid input, as an issue for each procedure', async () => {
 		const err = await getError(async () => caller.withInput({} as any))
 
 		expect(err.message).toBe('Invalid or malformed input provided for "withInput/mutation"')
 		expect(captureException).toHaveBeenCalledOnce()
+		expect(captureException).toHaveBeenCalledWith(err, {
+			mechanism: expect.anything(),
+			captureContext: {
+				contexts: { trpc: { procedure_path: 'withInput', procedure_type: 'mutation', input: {} } },
+				fingerprint: ['trpc-invalid-input', 'withInput'],
+			},
+		})
+	})
+
+	it('leaves the grouping of any other error to sentry', async () => {
+		await getError(async () => caller.bug())
+
+		expect(captureException).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({ captureContext: expect.objectContaining({ fingerprint: undefined }) })
+		)
 	})
 })

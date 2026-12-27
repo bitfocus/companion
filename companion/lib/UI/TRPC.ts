@@ -202,11 +202,14 @@ const loggerMiddleware = t.middleware(async ({ ctx, next, path, type }) => {
 	return result
 })
 
+/** Input which didn't match a procedure's schema, which is a bug in (or an old version of) the ui */
+class InvalidInputError extends Error {}
+
 const tidyZodMiddleware = t.middleware(async ({ next, path, type }) => {
 	const result = await next()
 
 	if (!result.ok && result.error instanceof TRPCError && result.error.code === 'BAD_REQUEST') {
-		throw new Error(`Invalid or malformed input provided for "${path}/${type}"`, {
+		throw new InvalidInputError(`Invalid or malformed input provided for "${path}/${type}"`, {
 			cause: result.error.cause,
 		})
 	}
@@ -257,16 +260,24 @@ const userErrorMiddleware = t.middleware(async ({ next }) => {
  * Replaces the trpcMiddleware from @sentry/node, which reports every failure
  */
 const sentryMiddleware = t.middleware(async ({ next, path, type, getRawInput }) => {
-	return withIsolationScope(async (scope) => {
+	return withIsolationScope(async () => {
 		const result = await next()
 
 		if (!result.ok && !(result.error.cause instanceof UserError)) {
-			scope.setContext('trpc', {
-				procedure_path: path,
-				procedure_type: type,
-				input: await getRawInput().catch(() => undefined),
+			captureException(result.error, {
+				mechanism: { handled: false, type: 'auto.rpc.trpc.middleware' },
+				captureContext: {
+					contexts: {
+						trpc: {
+							procedure_path: path,
+							procedure_type: type,
+							input: await getRawInput().catch(() => undefined),
+						},
+					},
+					// These are all thrown from the same place, so would otherwise be grouped as one issue
+					fingerprint: result.error.cause instanceof InvalidInputError ? ['trpc-invalid-input', path] : undefined,
+				},
 			})
-			captureException(result.error, { mechanism: { handled: false, type: 'auto.rpc.trpc.middleware' } })
 		}
 
 		return result
