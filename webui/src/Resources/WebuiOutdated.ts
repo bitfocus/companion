@@ -25,19 +25,23 @@ export function shouldReloadOutdatedWebui(storage: Storage, now: number): boolea
 	return true
 }
 
-function reloadOutdatedWebui(): void {
-	let reload = true
+/**
+ * Reload for an outdated webui, unless it was reloaded for that recently or there is no storage to guard against a
+ * reload loop with
+ */
+export function reloadOutdatedWebui(getStorage: () => Storage, reload: () => void): void {
+	let shouldReload = false
 	try {
-		reload = shouldReloadOutdatedWebui(window.sessionStorage, Date.now())
+		shouldReload = shouldReloadOutdatedWebui(getStorage(), Date.now())
 	} catch (_e) {
-		// No sessionStorage, so reload without the loop guard
+		// Without sessionStorage there is no loop guard, so leave reloading to the user
 	}
 
-	if (reload) {
+	if (shouldReload) {
 		console.warn('Reloading page, the server is running a different version of Companion')
-		window.location.reload()
+		reload()
 	} else {
-		console.error('The server is running a different version of Companion, but reloading did not fix it')
+		console.error('The server is running a different version of Companion, reload the page to update it')
 	}
 }
 
@@ -49,7 +53,12 @@ export function webuiOutdatedLink<TRouter extends AnyRouter>(): TRPCLink<TRouter
 				next(op).subscribe({
 					next: (value) => observer.next(value),
 					error: (err) => {
-						if (isWebuiOutdatedError(err)) reloadOutdatedWebui()
+						if (isWebuiOutdatedError(err)) {
+							reloadOutdatedWebui(
+								() => window.sessionStorage,
+								() => window.location.reload()
+							)
+						}
 						observer.error(err)
 					},
 					complete: () => observer.complete(),
