@@ -241,15 +241,19 @@ function userErrorKindToTrpcCode(kind: UserErrorKind): TRPC_ERROR_CODE_KEY {
  * tRPC reports anything thrown by a procedure as an INTERNAL_SERVER_ERROR. Give a UserError its own code, so the client
  * can tell it apart from a bug
  */
+/**
+ * Give a UserError its own code and message for the client.
+ * The middleware does this for procedures; a subscription's generator must throw this itself, as it runs after them
+ */
+export function userErrorToTrpcError(e: UserError): TRPCError {
+	return new TRPCError({ code: userErrorKindToTrpcCode(e.kind), message: e.message, cause: e })
+}
+
 const userErrorMiddleware = t.middleware(async ({ next }) => {
 	const result = await next()
 
 	if (!result.ok && result.error.cause instanceof UserError) {
-		throw new TRPCError({
-			code: userErrorKindToTrpcCode(result.error.cause.kind),
-			message: result.error.cause.message,
-			cause: result.error.cause,
-		})
+		throw userErrorToTrpcError(result.error.cause)
 	}
 
 	return result

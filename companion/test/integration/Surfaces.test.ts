@@ -152,6 +152,15 @@ describe('emulator surfaces', () => {
 		})
 	})
 
+	test('watching the images of an emulator which does not exist is not found', async () => {
+		const images = await app.trpc().surfaces.emulatorImages({ id: 'none' })
+
+		await expect(images[Symbol.asyncIterator]().next()).rejects.toMatchObject({
+			code: 'NOT_FOUND',
+			message: 'Emulator "none" does not exist!',
+		})
+	})
+
 	test('the rescanUsb mutation reports errors instead of throwing', async () => {
 		// In this environment the scan may find nothing or fail outright - either way the mutation
 		// must resolve (a failure is returned as an error string, not thrown)

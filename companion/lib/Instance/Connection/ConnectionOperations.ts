@@ -116,10 +116,9 @@ export class ConnectionOperations {
 			this.#logger.info(`Created connection "${input.label}" (${id})`)
 			return id
 		} catch (e) {
-			throw new ConnectionOperationError(
-				'invalid_input',
-				e instanceof Error ? e.message : 'Failed to create connection'
-			)
+			// Anything else is unexpected, so is left to be reported
+			if (!(e instanceof UserError)) throw e
+			throw new ConnectionOperationError('invalid_input', e.message)
 		}
 	}
 

@@ -57,7 +57,7 @@ import {
 import type { CheckDeviceInfo, IpcSurfaceModel } from '../Instance/Surface/IpcTypes.js'
 import LogController, { type Logger } from '../Log/Controller.js'
 import { UserError } from '../Resources/UserError.js'
-import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
+import { publicProcedure, router, toIterable, userErrorToTrpcError } from '../UI/TRPC.js'
 import { createOrSanitizeSurfaceHandlerConfig, PanelDefaults } from './Config.js'
 import { SurfaceGroup, validateGroupConfigChange } from './Group.js'
 import { SurfaceHandler } from './Handler.js'
@@ -727,7 +727,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 			}) {
 				const surface = self.#surfaceHandlers.get(EmulatorRoom(input.id))
 				if (!surface || !(surface.panel instanceof SurfaceIPElgatoEmulator)) {
-					throw new UserError('not_found', `Emulator "${input.id}" does not exist!`)
+					throw userErrorToTrpcError(new UserError('not_found', `Emulator "${input.id}" does not exist!`))
 				}
 
 				const changes = toIterable(self.#updateEvents, 'emulatorImages', signal)

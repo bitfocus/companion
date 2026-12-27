@@ -37,6 +37,7 @@ import type { DataDatabase } from '../Data/Database.js'
 import type { LabeledValue, MetricsRegistry } from '../Data/Metrics.js'
 import LogController, { type Logger } from '../Log/Controller.js'
 import type { AppInfo } from '../Registry.js'
+import { UserError } from '../Resources/UserError.js'
 import type { ServiceOscSender } from '../Service/OscSender.js'
 import type { SurfaceController } from '../Surface/Controller.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
@@ -842,7 +843,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 
 		const label = this.#configStore.makeLabelUnique(ModuleInstanceType.Connection, labelBase)
 
-		if (this.getIdForLabel(ModuleInstanceType.Connection, label)) throw new Error(`Label "${label}" already in use`)
+		if (this.getIdForLabel(ModuleInstanceType.Connection, label))
+			throw new UserError('conflict', `Label "${label}" already in use`)
 
 		this.#logger.info('Adding connection ' + moduleId + ' ' + product)
 
@@ -1048,7 +1050,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 
 		const label = this.#configStore.makeLabelUnique(ModuleInstanceType.Surface, labelBase)
 
-		if (this.getIdForLabel(ModuleInstanceType.Surface, label)) throw new Error(`Label "${label}" already in use`)
+		if (this.getIdForLabel(ModuleInstanceType.Surface, label))
+			throw new UserError('conflict', `Label "${label}" already in use`)
 
 		this.#logger.info('Adding surface module ' + moduleId)
 

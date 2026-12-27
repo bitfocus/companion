@@ -14,6 +14,7 @@ import { ConnectionCreateBodySchema } from '../../../lib/Instance/Connection/Con
 import { translateConnectionConfigFields } from '../../../lib/Instance/Connection/Thread/ConfigFields.js'
 import type { InstanceController } from '../../../lib/Instance/Controller.js'
 import { createInstanceRestApiRouter } from '../../../lib/Instance/RestApi.js'
+import { UserError } from '../../../lib/Resources/UserError.js'
 import { REST_API_BASE_PATH } from '../../../lib/Service/RestApi/constants.js'
 import { createRestApiRouter } from '../../../lib/Service/RestApi/RestApiRouter.js'
 import type { RestApiTokenStore } from '../../../lib/Service/RestApi/RestApiTokenStore.js'
@@ -954,12 +955,12 @@ describe('REST API v1 — Connections', () => {
 			expect(instanceController.modulesStore.fetchModuleVersionInfo).not.toHaveBeenCalled()
 		})
 
-		test('returns 400 when addConnectionWithLabel throws', async () => {
+		test('returns 400 when addConnectionWithLabel refuses', async () => {
 			const { app, instanceController, validToken } = createService()
 
 			instanceController.modules.hasModule.mockReturnValue(true)
 			instanceController.addConnectionWithLabel.mockImplementation(() => {
-				throw new Error('Label already in use')
+				throw new UserError('conflict', 'Label already in use')
 			})
 
 			const res = await supertest(app)
@@ -972,6 +973,26 @@ describe('REST API v1 — Connections', () => {
 
 			expect(res.status).toBe(400)
 			expect(res.body.error.message).toBe('Label already in use')
+		})
+
+		test('returns 500 when addConnectionWithLabel fails unexpectedly', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.modules.hasModule.mockReturnValue(true)
+			instanceController.addConnectionWithLabel.mockImplementation(() => {
+				throw new Error('Cannot read properties of undefined')
+			})
+
+			const res = await supertest(app)
+				.post('/api/v2/connections/v1')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send({
+					moduleId: 'obs-websocket',
+					label: 'test',
+				})
+
+			expect(res.status).toBe(500)
+			expect(res.body.error.code).toBe('INTERNAL_ERROR')
 		})
 	})
 
