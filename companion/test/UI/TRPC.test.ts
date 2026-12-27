@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
 import type * as SentryNode from '@sentry/node'
-import { captureException } from '@sentry/node'
+import { captureException, getIsolationScope } from '@sentry/node'
 import { TRPCError } from '@trpc/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import z from 'zod'
@@ -283,6 +283,9 @@ describe('publicProcedure errors', () => {
 				throw new Error('Cannot read properties of undefined')
 			}),
 			withInput: publicProcedure.input(z.object({ id: z.string() })).mutation(() => null),
+			reportsItself: publicProcedure.input(z.object({ id: z.string() })).mutation(() => {
+				captureException(new Error('Handled, but worth knowing about'))
+			}),
 		})
 	)(createMockTrpcContext())
 
@@ -339,6 +342,23 @@ describe('publicProcedure errors', () => {
 				contexts: { trpc: { procedure_path: 'withInput', procedure_type: 'mutation', input: {} } },
 				fingerprint: ['trpc-invalid-input', 'withInput'],
 			},
+		})
+	})
+
+	it('gives a report made by the procedure itself the context of the call', async () => {
+		let reportedContext: unknown
+		vi.mocked(captureException).mockImplementationOnce(() => {
+			reportedContext = getIsolationScope().getScopeData().contexts.trpc
+			return ''
+		})
+
+		await caller.reportsItself({ id: 'abc' })
+
+		expect(captureException).toHaveBeenCalledOnce()
+		expect(reportedContext).toEqual({
+			procedure_path: 'reportsItself',
+			procedure_type: 'mutation',
+			input: { id: 'abc' },
 		})
 	})
 

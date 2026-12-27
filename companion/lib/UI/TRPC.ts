@@ -264,20 +264,22 @@ const userErrorMiddleware = t.middleware(async ({ next }) => {
  * Replaces the trpcMiddleware from @sentry/node, which reports every failure
  */
 const sentryMiddleware = t.middleware(async ({ next, path, type, getRawInput }) => {
-	return withIsolationScope(async () => {
+	return withIsolationScope(async (scope) => {
+		const trpcContext = {
+			procedure_path: path,
+			procedure_type: type,
+			input: await getRawInput().catch(() => undefined),
+		}
+		// For any report made while the procedure runs, not only the one below
+		scope.setContext('trpc', trpcContext)
+
 		const result = await next()
 
 		if (!result.ok && !(result.error.cause instanceof UserError)) {
 			captureException(result.error, {
 				mechanism: { handled: false, type: 'auto.rpc.trpc.middleware' },
 				captureContext: {
-					contexts: {
-						trpc: {
-							procedure_path: path,
-							procedure_type: type,
-							input: await getRawInput().catch(() => undefined),
-						},
-					},
+					contexts: { trpc: trpcContext },
 					// These are all thrown from the same place, so would otherwise be grouped as one issue
 					fingerprint: result.error.cause instanceof InvalidInputError ? ['trpc-invalid-input', path] : undefined,
 				},
