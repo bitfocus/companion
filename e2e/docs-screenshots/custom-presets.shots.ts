@@ -46,7 +46,7 @@ test('the inputs of a custom preset', async ({ page }) => {
 	await panel(page)
 		.getByRole('tab', { name: /^Inputs/ })
 		.click()
-	await expect(panel(page).getByText('Use as $(options:camera)')).toBeVisible()
+	await expect(panel(page).getByText('Use as $(inputs:camera)')).toBeVisible()
 	await shootEditPanel(page, `${IMAGES}/inputs`)
 })
 

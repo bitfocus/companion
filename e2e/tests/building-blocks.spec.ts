@@ -96,12 +96,12 @@ test('a custom element is built with an input, used on a button, and lists that 
 	await editor.getByPlaceholder('+ Add input').click()
 	await page.getByRole('option', { name: 'Text', exact: true }).click()
 	await editor.getByLabel('Label', { exact: true }).fill('Caption')
-	await expect(editor.getByText('Use as $(options:caption)')).toBeVisible()
+	await expect(editor.getByText('Use as $(inputs:caption)')).toBeVisible()
 
 	// A text drawing the input
 	await editor.getByRole('tab', { name: /^Elements/ }).click()
 	await clickAddElement(page, editor, 'Text')
-	await editor.getByRole('textbox', { name: 'Button text string' }).fill('$(options:caption)')
+	await editor.getByRole('textbox', { name: 'Button text string' }).fill('$(inputs:caption)')
 
 	// Offered to a button, under Custom, with the input among its properties
 	await gotoApp(page, '/buttons')

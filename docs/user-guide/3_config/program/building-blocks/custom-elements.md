@@ -39,7 +39,7 @@ A custom element has no feedbacks or local variables of its own. To change how i
 
 ### Inputs
 
-Inputs are the options that appear on the element when you add it to a button. Inside the custom element, you read them with `$(options:<id>)`, in any expression or text. They work in the same way as the [inputs of a custom action](./custom-actions.md#inputs). For example, a missing input uses its default, and renaming an input keeps the values that each button has set, and the style overrides of their feedbacks which change it.
+Inputs are the options that appear on the element when you add it to a button. Inside the custom element, you read them with `$(inputs:<id>)`, in any expression or text. They work in the same way as the [inputs of a custom action](./custom-actions.md#inputs). For example, a missing input uses its default, and renaming an input keeps the values that each button has set, and the style overrides of their feedbacks which change it.
 
 ![Inputs of a custom element](images/custom-elements/inputs.png)
 
@@ -71,7 +71,7 @@ Inside a custom element, these variables have a value:
 
 | Variable                                            | What it is                                                                                                                         |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `$(options:…)`                                      | The value of an input, for that use. A custom element used inside another sees only its own inputs, not those of the one it is in. |
+| `$(inputs:…)`                                       | The value of an input, for that use. A custom element used inside another sees only its own inputs, not those of the one it is in. |
 | `$(this:…)`                                         | The **button that draws it**. When custom elements are used inside each other, `$(this:…)` is still the button.                    |
 | `$(page:…)`                                         | The page variables of that button's page.                                                                                          |
 | Custom, internal, connection and image library ones | The same as anywhere else.                                                                                                         |
@@ -92,8 +92,8 @@ This element draws a channel's name over a coloured bar.
 
 - **Inputs**: `name` (text, default `CH`), `color` (colour, default red)
 - **Elements**:
-  - **Bar**: a **Box** filling the element, with rounded corners and its colour set to the expression `$(options:color)`
-  - **Label text**: a **Text** filling the element, with its text set to `$(options:name)`
+  - **Bar**: a **Box** filling the element, with rounded corners and its colour set to the expression `$(inputs:color)`
+  - **Label text**: a **Text** filling the element, with its text set to `$(inputs:name)`
 
 Each of the buttons `CH 1` to `CH 3` adds **Channel label** along its bottom, and sets **Name** and **Color** to suit its channel. A feedback on a button could override **Color**, to show that the channel is muted.
 

@@ -37,7 +37,7 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 	runtimeProps: NormalButtonRuntimeProps
 	/** The location of the button, or null if it is not on the grid (eg a custom preset) */
 	location: ControlLocation | null
-	/** The inputs of a custom preset, which its fields can use as `$(options:<id>)`, or null for a button */
+	/** The inputs of a custom preset, which its fields can use as `$(inputs:<id>)`, or null for a button */
 	inputFields: SomeCompanionInputField[] | null
 	activeMainTab: string
 }) {

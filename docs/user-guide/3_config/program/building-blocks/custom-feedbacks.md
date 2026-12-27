@@ -35,7 +35,7 @@ The custom feedback itself has no style. Each button that uses it sets its own s
 
 ### Inputs
 
-Inputs are the options that appear on the feedback when you add it to a button. Inside the custom feedback, you read them with `$(options:<id>)`. They work in the same way as the [inputs of a custom action](./custom-actions.md#inputs). For example, a missing input uses its default, and renaming an input keeps the values that each use has set.
+Inputs are the options that appear on the feedback when you add it to a button. Inside the custom feedback, you read them with `$(inputs:<id>)`. They work in the same way as the [inputs of a custom action](./custom-actions.md#inputs). For example, a missing input uses its default, and renaming an input keeps the values that each use has set.
 
 ![Inputs of a custom feedback](images/custom-feedbacks/inputs.png)
 
@@ -43,7 +43,7 @@ If a use gives an input a value that isn't valid, that use of the feedback is fa
 
 ### Local variables
 
-Local variables let you work out a value once and use it in several of the feedbacks, with `$(local:<name>)`. **Each use of the custom feedback has its own values for them**, worked out from the inputs of that use. So an **Expression** local variable such as `$(options:channel) + 100` has a different value on each button.
+Local variables let you work out a value once and use it in several of the feedbacks, with `$(local:<name>)`. **Each use of the custom feedback has its own values for them**, worked out from the inputs of that use. So an **Expression** local variable such as `$(inputs:channel) + 100` has a different value on each button.
 
 ### Uses
 
@@ -72,7 +72,7 @@ Like a custom action, a custom feedback is a definition. **Each feedback that us
 
 | Variable                                             | Inside a custom feedback                                                               |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `$(options:…)`                                       | The inputs of **that use**. When a variable used in an input changes, the use updates. |
+| `$(inputs:…)`                                        | The inputs of **that use**. When a variable used in an input changes, the use updates. |
 | `$(local:…)`                                         | That use's own local variables, calculated from its inputs.                            |
 | `$(this:…)`                                          | The control that uses it, such as the button.                                          |
 | `$(custom:…)`, `$(internal:…)`, connection variables | Shared, as everywhere else.                                                            |
@@ -89,7 +89,7 @@ Some things to know:
 This feedback lights up the button for whichever camera is selected. It goes with the [Select camera](./custom-actions.md#select-camera) custom action.
 
 - **Input**: `camera` (number, 1–8, default 1)
-- **Feedbacks**: **Variable: Check boolean expression** with `$(custom:selected_camera) == $(options:camera)`
+- **Feedbacks**: **Variable: Check boolean expression** with `$(custom:selected_camera) == $(inputs:camera)`
 
 Each of the buttons `CAM 1` to `CAM 4` uses **Camera is selected** with **Camera** set to its own number, and a style override that turns the background red. When `selected_camera` is `3`, only `CAM 3`'s feedback is true:
 

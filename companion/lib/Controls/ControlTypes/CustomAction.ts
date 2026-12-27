@@ -310,7 +310,7 @@ export class ControlCustomAction
 
 	/**
 	 * A parser for the entities of a copy of this custom action: one held by an action which calls it, or one made for
-	 * a run. The `options:*` and `local:*` variables are those of the copy, and the `this:*` and `page:*` variables
+	 * a run. The `inputs:*` and `local:*` variables are those of the copy, and the `this:*` and `page:*` variables
 	 * those of the caller, where it is now
 	 * @param values The inputs and local variable values of the copy
 	 * @param localVariableEntities The local variables of the copy

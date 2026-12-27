@@ -721,7 +721,7 @@ describe('buildActionExecutionOverrides', () => {
 		expect(overrides['this:delta']).toBeUndefined()
 	})
 
-	test('exposes the inputs of a custom action as options:*', () => {
+	test('exposes the inputs of a custom action as inputs:*', () => {
 		const overrides = buildActionExecutionOverrides(
 			makeExtras({
 				frame: {
@@ -733,11 +733,11 @@ describe('buildActionExecutionOverrides', () => {
 				},
 			})
 		)
-		expect(overrides['options:count']).toBe(3)
-		expect(overrides['options:name']).toBe('cam')
+		expect(overrides['inputs:count']).toBe(3)
+		expect(overrides['inputs:name']).toBe('cam')
 	})
 
-	test('has no options:* outside of a custom action', () => {
+	test('has no inputs:* outside of a custom action', () => {
 		const overrides = buildActionExecutionOverrides(makeExtras({}))
 		expect(Object.keys(overrides).filter((key) => key.startsWith('options:'))).toEqual([])
 	})

@@ -78,7 +78,7 @@ describe('custom actions', () => {
 		app.addCustomActionAction(controlId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
 			create: exprVal(false),
-			value: exprExpr("concat($(options:text), '!')"),
+			value: exprExpr("concat($(inputs:text), '!')"),
 		})
 		return controlId
 	}
@@ -177,7 +177,7 @@ describe('custom actions', () => {
 		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
 			create: exprVal(false),
-			value: exprExpr('$(options:text)'),
+			value: exprExpr('$(inputs:text)'),
 		})
 
 		const location = { pageNumber: 1, row: 1, column: 1 }
@@ -225,7 +225,7 @@ describe('custom actions', () => {
 		app.addCustomActionAction(customActionId, null, 'local_variable_set_value', {
 			location: exprVal('run'),
 			name: exprVal('doubled'),
-			value: exprExpr('$(options:n) * 2'),
+			value: exprExpr('$(inputs:n) * 2'),
 		})
 		await app
 			.trpc()
@@ -465,12 +465,12 @@ describe('custom actions', () => {
 		}
 		const [outer, middle, inner] = levels
 		// Each passes on what it was given, with something of its own
-		app.addCustomActionCall(outer, middle, { text: exprExpr("concat($(options:text), ' > outer')") }, null)
-		app.addCustomActionCall(middle, inner, { text: exprExpr("concat($(options:text), ' > middle')") }, null)
+		app.addCustomActionCall(outer, middle, { text: exprExpr("concat($(inputs:text), ' > outer')") }, null)
+		app.addCustomActionCall(middle, inner, { text: exprExpr("concat($(inputs:text), ' > middle')") }, null)
 		app.addCustomActionAction(inner, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
 			create: exprVal(false),
-			value: exprExpr("concat($(options:text), ' > inner')"),
+			value: exprExpr("concat($(inputs:text), ' > inner')"),
 		})
 
 		const first = { pageNumber: 1, row: 1, column: 1 }
@@ -494,7 +494,7 @@ describe('custom actions', () => {
 		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
 			create: exprVal(false),
-			value: exprExpr('$(options:n)'),
+			value: exprExpr('$(inputs:n)'),
 		})
 		await vi.waitFor(() =>
 			expect(
@@ -548,7 +548,7 @@ describe('custom actions', () => {
 		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
 			create: exprVal(false),
-			value: exprExpr('$(options:n)'),
+			value: exprExpr('$(inputs:n)'),
 		})
 
 		const location = { pageNumber: 1, row: 1, column: 1 }
@@ -596,7 +596,7 @@ describe('long running custom actions', () => {
 	}
 
 	/**
-	 * Create a custom action which counts up in a loop: while `condition` is true it adds `$(options:step)` to its local
+	 * Create a custom action which counts up in a loop: while `condition` is true it adds `$(inputs:step)` to its local
 	 * variable `count` and then sleeps. `count` is its output `count`, so the caller can see each step of the count.
 	 * Returns the custom action, and the owner of the loop's actions, for a test to add to them
 	 */
@@ -650,7 +650,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Count',
 			'$(local:count) < 3',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			150
 		)
 
@@ -674,8 +674,8 @@ describe('long running custom actions', () => {
 		const bigHistory = recordCustomVariable('big')
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Count',
-			'$(local:count) < 3 * $(options:step)',
-			'$(local:count) + $(options:step)',
+			'$(local:count) < 3 * $(inputs:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 
@@ -702,7 +702,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId, body } = await createCountingCustomAction(
 			'Count',
 			'$(local:count) < 3',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			150
 		)
 		// Both runs write the same output values, so each step is also logged, to see every step of both runs
@@ -739,7 +739,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Count',
 			'$(custom:keepGoing)',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 
@@ -773,7 +773,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 
@@ -801,7 +801,7 @@ describe('long running custom actions', () => {
 		const { controlId: innerId } = await createCountingCustomAction(
 			'Inner',
 			'$(local:count) < 3',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 
@@ -840,7 +840,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		const location = { pageNumber: 1, row: 1, column: 1 }
@@ -923,7 +923,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Count',
 			'$(local:count) < 2',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			10
 		)
 		app.createCustomVariable('out_3', 0)
@@ -987,7 +987,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		const from = { pageNumber: 1, row: 1, column: 1 }
@@ -1013,7 +1013,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		const from = { pageNumber: 1, row: 1, column: 1 }
@@ -1108,7 +1108,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		const firstLocation = { pageNumber: 1, row: 1, column: 1 }
@@ -1167,7 +1167,7 @@ describe('long running custom actions', () => {
 		const { controlId: innerId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		const outerId = await app.trpc().controls.customActions.create({ name: 'Outer' })
@@ -1212,7 +1212,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId, body } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		app.addCustomActionAction(customActionId, body, 'custom_variable_set_value', {
@@ -1265,7 +1265,7 @@ describe('custom action scope and copies', () => {
 			controlId,
 			field: { type: 'number', id: 'n', label: 'N', default: 1, min: -1000, max: 1000 },
 		})
-		app.addLocalVariable(controlId, 'double', 'expression_value', { expression: exprVal('$(options:n) * 2') })
+		app.addLocalVariable(controlId, 'double', 'expression_value', { expression: exprVal('$(inputs:n) * 2') })
 		// Only a user value can be an output
 		app.addLocalVariable(controlId, 'result', 'user_value', { startup_value: exprVal(0) })
 		app.addCustomActionAction(controlId, null, 'local_variable_set_value', {
@@ -1558,7 +1558,7 @@ describe('custom action scope and copies', () => {
 			entityLocation: 'local-variables',
 			entityId: localId,
 			key: 'expression',
-			value: exprVal('$(options:n) * 3'),
+			value: exprVal('$(inputs:n) * 3'),
 		})
 		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
@@ -1623,7 +1623,7 @@ describe('custom action scope and copies', () => {
 			entityLocation: 'local-variables',
 			entityId: localId,
 			key: 'expression',
-			value: exprVal('$(options:count) * 2'),
+			value: exprVal('$(inputs:count) * 2'),
 		})
 
 		expect(getEntity(app, buttonId, callId).rawOptions).toEqual({ count: exprVal(6) })
@@ -1707,7 +1707,7 @@ describe('custom actions using a connection', () => {
 			entityLocation: 'local-variables',
 			entityId: matchesId,
 			key: 'value',
-			value: exprExpr('$(options:want)'),
+			value: exprExpr('$(inputs:want)'),
 		})
 		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
@@ -2073,7 +2073,7 @@ describe('custom actions using a connection', () => {
 			app.addLocalVariable(customActionId, 'suffix', 'user_value', { startup_value: exprVal('inner') })
 
 			// These modules can't take expressions, so the variables are parsed in the text by the module
-			const text = exprVal('$(options:want)-$(local:suffix)')
+			const text = exprVal('$(inputs:want)-$(local:suffix)')
 			const addConnectionEntity = async (
 				entityLocation: 'local-variables' | 'custom_action_actions',
 				entityType: EntityModelType,
@@ -2381,7 +2381,7 @@ describe('custom actions using a connection', () => {
 			entityLocation: 'custom_action_actions',
 			entityId: sendId,
 			key: 'value',
-			value: exprExpr("concat('from ', $(options:text))"),
+			value: exprExpr("concat('from ', $(inputs:text))"),
 		})
 
 		const first = { pageNumber: 1, row: 1, column: 1 }
@@ -2440,7 +2440,7 @@ describe('custom actions using a connection', () => {
 		app.addCustomActionAction(customActionId, inOrder, 'local_variable_set_value', {
 			location: exprVal('run'),
 			name: exprVal('want'),
-			value: exprExpr('$(options:want)'),
+			value: exprExpr('$(inputs:want)'),
 		})
 		const loopId = app.addCustomActionAction(customActionId, inOrder, 'logic_while', {})
 		app.addCustomActionChildFeedback(
@@ -2554,8 +2554,8 @@ describe('custom actions using a connection', () => {
 				field: { type: 'textinput', id: 'want', label: 'Want', default: '' },
 			})
 			const feedbacks: [string, ExpressionOrValue<any>][] = [
-				['m1', exprExpr('$(options:want)')],
-				['m2', exprExpr("concat($(options:want), 'x')")],
+				['m1', exprExpr('$(inputs:want)')],
+				['m2', exprExpr("concat($(inputs:want), 'x')")],
 				['m3', exprVal('v3')],
 			]
 			for (const [name, value] of feedbacks) {

@@ -50,7 +50,7 @@ describe('custom elements', () => {
 			controlId,
 			elementId: textId,
 			key: 'text',
-			value: exprExpr('$(options:label)'),
+			value: exprExpr('$(inputs:label)'),
 		})
 
 		const parsedId = ParseControlId(controlId)
@@ -134,7 +134,7 @@ describe('custom elements', () => {
 			controlId,
 			elementId: textId,
 			key: 'text',
-			value: exprExpr('`Changed ${$(options:label)}`'),
+			value: exprExpr('`Changed ${$(inputs:label)}`'),
 		})
 
 		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Changed Default'))
@@ -182,13 +182,13 @@ describe('custom elements', () => {
 			controlId,
 			elementId: textId,
 			key: 'text',
-			value: exprExpr('`${$(options:label)} ${$(options:calc)}`'),
+			value: exprExpr('`${$(inputs:label)} ${$(inputs:calc)}`'),
 		})
 
 		expect(customElement.layeredStyleCustomElementInputValues().values).toEqual({
-			'options:label': 'Default',
-			'options:calc': 5,
-			'options:color': '#cc0000',
+			'inputs:label': 'Default',
+			'inputs:calc': 5,
+			'inputs:color': '#cc0000',
 		})
 		expect(customElement.layeredStyleCustomElementInputValues().clockCycleMs).toBe(0)
 
@@ -275,7 +275,7 @@ describe('custom elements', () => {
 			controlId,
 			elementId: textId,
 			key: 'text',
-			value: exprExpr('`${$(options:label)}|${$(this:page)}|${$(custom:shared)}|${$(local:mine)}`'),
+			value: exprExpr('`${$(inputs:label)}|${$(this:page)}|${$(custom:shared)}|${$(local:mine)}`'),
 		})
 
 		const button = app.createButton({ pageNumber: 1, row: 1, column: 1 })
@@ -355,7 +355,7 @@ describe('custom elements', () => {
 		expect(use.pinnedProperties).toEqual(['opt:title'])
 
 		const customElement = app.registry.controls.getControl(controlId) as ControlCustomElement
-		expect(customElement.layeredStyleGetElements()[0]).toMatchObject({ text: exprExpr('$(options:title)') })
+		expect(customElement.layeredStyleGetElements()[0]).toMatchObject({ text: exprExpr('$(inputs:title)') })
 		await vi.waitFor(async () => expect(await getDrawnTexts(button)).toContain('Kept'))
 
 		await app.trpc().controls.buildingBlockInputs.remove({ controlId, inputId: 'title' })

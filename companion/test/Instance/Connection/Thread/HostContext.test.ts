@@ -318,6 +318,7 @@ describe('HostContext setCompositeElementDefinitions', () => {
 				sortKey: null,
 				description: 'A widget',
 				options: [],
+				optionsVariableLabel: 'options',
 				elements: [],
 				warning: null,
 			},

@@ -1496,82 +1496,82 @@ describe('VariablesAndExpressionParser', () => {
 	describe('addComputedVariables', () => {
 		it('works out the expression, and reports what it reads', () => {
 			const parser = createParser()
-			parser.addComputedVariables({ 'options:next': '$(test:num) + 1' })
+			parser.addComputedVariables({ 'inputs:next': '$(test:num) + 1' })
 
-			const expression = parser.executeExpression('$(options:next) * 2', undefined)
+			const expression = parser.executeExpression('$(inputs:next) * 2', undefined)
 			expect(expression).toMatchObject({ ok: true, value: 86 })
-			expect([...expression.variableIds].sort()).toEqual(['options:next', 'test:num'])
+			expect([...expression.variableIds].sort()).toEqual(['inputs:next', 'test:num'])
 
-			const text = parser.parseVariables('Next $(options:next)')
+			const text = parser.parseVariables('Next $(inputs:next)')
 			expect(text.text).toBe('Next 43')
-			expect([...text.variableIds].sort()).toEqual(['options:next', 'test:num'])
+			expect([...text.variableIds].sort()).toEqual(['inputs:next', 'test:num'])
 		})
 
 		it('reports what it reads each time it is read', () => {
 			const parser = createParser()
-			parser.addComputedVariables({ 'options:next': '$(test:num) + 1' })
+			parser.addComputedVariables({ 'inputs:next': '$(test:num) + 1' })
 
-			parser.executeExpression('$(options:next)', undefined)
-			expect([...parser.executeExpression('$(options:next)', undefined).variableIds]).toContain('test:num')
+			parser.executeExpression('$(inputs:next)', undefined)
+			expect([...parser.executeExpression('$(inputs:next)', undefined).variableIds]).toContain('test:num')
 		})
 
 		it('lets a given value take precedence', () => {
-			const parser = newParser(mockUserConfig, null as any, defaultVariables, new Map(), null, { 'options:next': 5 })
-			parser.addComputedVariables({ 'options:next': '$(test:num) + 1' })
+			const parser = newParser(mockUserConfig, null as any, defaultVariables, new Map(), null, { 'inputs:next': 5 })
+			parser.addComputedVariables({ 'inputs:next': '$(test:num) + 1' })
 
-			expect(parser.executeExpression('$(options:next)', undefined)).toMatchObject({ ok: true, value: 5 })
+			expect(parser.executeExpression('$(inputs:next)', undefined)).toMatchObject({ ok: true, value: 5 })
 		})
 
 		it('can use another, and stops when they read each other', () => {
 			const parser = createParser()
 			parser.addComputedVariables({
-				'options:a': '$(options:b) + 1',
-				'options:b': '$(test:num)',
-				'options:c': '$(options:d)',
-				'options:d': '$(options:c)',
+				'inputs:a': '$(inputs:b) + 1',
+				'inputs:b': '$(test:num)',
+				'inputs:c': '$(inputs:d)',
+				'inputs:d': '$(inputs:c)',
 			})
 
-			const result = parser.executeExpression('$(options:a)', undefined)
+			const result = parser.executeExpression('$(inputs:a)', undefined)
 			expect(result).toMatchObject({ ok: true, value: 43 })
 			expect(result.variableIds).toContain('test:num')
 
-			expect(parser.parseVariables('$(options:c)').text).toBe('$RE')
+			expect(parser.parseVariables('$(inputs:c)').text).toBe('$RE')
 		})
 
 		it('passes on a clock cycle', () => {
 			const parser = createParser()
-			parser.addComputedVariables({ 'options:wave': 'oscillate(1000)' })
+			parser.addComputedVariables({ 'inputs:wave': 'oscillate(1000)' })
 
-			expect(parser.executeExpression('$(options:wave)', undefined).clockCycleMs).toBe(1000)
-			expect(parser.parseVariables('Wave $(options:wave)').clockCycleMs).toBe(1000)
+			expect(parser.executeExpression('$(inputs:wave)', undefined).clockCycleMs).toBe(1000)
+			expect(parser.parseVariables('Wave $(inputs:wave)').clockCycleMs).toBe(1000)
 			expect(
-				parser.parseEntityOption(exprVal('$(options:wave)'), { allowExpression: false, parseVariables: true })
+				parser.parseEntityOption(exprVal('$(inputs:wave)'), { allowExpression: false, parseVariables: true })
 					.clockCycleMs
 			).toBe(1000)
 		})
 
 		it('is worked out with the values of its own parser in a child parser', () => {
-			const parser = newParser(mockUserConfig, null as any, {}, new Map(), null, { 'options:camera': 1 })
-			parser.addComputedVariables({ 'options:next': '$(options:camera) + 1' })
-			const child = parser.createChildParser({ 'options:camera': 10 })
+			const parser = newParser(mockUserConfig, null as any, {}, new Map(), null, { 'inputs:camera': 1 })
+			parser.addComputedVariables({ 'inputs:next': '$(inputs:camera) + 1' })
+			const child = parser.createChildParser({ 'inputs:camera': 10 })
 
-			expect(child.executeExpression('$(options:next)', undefined)).toMatchObject({ ok: true, value: 2 })
+			expect(child.executeExpression('$(inputs:next)', undefined)).toMatchObject({ ok: true, value: 2 })
 		})
 
 		it('is not seen by a custom element child parser', () => {
 			const parser = createParser()
-			parser.addComputedVariables({ 'options:next': '$(test:num) + 1' })
+			parser.addComputedVariables({ 'inputs:next': '$(test:num) + 1' })
 
-			expect(parser.createCustomElementChildParser({}).parseVariables('$(options:next)').text).toBe('$NA')
+			expect(parser.createCustomElementChildParser({}).parseVariables('$(inputs:next)').text).toBe('$NA')
 		})
 	})
 
 	describe('createCustomElementChildParser', () => {
 		it('resolves the given option values and the global variables', () => {
 			const parser = newParser(mockUserConfig, null as any, defaultVariables, new Map(), null, null)
-			const child = parser.createCustomElementChildParser({ 'options:label': 'injected' })
+			const child = parser.createCustomElementChildParser({ 'inputs:label': 'injected' })
 
-			expect(child.parseVariables('$(options:label)|$(test:var1)').text).toBe('injected|value1')
+			expect(child.parseVariables('$(inputs:label)|$(test:var1)').text).toBe('injected|value1')
 		})
 
 		it('inherits thisValues from parent', () => {
@@ -1584,11 +1584,11 @@ describe('VariablesAndExpressionParser', () => {
 
 		it('does NOT inherit parent override values', () => {
 			const parser = newParser(mockUserConfig, null as any, {}, new Map(), null, {
-				'options:outer': 'parent-override',
+				'inputs:outer': 'parent-override',
 			})
 			const child = parser.createCustomElementChildParser({})
 
-			expect(child.parseVariables('$(options:outer)').text).toBe('$NA')
+			expect(child.parseVariables('$(inputs:outer)').text).toBe('$NA')
 		})
 
 		it('does NOT inherit local variables from parent', () => {

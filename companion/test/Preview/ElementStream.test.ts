@@ -168,6 +168,7 @@ function makeCompositeDefinition(text: string): CompositeElementDefinition {
 		description: undefined,
 		elements: [makeTextEl({ id: 'inner-text', text: val(text) })],
 		options: [],
+		optionsVariableLabel: 'options',
 		warning: null,
 	}
 }
@@ -238,7 +239,7 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		drawing: null,
 		// The default of its input is worked out from a variable, as `$(custom:label)` would be
 		layeredStyleCustomElementInputValues: () => ({
-			values: { 'options:label': state.variables.custom?.label ?? 'Preview' },
+			values: { 'inputs:label': state.variables.custom?.label ?? 'Preview' },
 			usedVariables: new Set(['custom:label']),
 			clockCycleMs: state.inputsClockCycleMs,
 		}),
@@ -440,7 +441,7 @@ describe('PreviewElementStream.watchElement', () => {
 		})
 
 		it('evaluates the element of a custom element with its inputs and the global variables', async () => {
-			const harness = createHarness([makeTextEl({ text: expr('`${$(options:label)}/${$(custom:a)}`') })], {
+			const harness = createHarness([makeTextEl({ text: expr('`${$(inputs:label)}/${$(custom:a)}`') })], {
 				custom: { a: 1 },
 			})
 			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
@@ -457,7 +458,7 @@ describe('PreviewElementStream.watchElement', () => {
 		})
 
 		it('re-evaluates an element of a custom element when a variable its inputs were worked out from changes', async () => {
-			const harness = createHarness([makeTextEl({ text: expr('$(options:label)') })], { custom: { label: 'One' } })
+			const harness = createHarness([makeTextEl({ text: expr('$(inputs:label)') })], { custom: { label: 'One' } })
 			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
 			await sub.next()
 			expect(unraster((await sub.next()).element)).toMatchObject({ text: 'One' })
@@ -471,7 +472,7 @@ describe('PreviewElementStream.watchElement', () => {
 		})
 
 		it('re-evaluates an element of a custom element on each tick when its inputs were worked out from the clock', async () => {
-			const harness = createHarness([makeTextEl({ text: expr('$(options:label)') })], { custom: { label: 'One' } })
+			const harness = createHarness([makeTextEl({ text: expr('$(inputs:label)') })], { custom: { label: 'One' } })
 			harness.state.inputsClockCycleMs = 1000
 			const sub = await harness.watch('text1', NO_ENTITIES_CONTROL_ID)
 			await sub.next()

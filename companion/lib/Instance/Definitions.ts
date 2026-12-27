@@ -130,6 +130,8 @@ export interface CompositeElementDefinition {
 	sortKey: string | null
 	description: string | undefined
 	options: SomeCompanionInputField[]
+	/** The label its elements read the values of its options with: `options` for a module, `inputs` for a custom element */
+	optionsVariableLabel: 'options' | 'inputs'
 	elements: SomeButtonGraphicsElement[]
 	/** Why some of the uses of it can't be drawn (eg a custom element which uses itself), for the user. Null when they all can */
 	warning: string | null

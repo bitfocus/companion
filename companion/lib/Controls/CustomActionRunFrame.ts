@@ -13,7 +13,7 @@ export const MAX_CUSTOM_ACTION_DEPTH = 16
 export interface CustomActionValues {
 	/** The control id of the custom action */
 	readonly customActionControlId: CustomActionControlId
-	/** The values of the inputs of the custom action, exposed to its entities as `$(options:<id>)` */
+	/** The values of the inputs of the custom action, exposed to its entities as `$(inputs:<id>)` */
 	readonly inputValues: VariableValues
 	/**
 	 * The values of the local variables which have been set, by name (without the `local:` prefix).
@@ -34,12 +34,12 @@ export interface CustomActionRunFrame extends CustomActionValues {
 }
 
 /**
- * Build the `$(options:*)` variables from the values of the inputs of a custom action
+ * Build the `$(inputs:*)` variables from the values of the inputs of a custom action
  */
 export function buildCustomActionInputVariables(inputValues: VariableValues): VariableValues {
 	const values: VariableValues = {}
 	for (const [id, value] of Object.entries(inputValues)) {
-		values[`options:${id}`] = value
+		values[`inputs:${id}`] = value
 	}
 	return values
 }

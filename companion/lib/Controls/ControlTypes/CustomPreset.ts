@@ -43,7 +43,7 @@ export class ControlCustomPreset
 	readonly supportsBuildingBlockInputs = true
 
 	/**
-	 * The inputs of the custom preset, available to it as `$(options:<id>)`. A placed button has a local variable for
+	 * The inputs of the custom preset, available to it as `$(inputs:<id>)`. A placed button has a local variable for
 	 * each, which a linked button can set
 	 */
 	readonly buildingBlockInputs: BuildingBlockInputs
@@ -130,7 +130,7 @@ export class ControlCustomPreset
 				case 'expression':
 					// Worked out, as the local variable it becomes on a placed button is
 					delete defaults[field.id]
-					expressions[`options:${field.id}`] = field.default ?? ''
+					expressions[`inputs:${field.id}`] = field.default ?? ''
 					break
 				case 'textinput':
 				case 'number':

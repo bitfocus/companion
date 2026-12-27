@@ -30,7 +30,7 @@ export const CustomPresetModelSchema = LayeredButtonModelSchema.extend({
 	options: CustomPresetOptionsSchema.default(() => CustomPresetOptionsSchema.parse({})),
 
 	/**
-	 * The inputs of the preset, available to it as `$(options:<id>)`. Each button placed from it has a local variable
+	 * The inputs of the preset, available to it as `$(inputs:<id>)`. Each button placed from it has a local variable
 	 * for each, which a linked button can set
 	 */
 	inputs: z.array(AuthorableInputFieldSchema).default(() => []),

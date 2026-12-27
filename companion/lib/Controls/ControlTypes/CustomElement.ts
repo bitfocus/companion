@@ -193,6 +193,7 @@ export class ControlCustomElement
 			sortKey: null,
 			description: this.options.description || undefined,
 			options: this.buildingBlockInputs.toCompanionInputFields(),
+			optionsVariableLabel: 'inputs',
 			elements: this.#elements,
 			warning: this.#useAnalysis?.problem ?? null,
 		}
@@ -241,7 +242,7 @@ export class ControlCustomElement
 	layeredStyleCustomElementInputValues(): ResolvedCompositeElementOptions {
 		// Its elements are previewed with the defaults of its inputs, resolved as for a use which sets none of them
 		const parser = this.deps.variableValues.createVariablesAndExpressionParser(null, null, null, null)
-		return resolveCompositeElementDefaultOptions(parser, this.buildingBlockInputs.toCompanionInputFields())
+		return resolveCompositeElementDefaultOptions(parser, this.buildingBlockInputs.toCompanionInputFields(), 'inputs')
 	}
 
 	/**

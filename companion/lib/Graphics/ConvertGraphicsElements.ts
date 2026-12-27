@@ -543,22 +543,25 @@ export interface ResolvedCompositeElementOptions {
  * to preview the elements of a custom element with the defaults of its inputs
  * @param parser The parser to evaluate the defaults with
  * @param options The options of the composite element
+ * @param optionsVariableLabel The label its elements read the values of the options with
  */
 export function resolveCompositeElementDefaultOptions(
 	parser: VariablesAndExpressionParser,
-	options: CompositeElementDefinition['options']
+	options: CompositeElementDefinition['options'],
+	optionsVariableLabel: CompositeElementDefinition['optionsVariableLabel']
 ): ResolvedCompositeElementOptions {
 	// A new use stores the default of each option. The helper reads only the options of it
 	const use = withCompositeOptionDefaults({ id: '' } as ButtonGraphicsCompositeElement, options)
 	const references = createElementReferences()
 	const helper = new ElementExpressionHelper(parser, references, use, undefined)
-	const values = parseCompositeElementChildOptions(helper, options, use)
+	const values = parseCompositeElementChildOptions(helper, options, optionsVariableLabel, use)
 	return { values, usedVariables: references.usedVariables, clockCycleMs: references.clockCycleMs }
 }
 
 function parseCompositeElementChildOptions(
 	helper: ElementExpressionHelper<ButtonGraphicsCompositeElement>,
 	options: CompositeElementDefinition['options'],
+	optionsVariableLabel: CompositeElementDefinition['optionsVariableLabel'],
 	element: ButtonGraphicsCompositeElement
 ): VariableValues {
 	const hiddenOptions = computeHiddenOptionFields(options, (id) => element[`opt:${id}`]?.value)
@@ -569,7 +572,7 @@ function parseCompositeElementChildOptions(
 	for (const option of options) {
 		// Hidden options are not evaluated, and are nulled so the child elements can't use a stale value
 		if (hiddenOptions.has(option.id)) {
-			propOverrides[`options:${option.id}`] = null
+			propOverrides[`${optionsVariableLabel}:${option.id}`] = null
 			continue
 		}
 
@@ -655,7 +658,7 @@ function parseCompositeElementChildOptions(
 				continue
 		}
 
-		propOverrides[`options:${option.id}`] = overrideValue
+		propOverrides[`${optionsVariableLabel}:${option.id}`] = overrideValue
 	}
 
 	return propOverrides
@@ -706,7 +709,12 @@ async function convertCompositeElementForDrawing(
 	let propOverrides: VariableValues = {}
 	let childIdPrefix = compositeFullId + '/'
 	if (childElement && placeholderText === null) {
-		propOverrides = parseCompositeElementChildOptions(helper, childElement.options, element)
+		propOverrides = parseCompositeElementChildOptions(
+			helper,
+			childElement.options,
+			childElement.optionsVariableLabel,
+			element
+		)
 		const propOverridesHash = createHash('sha256').update(JSON.stringify(propOverrides)).digest('hex')
 		childIdPrefix = compositeFullId + '-' + propOverridesHash + '/'
 	}

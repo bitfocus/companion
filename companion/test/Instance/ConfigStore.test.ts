@@ -212,6 +212,7 @@ describe('InstanceConfigStore.makeLabelValid', () => {
 		const { store } = createStore()
 		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'options', 'A')).toBe('options_1')
 		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'page', 'A')).toBe('page_1')
+		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'inputs', 'A')).toBe('inputs_1')
 	})
 
 	test('makes the suffixed label unique', () => {

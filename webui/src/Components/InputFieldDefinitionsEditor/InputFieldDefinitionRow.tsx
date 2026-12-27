@@ -153,7 +153,7 @@ export const InputFieldDefinitionRow = observer(function InputFieldDefinitionRow
 						{/* The id follows the label, so how to use it is shown with the label */}
 						<DefinitionTextField
 							label="Label"
-							description={`Use as $(options:${field.id})`}
+							description={`Use as $(inputs:${field.id})`}
 							value={field.label}
 							setValue={setLabel}
 							checkValid={null}
