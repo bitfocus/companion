@@ -57,34 +57,40 @@ $.cwd = 'dist'
 await $`yarn install --no-immutable`
 $.cwd = undefined
 
-// Prune out any prebuilds from other platforms
+// Prune out any native binaries for other platforms and architectures. They can never be loaded, and would otherwise
+// be signed (which fails for non-Windows files) and shipped
 if (platformInfo.runtimePlatform === 'win') {
-	// Electron-builder fails trying to sign `.node` files from other platforms
-	async function pruneContentsOfDir(dirname: string) {
-		const contents = await fs.readdir(dirname)
-		for (const subdir of contents) {
-			// TODO - test if it is a node file, or contains one?
-			// TODO - cross-platform matching?
-			if (
-				subdir.includes('android') ||
-				subdir.includes('linux') ||
-				subdir.includes('darwin') ||
-				subdir.includes('ia32')
-			) {
-				await fs.remove(path.join(dirname, subdir))
-			}
+	// IMAGE_FILE_MACHINE_* values from the PE header
+	const machineType = platformInfo.runtimeArch === 'arm64' ? 0xaa64 : 0x8664
+
+	/** The machine type of a Windows (PE) binary, or null if it is not one */
+	async function readPeMachineType(file: string): Promise<number | null> {
+		const handle = await fs.promises.open(file, 'r')
+		try {
+			const dosHeader = Buffer.alloc(64)
+			const { bytesRead } = await handle.read(dosHeader, 0, 64, 0)
+			if (bytesRead < 64 || dosHeader.toString('latin1', 0, 2) !== 'MZ') return null
+
+			const peHeader = Buffer.alloc(6)
+			const { bytesRead: peBytesRead } = await handle.read(peHeader, 0, 6, dosHeader.readUInt32LE(0x3c))
+			if (peBytesRead < 6 || peHeader.toString('latin1', 0, 4) !== 'PE\0\0') return null
+
+			return peHeader.readUInt16LE(4)
+		} finally {
+			await handle.close()
 		}
 	}
 
-	let prebuildDirs = await glob('dist/**/prebuilds', { onlyDirectories: true, expandDirectories: false })
-	// Note: "dist/node_modules/@napi-rs" will usually have only the relevant prebuild folder (canvas-osname)
-	// so this only does anything when `os:` in 'dist/.yarnrc.yml' is a list (see dist.mts)
-	prebuildDirs.push('dist/node_modules/@napi-rs')
-	console.log(`Cleaning ${prebuildDirs.length} prebuild directories`)
-	for (const dirname of prebuildDirs) {
-		console.log(`pruning prebuilds from: ${dirname}`)
-		await pruneContentsOfDir(dirname)
+	// .so and .dylib (including versioned names, eg libfoo.so.1) are never Windows binaries, so are always removed
+	const nativeFiles = await glob(['dist/**/*.{node,dll,so,dylib}', 'dist/**/*.so.*'], { onlyFiles: true, dot: true })
+	let removed = 0
+	for (const file of nativeFiles) {
+		if ((await readPeMachineType(file)) !== machineType) {
+			await fs.remove(file)
+			removed++
+		}
 	}
+	console.log(`Removed ${removed} of ${nativeFiles.length} native binaries not for ${platformInfo.runtimeArch} windows`)
 }
 
 // Cleanup some other 'junk'
@@ -178,6 +184,8 @@ if (process.env.ELECTRON !== '0') {
 			win: {
 				target: 'nsis',
 				verifyUpdateCodeSignature: false, // Enabling this would need publishedName to be set, not sure if that is possible
+				// electron-builder signs only .exe by default; unsigned native code is blocked by Smart App Control
+				signExts: ['.node', '.dll'],
 				signtoolOptions: {
 					signingHashAlgorithms: ['sha256'],
 
