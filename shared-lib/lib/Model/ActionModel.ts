@@ -12,6 +12,17 @@ export function isControlEventsActionSetId(setId: ActionSetId): setId is Control
 	return ControlEventsActionSetIdSchema.safeParse(setId).success
 }
 
+/**
+ * How a list of actions is run:
+ * - `concurrent`: every action is started at once, except that a wait delays those after it
+ * - `sequential`: each action is started once the one before it has finished
+ */
+export const ActionExecutionModeSchema = z.enum(['concurrent', 'sequential'])
+export type ActionExecutionMode = z.infer<typeof ActionExecutionModeSchema>
+
+/** The mode of a list of actions, where it has none stored */
+export const actionListExecutionModeSchema = ActionExecutionModeSchema.default('concurrent')
+
 export const ActionStepOptionsSchema = z.object({
 	name: z.string().optional(),
 })
@@ -27,6 +38,7 @@ const actionSetControlEventsSchema = z.boolean().default(true)
 /** The actions run when the button is pressed */
 export const PressActionSetModelSchema = z.object({
 	type: z.literal('press'),
+	executionMode: actionListExecutionModeSchema,
 	controlEvents: actionSetControlEventsSchema,
 	actions: actionSetEntitiesSchema,
 })
@@ -35,6 +47,7 @@ export type PressActionSetModel = z.output<typeof PressActionSetModelSchema>
 /** The actions run when the button is released, before any hold duration was reached */
 export const ReleaseActionSetModelSchema = z.object({
 	type: z.literal('release'),
+	executionMode: actionListExecutionModeSchema,
 	controlEvents: actionSetControlEventsSchema,
 	actions: actionSetEntitiesSchema,
 })
@@ -43,6 +56,7 @@ export type ReleaseActionSetModel = z.output<typeof ReleaseActionSetModelSchema>
 /** The actions run when the button has been held for a duration, keyed by its milliseconds */
 export const DurationActionSetModelSchema = z.object({
 	type: z.literal('duration'),
+	executionMode: actionListExecutionModeSchema,
 	/** Run once the duration is reached while still held, rather than on release */
 	runWhileHeld: z.boolean().default(false),
 	controlEvents: actionSetControlEventsSchema,
@@ -54,6 +68,7 @@ export type DurationActionSetModel = z.output<typeof DurationActionSetModelSchem
 export const RotateActionSetModelSchema = z
 	.object({
 		type: z.literal('rotate'),
+		executionMode: actionListExecutionModeSchema,
 		actions: actionSetEntitiesSchema,
 	})
 	.meta({ id: 'RotateActionSet' })

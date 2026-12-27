@@ -1,4 +1,8 @@
-import type { ActionSetId, ControlEventsActionSetId } from '@companion-app/shared/Model/ActionModel.js'
+import type {
+	ActionExecutionMode,
+	ActionSetId,
+	ControlEventsActionSetId,
+} from '@companion-app/shared/Model/ActionModel.js'
 
 /**
  * The runtime step/action-set surface. These are runtime navigation/read operations that are safe on a
@@ -65,6 +69,11 @@ export interface ControlActionSetAndStepsEditor extends Omit<ControlStepsRuntime
 	 * Set whether an action-set should run while the button is held
 	 */
 	actionSetRunWhileHeld(stepId: string, setId: ActionSetId, runWhileHeld: boolean): boolean
+
+	/**
+	 * Set how the actions of an action-set are run
+	 */
+	actionSetExecutionMode(stepId: string, setId: ActionSetId, executionMode: ActionExecutionMode): boolean
 
 	/**
 	 * Set whether automatic surface cues (control events) are enabled for an action-set

@@ -163,11 +163,12 @@ export class ActionRunner {
 
 	/**
 	 * Run multiple actions
+	 * @param executeSequential Whether to run them one after the other, by default as the execution context says
 	 */
 	async runMultipleActions(
 		actions0: ControlEntityInstance[],
 		extras: RunActionExtras,
-		executeSequential = false
+		executeSequential = extras.executionMode === 'sequential'
 	): Promise<void> {
 		const actions = actions0.filter((act) => act.type === EntityModelType.Action && !act.disabled)
 		if (actions.length === 0) return
@@ -262,20 +263,25 @@ export class ControlActionRunner {
 		this.#triggerRedraw = triggerRedraw
 	}
 
+	/**
+	 * Run a list of actions as a chain of this control
+	 * @param actions The actions
+	 * @param extras The execution context, with the mode of the list
+	 */
 	async runActions(
 		actions: ControlEntityInstance[],
-		extras: Omit<RunActionExtras, 'controlId' | 'abortDelayed' | 'executionMode'>
+		extras: Omit<RunActionExtras, 'controlId' | 'abortDelayed'>
 	): Promise<void> {
 		return this.runChain(extras, async (chainExtras) => this.#actionRunner.runMultipleActions(actions, chainExtras))
 	}
 
 	/**
 	 * Run something as a chain of actions of this control, so that it is tracked as running and can be aborted
-	 * @param extras The execution context
+	 * @param extras The execution context, with the mode of the list being run
 	 * @param run The function to run, given the full execution context of the chain
 	 */
 	async runChain(
-		extras: Omit<RunActionExtras, 'controlId' | 'abortDelayed' | 'executionMode'>,
+		extras: Omit<RunActionExtras, 'controlId' | 'abortDelayed'>,
 		run: (extras: RunActionExtras) => Promise<void>
 	): Promise<void> {
 		const controller = new AbortController()
@@ -292,7 +298,6 @@ export class ControlActionRunner {
 			...extras,
 			controlId: this.#controlId,
 			abortDelayed: controller.signal,
-			executionMode: 'concurrent',
 		}).finally(() => {
 			// If this removes the last chain, trigger a redraw
 			if (this.#runningChains.delete(chainId) && this.#runningChains.size === 0) {

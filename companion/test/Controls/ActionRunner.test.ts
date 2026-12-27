@@ -376,6 +376,21 @@ describe('ActionRunner', () => {
 
 			expect(actionRun).toHaveBeenCalledTimes(2)
 		})
+
+		test('runs one at a time when the execution context is sequential', async () => {
+			const { runner, actionRun } = createRunner()
+			const { extras } = makeExtras()
+			const first = deferred()
+			actionRun.mockReturnValueOnce(first.promise).mockResolvedValueOnce(undefined)
+
+			const p = runner.runMultipleActions([fakeEntity(), fakeEntity()], { ...extras, executionMode: 'sequential' })
+			await flush()
+			expect(actionRun).toHaveBeenCalledTimes(1)
+
+			first.resolve()
+			await p
+			expect(actionRun).toHaveBeenCalledTimes(2)
+		})
 	})
 
 	describe('storeResult', () => {
@@ -577,6 +592,7 @@ describe('ControlActionRunner', () => {
 
 	function runActionsExtras() {
 		return {
+			executionMode: 'concurrent' as const,
 			surfaceId: 'surface0',
 			location: { pageNumber: 1, row: 2, column: 3 },
 			rotationDelta: null,
@@ -605,6 +621,14 @@ describe('ControlActionRunner', () => {
 			rotationDelta: null,
 			frame: null,
 		})
+	})
+
+	test('passes the execution mode of the list', async () => {
+		const { actionRunner, controlRunner } = createControlRunner()
+
+		await controlRunner.runActions([fakeEntity()], { ...runActionsExtras(), executionMode: 'sequential' })
+
+		expect(passedExtras(actionRunner).executionMode).toBe('sequential')
 	})
 
 	test('forwards a rotation delta through to the action runner', async () => {

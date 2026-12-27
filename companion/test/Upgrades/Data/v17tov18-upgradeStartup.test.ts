@@ -162,19 +162,31 @@ describe('v17tov18 upgradeStartup', () => {
 				steps: {
 					'0': {
 						action_sets: {
-							down: { type: 'press', controlEvents: true, actions: [action] },
-							up: { type: 'release', controlEvents: false, actions: [] },
-							rotate_left: { type: 'rotate', actions: [action] },
-							rotate_right: { type: 'rotate', actions: [] },
-							500: { type: 'duration', runWhileHeld: true, controlEvents: true, actions: [action] },
-							1000: { type: 'duration', runWhileHeld: false, controlEvents: false, actions: [] },
+							down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [action] },
+							up: { type: 'release', executionMode: 'concurrent', controlEvents: false, actions: [] },
+							rotate_left: { type: 'rotate', executionMode: 'concurrent', actions: [action] },
+							rotate_right: { type: 'rotate', executionMode: 'concurrent', actions: [] },
+							500: {
+								type: 'duration',
+								executionMode: 'concurrent',
+								runWhileHeld: true,
+								controlEvents: true,
+								actions: [action],
+							},
+							1000: {
+								type: 'duration',
+								executionMode: 'concurrent',
+								runWhileHeld: false,
+								controlEvents: false,
+								actions: [],
+							},
 						},
 						options: { name: 'Intro' },
 					},
 					'1': {
 						action_sets: {
-							down: { type: 'press', controlEvents: true, actions: [] },
-							up: { type: 'release', controlEvents: true, actions: [action] },
+							down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+							up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [action] },
 						},
 						options: {},
 					},
@@ -192,6 +204,7 @@ describe('v17tov18 upgradeStartup', () => {
 
 			expect(upgraded['bank:b'].steps['0'].action_sets.down).toEqual({
 				type: 'press',
+				executionMode: 'concurrent',
 				controlEvents: true,
 				actions: [action],
 			})
@@ -202,8 +215,8 @@ describe('v17tov18 upgradeStartup', () => {
 
 			expect(upgraded['bank:c'].steps['0']).toEqual({
 				action_sets: {
-					down: { type: 'press', controlEvents: true, actions: [] },
-					up: { type: 'release', controlEvents: true, actions: [] },
+					down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+					up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 				},
 				options: {},
 			})
@@ -237,24 +250,36 @@ describe('v17tov18 upgradeStartup', () => {
 
 			expect(upgraded['bank:e'].steps['0']).toEqual({
 				action_sets: {
-					down: { type: 'press', controlEvents: true, actions: [action] },
-					up: { type: 'release', controlEvents: true, actions: [] },
-					500: { type: 'duration', runWhileHeld: false, controlEvents: true, actions: [action] },
+					down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [action] },
+					up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
+					500: {
+						type: 'duration',
+						executionMode: 'concurrent',
+						runWhileHeld: false,
+						controlEvents: true,
+						actions: [action],
+					},
 				},
 				options: { name: 'Bad' },
 			})
 			expect(upgraded['bank:i'].steps['0']).toEqual({
 				action_sets: {
-					down: { type: 'press', controlEvents: true, actions: [action] },
-					up: { type: 'release', controlEvents: true, actions: [] },
+					down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [action] },
+					up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 				},
 				options: {},
 			})
 			expect(upgraded['bank:f'].steps['0']).toEqual({
 				action_sets: {
-					down: { type: 'press', controlEvents: false, actions: [] },
-					up: { type: 'release', controlEvents: true, actions: [] },
-					500: { type: 'duration', runWhileHeld: true, controlEvents: true, actions: [action] },
+					down: { type: 'press', executionMode: 'concurrent', controlEvents: false, actions: [] },
+					up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
+					500: {
+						type: 'duration',
+						executionMode: 'concurrent',
+						runWhileHeld: true,
+						controlEvents: true,
+						actions: [action],
+					},
 				},
 				options: {},
 			})
@@ -268,6 +293,7 @@ describe('v17tov18 upgradeStartup', () => {
 
 			expect(upgraded['bank:g'].steps['0'].action_sets.down).toEqual({
 				type: 'press',
+				executionMode: 'concurrent',
 				controlEvents: true,
 				actions: [brokenAction],
 			})
@@ -293,15 +319,15 @@ describe('v17tov18 upgradeStartup', () => {
 			expect(upgraded['bank:h'].steps).toEqual({
 				'0': {
 					action_sets: {
-						down: { type: 'press', controlEvents: true, actions: [action] },
-						up: { type: 'release', controlEvents: true, actions: [] },
+						down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [action] },
+						up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 					},
 					options: {},
 				},
 				'1': {
 					action_sets: {
-						down: { type: 'press', controlEvents: true, actions: [] },
-						up: { type: 'release', controlEvents: true, actions: [] },
+						down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+						up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 					},
 					options: {},
 				},

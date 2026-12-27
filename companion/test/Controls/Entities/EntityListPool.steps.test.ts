@@ -427,3 +427,52 @@ describe('EntityListPool - expression step progression', () => {
 		expect(deps.variableDependencies.stats()).toEqual({ keys: 0, controls: 0, dependencies: 0, armed: 0 })
 	})
 })
+
+describe('EntityListPool - action set execution mode', () => {
+	test('a set runs its actions concurrently unless changed', () => {
+		const { pool } = createPool()
+		pool.actionSetAdd('0')
+
+		expect(pool.getExecutionModeForSet('down')).toBe('concurrent')
+		expect(pool.getExecutionModeForSet(1000)).toBe('concurrent')
+	})
+
+	test('changes the mode of only that set, and keeps it through a storage round-trip', () => {
+		const { pool, reportChange } = createPool()
+		pool.actionSetAdd('0')
+		reportChange.mockClear()
+
+		expect(pool.actionSetExecutionMode('0', 1000, 'sequential')).toBe(true)
+		expect(reportChange).toHaveBeenCalledWith({ redraw: false })
+
+		const { pool: reloadedPool } = createPool()
+		reloadedPool.loadStorage(
+			{ feedbacks: [], localVariables: [], steps: structuredClone(pool.asNormalButtonSteps()) },
+			false
+		)
+		expect(reloadedPool.getExecutionModeForSet(1000)).toBe('sequential')
+		expect(reloadedPool.getExecutionModeForSet('down')).toBe('concurrent')
+		expect(reloadedPool.getExecutionModeForSet('up')).toBe('concurrent')
+	})
+
+	test('only changes sets which exist, and reports no change when the mode already matches', () => {
+		const { pool, reportChange } = createPool()
+		reportChange.mockClear()
+
+		expect(pool.actionSetExecutionMode('0', 1000, 'sequential')).toBe(false)
+		expect(pool.actionSetExecutionMode('missing', 'down', 'sequential')).toBe(false)
+		expect(pool.actionSetExecutionMode('0', 'down', 'concurrent')).toBe(true)
+		expect(reportChange).not.toHaveBeenCalled()
+	})
+
+	test('a duplicated step keeps the modes of its sets', () => {
+		const { pool } = createPool()
+		pool.actionSetExecutionMode('0', 'up', 'sequential')
+
+		pool.stepDuplicate('0')
+		pool.stepSelectCurrent('1')
+
+		expect(pool.getExecutionModeForSet('up')).toBe('sequential')
+		expect(pool.getExecutionModeForSet('down')).toBe('concurrent')
+	})
+})

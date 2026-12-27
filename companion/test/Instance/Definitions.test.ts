@@ -139,8 +139,8 @@ function makeButtonPresetModel(overrides: Partial<LayeredButtonModel> = {}): Lay
 			step1: {
 				options: {},
 				action_sets: {
-					down: { type: 'press', controlEvents: true, actions: [] },
-					up: { type: 'release', controlEvents: true, actions: [] },
+					down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+					up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 					rotate_left: undefined,
 					rotate_right: undefined,
 				},
@@ -1195,8 +1195,8 @@ describe('InstanceDefinitions', () => {
 								step1: {
 									options: {},
 									action_sets: {
-										down: { type: 'press', controlEvents: true, actions: [actionEntity] },
-										up: { type: 'release', controlEvents: true, actions: [actionEntity] },
+										down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [actionEntity] },
+										up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [actionEntity] },
 										rotate_left: undefined,
 										rotate_right: undefined,
 									},
@@ -1236,8 +1236,8 @@ describe('InstanceDefinitions', () => {
 								stepA: {
 									options: {},
 									action_sets: {
-										down: { type: 'press', controlEvents: true, actions: [actionEntity] },
-										up: { type: 'release', controlEvents: true, actions: [] },
+										down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [actionEntity] },
+										up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 										rotate_left: undefined,
 										rotate_right: undefined,
 									},
@@ -1245,8 +1245,8 @@ describe('InstanceDefinitions', () => {
 								stepB: {
 									options: { name: 'Second' },
 									action_sets: {
-										down: { type: 'press', controlEvents: true, actions: [actionEntity] },
-										up: { type: 'release', controlEvents: true, actions: [actionEntity] },
+										down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [actionEntity] },
+										up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [actionEntity] },
 										rotate_left: undefined,
 										rotate_right: undefined,
 									},
@@ -2008,6 +2008,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -2022,7 +2023,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2289,6 +2290,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -2303,7 +2305,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2347,6 +2349,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -2361,7 +2364,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2405,6 +2408,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -2419,7 +2423,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2464,6 +2468,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -2478,7 +2483,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2542,6 +2547,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -2556,7 +2562,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2645,6 +2651,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -2659,7 +2666,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2704,6 +2711,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -2718,7 +2726,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2748,6 +2756,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -2762,7 +2771,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2936,6 +2945,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -2962,7 +2972,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -3014,6 +3024,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -3029,7 +3040,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -3100,6 +3111,7 @@ describe('InstanceDefinitions', () => {
 							action_sets: {
 								down: {
 									type: 'press',
+									executionMode: 'concurrent',
 									controlEvents: true,
 									actions: [
 										{
@@ -3114,7 +3126,7 @@ describe('InstanceDefinitions', () => {
 										},
 									],
 								},
-								up: { type: 'release', controlEvents: true, actions: [] },
+								up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},

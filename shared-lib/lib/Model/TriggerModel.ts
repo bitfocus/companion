@@ -1,6 +1,7 @@
 import z from 'zod'
 import type { TriggerControlId } from '../ControlId.js'
 import type { ObjectPatch } from '../Diff.js'
+import { actionListExecutionModeSchema } from './ActionModel.js'
 import type { CollectionBase, EnabledCollectionData } from './Collections.js'
 import { SomeEntityModelSchema } from './EntityModel.js'
 import { EventInstanceSchema } from './EventModel.js'
@@ -11,6 +12,8 @@ export const TriggerOptionsSchema = z.object({
 	sortOrder: z.number().default(0),
 	collectionId: z.string().optional(),
 	notes: z.string().default(''),
+	/** How its actions are run */
+	executionMode: actionListExecutionModeSchema,
 })
 
 export type TriggerOptions = z.output<typeof TriggerOptionsSchema>

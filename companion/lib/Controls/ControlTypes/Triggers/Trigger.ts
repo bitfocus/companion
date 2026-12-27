@@ -263,6 +263,7 @@ export class ControlTrigger
 
 		this.#actionRunner
 			.runActions(actions, {
+				executionMode: this.options.executionMode,
 				surfaceId: this.controlId,
 				location: undefined,
 				rotationDelta: null,

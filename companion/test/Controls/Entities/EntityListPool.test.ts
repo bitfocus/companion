@@ -675,8 +675,8 @@ describe('EntityListPool - storage round-trip (button)', () => {
 				steps: {
 					'0': {
 						action_sets: {
-							down: { type: 'press', controlEvents: true, actions: [actionModel()] },
-							up: { type: 'release', controlEvents: true, actions: [] },
+							down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [actionModel()] },
+							up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 							rotate_left: undefined,
 							rotate_right: undefined,
 						},
@@ -684,8 +684,8 @@ describe('EntityListPool - storage round-trip (button)', () => {
 					},
 					'1': {
 						action_sets: {
-							down: { type: 'press', controlEvents: true, actions: [] },
-							up: { type: 'release', controlEvents: true, actions: [actionModel()] },
+							down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+							up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [actionModel()] },
 							rotate_left: undefined,
 							rotate_right: undefined,
 						},
@@ -711,8 +711,8 @@ describe('EntityListPool - storage round-trip (button)', () => {
 				steps: {
 					'0': {
 						action_sets: {
-							down: { type: 'press', controlEvents: true, actions: [action] },
-							up: { type: 'release', controlEvents: true, actions: [] },
+							down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [action] },
+							up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 							rotate_left: undefined,
 							rotate_right: undefined,
 						},
@@ -735,8 +735,8 @@ describe('EntityListPool - storage round-trip (button)', () => {
 		const steps = (action: ReturnType<typeof actionModel>): NormalButtonSteps => ({
 			'0': {
 				action_sets: {
-					down: { type: 'press', controlEvents: true, actions: [action] },
-					up: { type: 'release', controlEvents: true, actions: [] },
+					down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [action] },
+					up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 					rotate_left: undefined,
 					rotate_right: undefined,
 				},
@@ -770,8 +770,8 @@ describe('EntityListPool - storage round-trip (button)', () => {
 				steps: {
 					'0': {
 						action_sets: {
-							down: { type: 'press', controlEvents: true, actions: [action] },
-							up: { type: 'release', controlEvents: true, actions: [] },
+							down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [action] },
+							up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 							rotate_left: undefined,
 							rotate_right: undefined,
 						},

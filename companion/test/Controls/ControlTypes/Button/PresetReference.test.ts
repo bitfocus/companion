@@ -37,8 +37,8 @@ function makeModel(overrides: Partial<PresetReferenceButtonModel> = {}): PresetR
 			'0': {
 				options: {},
 				action_sets: {
-					down: { type: 'press', controlEvents: true, actions: [] },
-					up: { type: 'release', controlEvents: true, actions: [] },
+					down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+					up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 					rotate_left: undefined,
 					rotate_right: undefined,
 				},

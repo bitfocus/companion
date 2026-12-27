@@ -10,9 +10,12 @@ import type {
 	SomeActionSetModel,
 } from '../../ActionModel.js'
 import type { NormalButtonSteps } from '../../ButtonModel.js'
+import type { CustomActionModel } from '../../CustomActionModel.js'
 import type {
+	ExportV17CustomActionSchema,
 	ExportV17InstanceSchema,
 	ExportV17PageContentSchema,
+	ExportV17TriggerContentSchema,
 	SomeExportV17Schema,
 	V17ButtonStep,
 } from '../ExportV17.js'
@@ -21,6 +24,7 @@ import {
 	type ExportV18FullSchema,
 	type ExportV18InstanceSchema,
 	type ExportV18PageContentSchema,
+	type ExportV18TriggerContentSchema,
 	type SomeExportV18Schema,
 } from '../ExportV18.js'
 
@@ -32,6 +36,9 @@ type SomeExportV18Full = z.output<typeof ExportV18FullSchema>
 type ExportV17PageContent = z.output<typeof ExportV17PageContentSchema>
 type ExportV18PageContent = z.output<typeof ExportV18PageContentSchema>
 type ExportV18Control = ExportV18PageContent['controls'][number][number]
+type ExportV17Trigger = z.output<typeof ExportV17TriggerContentSchema>
+type ExportV18Trigger = z.output<typeof ExportV18TriggerContentSchema>
+type ExportV17CustomAction = z.output<typeof ExportV17CustomActionSchema>
 
 type WithActions<TSet extends SomeActionSetModel, TAction> = Omit<TSet, 'actions'> & { actions: TAction[] }
 
@@ -56,11 +63,14 @@ export function convertV17ButtonStep<TAction>(step: V17ButtonStep<TAction>): V18
 
 	const controlEvents = (setId: ControlEventsActionSetId) => !controlEventsDisabledSets.includes(setId)
 
+	// v17 always ran the actions of a set concurrently
+	const executionMode = 'concurrent'
+
 	const actionSets: V18ButtonStep<TAction>['action_sets'] = {
-		down: { type: 'press', controlEvents: controlEvents('down'), actions: sets.down },
-		up: { type: 'release', controlEvents: controlEvents('up'), actions: sets.up },
-		rotate_left: sets.rotate_left ? { type: 'rotate', actions: sets.rotate_left } : undefined,
-		rotate_right: sets.rotate_right ? { type: 'rotate', actions: sets.rotate_right } : undefined,
+		down: { type: 'press', executionMode, controlEvents: controlEvents('down'), actions: sets.down },
+		up: { type: 'release', executionMode, controlEvents: controlEvents('up'), actions: sets.up },
+		rotate_left: sets.rotate_left ? { type: 'rotate', executionMode, actions: sets.rotate_left } : undefined,
+		rotate_right: sets.rotate_right ? { type: 'rotate', executionMode, actions: sets.rotate_right } : undefined,
 	}
 
 	for (const [setId, actions] of Object.entries(sets)) {
@@ -69,6 +79,7 @@ export function convertV17ButtonStep<TAction>(step: V17ButtonStep<TAction>): V18
 
 		actionSets[durationMs] = {
 			type: 'duration',
+			executionMode,
 			runWhileHeld: runWhileHeld.includes(durationMs),
 			controlEvents: controlEvents(durationMs),
 			actions,
@@ -160,6 +171,32 @@ function convertV17Instances(
 	return Object.fromEntries(Object.entries(instances).map(([id, instance]) => [id, convertV17Instance(instance)]))
 }
 
+// v17 always ran the actions of a trigger or custom action concurrently
+
+function convertV17Triggers(
+	triggers: Record<string, ExportV17Trigger> | undefined
+): Record<string, ExportV18Trigger> | undefined {
+	if (!triggers) return undefined
+	return Object.fromEntries(
+		Object.entries(triggers).map(([id, trigger]) => [
+			id,
+			{ ...trigger, options: { ...trigger.options, executionMode: 'concurrent' } },
+		])
+	)
+}
+
+function convertV17CustomActions(
+	customActions: Record<string, ExportV17CustomAction> | undefined
+): Record<string, CustomActionModel> | undefined {
+	if (!customActions) return undefined
+	return Object.fromEntries(
+		Object.entries(customActions).map(([id, customAction]) => [
+			id,
+			{ ...customAction, options: { ...customAction.options, executionMode: 'concurrent' } },
+		])
+	)
+}
+
 /** Migrate a v17 export to v18 */
 export function convertExportV17ToV18(obj: SomeExportV17): SomeExportV18 {
 	const base = { version: EXPORT_V18, companionBuild: obj.companionBuild, notes: obj.notes }
@@ -178,10 +215,14 @@ export function convertExportV17ToV18(obj: SomeExportV17): SomeExportV18 {
 				...base,
 				type: 'full',
 				pages,
-				triggers: convertV17Section(obj.triggers, obj.triggerCollections, () => ({})),
+				triggers: convertV17Section(convertV17Triggers(obj.triggers), obj.triggerCollections, () => ({})),
 				customVariables: convertV17Section(obj.custom_variables, obj.customVariablesCollections, () => ({})),
 				expressionVariables: convertV17Section(obj.expressionVariables, obj.expressionVariablesCollections, () => ({})),
-				customActions: convertV17Section(obj.customActions, obj.customActionCollections, () => ({})),
+				customActions: convertV17Section(
+					convertV17CustomActions(obj.customActions),
+					obj.customActionCollections,
+					() => ({})
+				),
 				customFeedbacks: convertV17Section(obj.customFeedbacks, obj.customFeedbackCollections, () => ({})),
 				connections,
 				surfaces: obj.surfaces,
@@ -208,7 +249,7 @@ export function convertExportV17ToV18(obj: SomeExportV17): SomeExportV18 {
 			return {
 				...base,
 				type: 'trigger_list',
-				triggers: { items: obj.triggers, collections: obj.triggerCollections ?? [] },
+				triggers: { items: convertV17Triggers(obj.triggers) ?? {}, collections: obj.triggerCollections ?? [] },
 				connections,
 				imageLibrary,
 			}

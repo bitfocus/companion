@@ -89,7 +89,7 @@ describe('ControlTrigger', () => {
 		test('loads options and events from storage without re-saving', () => {
 			const storage: TriggerModel = {
 				type: 'trigger',
-				options: { name: 'My trigger', enabled: true, sortOrder: 3, notes: 'some notes' },
+				options: { name: 'My trigger', enabled: true, sortOrder: 3, notes: 'some notes', executionMode: 'concurrent' },
 				actions: [],
 				condition: [],
 				events: [makeEvent('startup', { delay: 0 })],
@@ -121,6 +121,21 @@ describe('ControlTrigger', () => {
 			)
 			// A test execution is not recorded as a real one
 			expect(trigger.toTriggerJSON().lastExecuted).toBe(null)
+		})
+
+		test('runs the actions in the execution mode of the trigger', () => {
+			const { trigger, runMultipleActions } = createTrigger({
+				type: 'trigger',
+				options: { name: 'T', enabled: true, sortOrder: 0, notes: '', executionMode: 'sequential' },
+				actions: [],
+				condition: [],
+				events: [],
+				localVariables: [],
+			})
+
+			trigger.executeActions(12345, TriggerExecutionSource.Test)
+
+			expect(runMultipleActions).toHaveBeenCalledWith([], expect.objectContaining({ executionMode: 'sequential' }))
 		})
 
 		test('does nothing when the trigger is disabled', () => {
@@ -526,7 +541,14 @@ describe('ControlTrigger', () => {
 		test('checkCollectionIdIsValid keeps a valid collection', () => {
 			const storage: TriggerModel = {
 				type: 'trigger',
-				options: { name: 'My trigger', enabled: true, sortOrder: 0, notes: '', collectionId: 'col1' },
+				options: {
+					name: 'My trigger',
+					enabled: true,
+					sortOrder: 0,
+					notes: '',
+					collectionId: 'col1',
+					executionMode: 'concurrent',
+				},
 				actions: [],
 				condition: [],
 				events: [],
@@ -541,7 +563,14 @@ describe('ControlTrigger', () => {
 		test('checkCollectionIdIsValid clears an invalid collection and enables the trigger', () => {
 			const storage: TriggerModel = {
 				type: 'trigger',
-				options: { name: 'My trigger', enabled: true, sortOrder: 0, notes: '', collectionId: 'col1' },
+				options: {
+					name: 'My trigger',
+					enabled: true,
+					sortOrder: 0,
+					notes: '',
+					collectionId: 'col1',
+					executionMode: 'concurrent',
+				},
 				actions: [],
 				condition: [],
 				events: [],

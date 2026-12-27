@@ -1,5 +1,6 @@
 import type express from 'express'
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionModel.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { ActionEntityModel, SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import type { InstanceConfig } from '@companion-app/shared/Model/Instance.js'
@@ -145,7 +146,7 @@ export interface RunActionExtras {
 	surfaceId: string | undefined
 	location: ControlLocation | undefined
 	abortDelayed: AbortSignal
-	executionMode: 'sequential' | 'concurrent'
+	executionMode: ActionExecutionMode
 	/**
 	 * The signed rotation amount when this execution was triggered by a rotary action (sign is the
 	 * direction, magnitude is the number of steps), or `null` for non-rotary executions (press, trigger).

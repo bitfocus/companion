@@ -47,8 +47,8 @@ import { TriggerModelSchema } from '../Model/TriggerModel.js'
 const action = { type: 'action', id: 'a1', definitionId: 'send', connectionId: 'conn1', options: {} }
 const emptyStep = {
 	action_sets: {
-		down: { type: 'press', controlEvents: true, actions: [] },
-		up: { type: 'release', controlEvents: true, actions: [] },
+		down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+		up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 		rotate_left: undefined,
 		rotate_right: undefined,
 	},
@@ -151,19 +151,25 @@ describe('ActionSetsModelSchema', () => {
 		})
 
 		expect(sets).toEqual({
-			down: { type: 'press', controlEvents: true, actions: [] },
-			up: { type: 'release', controlEvents: false, actions: [parsedAction] },
-			rotate_left: { type: 'rotate', actions: [parsedAction] },
+			down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+			up: { type: 'release', executionMode: 'concurrent', controlEvents: false, actions: [parsedAction] },
+			rotate_left: { type: 'rotate', executionMode: 'concurrent', actions: [parsedAction] },
 			rotate_right: undefined,
-			'500': { type: 'duration', runWhileHeld: true, controlEvents: true, actions: [parsedAction] },
-			'1000': { type: 'duration', runWhileHeld: false, controlEvents: true, actions: [] },
+			'500': {
+				type: 'duration',
+				executionMode: 'concurrent',
+				runWhileHeld: true,
+				controlEvents: true,
+				actions: [parsedAction],
+			},
+			'1000': { type: 'duration', executionMode: 'concurrent', runWhileHeld: false, controlEvents: true, actions: [] },
 		})
 	})
 
 	test('gives a step without its press and release sets empty ones', () => {
 		expect(ActionSetsModelSchema.parse({})).toEqual({
-			down: { type: 'press', controlEvents: true, actions: [] },
-			up: { type: 'release', controlEvents: true, actions: [] },
+			down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+			up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 			rotate_left: undefined,
 			rotate_right: undefined,
 		})
@@ -376,7 +382,7 @@ describe('TriggerModelSchema', () => {
 	test('a minimal trigger is given every default', () => {
 		expect(TriggerModelSchema.parse({ type: 'trigger' })).toEqual({
 			type: 'trigger',
-			options: { name: 'New Trigger', enabled: false, sortOrder: 0, notes: '' },
+			options: { name: 'New Trigger', enabled: false, sortOrder: 0, notes: '', executionMode: 'concurrent' },
 			actions: [],
 			condition: [],
 			events: [],
@@ -399,6 +405,7 @@ describe('TriggerModelSchema', () => {
 			sortOrder: 3,
 			collectionId: 'col',
 			notes: 'n',
+			executionMode: 'concurrent',
 		})
 		expect(trigger.actions).toHaveLength(1)
 		expect(trigger.condition[0]).toMatchObject({ type: 'feedback', id: 'f1' })
@@ -448,7 +455,7 @@ describe('CustomActionModelSchema', () => {
 	test('a minimal custom action gets the defaults', () => {
 		expect(CustomActionModelSchema.parse({ type: 'custom-action' })).toEqual({
 			type: 'custom-action',
-			options: { name: 'New custom action', description: '', sortOrder: 0, notes: '' },
+			options: { name: 'New custom action', description: '', sortOrder: 0, notes: '', executionMode: 'concurrent' },
 			inputs: [],
 			actions: [],
 			localVariables: [],

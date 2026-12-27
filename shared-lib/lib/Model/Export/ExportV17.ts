@@ -10,7 +10,7 @@ import {
 	PresetReferenceButtonModelSchema,
 } from '../ButtonModel.js'
 import { EmptyCollectionSchema, EnabledCollectionSchema } from '../Collections.js'
-import { CustomActionModelSchema } from '../CustomActionModel.js'
+import { CustomActionModelSchema, CustomActionOptionsSchema } from '../CustomActionModel.js'
 import { CustomFeedbackModelSchema } from '../CustomFeedbackModel.js'
 import { CustomVariableDefinitionSchema } from '../CustomVariableModel.js'
 import { SomeEntityModelSchema } from '../EntityModel.js'
@@ -24,7 +24,7 @@ import {
 	SurfaceGroupConfigSchema,
 	SurfacePanelConfigSchema,
 } from '../Surfaces.js'
-import { TriggerModelSchema } from '../TriggerModel.js'
+import { TriggerModelSchema, TriggerOptionsSchema } from '../TriggerModel.js'
 import { withoutDefaults } from './WithoutDefaults.js'
 
 // Version 17 of the export format. The first version described by a schema; older exports are upgraded to it by the
@@ -91,8 +91,19 @@ const ExportV17ControlSchema = z.discriminatedUnion('type', [
 	ButtonReferenceButtonModelSchema,
 	LinkButtonModelSchema,
 ])
+// Without the fields added since v17 was sealed
+const ExportV17TriggerOptionsSchema = TriggerOptionsSchema.omit({ executionMode: true })
 /** A trigger */
-export const ExportV17TriggerContentSchema = TriggerModelSchema.meta({ id: 'ExportV17Trigger' })
+export const ExportV17TriggerContentSchema = TriggerModelSchema.extend({
+	options: ExportV17TriggerOptionsSchema.default(() => ExportV17TriggerOptionsSchema.parse({})),
+}).meta({ id: 'ExportV17Trigger' })
+
+// Without the fields added since v17 was sealed
+const ExportV17CustomActionOptionsSchema = CustomActionOptionsSchema.omit({ executionMode: true })
+/** A custom action */
+export const ExportV17CustomActionSchema = CustomActionModelSchema.extend({
+	options: ExportV17CustomActionOptionsSchema.default(() => ExportV17CustomActionOptionsSchema.parse({})),
+})
 /**
  * A connection or surface instance. A page or trigger export has only the minimal fields, without the config, which
  * the import tells apart by whether `config` is present, so the full fields have no defaults
@@ -191,7 +202,7 @@ export const ExportV17FullSchema = z.object({
 	customVariablesCollections: ExportV17EmptyCollectionsSchema.optional(),
 	expressionVariables: z.record(z.string(), ExpressionVariableModelSchema).optional(),
 	expressionVariablesCollections: ExportV17EmptyCollectionsSchema.optional(),
-	customActions: z.record(z.string(), CustomActionModelSchema).optional(),
+	customActions: z.record(z.string(), ExportV17CustomActionSchema).optional(),
 	customActionCollections: ExportV17EmptyCollectionsSchema.optional(),
 	customFeedbacks: z.record(z.string(), CustomFeedbackModelSchema).optional(),
 	customFeedbackCollections: ExportV17EmptyCollectionsSchema.optional(),

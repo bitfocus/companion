@@ -156,6 +156,7 @@ export abstract class ControlButtonPage<TJson extends PageUpButtonModel | PageDo
 						...createEmptyActionSets(),
 						down: {
 							type: 'press',
+							executionMode: 'concurrent',
 							controlEvents: true,
 							actions: [
 								{

@@ -39,6 +39,7 @@ function storage(options: {
 		const durationMs = Number(setId)
 		durations[durationMs] = {
 			type: 'duration',
+			executionMode: 'concurrent',
 			runWhileHeld: !!options.runWhileHeld?.includes(durationMs),
 			controlEvents: controlEvents(durationMs),
 			actions,
@@ -61,8 +62,18 @@ function storage(options: {
 			'0': {
 				options: {},
 				action_sets: {
-					down: { type: 'press', controlEvents: controlEvents('down'), actions: options.down ?? [] },
-					up: { type: 'release', controlEvents: controlEvents('up'), actions: options.up ?? [] },
+					down: {
+						type: 'press',
+						executionMode: 'concurrent',
+						controlEvents: controlEvents('down'),
+						actions: options.down ?? [],
+					},
+					up: {
+						type: 'release',
+						executionMode: 'concurrent',
+						controlEvents: controlEvents('up'),
+						actions: options.up ?? [],
+					},
 					rotate_left: undefined,
 					rotate_right: undefined,
 					...durations,
@@ -343,6 +354,39 @@ describe('button automatic press event dispatch', () => {
 		control.pressControl(true, { surfaceId: 'surface1', pressEvents: null }, false)
 		control.pressControl(false, { surfaceId: 'surface1', pressEvents: feedback }, false)
 		expect(send).not.toHaveBeenCalled()
+		control.destroy()
+	})
+})
+
+describe('button action set execution mode', () => {
+	test('runs the press and release sets each in its own mode', () => {
+		const model = storage({ down: [action('down1')], up: [action('up1')] })
+		model.steps['0'].action_sets.down.executionMode = 'sequential'
+		const { control, runMultipleActions } = createControl(model)
+
+		control.pressControl(true, { surfaceId: 'surface1', pressEvents: null }, false)
+		control.pressControl(false, { surfaceId: 'surface1', pressEvents: null }, false)
+
+		expect(runMultipleActions).toHaveBeenCalledTimes(2)
+		expect(runMultipleActions.mock.calls[0][1].executionMode).toBe('sequential')
+		expect(runMultipleActions.mock.calls[1][1].executionMode).toBe('concurrent')
+		control.destroy()
+	})
+
+	test('runs a rotation set in its mode', () => {
+		const model = storage({})
+		model.options.rotaryActions = true
+		model.steps['0'].action_sets.rotate_right = {
+			type: 'rotate',
+			executionMode: 'sequential',
+			actions: [action('right1')],
+		}
+		const { control, runMultipleActions } = createControl(model)
+
+		control.rotateControl(1, 'surface1')
+
+		expect(runMultipleActions).toHaveBeenCalledTimes(1)
+		expect(runMultipleActions.mock.calls[0][1].executionMode).toBe('sequential')
 		control.destroy()
 	})
 })

@@ -269,7 +269,7 @@ export interface EntitySupportedChildGroupDefinition {
 
 export type FeedbackValue = CompanionFeedbackButtonStyleResult | VariableValue
 
-const zodActionSetId: z.ZodSchema<ActionSetId> = z.union([
+export const zodActionSetId: z.ZodSchema<ActionSetId> = z.union([
 	z.literal('down'),
 	z.literal('up'),
 	z.literal('rotate_left'),

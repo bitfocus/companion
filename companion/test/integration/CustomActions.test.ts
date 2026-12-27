@@ -166,6 +166,45 @@ describe('custom actions', () => {
 		app.registry.controls.getControl(buttonId)?.abortDelayedActions(false, null, 0)
 	})
 
+	test('a sequential custom action runs its actions one after the other, even when called from a concurrent list', async () => {
+		app.createCustomVariable('ran', false)
+		const customActionId = await app.trpc().controls.customActions.create({ name: 'In order' })
+		await app.trpc().controls.setOptionsField({
+			controlId: customActionId,
+			change: { controlType: 'custom-action', key: 'executionMode', value: 'sequential' },
+		})
+		const slowId = app.addCustomActionAction(customActionId, null, 'action_group', {
+			execution_mode: exprVal('inherit'),
+		})
+		app.addCustomActionAction(customActionId, { parentId: slowId, childGroup: 'default' }, 'wait', {
+			time: exprExpr('400'),
+		})
+		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
+			name: exprVal('ran'),
+			create: exprVal(false),
+			value: exprExpr('true'),
+		})
+		await vi.waitFor(() =>
+			expect(
+				app.registry.instance.definitions.getEntityDefinition(
+					EntityModelType.Action,
+					CUSTOM_CONNECTION_ID,
+					customActionId.slice('custom-action:'.length)
+				)
+			).toBeTruthy()
+		)
+
+		const location = { pageNumber: 1, row: 1, column: 1 }
+		app.addCustomActionCall(app.createButton(location), customActionId, {}, null)
+
+		app.pressButton(location, true)
+
+		// The group inherits the mode of the custom action, so the variable is set only once its wait is over
+		await new Promise((resolve) => setTimeout(resolve, 150))
+		expect(app.getCustomVariableValue('ran')).toBe(false)
+		await vi.waitFor(() => expect(app.getCustomVariableValue('ran')).toBe(true), { timeout: 2000 })
+	})
+
 	test('changing an input part way through a run does not affect that run', async () => {
 		app.createCustomVariable('out', '')
 		const customActionId = await app.trpc().controls.customActions.create({ name: 'Slow' })

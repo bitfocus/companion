@@ -1,6 +1,7 @@
 import z from 'zod'
 import { zodSomeControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
-import { ControlEventsActionSetIdSchema } from '@companion-app/shared/Model/ActionModel.js'
+import { ActionExecutionModeSchema, ControlEventsActionSetIdSchema } from '@companion-app/shared/Model/ActionModel.js'
+import { zodActionSetId } from '@companion-app/shared/Model/EntityModel.js'
 import { publicProcedure, router } from '../UI/TRPC.js'
 import type { ControlActionSetAndStepsEditor } from './Entities/ControlActionSetAndStepsManager.js'
 import type { SomeControl } from './IControlFragments.js'
@@ -77,6 +78,22 @@ export function createActionSetsTrpcRouter(controlsMap: Map<SomeControlId, SomeC
 				if (!control) return false
 
 				return getEditableActionSets(control).actionSetRunWhileHeld(input.stepId, input.setId, input.runWhileHeld)
+			}),
+
+		setExecutionMode: publicProcedure
+			.input(
+				z.object({
+					controlId: zodSomeControlId,
+					stepId: z.string(),
+					setId: zodActionSetId,
+					executionMode: ActionExecutionModeSchema,
+				})
+			)
+			.mutation(async ({ input }) => {
+				const control = controlsMap.get(input.controlId)
+				if (!control) return false
+
+				return getEditableActionSets(control).actionSetExecutionMode(input.stepId, input.setId, input.executionMode)
 			}),
 
 		setControlEvents: publicProcedure

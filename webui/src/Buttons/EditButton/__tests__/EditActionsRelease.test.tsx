@@ -47,14 +47,15 @@ const CONTROL_ID = CreateBankControlId('control0')
 function actionSets(controlEventsDisabledSets: number[]): ActionSetsModel {
 	const duration = (durationMs: number): DurationActionSetModel => ({
 		type: 'duration',
+		executionMode: 'concurrent',
 		runWhileHeld: false,
 		controlEvents: !controlEventsDisabledSets.includes(durationMs),
 		actions: [],
 	})
 
 	return {
-		down: { type: 'press', controlEvents: true, actions: [] },
-		up: { type: 'release', controlEvents: true, actions: [] },
+		down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+		up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
 		rotate_left: undefined,
 		rotate_right: undefined,
 		1000: duration(1000),

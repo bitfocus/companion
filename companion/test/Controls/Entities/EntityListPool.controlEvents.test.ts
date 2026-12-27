@@ -61,8 +61,8 @@ describe('button action-set surface cue preferences', () => {
 				steps: {
 					'0': {
 						action_sets: {
-							down: { type: 'press', controlEvents: false, actions: [] },
-							up: { type: 'release', controlEvents: false, actions: [] },
+							down: { type: 'press', executionMode: 'concurrent', controlEvents: false, actions: [] },
+							up: { type: 'release', executionMode: 'concurrent', controlEvents: false, actions: [] },
 							rotate_left: undefined,
 							rotate_right: undefined,
 						},
@@ -160,11 +160,17 @@ describe('button action-set surface cue preferences', () => {
 				steps: {
 					'0': {
 						action_sets: {
-							down: { type: 'press', controlEvents: true, actions: [] },
-							up: { type: 'release', controlEvents: false, actions: [] },
+							down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+							up: { type: 'release', executionMode: 'concurrent', controlEvents: false, actions: [] },
 							rotate_left: undefined,
 							rotate_right: undefined,
-							1000: { type: 'duration', runWhileHeld: false, controlEvents: false, actions: [] },
+							1000: {
+								type: 'duration',
+								executionMode: 'concurrent',
+								runWhileHeld: false,
+								controlEvents: false,
+								actions: [],
+							},
 						},
 						options: {},
 					},

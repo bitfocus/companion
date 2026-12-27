@@ -173,7 +173,8 @@
 											"name": "New custom action",
 											"description": "",
 											"sortOrder": 0,
-											"notes": ""
+											"notes": "",
+											"executionMode": "concurrent"
 										},
 										"type": "object",
 										"properties": {
@@ -195,6 +196,14 @@
 											"notes": {
 												"default": "",
 												"type": "string"
+											},
+											"executionMode": {
+												"default": "concurrent",
+												"type": "string",
+												"enum": [
+													"concurrent",
+													"sequential"
+												]
 											}
 										}
 									},
@@ -1479,6 +1488,14 @@
 									"type": "string",
 									"const": "press"
 								},
+								"executionMode": {
+									"default": "concurrent",
+									"type": "string",
+									"enum": [
+										"concurrent",
+										"sequential"
+									]
+								},
 								"controlEvents": {
 									"default": true,
 									"type": "boolean"
@@ -1500,6 +1517,14 @@
 								"type": {
 									"type": "string",
 									"const": "release"
+								},
+								"executionMode": {
+									"default": "concurrent",
+									"type": "string",
+									"enum": [
+										"concurrent",
+										"sequential"
+									]
 								},
 								"controlEvents": {
 									"default": true,
@@ -1529,6 +1554,14 @@
 							"type": {
 								"type": "string",
 								"const": "duration"
+							},
+							"executionMode": {
+								"default": "concurrent",
+								"type": "string",
+								"enum": [
+									"concurrent",
+									"sequential"
+								]
 							},
 							"runWhileHeld": {
 								"default": false,
@@ -1567,6 +1600,14 @@
 				"type": {
 					"type": "string",
 					"const": "rotate"
+				},
+				"executionMode": {
+					"default": "concurrent",
+					"type": "string",
+					"enum": [
+						"concurrent",
+						"sequential"
+					]
 				},
 				"actions": {
 					"type": "array",
@@ -4181,7 +4222,7 @@
 						"type": "string"
 					},
 					"additionalProperties": {
-						"$ref": "#/$defs/ExportV17Trigger"
+						"$ref": "#/$defs/ExportV18Trigger"
 					}
 				},
 				"collections": {
@@ -4193,7 +4234,7 @@
 				}
 			}
 		},
-		"ExportV17Trigger": {
+		"ExportV18Trigger": {
 			"type": "object",
 			"properties": {
 				"type": {
@@ -4205,7 +4246,8 @@
 						"name": "New Trigger",
 						"enabled": false,
 						"sortOrder": 0,
-						"notes": ""
+						"notes": "",
+						"executionMode": "concurrent"
 					},
 					"type": "object",
 					"properties": {
@@ -4227,6 +4269,14 @@
 						"notes": {
 							"default": "",
 							"type": "string"
+						},
+						"executionMode": {
+							"default": "concurrent",
+							"type": "string",
+							"enum": [
+								"concurrent",
+								"sequential"
+							]
 						}
 					}
 				},
