@@ -832,26 +832,23 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 					})
 				)
 				.mutation(async ({ input }) => {
+					validateGroupConfigChange(this.#handlerDependencies.pageStore, input.change)
+
 					const group = this.#surfaceGroups.get(input.groupId)
 					if (group) {
-						return group.setGroupConfigValue(input.change)
+						group.setGroupConfigValue(input.change)
+						return
 					}
 
 					// Perhaps this is an auto-group for an offline surface?
 					const surfaceConfig = this.#dbTableSurfaces.get(input.groupId)
 					if (surfaceConfig && !this.#surfaceHandlers.has(input.groupId)) {
-						try {
-							validateGroupConfigChange(this.#handlerDependencies.pageStore, input.change)
+						Object.assign(surfaceConfig.groupConfig, { [input.change.key]: input.change.value })
 
-							Object.assign(surfaceConfig.groupConfig, { [input.change.key]: input.change.value })
+						this.#dbTableSurfaces.set(input.groupId, surfaceConfig)
+						this.#updateEvents.emit(`groupConfig:${input.groupId}`, surfaceConfig.groupConfig)
 
-							this.#dbTableSurfaces.set(input.groupId, surfaceConfig)
-							this.#updateEvents.emit(`groupConfig:${input.groupId}`, surfaceConfig.groupConfig)
-
-							return
-						} catch (e) {
-							throw new Error(`Failed to update value: ${stringifyError(e)}`)
-						}
+						return
 					}
 
 					throw new UserError('not_found', `Group does not exist: ${input.groupId}`)
@@ -976,10 +973,10 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 							})
 
 							this.triggerUpdateDevicesList()
-							return null
+							return
 						}
 					}
-					return 'device not found'
+					throw new UserError('not_found', 'Surface not found')
 				}),
 
 			surfaceSetEnabled: publicProcedure

@@ -12,6 +12,7 @@ import type {
 import { Button } from '~/Components/Button'
 import { NonIdealState } from '~/Components/NonIdealState.js'
 import { Table } from '~/Components/Table.js'
+import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { assertNever, useComputed } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
@@ -19,7 +20,7 @@ import { SetupSatelliteModal, type SetupSatelliteModalRef } from './SetupSatelli
 import { useSurfaceDiscoveryContext } from './SurfaceDiscoveryContext.js'
 
 export const SurfaceDiscoveryTable = observer(function SurfaceDiscoveryTable() {
-	const { notifier } = useContext(RootAppStoreContext)
+	const handleError = useMutationErrorHandler()
 	const navigate = useNavigate()
 
 	const { discoveredSurfaces } = useSurfaceDiscoveryContext()
@@ -38,19 +39,12 @@ export const SurfaceDiscoveryTable = observer(function SurfaceDiscoveryTable() {
 					instanceId: surfaceInfo.instanceId,
 					connectionId: surfaceInfo.id,
 				})
-				.then((res) => {
-					if (!res.ok) {
-						notifier.show('Failed to setup connection', res.error ?? 'Unknown error')
-					} else {
-						void navigate({ to: '/surfaces/remote/$connectionId', params: { connectionId: res.id } })
-					}
-					console.log('added plugin surface', surfaceInfo)
+				.then((id) => {
+					void navigate({ to: '/surfaces/remote/$connectionId', params: { connectionId: id } })
 				})
-				.catch((e) => {
-					console.error('Failed to add plugin surface: ', e)
-				})
+				.catch(handleError('Failed to setup connection'))
 		},
-		[addRemotePluginSurfaceMutation, navigate, notifier]
+		[addRemotePluginSurfaceMutation, navigate, handleError]
 	)
 
 	return (

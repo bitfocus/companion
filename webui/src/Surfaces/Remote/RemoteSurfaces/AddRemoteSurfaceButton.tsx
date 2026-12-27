@@ -5,6 +5,7 @@ import { observer } from 'mobx-react-lite'
 import { useCallback, useContext } from 'react'
 import type { DropdownChoiceInt } from '~/Components/DropdownChoices.js'
 import { Popover } from '~/Components/Popover.js'
+import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
 import { useComputed } from '~/Resources/util'
 import { RootAppStoreContext } from '~/Stores/RootAppStore'
@@ -53,7 +54,7 @@ export const AddRemoteSurfaceButton = observer(function AddRemoteSurfaceButton()
 })
 
 function AddRemoteSurfacePopoverButton({ instanceId, label }: { instanceId: string; label: string }) {
-	const { notifier } = useContext(RootAppStoreContext)
+	const handleError = useMutationErrorHandler()
 	const navigate = useNavigate()
 
 	const addOutboundMutation = useMutationExt(trpc.surfaces.outbound.add.mutationOptions())
@@ -63,19 +64,11 @@ function AddRemoteSurfacePopoverButton({ instanceId, label }: { instanceId: stri
 			.mutateAsync({
 				instanceId: instanceId,
 			})
-			.then((res) => {
-				console.log('Created new outbound connection:', res)
-
-				if (!res.ok) {
-					notifier.show('Failed to setup connection', res.error ?? 'Unknown error')
-				} else {
-					void navigate({ to: '/surfaces/remote/$connectionId', params: { connectionId: res.id } })
-				}
+			.then((id) => {
+				void navigate({ to: '/surfaces/remote/$connectionId', params: { connectionId: id } })
 			})
-			.catch((e) => {
-				console.error('Failed to create outbound connection:', e)
-			})
-	}, [addOutboundMutation, instanceId, navigate, notifier])
+			.catch(handleError('Failed to setup connection'))
+	}, [addOutboundMutation, instanceId, navigate, handleError])
 
 	return (
 		<Popover.Item onClick={addCallback} title={`Add ${label} connection`}>

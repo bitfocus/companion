@@ -86,12 +86,12 @@ describe('surface group config', () => {
 		})
 
 		test('refuses a page that does not exist', async () => {
-			const result = await caller.groupSetConfigKey({
-				groupId: 'group:desk',
-				change: { key: 'startup_page_id', value: 'page-9' },
-			})
-
-			expect(result).toBe('invalid value')
+			await expect(
+				caller.groupSetConfigKey({
+					groupId: 'group:desk',
+					change: { key: 'startup_page_id', value: 'page-9' },
+				})
+			).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'Invalid startup_page "page-9"' })
 			expect(controller.exportAllGroups()['group:desk' as any].startup_page_id).not.toBe('page-9')
 		})
 
@@ -109,7 +109,15 @@ describe('surface group config', () => {
 		test('refuses a group that does not exist', async () => {
 			await expect(
 				caller.groupSetConfigKey({ groupId: 'group:missing', change: { key: 'never_lock', value: true } })
-			).rejects.toThrow(/Group does not exist/)
+			).rejects.toMatchObject({ code: 'NOT_FOUND', message: 'Group does not exist: group:missing' })
+		})
+	})
+
+	describe('surfaceSetConfigKey', () => {
+		test('refuses a surface that does not exist', async () => {
+			await expect(
+				caller.surfaceSetConfigKey({ surfaceId: 'missing', key: 'brightness', value: 50 })
+			).rejects.toMatchObject({ code: 'NOT_FOUND', message: 'Surface not found' })
 		})
 	})
 })

@@ -140,13 +140,16 @@ describe('emulator surfaces', () => {
 		const surfaces = app.trpc().surfaces
 		await expect(
 			surfaces.surfaceSetConfigKey({ surfaceId: EMULATOR_ID, key: 'emulator_control_enable', value: true })
-		).resolves.toBeNull()
+		).resolves.toBeUndefined()
 		const saved = Object.entries(app.registry.surfaces.exportAll()).find(([id]) => id === EMULATOR_ID)?.[1]
 		expect(saved?.config.emulator_control_enable).toBe(true)
 
-		await expect(surfaces.surfaceSetConfigKey({ surfaceId: 'emulator:none', key: 'x', value: 1 })).resolves.toBe(
-			'device not found'
-		)
+		await expect(
+			surfaces.surfaceSetConfigKey({ surfaceId: 'emulator:none', key: 'x', value: 1 })
+		).rejects.toMatchObject({
+			code: 'NOT_FOUND',
+			message: 'Surface not found',
+		})
 	})
 
 	test('the rescanUsb mutation reports errors instead of throwing', async () => {
