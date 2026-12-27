@@ -2,6 +2,7 @@ import { faAnglesDown, faAnglesUp } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import classNames from 'classnames'
 import { Button } from './Button.js'
+import './ListHeading.css'
 
 /** Expanding and collapsing every item of a list */
 export interface ListHeadingCollapse {
@@ -52,7 +53,7 @@ export function ListHeading({ heading, subheading, actions, collapse }: ListHead
 								className="text-xs px-2 py-0.5 flex items-center gap-1.5"
 							>
 								<FontAwesomeIcon icon={faAnglesDown} className="text-2xs" />
-								<span className="text-3xs font-medium">Expand all</span>
+								<span className="list-heading-collapse-label text-3xs font-medium">Expand all</span>
 							</Button>
 						)}
 						{canCollapseAll && (
@@ -64,7 +65,7 @@ export function ListHeading({ heading, subheading, actions, collapse }: ListHead
 								className="text-xs px-2 py-0.5 flex items-center gap-1.5"
 							>
 								<FontAwesomeIcon icon={faAnglesUp} className="text-2xs" />
-								<span className="text-3xs font-medium">Collapse all</span>
+								<span className="list-heading-collapse-label text-3xs font-medium">Collapse all</span>
 							</Button>
 						)}
 					</div>

@@ -6,6 +6,7 @@ import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import { Button } from '~/Components/Button'
 import { InlineHelpIcon } from '~/Components/InlineHelp.js'
+import { ExecutionModeButton } from '~/Controls/Components/ExecutionModeButton.js'
 import { ControlEntitiesEditor } from '~/Controls/EntitiesEditor.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import type { IControlActionStepsAndSetsService } from '~/Services/Controls/ControlActionStepsAndSetsService.js'
@@ -60,6 +61,17 @@ export function ControlActionStepTab({
 										{rotaryHeading('Rotate Left actions')}
 									</div>
 								}
+								headingActions={
+									selectedStepProps.action_sets.rotate_left
+										? [
+												<ExecutionModeButton
+													key="executionMode"
+													value={selectedStepProps.action_sets.rotate_left.executionMode}
+													setValue={(mode) => service.setExecutionMode(selectedKey, 'rotate_left', mode)}
+												/>,
+											]
+										: []
+								}
 								controlId={controlId}
 								location={location}
 								listId={{ stepId: selectedKey, setId: 'rotate_left' }}
@@ -79,6 +91,17 @@ export function ControlActionStepTab({
 										<FontAwesomeIcon icon={faRotateRight} className="text-primary text-xs" />
 										{rotaryHeading('Rotate Right actions')}
 									</div>
+								}
+								headingActions={
+									selectedStepProps.action_sets.rotate_right
+										? [
+												<ExecutionModeButton
+													key="executionMode"
+													value={selectedStepProps.action_sets.rotate_right.executionMode}
+													setValue={(mode) => service.setExecutionMode(selectedKey, 'rotate_right', mode)}
+												/>,
+											]
+										: []
 								}
 								controlId={controlId}
 								location={location}
@@ -104,6 +127,11 @@ export function ControlActionStepTab({
 									</div>
 								}
 								headingActions={[
+									<ExecutionModeButton
+										key="executionMode"
+										value={selectedStepProps.action_sets.down.executionMode}
+										setValue={(mode) => service.setExecutionMode(selectedKey, 'down', mode)}
+									/>,
 									<ActionSetPropertiesButton
 										key="properties"
 										controlEvents={selectedStepProps.action_sets.down.controlEvents}

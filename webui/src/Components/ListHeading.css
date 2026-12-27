@@ -1,0 +1,10 @@
+.entity-editor-heading {
+	container-type: inline-size;
+
+	/* Too narrow for the labels of expand and collapse all beside the title, so they are only icons */
+	@container (max-width: 28rem) {
+		.list-heading-collapse-label {
+			display: none;
+		}
+	}
+}

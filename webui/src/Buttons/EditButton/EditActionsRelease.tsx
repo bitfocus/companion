@@ -6,6 +6,7 @@ import type { ActionSetsModel, DurationActionSetModel } from '@companion-app/sha
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import { Button } from '~/Components/Button'
+import { ExecutionModeButton } from '~/Controls/Components/ExecutionModeButton.js'
 import { ControlEntitiesEditor } from '~/Controls/EntitiesEditor.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
@@ -106,6 +107,11 @@ export function EditActionsRelease({
 						</div>
 					}
 					headingActions={[
+						<ExecutionModeButton
+							key="executionMode"
+							value={actionSet.executionMode}
+							setValue={(mode) => service.setExecutionMode(stepId, id, mode)}
+						/>,
 						<Button key="rename" title="Configure" size="sm" onClick={() => configureSet(id, actionSet)}>
 							<FontAwesomeIcon icon={faPencil} />
 						</Button>,
@@ -147,6 +153,11 @@ export function EditActionsRelease({
 						</div>
 					}
 					headingActions={[
+						<ExecutionModeButton
+							key="executionMode"
+							value={action_sets.up.executionMode}
+							setValue={(mode) => service.setExecutionMode(stepId, 'up', mode)}
+						/>,
 						<ActionSetPropertiesButton
 							key="properties"
 							controlEvents={action_sets.up.controlEvents}

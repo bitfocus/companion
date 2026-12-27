@@ -1,6 +1,6 @@
 import { type IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import { faCircle as faOpenCircle } from '@fortawesome/free-regular-svg-icons'
-import { faExternalLinkSquare } from '@fortawesome/free-solid-svg-icons'
+import { faCheck, faExternalLinkSquare } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { useNavigate, type LinkOptions } from '@tanstack/react-router'
 import copy from 'copy-to-clipboard'
@@ -15,6 +15,10 @@ interface MenuItemBaseProps {
 	readonly icon?: IconDefinition | (() => ReactElement) | 'none'
 	readonly fullWidth?: boolean
 	readonly tooltip?: string
+	/** A line under the label, saying more about what the item does */
+	readonly description?: string
+	/** Marks the item as the current choice, for a menu which picks one of several */
+	readonly checked?: boolean
 	readonly inNewTab?: boolean
 	readonly copyToClipboard?: {
 		text: string
@@ -79,7 +83,15 @@ function PopoverMenuItemContents({ data }: { data: MenuActionItemProps }): React
 					)}
 				</span>
 			)}
-			<span className="dropdown-item-label flex-1">{data.label}</span>
+			{data.description ? (
+				<span className="dropdown-item-label flex-1">
+					<span className="block">{data.label}</span>
+					<span className="block text-xs text-muted">{data.description}</span>
+				</span>
+			) : (
+				<span className="dropdown-item-label flex-1">{data.label}</span>
+			)}
+			{data.checked && <FontAwesomeIcon className="ms-4 shrink-0" icon={faCheck} aria-label="Selected" />}
 			{!data.fullWidth &&
 				(data.inNewTab ? <FontAwesomeIcon className="ms-4 shrink-0" icon={faExternalLinkSquare} /> : ' ')}
 		</>

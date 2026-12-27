@@ -1,6 +1,10 @@
 import { useMemo } from 'react'
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
-import type { ControlEventsActionSetId } from '@companion-app/shared/Model/ActionModel.js'
+import type {
+	ActionExecutionMode,
+	ActionSetId,
+	ControlEventsActionSetId,
+} from '@companion-app/shared/Model/ActionModel.js'
 import type { GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
 
@@ -16,6 +20,7 @@ export interface IControlActionStepsAndSetsService {
 	appendSet: (stepId: string) => void
 	removeSet: (stepId: string, setId: number) => void
 	setControlEvents: (stepId: string, setId: ControlEventsActionSetId, enabled: boolean) => void
+	setExecutionMode: (stepId: string, setId: ActionSetId, executionMode: ActionExecutionMode) => void
 }
 
 export function useControlActionStepsAndSetsService(
@@ -32,6 +37,7 @@ export function useControlActionStepsAndSetsService(
 	const addSetMutation = useMutationExt(trpc.controls.actionSets.add.mutationOptions())
 	const removeSetMutation = useMutationExt(trpc.controls.actionSets.remove.mutationOptions())
 	const setControlEventsMutation = useMutationExt(trpc.controls.actionSets.setControlEvents.mutationOptions())
+	const setExecutionModeMutation = useMutationExt(trpc.controls.actionSets.setExecutionMode.mutationOptions())
 
 	return useMemo(
 		() => ({
@@ -100,6 +106,12 @@ export function useControlActionStepsAndSetsService(
 					console.error('Failed to set surface cue:', e)
 				})
 			},
+
+			setExecutionMode: (stepId: string, setId: ActionSetId, executionMode: ActionExecutionMode) => {
+				setExecutionModeMutation.mutateAsync({ controlId, stepId, setId, executionMode }).catch((e) => {
+					console.error('Failed to set execution mode:', e)
+				})
+			},
 		}),
 		[
 			controlId,
@@ -113,6 +125,7 @@ export function useControlActionStepsAndSetsService(
 			addSetMutation,
 			removeSetMutation,
 			setControlEventsMutation,
+			setExecutionModeMutation,
 		]
 	)
 }
