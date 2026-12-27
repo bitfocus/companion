@@ -237,6 +237,13 @@ describe('LinkController', () => {
 		expect(new Set(ids).size).toBe(3)
 	})
 
+	test('a refused transport section action fails with a user error', async () => {
+		const caller = ctx.controller.createTrpcRouter().createCaller({} as any)
+		await expect(
+			caller.transportSectionAction({ transportId: 'missing', entryId: 'entry', actionId: 'go', input: null })
+		).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'The transport is not running' })
+	})
+
 	test('tells a newly reachable peer what it may use, and again when that changes', async () => {
 		ctx.announcePeer()
 		expect(ctx.transport().messagesOfType('access')).toMatchObject([
