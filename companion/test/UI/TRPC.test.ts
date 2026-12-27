@@ -1,7 +1,63 @@
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { computeIsLocalClient, mergeEventTriggers, throttleIterator, toIterable } from '../../lib/UI/TRPC.js'
+import { WEBUI_BUILD_DEV, WEBUI_OUTDATED_MESSAGE } from '@companion-app/shared/WebuiBuildCheck.js'
+import {
+	computeIsLocalClient,
+	isWebuiOutdated,
+	mergeEventTriggers,
+	publicProcedure,
+	router,
+	throttleIterator,
+	toIterable,
+} from '../../lib/UI/TRPC.js'
+import { createMockTrpcContext } from '../Util.js'
+
+describe('isWebuiOutdated', () => {
+	it('accepts the expected build', () => {
+		expect(isWebuiOutdated('5.2.0+1-main-abc', '5.2.0+1-main-abc')).toBe(false)
+	})
+
+	it('rejects another build', () => {
+		expect(isWebuiOutdated('5.2.0+1-main-abc', '5.1.4+1-stable-def')).toBe(true)
+	})
+
+	it('rejects a webui which sent no build', () => {
+		expect(isWebuiOutdated('5.2.0+1-main-abc', null)).toBe(true)
+	})
+
+	it('accepts a dev webui', () => {
+		expect(isWebuiOutdated('5.2.0+1-main-abc', WEBUI_BUILD_DEV)).toBe(false)
+	})
+
+	it('accepts anything when there is no expected build', () => {
+		expect(isWebuiOutdated(null, null)).toBe(false)
+		expect(isWebuiOutdated(null, '5.1.4+1-stable-def')).toBe(false)
+	})
+})
+
+describe('publicProcedure webui build check', () => {
+	const run = vi.fn(() => 'ran')
+	const testRouter = router({ doThing: publicProcedure.mutation(run) })
+
+	afterEach(() => {
+		run.mockClear()
+	})
+
+	it('runs calls from a current webui', async () => {
+		const caller = testRouter.createCaller(createMockTrpcContext({ webuiOutdated: false }))
+		await expect(caller.doThing()).resolves.toBe('ran')
+	})
+
+	it('rejects calls from an outdated webui without running them', async () => {
+		const caller = testRouter.createCaller(createMockTrpcContext({ webuiOutdated: true }))
+		await expect(caller.doThing()).rejects.toMatchObject({
+			code: 'PRECONDITION_FAILED',
+			message: WEBUI_OUTDATED_MESSAGE,
+		})
+		expect(run).not.toHaveBeenCalled()
+	})
+})
 
 describe('computeIsLocalClient', () => {
 	afterEach(() => {

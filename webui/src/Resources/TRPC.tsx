@@ -13,6 +13,7 @@ import type { AppRouter } from '../../../companion/lib/UI/TRPC.js' // Type only 
 
 import { setupConnectionLifecycle } from './ConnectionLifecycle.js'
 import { makeAbsolutePath } from './util.js'
+import { webuiBuildConnectionParams, webuiOutdatedLink } from './WebuiOutdated.js'
 
 export type { AppRouter, RouterInput, RouterOutput } from '../../../companion/lib/UI/TRPC.js' // Type only import the router
 
@@ -56,6 +57,8 @@ class WebSocketWithConnectTimeout extends WebSocket {
 export const trpcWsClient = createWSClient({
 	url: trpcUrl,
 	WebSocket: WebSocketWithConnectTimeout,
+	// Sent ahead of any other message on each socket, so the server can reject calls from a webui of another version
+	connectionParams: webuiBuildConnectionParams(),
 	keepAlive: {
 		enabled: true,
 		// The backend can be busy for several seconds at a time (eg a large import on a Raspberry Pi), during
@@ -74,6 +77,7 @@ setupConnectionLifecycle(trpcWsClient)
 export const trpcClient = createTRPCClient<AppRouter>({
 	links: [
 		...(import.meta.env.DEV && import.meta.env.MODE !== 'test' ? [loggerLink()] : []), // Enable logger in debug, but not in tests
+		webuiOutdatedLink<AppRouter>(),
 		wsLink({
 			client: trpcWsClient,
 		}),

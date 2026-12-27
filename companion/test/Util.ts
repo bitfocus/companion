@@ -6,6 +6,7 @@ export function createMockTrpcContext(overrides?: Partial<TrpcContext>): TrpcCon
 		clientId: 'test-client',
 		clientIp: '127.0.0.1',
 		isLocalClient: () => true,
+		webuiOutdated: false,
 		...overrides,
 	}
 }
