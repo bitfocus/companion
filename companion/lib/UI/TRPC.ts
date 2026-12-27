@@ -1,15 +1,23 @@
 import { on, type EventEmitter } from 'node:events'
 import os from 'node:os'
 import { setTimeout as setTimeoutPromise } from 'node:timers/promises'
-import { trpcMiddleware as sentryTrpcMiddleware } from '@sentry/node'
-import { initTRPC, TRPCError, type inferRouterInputs, type inferRouterOutputs } from '@trpc/server'
+import { captureException, withIsolationScope } from '@sentry/node'
+import {
+	initTRPC,
+	TRPCError,
+	type inferRouterInputs,
+	type inferRouterOutputs,
+	type TRPC_ERROR_CODE_KEY,
+} from '@trpc/server'
 import type * as trpcWs from '@trpc/server/adapters/ws'
 import { nanoid } from 'nanoid'
 import proxyaddr from 'proxy-addr'
 import type { ExportFull, ExportPageModel } from '@companion-app/shared/Model/Export/Latest.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import { WEBUI_BUILD_DEV, WEBUI_BUILD_PARAM, WEBUI_OUTDATED_MESSAGE } from '@companion-app/shared/WebuiBuildCheck.js'
 import LogController from '../Log/Controller.js'
 import type { Registry } from '../Registry.js'
+import { UserError, type UserErrorKind } from '../Resources/UserError.js'
 import { isPackaged } from '../Resources/Util.js'
 
 export interface TrpcContext {
@@ -188,11 +196,64 @@ const tidyZodMiddleware = t.middleware(async ({ next, path, type }) => {
 	return result
 })
 
-const sentryMiddleware = t.middleware(
-	sentryTrpcMiddleware({
-		attachRpcInput: true,
+function userErrorKindToTrpcCode(kind: UserErrorKind): TRPC_ERROR_CODE_KEY {
+	switch (kind) {
+		case 'bad_request':
+			return 'BAD_REQUEST'
+		case 'forbidden':
+			return 'FORBIDDEN'
+		case 'not_found':
+			return 'NOT_FOUND'
+		case 'conflict':
+			return 'CONFLICT'
+		case 'precondition_failed':
+			return 'PRECONDITION_FAILED'
+		case 'unavailable':
+			return 'SERVICE_UNAVAILABLE'
+		default:
+			assertNever(kind)
+			return 'INTERNAL_SERVER_ERROR'
+	}
+}
+
+/**
+ * tRPC reports anything thrown by a procedure as an INTERNAL_SERVER_ERROR. Give a UserError its own code, so the client
+ * can tell it apart from a bug
+ */
+const userErrorMiddleware = t.middleware(async ({ next }) => {
+	const result = await next()
+
+	if (!result.ok && result.error.cause instanceof UserError) {
+		throw new TRPCError({
+			code: userErrorKindToTrpcCode(result.error.cause.kind),
+			message: result.error.cause.message,
+			cause: result.error.cause,
+		})
+	}
+
+	return result
+})
+
+/**
+ * Report failed procedures to Sentry, except for UserErrors which are an expected part of using Companion.
+ * Replaces the trpcMiddleware from @sentry/node, which reports every failure
+ */
+const sentryMiddleware = t.middleware(async ({ next, path, type, getRawInput }) => {
+	return withIsolationScope(async (scope) => {
+		const result = await next()
+
+		if (!result.ok && !(result.error.cause instanceof UserError)) {
+			scope.setContext('trpc', {
+				procedure_path: path,
+				procedure_type: type,
+				input: await getRawInput().catch(() => undefined),
+			})
+			captureException(result.error, { mechanism: { handled: false, type: 'auto.rpc.trpc.middleware' } })
+		}
+
+		return result
 	})
-)
+})
 
 /**
  * Export reusable router and procedure helpers
@@ -204,6 +265,8 @@ export const publicProcedure = t.procedure
 	.use(webuiOutdatedMiddleware)
 	.use(sentryMiddleware)
 	.use(loggerMiddleware)
+	// Outside of tidyZodMiddleware, which would otherwise mistake a 'bad_request' UserError for invalid input
+	.use(userErrorMiddleware)
 	.use(tidyZodMiddleware)
 // export const protectedProcedure = t.procedure
 

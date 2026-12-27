@@ -1,7 +1,12 @@
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
+import type * as SentryNode from '@sentry/node'
+import { captureException } from '@sentry/node'
+import { initTRPC, TRPCError } from '@trpc/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import z from 'zod'
 import { WEBUI_BUILD_DEV, WEBUI_OUTDATED_MESSAGE } from '@companion-app/shared/WebuiBuildCheck.js'
+import { UserError } from '../../lib/Resources/UserError.js'
 import {
 	computeIsLocalClient,
 	isWebuiOutdated,
@@ -10,8 +15,14 @@ import {
 	router,
 	throttleIterator,
 	toIterable,
+	type TrpcContext,
 } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
+
+vi.mock('@sentry/node', async (importOriginal) => ({
+	...(await importOriginal<typeof SentryNode>()),
+	captureException: vi.fn(),
+}))
 
 describe('isWebuiOutdated', () => {
 	it('accepts the expected build', () => {
@@ -251,5 +262,67 @@ describe('mergeEventTriggers', () => {
 		expect(await first).toEqual({ done: true, value: undefined })
 		expect(a.listenerCount('change')).toBe(0)
 		expect(b.listenerCount('other')).toBe(0)
+	})
+})
+
+describe('publicProcedure errors', () => {
+	afterEach(() => {
+		vi.clearAllMocks()
+	})
+
+	const t = initTRPC.context<TrpcContext>().create()
+	const caller = t.createCallerFactory(
+		router({
+			userError: publicProcedure.mutation(() => {
+				throw new UserError('conflict', 'Image with name "a" already exists')
+			}),
+			badRequestUserError: publicProcedure.mutation(() => {
+				throw new UserError('bad_request', 'No modules found in bundle')
+			}),
+			bug: publicProcedure.mutation(() => {
+				throw new Error('Cannot read properties of undefined')
+			}),
+			withInput: publicProcedure.input(z.object({ id: z.string() })).mutation(() => null),
+		})
+	)(createMockTrpcContext())
+
+	async function getError(call: () => Promise<unknown>): Promise<TRPCError> {
+		const err = await call().then(
+			() => null,
+			(e: unknown) => e
+		)
+		expect(err).toBeInstanceOf(TRPCError)
+		return err as TRPCError
+	}
+
+	it('gives a UserError its own code and message, and does not report it', async () => {
+		const err = await getError(async () => caller.userError())
+
+		expect(err.code).toBe('CONFLICT')
+		expect(err.message).toBe('Image with name "a" already exists')
+		expect(captureException).not.toHaveBeenCalled()
+	})
+
+	it('does not mistake a bad_request UserError for invalid input', async () => {
+		const err = await getError(async () => caller.badRequestUserError())
+
+		expect(err.code).toBe('BAD_REQUEST')
+		expect(err.message).toBe('No modules found in bundle')
+		expect(captureException).not.toHaveBeenCalled()
+	})
+
+	it('reports any other error', async () => {
+		const err = await getError(async () => caller.bug())
+
+		expect(err.code).toBe('INTERNAL_SERVER_ERROR')
+		expect(captureException).toHaveBeenCalledOnce()
+		expect(captureException).toHaveBeenCalledWith(err, expect.anything())
+	})
+
+	it('reports invalid input', async () => {
+		const err = await getError(async () => caller.withInput({} as any))
+
+		expect(err.message).toBe('Invalid or malformed input provided for "withInput/mutation"')
+		expect(captureException).toHaveBeenCalledOnce()
 	})
 })

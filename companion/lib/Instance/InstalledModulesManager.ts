@@ -16,6 +16,7 @@ import { assertNever } from '@companion-app/shared/Util.js'
 import LogController from '../Log/Controller.js'
 import type { AppInfo } from '../Registry.js'
 import { MultipartUploader } from '../Resources/MultipartUploader.js'
+import { UserError } from '../Resources/UserError.js'
 import { describeHowToEnableDangerousFeature } from '../Resources/Util.js'
 import { publicProcedure, router, type TrpcContext } from '../UI/TRPC.js'
 import type { InstanceConfigStore } from './ConfigStore.js'
@@ -60,23 +61,29 @@ export class InstanceInstalledModulesManager {
 		async (_name, data, _userData, updateProgress, ctx) => {
 			if (!this.#isCustomModuleImportAllowed(ctx)) {
 				this.#logger.warn(`Rejected module bundle import from remote client ${ctx.clientIp ?? 'unknown'}`)
-				throw new Error(
+				throw new UserError(
+					'forbidden',
 					'Importing custom modules is only allowed from the local machine. ' +
 						describeHowToEnableDangerousFeature('--enable-restricted-modules', 'COMPANION_ENABLE_RESTRICTED_MODULES')
 				)
 			}
 
-			const decompressedData = await gunzipP(data, { maxOutputLength: MAX_DECOMPRESSED_MODULE_BUNDLE_TAR_SIZE })
+			const decompressedData = await gunzipP(data, {
+				maxOutputLength: MAX_DECOMPRESSED_MODULE_BUNDLE_TAR_SIZE,
+			}).catch((e: unknown) => {
+				// eg 'incorrect header check', when the file isn't a module bundle
+				this.#logger.warn(`Failed to decompress module bundle: ${stringifyError(e)}`)
+				return null
+			})
 			if (!decompressedData) {
-				this.#logger.error(`Failed to decompress module data`)
-				throw new Error('Failed to decompress data')
+				throw new UserError('bad_request', 'Failed to decompress the file. Is it a module bundle?')
 			}
 
 			const moduleInfos = await listModuleDirsInTar(decompressedData)
 			this.#logger.info(`Module bundle contains ${moduleInfos.length} modules`)
 			if (moduleInfos.length === 0) {
 				this.#logger.warn(`No modules found in bundle`)
-				throw new Error('No modules found in bundle')
+				throw new UserError('bad_request', 'No modules found in bundle')
 			}
 
 			let completed = 0
@@ -370,28 +377,37 @@ export class InstanceInstalledModulesManager {
 		const timeBeforeDownload = Date.now()
 
 		const abortControl = new AbortController()
-		const response = await fetch(versionInfo.tarUrl, {
-			headers: {
-				'User-Agent': `Companion ${this.#appInfo.appVersion}`,
-				'Companion-App-Build': this.#appInfo.appBuild,
-				'Companion-App-Version': this.#appInfo.appVersion,
-				'Companion-Machine-Id': this.#appInfo.machineId,
-			},
-			signal: abortControl.signal,
-		})
-		if (!response.body) throw new Error('Failed to fetch module, got no body')
-
 		// Download into memory with a size limit
 		const chunks: Uint8Array[] = []
 		let bytesReceived = 0
-		for await (const chunk of response.body as ReadableStream<Uint8Array>) {
-			bytesReceived += chunk.byteLength
-			if (bytesReceived > MAX_MODULE_TAR_SIZE) {
-				setImmediate(() => abortControl.abort()) // Defer the abort, until the trpc call is finished
-				this.#logger.error(`Module too large to download safely`)
-				return 'Module is too large to download safely'
+		try {
+			const response = await fetch(versionInfo.tarUrl, {
+				headers: {
+					'User-Agent': `Companion ${this.#appInfo.appVersion}`,
+					'Companion-App-Build': this.#appInfo.appBuild,
+					'Companion-App-Version': this.#appInfo.appVersion,
+					'Companion-Machine-Id': this.#appInfo.machineId,
+				},
+				signal: abortControl.signal,
+			})
+			if (!response.body) throw new Error('Failed to fetch module, got no body')
+
+			for await (const chunk of response.body as ReadableStream<Uint8Array>) {
+				bytesReceived += chunk.byteLength
+				if (bytesReceived > MAX_MODULE_TAR_SIZE) {
+					setImmediate(() => abortControl.abort()) // Defer the abort, until the trpc call is finished
+					this.#logger.error(`Module too large to download safely`)
+					return 'Module is too large to download safely'
+				}
+				chunks.push(chunk)
 			}
-			chunks.push(chunk)
+		} catch (e) {
+			// The connection failed or was dropped ('fetch failed', 'terminated'), which is down to the network
+			if (e instanceof TypeError) {
+				this.#logger.warn(`Failed to download module: ${stringifyError(e)}`)
+				throw new UserError('unavailable', `Failed to download module: ${e.message}`)
+			}
+			throw e
 		}
 
 		this.#logger.info(
