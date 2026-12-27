@@ -65,6 +65,15 @@ describe('config persistence across restarts', () => {
 		}
 	})
 
+	test('closing the app twice closes the databases once', async () => {
+		app = await createTestApp({ configDir: null, extraModulePath: null })
+
+		// As when the launcher asks the app to exit more than once
+		await expect(Promise.all([app.close(), app.close()])).resolves.toBeDefined()
+		await expect(app.close()).resolves.toBeUndefined()
+		app = undefined
+	})
+
 	test('the modules are stopped before the database is closed', async () => {
 		app = await createTestApp({ configDir: null, extraModulePath: null })
 		const registry = app.registry

@@ -191,6 +191,8 @@ export class Registry {
 	readonly #requestProcessExit: (restart: boolean, renderThreadsMayBeStuck: boolean) => void
 
 	#isReady = false
+	#isExiting = false
+	#closePromise: Promise<void> | null = null
 
 	/**
 	 * Create a new application <code>Registry</code>
@@ -646,9 +648,15 @@ export class Registry {
 
 	/**
 	 * Shutdown the application gracefully: stop the timers and services, close the sockets and
-	 * databases. This does not terminate the process; `exit` wraps this for the running app
+	 * databases. This does not terminate the process; `exit` wraps this for the running app.
+	 * Calling it again returns the same promise, as the databases can only be closed once
 	 */
 	async close(): Promise<void> {
+		this.#closePromise ??= this.#closeInner()
+		return this.#closePromise
+	}
+
+	async #closeInner(): Promise<void> {
 		process.off('disconnect', this.#onIpcDisconnect)
 		process.off('message', this.#onIpcMessage)
 		process.off('message', this.#onDevModuleMessage)
@@ -698,6 +706,13 @@ export class Registry {
 			this.#logger.debug('exit called before ready')
 			return false
 		}
+
+		// The launcher can ask more than once (eg quit from the tray, then the window)
+		if (this.#isExiting) {
+			this.#logger.debug('exit already in progress')
+			return true
+		}
+		this.#isExiting = true
 
 		void Promise.resolve().then(async () => {
 			this.#logger.info('somewhere, the system wants to exit. kthxbai')
