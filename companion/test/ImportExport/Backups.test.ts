@@ -387,18 +387,29 @@ describe('BackupController', () => {
 			expect(userConfig.saved).toBeUndefined()
 		})
 
-		test('the procedure returns why it refused an invalid value, without throwing', async () => {
+		test('the procedure fails with a user error saying why it refused an invalid value', async () => {
 			const { caller, userConfig } = createController([makeRule({ id: 'rule1' })])
 
-			expect(await caller.updateRuleField({ ruleId: 'rule1', change: { key: 'cron', value: 'every tuesday' } })).toBe(
-				"'every tuesday' is not a valid cron expression"
-			)
-			expect(await caller.updateRuleField({ ruleId: 'rule1', change: { key: 'name', value: ' ' } })).toBe(
-				'Name cannot be empty'
-			)
+			await expect(
+				caller.updateRuleField({ ruleId: 'rule1', change: { key: 'cron', value: 'every tuesday' } })
+			).rejects.toMatchObject({ code: 'BAD_REQUEST', message: "'every tuesday' is not a valid cron expression" })
+			await expect(
+				caller.updateRuleField({ ruleId: 'rule1', change: { key: 'name', value: ' ' } })
+			).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'Name cannot be empty' })
 			expect(userConfig.saved).toBeUndefined()
 
-			expect(await caller.updateRuleField({ ruleId: 'rule1', change: { key: 'cron', value: '0 1 * * *' } })).toBeNull()
+			await expect(
+				caller.updateRuleField({ ruleId: 'rule1', change: { key: 'cron', value: '0 1 * * *' } })
+			).resolves.toBeUndefined()
+		})
+
+		test('the procedure fails with a user error for a rule that does not exist', async () => {
+			const { caller, userConfig } = createController([makeRule({ id: 'rule1' })])
+
+			await expect(
+				caller.updateRuleField({ ruleId: 'missing', change: { key: 'enabled', value: true } })
+			).rejects.toMatchObject({ code: 'NOT_FOUND', message: 'Backup rule not found' })
+			expect(userConfig.saved).toBeUndefined()
 		})
 
 		test('refuses a rule that does not exist', async () => {
