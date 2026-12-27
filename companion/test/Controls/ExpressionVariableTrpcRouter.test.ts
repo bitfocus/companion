@@ -71,7 +71,10 @@ describe('ExpressionVariableTrpcRouter', () => {
 		it('rejects an invalid variable name without creating anything', async () => {
 			const { caller, controls, factory } = setup()
 
-			await expect(caller.create({ variableName: 'not valid!' })).rejects.toThrow()
+			await expect(caller.create({ variableName: 'not valid!' })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+				message: 'Invalid variable name "not valid!"',
+			})
 
 			expect(factory.createExpressionVariable).not.toHaveBeenCalled()
 			expect(controls.size).toBe(0)
