@@ -677,15 +677,16 @@ export class Registry {
 
 		this.ui.close()
 
-		// Save the db to disk
-		this.db.close()
-		this.#data.cache.close()
-
+		// Before closing the db, as the modules' surfaces and connections still use it as they stop
 		try {
 			await this.instance.shutdownAllInstances()
 		} catch (_e) {
 			//do nothing
 		}
+
+		// Save the db to disk
+		this.db.close()
+		this.#data.cache.close()
 	}
 
 	/**
