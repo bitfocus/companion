@@ -1,0 +1,83 @@
+name: Publish build
+
+# Uploads one build to the beta (main) or stable (tags) channel. Called by nodejs.yml for each build, once that build
+# (and its smoke test, if it has one) has passed. Other branches publish nothing.
+on:
+  workflow_call:
+    inputs:
+      filename:
+        description: "Name of the build artifact, which is also its published file name"
+        required: true
+        type: string
+      version:
+        description: "Long version of the build, reported for beta builds"
+        required: true
+        type: string
+      target:
+        description: "Build target reported to the api"
+        required: true
+        type: string
+    outputs:
+      upload-url:
+        description: "Url the build was uploaded to, empty when not published"
+        value: ${{ jobs.publish.outputs.upload-url }}
+
+permissions:
+  contents: read
+
+env:
+  API_PRODUCT: companion
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: ${{ github.repository_owner == 'bitfocus' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
+
+    outputs:
+      upload-url: ${{ steps.upload-beta.outputs.upload-url || steps.upload-stable.outputs.upload-url }}
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.filename }}
+          path: artifacts
+
+      - name: Upload build (beta)
+        id: upload-beta
+        if: ${{ github.ref == 'refs/heads/main' }}
+        uses: bitfocus/actions/upload-and-notify-for-branch@main
+        with:
+          source-filename: artifacts/${{ inputs.filename }}
+          destination-filename: ${{ inputs.filename }}
+          s3-host: ${{ vars.S3_HOST }}
+          s3-bucket: ${{ vars.S3_BUCKET }}
+          s3-access-key: ${{ secrets.S3_KEY }}
+          s3-secret-key: ${{ secrets.S3_SECRET }}
+
+          api-version: ${{ inputs.version }}
+          api-branch: "beta"
+          api-product: ${{ env.API_PRODUCT }}
+          api-target: ${{ inputs.target }}
+          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
+
+      - name: Upload build (stable)
+        id: upload-stable
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        uses: bitfocus/actions/upload-and-notify-for-branch@main
+        with:
+          source-filename: artifacts/${{ inputs.filename }}
+          destination-filename: ${{ inputs.filename }}
+          s3-host: ${{ vars.RELEASE_S3_HOST }}
+          s3-bucket: ${{ vars.RELEASE_S3_BUCKET }}/${{ env.API_PRODUCT }}
+          s3-access-key: ${{ secrets.RELEASE_S3_KEY }}
+          s3-secret-key: ${{ secrets.RELEASE_S3_SECRET }}
+
+          public-bucket-url: ${{ vars.RELEASE_S3_URL }}/${{ env.API_PRODUCT }}
+
+          api-version: ${{ github.ref_name }}
+          api-branch: "stable"
+          api-product: ${{ env.API_PRODUCT }}
+          api-target: ${{ inputs.target }}
+          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
