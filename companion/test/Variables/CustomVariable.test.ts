@@ -101,11 +101,11 @@ describe('VariablesCustomVariable', () => {
 			const { custom } = createCustomVariables({ my_var: makeDef() })
 
 			expect(custom.hasCustomVariable('__proto__')).toBe(false)
-			expect(custom.setValue('__proto__', 'polluted')).toBe('Unknown name')
-			expect(custom.setVariableDescription('__proto__', 'polluted')).toBe('Unknown name')
-			expect(custom.setVariableNotes('__proto__', 'polluted')).toBe('Unknown name')
-			expect(custom.setPersistence('__proto__', true)).toBe('Unknown name')
-			expect(custom.setVariableDefaultValue('__proto__', 'polluted')).toBe('Unknown name')
+			expect(custom.setValue('__proto__', 'polluted')).toBe('Custom variable "__proto__" does not exist')
+			expect(custom.setVariableDescription('__proto__', 'polluted')).toBe('Custom variable "__proto__" does not exist')
+			expect(custom.setVariableNotes('__proto__', 'polluted')).toBe('Custom variable "__proto__" does not exist')
+			expect(custom.setPersistence('__proto__', true)).toBe('Custom variable "__proto__" does not exist')
+			expect(custom.setVariableDefaultValue('__proto__', 'polluted')).toBe('Custom variable "__proto__" does not exist')
 			expect(custom.getVariableDescription('__proto__')).toBe('Unknown name')
 			custom.setOrder(null, '__proto__', 0)
 			custom.syncValueToDefault('__proto__')
@@ -160,7 +160,7 @@ describe('VariablesCustomVariable', () => {
 		test('setValue rejects an unknown variable', () => {
 			const { custom } = createCustomVariables()
 
-			expect(custom.setValue('unknown', 'x')).toBe('Unknown name')
+			expect(custom.setValue('unknown', 'x')).toBe('Custom variable "unknown" does not exist')
 		})
 
 		test('setValue does not touch the default for non-persisted variables', () => {
@@ -235,7 +235,9 @@ describe('VariablesCustomVariable', () => {
 		test('the default of a persisted variable cannot be changed directly', () => {
 			const { custom } = createCustomVariables({ my_var: makeDef({ persistCurrentValue: true }) })
 
-			expect(custom.setVariableDefaultValue('my_var', 'nope')).toBe('Cannot change default')
+			expect(custom.setVariableDefaultValue('my_var', 'nope')).toBe(
+				`The startup value of "my_var" can't be changed while its current value is persisted`
+			)
 		})
 
 		test('setVariableDefaultValue updates a non-persisted variable', () => {
@@ -248,8 +250,8 @@ describe('VariablesCustomVariable', () => {
 		test('unknown variables are rejected', () => {
 			const { custom } = createCustomVariables()
 
-			expect(custom.setPersistence('unknown', true)).toBe('Unknown name')
-			expect(custom.setVariableDefaultValue('unknown', 'x')).toBe('Unknown name')
+			expect(custom.setPersistence('unknown', true)).toBe('Custom variable "unknown" does not exist')
+			expect(custom.setVariableDefaultValue('unknown', 'x')).toBe('Custom variable "unknown" does not exist')
 		})
 	})
 
@@ -261,7 +263,7 @@ describe('VariablesCustomVariable', () => {
 			expect(custom.getVariableDescription('my_var')).toBe('What it does')
 			expect(table.data['my_var'].description).toBe('What it does')
 
-			expect(custom.setVariableDescription('unknown', 'x')).toBe('Unknown name')
+			expect(custom.setVariableDescription('unknown', 'x')).toBe('Custom variable "unknown" does not exist')
 			expect(custom.getVariableDescription('unknown')).toBe('Unknown name')
 		})
 	})
@@ -275,7 +277,7 @@ describe('VariablesCustomVariable', () => {
 			// Notes are internal, so they don't change the variable's definition
 			expect(definitionChanged).not.toHaveBeenCalled()
 
-			expect(custom.setVariableNotes('unknown', 'x')).toBe('Unknown name')
+			expect(custom.setVariableNotes('unknown', 'x')).toBe('Custom variable "unknown" does not exist')
 		})
 	})
 
@@ -527,7 +529,7 @@ describe('VariablesCustomVariable', () => {
 			})
 			await expect(caller.setCurrent({ name: 'missing', value: 1 })).rejects.toMatchObject({
 				code: 'BAD_REQUEST',
-				message: 'Unknown name',
+				message: 'Custom variable "missing" does not exist',
 			})
 			await expect(caller.setDefault({ name: 'missing', value: 1 })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
 			await expect(caller.setDescription({ name: 'missing', description: 'x' })).rejects.toMatchObject({

@@ -38,6 +38,10 @@ export interface VariablesCustomVariableEvents {
 	custom_variable_definition_changed: [id: string, info: CustomVariableDefinition | null]
 }
 
+function unknownVariableMessage(name: string): string {
+	return `Custom variable "${name}" does not exist`
+}
+
 /** The tRPC procedures fail with the reason the variable methods give */
 function throwIfFailed(failureReason: string | null): void {
 	if (failureReason) throw new UserError('bad_request', failureReason)
@@ -393,7 +397,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 	 */
 	setPersistence(name: string, persistent: boolean): string | null {
 		if (!this.#custom_variables[name]) {
-			return 'Unknown name'
+			return unknownVariableMessage(name)
 		}
 
 		this.#custom_variables[name].persistCurrentValue = !!persistent
@@ -479,7 +483,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 			this.#setValueInner(name, value)
 			return null
 		} else {
-			return 'Unknown name'
+			return unknownVariableMessage(name)
 		}
 	}
 
@@ -500,7 +504,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 	 */
 	setVariableDescription(name: string, description: string): string | null {
 		if (!this.#custom_variables[name]) {
-			return 'Unknown name'
+			return unknownVariableMessage(name)
 		}
 
 		this.#custom_variables[name].description = description
@@ -521,7 +525,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 	 */
 	setVariableNotes(name: string, notes: string): string | null {
 		if (!this.#custom_variables[name]) {
-			return 'Unknown name'
+			return unknownVariableMessage(name)
 		}
 
 		this.#custom_variables[name].notes = notes
@@ -577,10 +581,10 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 	 */
 	setVariableDefaultValue(name: string, value: VariableValue): string | null {
 		if (!this.#custom_variables[name]) {
-			return 'Unknown name'
+			return unknownVariableMessage(name)
 		}
 		if (this.#custom_variables[name].persistCurrentValue) {
-			return 'Cannot change default'
+			return `The startup value of "${name}" can't be changed while its current value is persisted`
 		}
 
 		this.#custom_variables[name].defaultValue = value
