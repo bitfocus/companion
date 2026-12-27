@@ -497,6 +497,11 @@ jobs:
       group: ${{ github.workflow }}-${{ github.ref }}-win32-x64
       cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
+    outputs:
+      targetname: ${{ steps.filenames.outputs.targetname }}
+      longversion: ${{ steps.filenames.outputs.longversion }}
+      signed: ${{ env.SIGN_BUILD }}
+
     steps:
       - uses: actions/checkout@v7
         with:
@@ -613,6 +618,17 @@ jobs:
           api-target: "win-x64"
           api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
 
+  win32-x64-smoke:
+    needs: win32-x64
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-win32-x64-smoke
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    uses: ./.github/workflows/windows-smoke.yml
+    with:
+      installer: ${{ needs.win32-x64.outputs.targetname }}
+      runner: windows-latest
+      signed: ${{ needs.win32-x64.outputs.signed == 'true' }}
+
   win32-arm64:
     runs-on: windows-11-arm
     permissions:
@@ -623,6 +639,11 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-win32-arm64
       cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+    outputs:
+      targetname: ${{ steps.filenames.outputs.targetname }}
+      longversion: ${{ steps.filenames.outputs.longversion }}
+      signed: ${{ env.SIGN_BUILD }}
 
     steps:
       - uses: actions/checkout@v7
@@ -739,6 +760,17 @@ jobs:
           api-product: ${{ env.API_PRODUCT }}
           api-target: "win-arm64"
           api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
+
+  win32-arm64-smoke:
+    needs: win32-arm64
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-win32-arm64-smoke
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    uses: ./.github/workflows/windows-smoke.yml
+    with:
+      installer: ${{ needs.win32-arm64.outputs.targetname }}
+      runner: windows-11-arm
+      signed: ${{ needs.win32-arm64.outputs.signed == 'true' }}
 
   docker-image:
     runs-on: ubuntu-latest
