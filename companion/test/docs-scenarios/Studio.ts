@@ -468,6 +468,5 @@ async function setConnectionConfig(
 	label: string,
 	config: Record<string, string | number>
 ): Promise<void> {
-	const error = await app.trpc().instances.connections.setConfig({ connectionId, label, config })
-	if (error) throw new Error(`Failed to configure "${label}": ${error}`)
+	await app.trpc().instances.connections.setConfig({ connectionId, label, config })
 }

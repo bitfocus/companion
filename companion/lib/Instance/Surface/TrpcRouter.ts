@@ -5,6 +5,7 @@ import { InstanceVersionUpdatePolicy, ModuleInstanceType } from '@companion-app/
 import { JsonObjectSchema } from '@companion-app/shared/Model/Options.js'
 import type { ClientSurfaceInstancesUpdate } from '@companion-app/shared/Model/SurfaceInstance.js'
 import type { Logger } from '../../Log/Controller.js'
+import { UserError } from '../../Resources/UserError.js'
 import { mergeEventTriggers, publicProcedure, router, toIterable } from '../../UI/TRPC.js'
 import type { InstanceConfigStore } from '../ConfigStore.js'
 import type { InstanceController, InstanceControllerEvents } from '../Controller.js'
@@ -150,9 +151,7 @@ export function createSurfacesTrpcRouter(
 					updatePolicy: input.updatePolicy ?? null,
 				})
 
-				if (!res.ok) return res.message
-
-				return null
+				if (!res.ok) throw new UserError('bad_request', res.message)
 			}),
 
 		setModuleAndVersion: publicProcedure
@@ -177,7 +176,8 @@ export function createSurfacesTrpcRouter(
 						config: null,
 						updatePolicy: input.updatePolicy,
 					})
-					return result.ok ? null : result.message
+					if (!result.ok) throw new UserError('bad_request', result.message)
+					return
 				}
 				const res = instanceController.setModuleVersionAndActivate(
 					input.instanceId,
@@ -185,9 +185,7 @@ export function createSurfacesTrpcRouter(
 					input.updatePolicy ?? null
 				)
 
-				if (!res) return 'no surface integration' // Update the config
-
-				return null
+				if (!res) throw new UserError('not_found', 'Surface integration not found')
 			}),
 	})
 }

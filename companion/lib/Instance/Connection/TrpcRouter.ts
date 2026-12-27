@@ -6,12 +6,13 @@ import { InstanceVersionUpdatePolicy, ModuleInstanceType } from '@companion-app/
 import { JsonObjectSchema, type SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { Logger } from '../../Log/Controller.js'
+import { UserError } from '../../Resources/UserError.js'
 import { mergeEventTriggers, publicProcedure, router, toIterable } from '../../UI/TRPC.js'
 import type { InstanceConfigStore } from '../ConfigStore.js'
 import type { InstanceController, InstanceControllerEvents } from '../Controller.js'
 import { computeInstanceConfigState } from '../EditConfigState.js'
 import { applyConfigPanelOverlay } from './ConfigPanelOverlay.js'
-import { ConnectionOperationError, ConnectionOperations } from './ConnectionOperations.js'
+import { ConnectionOperations } from './ConnectionOperations.js'
 import { applyUntrustedCertificates } from './UntrustedCertificates.js'
 
 /**
@@ -147,15 +148,14 @@ export function createConnectionsTrpcRouter(
 			.input(z.object({ connectionId: z.string(), fieldId: z.string() }))
 			.mutation(async ({ input }) => {
 				const instance = instanceController.processManager.getConnectionChild(input.connectionId)
-				if (!instance) return 'The connection is not running'
+				if (!instance) throw new UserError('precondition_failed', 'The connection is not running')
 
 				try {
 					await instance.pressConfigPanelButton(input.fieldId)
 				} catch (e) {
-					return stringifyError(e)
+					// A failure in the module, which is not for Companion to fix
+					throw new UserError('unavailable', stringifyError(e, true))
 				}
-
-				return null
 			}),
 
 		setConfig: publicProcedure
@@ -172,21 +172,14 @@ export function createConnectionsTrpcRouter(
 			.mutation(async ({ input }) => {
 				logger.info('Updating config for ', input.connectionId, input.label)
 
-				try {
-					await connectionOperations.setConnectionConfig({
-						connectionId: input.connectionId,
-						label: input.label,
-						enabled: input.enabled,
-						config: input.config,
-						secrets: input.secrets,
-						updatePolicy: input.updatePolicy,
-					})
-				} catch (e) {
-					if (e instanceof ConnectionOperationError) return e.message
-					throw e
-				}
-
-				return null
+				await connectionOperations.setConnectionConfig({
+					connectionId: input.connectionId,
+					label: input.label,
+					enabled: input.enabled,
+					config: input.config,
+					secrets: input.secrets,
+					updatePolicy: input.updatePolicy,
+				})
 			}),
 
 		setModuleAndVersion: publicProcedure
@@ -199,19 +192,12 @@ export function createConnectionsTrpcRouter(
 				})
 			)
 			.mutation(async ({ input }) => {
-				try {
-					await connectionOperations.setConnectionModuleVersion({
-						connectionId: input.connectionId,
-						moduleId: input.moduleId,
-						versionId: input.versionId,
-						updatePolicy: input.updatePolicy,
-					})
-				} catch (e) {
-					if (e instanceof ConnectionOperationError) return e.message
-					throw e
-				}
-
-				return null
+				await connectionOperations.setConnectionModuleVersion({
+					connectionId: input.connectionId,
+					moduleId: input.moduleId,
+					versionId: input.versionId,
+					updatePolicy: input.updatePolicy,
+				})
 			}),
 	})
 }

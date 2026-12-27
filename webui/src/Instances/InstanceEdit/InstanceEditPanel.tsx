@@ -1,4 +1,5 @@
 import { EditPanelSaveFooter } from '~/Components/EditPanelSaveFooter.js'
+import { getErrorMessage, logUnexpectedError } from '~/Resources/TRPCErrors.js'
 import './InstanceEditPanel.css'
 import {
 	faArrowsRotate,
@@ -86,19 +87,21 @@ export const InstanceGenericEditPanel = observer(function InstanceGenericEditPan
 		// Bail early if the form is not dirty
 		if (!panelStore.isDirty()) return
 
+		if (panelStore.isLoading) {
+			setSaveError(`${capitalize(service.moduleTypeDisplayName)} is still loading, cannot save changes`)
+			return
+		}
+
 		isSaving.set(true)
 
-		Promise.resolve()
-			.then(async () => {
-				const error = await service.saveConfig(panelStore)
-
-				setSaveError(error)
-				isSaving.set(false)
-			})
+		service
+			.saveConfig(panelStore)
 			.catch((error) => {
+				logUnexpectedError('Failed to save instance:', error)
+				setSaveError(getErrorMessage(error))
+			})
+			.finally(() => {
 				isSaving.set(false)
-				setSaveError(`Failed to save ${capitalize(service.moduleTypeDisplayName)}: ${error.message || error}`)
-				console.error('Failed to save instance:', error)
 			})
 	}, [service, panelStore, isSaving])
 

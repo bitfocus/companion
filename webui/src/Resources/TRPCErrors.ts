@@ -16,3 +16,11 @@ export function getErrorMessage(e: unknown): string {
 	if (isUserError(e)) return e.message
 	return `Unexpected error: ${e instanceof Error ? e.message : String(e)}`
 }
+
+/**
+ * Log a failed call to the console, unless it was an expected failure. The backend has already reported an
+ * unexpected one to Sentry
+ */
+export function logUnexpectedError(title: string, e: unknown): void {
+	if (!isUserError(e)) console.error(title, e)
+}

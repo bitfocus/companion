@@ -111,3 +111,25 @@ describe('editing over trpc, as the ui does', () => {
 		expect(app.registry.variables.custom.hasCustomVariable('cv')).toBe(false)
 	})
 })
+
+describe('expected failures over trpc', () => {
+	let app: TestApp
+	beforeEach(async () => {
+		app = await createTestApp({ configDir: null, extraModulePath: null })
+	})
+	afterEach(async () => {
+		await app?.close()
+	})
+
+	test('saving the config of an unknown connection is not found', async () => {
+		await expect(
+			app.trpc().instances.connections.setConfig({ connectionId: 'missing', label: 'test' })
+		).rejects.toMatchObject({ code: 'NOT_FOUND', message: 'Connection not found' })
+	})
+
+	test('saving the config of an unknown surface integration is a bad request', async () => {
+		await expect(
+			app.trpc().instances.surfaces.setConfig({ instanceId: 'missing', label: 'test' })
+		).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+	})
+})
