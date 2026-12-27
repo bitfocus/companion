@@ -27,6 +27,7 @@ import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataDatabase } from '../Data/Database.js'
 import type { DataStoreSchemaTableView } from '../Data/Tables/SchemaTableView.js'
 import LogController from '../Log/Controller.js'
+import { UserError } from '../Resources/UserError.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import { CustomVariableCollections } from './CustomVariableCollections.js'
 import type { VariablesValues, VariableValueEntry } from './Values.js'
@@ -35,6 +36,11 @@ const CUSTOM_LABEL = 'custom'
 
 export interface VariablesCustomVariableEvents {
 	custom_variable_definition_changed: [id: string, info: CustomVariableDefinition | null]
+}
+
+/** The tRPC procedures fail with the reason the variable methods give */
+function throwIfFailed(failureReason: string | null): void {
+	if (failureReason) throw new UserError('bad_request', failureReason)
 }
 
 export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariableEvents> {
@@ -112,7 +118,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.createVariable(input.name, input.defaultVal)
+					throwIfFailed(this.createVariable(input.name, input.defaultVal))
 				}),
 
 			delete: publicProcedure
@@ -133,7 +139,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.setVariableDefaultValue(input.name, input.value)
+					throwIfFailed(this.setVariableDefaultValue(input.name, input.value))
 				}),
 
 			setCurrent: publicProcedure
@@ -144,7 +150,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.setValue(input.name, input.value)
+					throwIfFailed(this.setValue(input.name, input.value))
 				}),
 
 			setDescription: publicProcedure
@@ -155,7 +161,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.setVariableDescription(input.name, input.description)
+					throwIfFailed(this.setVariableDescription(input.name, input.description))
 				}),
 
 			setNotes: publicProcedure
@@ -166,7 +172,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.setVariableNotes(input.name, input.notes)
+					throwIfFailed(this.setVariableNotes(input.name, input.notes))
 				}),
 
 			setPersistence: publicProcedure
@@ -177,7 +183,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.setPersistence(input.name, input.value)
+					throwIfFailed(this.setPersistence(input.name, input.value))
 				}),
 
 			reorder: publicProcedure

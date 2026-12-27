@@ -505,14 +505,38 @@ describe('VariablesCustomVariable', () => {
 		test('mutations are exposed', async () => {
 			const { custom, caller } = createCustomVariables()
 
-			await expect(caller.create({ name: 'my_var', defaultVal: 'x' })).resolves.toBe(null)
+			await expect(caller.create({ name: 'my_var', defaultVal: 'x' })).resolves.toBeUndefined()
 			expect(custom.hasCustomVariable('my_var')).toBe(true)
 
-			await expect(caller.setCurrent({ name: 'my_var', value: 'current' })).resolves.toBe(null)
+			await expect(caller.setCurrent({ name: 'my_var', value: 'current' })).resolves.toBeUndefined()
 			expect(custom.getValue('my_var')).toBe('current')
 
 			await caller.delete({ name: 'my_var' })
 			expect(custom.hasCustomVariable('my_var')).toBe(false)
+		})
+
+		test('mutations fail with a user error', async () => {
+			const { caller } = createCustomVariables({ existing: makeDef() })
+
+			await expect(caller.create({ name: 'existing', defaultVal: 'x' })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+				message: 'Variable "existing" already exists',
+			})
+			await expect(caller.create({ name: 'bad name!', defaultVal: 'x' })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+			})
+			await expect(caller.setCurrent({ name: 'missing', value: 1 })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+				message: 'Unknown name',
+			})
+			await expect(caller.setDefault({ name: 'missing', value: 1 })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+			await expect(caller.setDescription({ name: 'missing', description: 'x' })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+			})
+			await expect(caller.setNotes({ name: 'missing', notes: 'x' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+			await expect(caller.setPersistence({ name: 'missing', value: true })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+			})
 		})
 	})
 })

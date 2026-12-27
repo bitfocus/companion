@@ -7,6 +7,7 @@ import { Grid } from '~/Components/Grid'
 import { InlineHelpIcon } from '~/Components/InlineHelp.js'
 import { Modal } from '~/Components/Modal'
 import { TextInputFieldSimple } from '~/Components/TextInputField'
+import { getErrorMessage, logUnexpectedError } from '~/Resources/TRPCErrors'
 
 export interface AddVariableModalRef {
 	show(): void
@@ -17,8 +18,8 @@ interface AddVariableModalProps {
 	nameHelp: string
 	/** Returns an error message for an unacceptable name, or undefined if it is fine */
 	validateName: (name: string) => string | undefined
-	/** Creates the variable. Throws (or returns an error string) on failure */
-	create: (name: string) => Promise<string | null | void>
+	/** Creates the variable. Throws on failure */
+	create: (name: string) => Promise<void>
 }
 
 export const AddVariableModal = forwardRef<AddVariableModalRef, AddVariableModalProps>(function AddVariableModal(
@@ -36,15 +37,12 @@ export const AddVariableModal = forwardRef<AddVariableModalRef, AddVariableModal
 			setSaveError(null)
 
 			try {
-				const res = await create(value.name)
-				if (res) {
-					setSaveError(`Failed to create variable: ${res}`)
-					return
-				}
+				await create(value.name)
 
 				setShow(false)
 			} catch (err) {
-				setSaveError(`Failed to create variable: ${err instanceof Error ? err.message : String(err)}`)
+				logUnexpectedError('Failed to create variable', err)
+				setSaveError(`Failed to create variable: ${getErrorMessage(err)}`)
 			}
 		},
 	})
