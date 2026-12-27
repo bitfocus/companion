@@ -3,11 +3,11 @@ import os from 'node:os'
 import { setTimeout as setTimeoutPromise } from 'node:timers/promises'
 import { trpcMiddleware as sentryTrpcMiddleware } from '@sentry/node'
 import { initTRPC, TRPCError, type inferRouterInputs, type inferRouterOutputs } from '@trpc/server'
-import type * as trpcExpress from '@trpc/server/adapters/express'
 import type * as trpcWs from '@trpc/server/adapters/ws'
 import { nanoid } from 'nanoid'
 import proxyaddr from 'proxy-addr'
 import type { ExportFull, ExportPageModel } from '@companion-app/shared/Model/Export/Latest.js'
+import { WEBUI_BUILD_DEV, WEBUI_BUILD_PARAM, WEBUI_OUTDATED_MESSAGE } from '@companion-app/shared/WebuiBuildCheck.js'
 import LogController from '../Log/Controller.js'
 import type { Registry } from '../Registry.js'
 import { isPackaged } from '../Resources/Util.js'
@@ -22,6 +22,9 @@ export interface TrpcContext {
 	 * Note: This is not guaranteed to be 100% accurate at all times.
 	 */
 	isLocalClient: () => boolean
+
+	/** Whether the client is a webui built for a different version of Companion, whose calls are rejected */
+	webuiOutdated: boolean
 
 	pendingImport?: {
 		object: ExportFull | ExportPageModel
@@ -61,14 +64,6 @@ export function makeIsTrustedProxyAddress(
 	}
 }
 
-// created for each request
-// The express side already resolves req.ip via express's "trust proxy" setting, so we can use it directly.
-export const createTrpcExpressContext = ({ req, res: _res }: trpcExpress.CreateExpressContextOptions): TrpcContext => ({
-	clientId: nanoid(),
-	clientIp: req.ip,
-	isLocalClient: makeIsLocalClient(req.ip),
-}) // no context
-
 /**
  * Build the websocket context creator.
  *
@@ -78,18 +73,40 @@ export const createTrpcExpressContext = ({ req, res: _res }: trpcExpress.CreateE
  * uses. When no trusted proxies are configured, X-Forwarded-For is ignored and the socket address is
  * used (so it can't be spoofed by untrusted clients).
  */
-export function createTrpcWsContextFactory(trustedProxies: string | undefined) {
+export function createTrpcWsContextFactory(trustedProxies: string | undefined, expectedWebuiBuild: string | null) {
 	const trustedParts = parseTrustedProxies(trustedProxies)
 	const trust = trustedParts.length > 0 ? proxyaddr.compile(trustedParts) : undefined
+	const logger = LogController.createLogger('UI/TRPC')
 
-	return ({ req, res: _res }: trpcWs.CreateWSSContextFnOptions): TrpcContext => {
+	return ({ req, res: _res, info }: trpcWs.CreateWSSContextFnOptions): TrpcContext => {
+		const clientId = nanoid()
 		const clientIp = trust ? proxyaddr(req, trust) : req.socket.remoteAddress
+
+		const webuiBuild = info.connectionParams?.[WEBUI_BUILD_PARAM] ?? null
+		const webuiOutdated = isWebuiOutdated(expectedWebuiBuild, webuiBuild)
+		if (webuiOutdated) {
+			logger.warn(
+				`Rejecting calls from ${clientIp ?? ''} - ${clientId}, its webui build ${webuiBuild ?? '(unknown)'} does not match`
+			)
+		}
+
 		return {
-			clientId: nanoid(),
+			clientId,
 			clientIp,
 			isLocalClient: makeIsLocalClient(clientIp),
+			webuiOutdated,
 		}
-	} // no context
+	}
+}
+
+/**
+ * Whether a client's webui build is for a different version of Companion.
+ * @param expectedWebuiBuild The build to accept, or null to accept any (when running from source)
+ * @param webuiBuild The build the client sent, or null if it sent none (a webui from before the check)
+ */
+export function isWebuiOutdated(expectedWebuiBuild: string | null, webuiBuild: string | null): boolean {
+	if (expectedWebuiBuild === null || webuiBuild === WEBUI_BUILD_DEV) return false
+	return webuiBuild !== expectedWebuiBuild
 }
 
 /**
@@ -131,6 +148,12 @@ export function computeIsLocalClient(clientIp: string | undefined): boolean {
  * Should be done only once per backend!
  */
 const t = initTRPC.context<TrpcContext>().create()
+
+// Ahead of the others, so the rejected calls of an outdated webui don't reach sentry
+const webuiOutdatedMiddleware = t.middleware(async ({ ctx, next }) => {
+	if (ctx.webuiOutdated) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: WEBUI_OUTDATED_MESSAGE })
+	return next()
+})
 
 const loggerMiddleware = t.middleware(async ({ ctx, next, path, type }) => {
 	const start = Date.now()
@@ -177,7 +200,11 @@ const sentryMiddleware = t.middleware(
  */
 export const router = t.router
 
-export const publicProcedure = t.procedure.use(sentryMiddleware).use(loggerMiddleware).use(tidyZodMiddleware)
+export const publicProcedure = t.procedure
+	.use(webuiOutdatedMiddleware)
+	.use(sentryMiddleware)
+	.use(loggerMiddleware)
+	.use(tidyZodMiddleware)
 // export const protectedProcedure = t.procedure
 
 /**

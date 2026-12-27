@@ -47,6 +47,10 @@ export default defineConfig(({ mode }) => {
 		env.UPSTREAM_URL ?? (env.COMPANION_APP_PORT ? `127.0.0.1:${env.COMPANION_APP_PORT}` : '127.0.0.1:8000')
 
 	return {
+		define: {
+			// Matches the backend's appBuild, for the webui build check (see shared-lib WebuiBuildCheck.ts)
+			__COMPANION_BUILD__: JSON.stringify(buildFile.replace(/^-/, '')),
+		},
 		publicDir: 'public',
 		// This changes the out put dir from dist to build
 		// comment this out if that isn't relevant for your project
