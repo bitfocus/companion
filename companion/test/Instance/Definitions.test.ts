@@ -1,4 +1,3 @@
-import { initTRPC } from '@trpc/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
 import { diffObject } from '@companion-app/shared/Diff.js'
@@ -27,7 +26,7 @@ import { ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleMod
 import type { InstanceConfigStore } from '../../lib/Instance/ConfigStore.js'
 import { InstanceDefinitions, type ActionDefinition, type FeedbackDefinition } from '../../lib/Instance/Definitions.js'
 import { EventDefinitions } from '../../lib/Resources/EventDefinitions.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
@@ -1440,12 +1439,11 @@ describe('InstanceDefinitions', () => {
 	// ── TRPC router ──────────────────────────────────────────────────────
 
 	describe('createTrpcRouter', () => {
-		const t = initTRPC.context<TrpcContext>().create()
 		const testCtx: TrpcContext = createMockTrpcContext()
 
 		function createCaller(defs: InstanceDefinitions) {
 			const trpcRouter = defs.createTrpcRouter()
-			return t.createCallerFactory(trpcRouter)(testCtx)
+			return createCallerFactory(trpcRouter)(testCtx)
 		}
 
 		it('events query returns EventDefinitions', async () => {
@@ -1790,7 +1788,6 @@ describe('InstanceDefinitions', () => {
 	// ── no-op and diff event emission ────────────────────────────────────
 
 	describe('no-op and diff event emission', () => {
-		const t = initTRPC.context<TrpcContext>().create()
 		const testCtx: TrpcContext = createMockTrpcContext()
 
 		it('setActionDefinitions with identical data does not emit an update', async () => {
@@ -1799,7 +1796,7 @@ describe('InstanceDefinitions', () => {
 			defs.setActionDefinitions('conn1', { act1: actDef })
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.actions()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1825,7 +1822,7 @@ describe('InstanceDefinitions', () => {
 			defs.setFeedbackDefinitions('conn1', { fb1: fbDef })
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.feedbacks()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1875,7 +1872,7 @@ describe('InstanceDefinitions', () => {
 			defs.setPresetDefinitions('conn1', presetsToMap(initialPresets), generateUIDefinitions(initialPresets), false)
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.presets()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1898,7 +1895,6 @@ describe('InstanceDefinitions', () => {
 	// ── simplifyPresetsForUi ordering ────────────────────────────────────
 
 	describe('simplifyPresetsForUi (via TRPC)', () => {
-		const t = initTRPC.context<TrpcContext>().create()
 		const testCtx: TrpcContext = createMockTrpcContext()
 
 		it('assigns sequential order values to presets', async () => {
@@ -1907,7 +1903,7 @@ describe('InstanceDefinitions', () => {
 			defs.setPresetDefinitions('conn1', presetsToMap(presets), generateUIDefinitions(presets), false)
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.presets()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1930,7 +1926,6 @@ describe('InstanceDefinitions', () => {
 	// ── forgetConnection event emission via TRPC ─────────────────────────
 
 	describe('forgetConnection events via TRPC', () => {
-		const t = initTRPC.context<TrpcContext>().create()
 		const testCtx: TrpcContext = createMockTrpcContext()
 
 		it('emits forget-connection on feedbacks subscription', async () => {
@@ -1938,7 +1933,7 @@ describe('InstanceDefinitions', () => {
 			defs.setFeedbackDefinitions('conn1', { fb1: makeFeedbackDefinition() })
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.feedbacks()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1962,7 +1957,7 @@ describe('InstanceDefinitions', () => {
 			defs.setPresetDefinitions('conn1', presetsToMap(presets), generateUIDefinitions(presets), false)
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.presets()
 			const iter = iterable[Symbol.asyncIterator]()
 

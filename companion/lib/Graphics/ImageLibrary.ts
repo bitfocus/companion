@@ -16,6 +16,7 @@ import type { DataDatabase } from '../Data/Database.js'
 import type { DataStoreSchemaTableView } from '../Data/Tables/SchemaTableView.js'
 import LogController, { type Logger } from '../Log/Controller.js'
 import { MultipartUploader } from '../Resources/MultipartUploader.js'
+import { UserError } from '../Resources/UserError.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import type { VariablesController } from '../Variables/Controller.js'
 import type { VariableValueEntry } from '../Variables/Values.js'
@@ -280,12 +281,12 @@ export class ImageLibrary {
 		// Validate and sanitize the name
 		const safeName = makeLabelSafe(name)
 		if (!safeName) {
-			throw new Error('Invalid image name')
+			throw new UserError('bad_request', 'Invalid image name')
 		}
 
 		// Check if name already exists
 		if (this.#dbTable.get(safeName)) {
-			throw new Error(`Image with name "${safeName}" already exists`)
+			throw new UserError('conflict', `Image with name "${safeName}" already exists`)
 		}
 
 		const now = Date.now()
@@ -331,7 +332,7 @@ export class ImageLibrary {
 	makeImageNameUnique(baseName: string): string {
 		const safeBaseName = makeLabelSafe(baseName)
 		if (!safeBaseName) {
-			throw new Error('Invalid base image name')
+			throw new UserError('bad_request', 'Invalid base image name')
 		}
 
 		if (!this.#dbTable.get(safeBaseName)) {
@@ -393,18 +394,18 @@ export class ImageLibrary {
 	setImageName(currentName: string, newName: string): string {
 		const data = this.#dbTable.get(currentName)
 		if (!data) {
-			throw new Error(`Image with name "${currentName}" not found`)
+			throw new UserError('not_found', `Image with name "${currentName}" not found`)
 		}
 
 		// Validate and sanitize the new name
 		const safeNewName = makeLabelSafe(newName)
 		if (!safeNewName) {
-			throw new Error('Invalid image name')
+			throw new UserError('bad_request', 'Invalid image name')
 		}
 
 		// Check if new ID already exists and is different from current
 		if (safeNewName !== currentName && this.#dbTable.get(safeNewName)) {
-			throw new Error(`Image with name "${safeNewName}" already exists`)
+			throw new UserError('conflict', `Image with name "${safeNewName}" already exists`)
 		}
 
 		// If the name is the same, no change needed
@@ -503,12 +504,12 @@ export class ImageLibrary {
 	async #updateImageWithData(imageName: string, dataUrlString: string): Promise<ImageLibraryData> {
 		const existingData = this.#dbTable.get(imageName)
 		if (!existingData) {
-			throw new Error('Image not found')
+			throw new UserError('not_found', 'Image not found')
 		}
 
 		const dataUrlMatch = dataUrlString.match(/^data:(image\/[\w+]+);base64,(.+)$/)
 		if (!dataUrlMatch) {
-			throw new Error('Invalid data URL format or unsupported image format')
+			throw new UserError('bad_request', 'Invalid data URL format or unsupported image format')
 		}
 
 		// Get image dimensions and create preview

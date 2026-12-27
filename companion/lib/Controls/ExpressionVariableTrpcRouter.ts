@@ -11,6 +11,7 @@ import {
 	type ExpressionVariableUpdateInitOp,
 } from '@companion-app/shared/Model/ExpressionVariableModel.js'
 import type { InstanceDefinitions } from '../Instance/Definitions.js'
+import { UserError } from '../Resources/UserError.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import type { ControlChangeEvents } from './ControlDependencies.js'
 import { moveControlInCollection } from './ControlOrder.js'
@@ -51,7 +52,8 @@ export function createExpressionVariableTrpcRouter(
 		}),
 
 		create: publicProcedure.input(z.object({ variableName: z.string() })).mutation(({ input }) => {
-			if (!isLabelValid(input.variableName)) throw new Error(`Invalid variable name "${input.variableName}"`)
+			if (!isLabelValid(input.variableName))
+				throw new UserError('bad_request', `Invalid variable name "${input.variableName}"`)
 
 			// Create the initial entity for the expression variable
 			const rootEntity = instanceDefinitions.createEntityItem(

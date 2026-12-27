@@ -24,6 +24,7 @@ import type { DataStoreSchemaTableView } from '../Data/Tables/SchemaTableView.js
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import LogController, { type Logger } from '../Log/Controller.js'
 import type { IPageStore } from '../Page/Store.js'
+import { UserError } from '../Resources/UserError.js'
 import type { SurfaceController } from './Controller.js'
 import type { SurfaceHandler } from './Handler.js'
 import type { UpdateEvents } from './Types.js'
@@ -507,14 +508,17 @@ export function validateGroupConfigChange(pageStore: IPageStore, change: Surface
 		case 'restrict_pages':
 			return
 		case 'startup_page_id':
-			if (!pageStore.isPageIdValid(change.value)) throw new Error(`Invalid startup_page "${change.value}"`)
+			if (!pageStore.isPageIdValid(change.value))
+				throw new UserError('bad_request', `Invalid startup_page "${change.value}"`)
 			return
 		case 'last_page_id':
-			if (!pageStore.isPageIdValid(change.value)) throw new Error(`Invalid current_page "${change.value}"`)
+			if (!pageStore.isPageIdValid(change.value))
+				throw new UserError('bad_request', `Invalid current_page "${change.value}"`)
 			return
 		case 'allowed_page_ids': {
 			const errors = change.value.filter((page) => !pageStore.isPageIdValid(page))
-			if (errors.length > 0) throw new Error(`Invalid allowed_page_ids values: [${errors.join(',')}]`)
+			if (errors.length > 0)
+				throw new UserError('bad_request', `Invalid allowed_page_ids values: [${errors.join(',')}]`)
 			return
 		}
 		default:

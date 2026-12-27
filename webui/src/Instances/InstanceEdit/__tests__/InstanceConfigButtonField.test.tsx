@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { TRPCClientError } from '@trpc/client'
 import { describe, expect, it, vi } from 'vitest'
 import type { CompanionInputFieldButtonExtended } from '@companion-app/shared/Model/Options.js'
 import { InstanceConfigButtonField } from '../InstanceConfigButtonField.js'
@@ -6,7 +7,7 @@ import { InstanceConfigButtonField } from '../InstanceConfigButtonField.js'
 function renderButton(
 	field: Partial<CompanionInputFieldButtonExtended>,
 	isDirty: boolean,
-	press: (fieldId: string) => Promise<string | null> = async () => null
+	press: (fieldId: string) => Promise<void> = async () => {}
 ) {
 	const definition: CompanionInputFieldButtonExtended = {
 		id: 'rescan',
@@ -22,7 +23,7 @@ function renderButton(
 
 describe('InstanceConfigButtonField', () => {
 	it('presses the field when ready', () => {
-		const press = vi.fn(async () => null)
+		const press = vi.fn(async () => {})
 		fireEvent.click(renderButton({}, false, press))
 
 		expect(press).toHaveBeenCalledWith('rescan')
@@ -47,7 +48,14 @@ describe('InstanceConfigButtonField', () => {
 	})
 
 	it('shows the error of a failed press', async () => {
-		fireEvent.click(renderButton({}, false, async () => 'Device offline'))
+		const error = TRPCClientError.from({
+			error: { message: 'Device offline', code: -32603, data: { code: 'SERVICE_UNAVAILABLE', userError: true } },
+		})
+		fireEvent.click(
+			renderButton({}, false, async () => {
+				throw error
+			})
+		)
 
 		expect(await screen.findByText('Device offline')).toBeInTheDocument()
 	})

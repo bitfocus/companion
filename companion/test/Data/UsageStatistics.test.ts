@@ -1,16 +1,13 @@
 import os from 'node:os'
 import * as Sentry from '@sentry/node'
-import { initTRPC } from '@trpc/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import type { UserConfigModel } from '@companion-app/shared/Model/UserConfigModel.js'
 import { DataUsageStatistics } from '../../lib/Data/UsageStatistics.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 
 vi.mock(import('@sentry/node'), async (importOriginal) => ({ ...(await importOriginal()), captureException: vi.fn() }))
-
-const t = initTRPC.context<TrpcContext>().create()
 
 const GRID_SIZE = { minColumn: -1, maxColumn: 7, minRow: 0, maxRow: 3 }
 
@@ -59,7 +56,7 @@ function setup() {
 		userConfig as any
 	)
 
-	const caller = t.createCallerFactory(stats.createTrpcRouter())(createMockTrpcContext())
+	const caller = createCallerFactory(stats.createTrpcRouter())(createMockTrpcContext())
 
 	return {
 		stats,

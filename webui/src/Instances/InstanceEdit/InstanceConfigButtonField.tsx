@@ -2,8 +2,8 @@ import { faSync } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { useCallback, useState } from 'react'
 import type { CompanionInputFieldButtonExtended } from '@companion-app/shared/Model/Options.js'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { Button } from '~/Components/Button.js'
+import { getErrorMessage, logUnexpectedError } from '~/Resources/TRPCErrors.js'
 
 interface InstanceConfigButtonFieldProps {
 	inputId: string
@@ -11,7 +11,7 @@ interface InstanceConfigButtonFieldProps {
 	/** Whether the config panel has unsaved changes */
 	isDirty: boolean
 	/** Press the button, resolving to an error to show, or null on success */
-	press: (fieldId: string) => Promise<string | null>
+	press: (fieldId: string) => Promise<void>
 }
 
 /** A button of a connection's config, which the module handles while the config panel is open */
@@ -26,7 +26,10 @@ export function InstanceConfigButtonField({
 	const fieldId = definition.id
 	const doPress = useCallback(() => {
 		setError(null)
-		press(fieldId).then(setError, (e) => setError(stringifyError(e)))
+		press(fieldId).catch((e) => {
+			logUnexpectedError('Config button failed:', e)
+			setError(getErrorMessage(e))
+		})
 	}, [press, fieldId])
 
 	const blockedByChanges = definition.disabledWhileDirty && isDirty

@@ -113,10 +113,8 @@ export const CustomVariablesListPage = observer(function CustomVariablesList() {
 	)
 	const createVariable = useCallback(
 		async (name: string) => {
-			const res = await createMutation.mutateAsync({ name, defaultVal: '' })
-			if (res) return res
+			await createMutation.mutateAsync({ name, defaultVal: '' })
 			selectCustomVariable(name)
-			return null
 		},
 		[createMutation, selectCustomVariable]
 	)

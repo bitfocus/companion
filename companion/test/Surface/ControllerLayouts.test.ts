@@ -1,4 +1,3 @@
-import { initTRPC } from '@trpc/server'
 import type { IpcWrapper } from 'thread-tools'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { mockDeep } from 'vitest-mock-extended'
@@ -19,12 +18,11 @@ import { SurfaceController } from '../../lib/Surface/Controller.js'
 import type { SatelliteDeviceInfo } from '../../lib/Surface/IP/Satellite.js'
 import { SurfacePluginPanel } from '../../lib/Surface/PluginPanel.js'
 import type { SurfaceHandlerDependencies } from '../../lib/Surface/Types.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { mockGetKey } from '../utils/MockUserConfig.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 class TestDatabase extends DataStoreBase<any> {
@@ -329,7 +327,7 @@ describe('SurfaceController layout subscriptions', () => {
 	})
 
 	async function watchButtonSizes() {
-		const caller = t.createCallerFactory(controller.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
 		return caller.watchSurfaceButtonSizes() as Promise<AsyncIterable<Record<string, ClientSurfaceButtonSizesItem>>>
 	}
 
@@ -381,7 +379,7 @@ describe('SurfaceController layout subscriptions', () => {
 	test('the layouts subscription carries the full manifest, the button sizes one does not', async () => {
 		db.getTableView('surfaces').set('offline1', makeStoredConfig({ layout: neoLayout }))
 
-		const caller = t.createCallerFactory(controller.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
 		const layoutSub = new SubscriptionTester(
 			(await caller.watchSurfaceLayouts()) as AsyncIterable<Record<string, ClientSurfaceLayoutItem>>,
 			{ timeoutMs: 2000 }

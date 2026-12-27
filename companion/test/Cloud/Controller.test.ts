@@ -1,14 +1,11 @@
-import { initTRPC } from '@trpc/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { z } from 'zod'
 import { CloudController } from '../../lib/Cloud/Controller.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 
 vi.mock('node-machine-id', () => ({ default: { machineIdSync: () => 'machine-id' } }))
 vi.mock('socketcluster-client', () => ({ default: { create: vi.fn() } }))
-
-const t = initTRPC.context<TrpcContext>().create()
 
 const REGIONS_URL = '/infrastructure/cloud/regions'
 const LOGIN_URL = '/auth/login'
@@ -96,7 +93,7 @@ describe('CloudController', () => {
 		const appInfo: any = { machineId: 'companion-id', appBuild: '5.1.0+test' }
 
 		controller = new CloudController(appInfo, db, cache, controls, graphics, pageStore)
-		const caller = t.createCallerFactory(controller.createTrpcRouter())(createMockTrpcContext())
+		const caller = createCallerFactory(controller.createTrpcRouter())(createMockTrpcContext())
 
 		return { controller, caller, fetchMock, cacheTable, dbTable }
 	}

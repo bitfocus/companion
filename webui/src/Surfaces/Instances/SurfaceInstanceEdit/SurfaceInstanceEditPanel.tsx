@@ -76,12 +76,9 @@ function useInstanceEditPanelService(
 	const deleteMutation = useMutationExt(trpc.instances.surfaces.delete.mutationOptions())
 
 	const setModuleAndVersion = useCallback(
-		async (
-			moduleId: string,
-			versionId: string | null,
-			updatePolicy: InstanceVersionUpdatePolicy
-		): Promise<string | null> =>
-			setModuleAndVersionMutation.mutateAsync({ instanceId, moduleId, versionId, updatePolicy }),
+		async (moduleId: string, versionId: string | null, updatePolicy: InstanceVersionUpdatePolicy): Promise<void> => {
+			await setModuleAndVersionMutation.mutateAsync({ instanceId, moduleId, versionId, updatePolicy })
+		},
 		[setModuleAndVersionMutation, instanceId]
 	)
 
@@ -106,7 +103,7 @@ function useInstanceEditPanelService(
 	)
 
 	const saveConfig = useCallback(
-		async (panelStore: InstanceEditPanelStore<ClientSurfaceInstanceConfig>): Promise<string | null> => {
+		async (panelStore: InstanceEditPanelStore<ClientSurfaceInstanceConfig>): Promise<void> => {
 			const saveLabel = panelStore.labelValue
 
 			const saveConfigProps: RouterInput['instances']['surfaces']['setConfig'] = {
@@ -116,8 +113,6 @@ function useInstanceEditPanelService(
 				updatePolicy: panelStore.updatePolicy,
 			}
 
-			if (panelStore.isLoading) throw new Error('Surface integration is still loading, cannot save changes')
-
 			// Only present when a running child reported its config fields
 			const configAndSecrets = panelStore.configAndSecrets
 			if (configAndSecrets) {
@@ -125,20 +120,10 @@ function useInstanceEditPanelService(
 				// saveConfigProps.secrets = configAndSecrets.secrets
 			}
 
-			const err: string | null = await setConfigMutation.mutateAsync(saveConfigProps)
+			await setConfigMutation.mutateAsync(saveConfigProps)
 
-			if (err === 'invalid label') {
-				return `The label "${saveLabel}" is not valid`
-			} else if (err === 'duplicate label') {
-				return `The label "${saveLabel}" is already in use. Please use a unique label for this surface integration`
-			} else if (err) {
-				return `Unable to save surface integration config: "${err}"`
-			} else {
-				// The subscription will deliver the freshly saved config, but edits are compared with it from now
-				panelStore.markSaved(configAndSecrets ? { config: configAndSecrets.config, secrets: null } : null)
-
-				return null
-			}
+			// The subscription will deliver the freshly saved config, but edits are compared with it from now
+			panelStore.markSaved(configAndSecrets ? { config: configAndSecrets.config, secrets: null } : null)
 		},
 		[setConfigMutation, instanceId]
 	)

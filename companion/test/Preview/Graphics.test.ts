@@ -1,5 +1,4 @@
 import EventEmitter from 'node:events'
-import { initTRPC } from '@trpc/server'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation, WrappedImage } from '@companion-app/shared/Model/Common.js'
@@ -11,11 +10,10 @@ import { DisplayedLocations } from '../../lib/Graphics/DisplayedLocations.js'
 import type { ImageResult } from '../../lib/Graphics/ImageResult.js'
 import type { IPageStore } from '../../lib/Page/Store.js'
 import { PreviewGraphics } from '../../lib/Preview/Graphics.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 const location: ControlLocation = { pageNumber: 1, row: 2, column: 3 }
@@ -53,7 +51,7 @@ describe('PreviewGraphics location subscription', () => {
 	}
 
 	async function watchLocation(size?: PreviewRenderSize) {
-		const caller = t.createCallerFactory(preview.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(preview.createTrpcRouter())(testCtx)
 		return caller.location({ location, size }) as Promise<AsyncIterable<WrappedImage>>
 	}
 
@@ -203,7 +201,7 @@ describe('PreviewGraphics controlId subscription', () => {
 			new EventEmitter<ControlCommonEvents>()
 		)
 
-		const caller = t.createCallerFactory(preview.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(preview.createTrpcRouter())(testCtx)
 		const sub = new SubscriptionTester(
 			(await caller.controlId({ controlId: CreateBankControlId('control-1') })) as AsyncIterable<string | null>
 		)
@@ -231,7 +229,7 @@ describe('PreviewGraphics reference subscription', () => {
 		} as unknown as ControlsController
 		const preview = new PreviewGraphics(graphics, pageStore, controls, new EventEmitter<ControlCommonEvents>())
 
-		const caller = t.createCallerFactory(preview.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(preview.createTrpcRouter())(testCtx)
 		const sub = new SubscriptionTester(
 			(await caller.reference({
 				controlId: CreateBankControlId('control-1'),

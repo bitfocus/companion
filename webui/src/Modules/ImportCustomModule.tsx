@@ -1,4 +1,5 @@
 import { faFileImport } from '@fortawesome/free-solid-svg-icons'
+import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler.js'
 import './modules-manage.css'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { useQuery } from '@tanstack/react-query'
@@ -52,6 +53,7 @@ export function ImportModules(): React.JSX.Element {
 	}, [notifier, importSessionId])
 
 	const [importError, setImportError] = useState<string | null>(null)
+	const handleError = useMutationErrorHandler()
 
 	const installTarMutation = useMutationExt(trpc.instances.modulesManager.installModuleTar.mutationOptions())
 	const loadModuleFile = useCallback(
@@ -65,29 +67,14 @@ export function ImportModules(): React.JSX.Element {
 						.mutateAsync({
 							tarBuffer: base64EncodeUint8Array(new Uint8Array(buffer)),
 						})
-						.then((failureReason) => {
-							if (failureReason) {
-								console.error('Failed to install module', failureReason)
-
-								notifier.show('Failed to install module', failureReason, 5000)
-							}
-
-							setImportError(null)
-							// if (err) {
-							// 	setImportError(err || 'Failed to prepare')
-							// } else {
-							// 	// const mode = config.type === 'page' ? 'import_page' : 'import_full'
-							// 	// modalRef.current.show(mode, config, initialRemap)
-							// 	// setImportInfo([config, initialRemap])
-							// }
-						})
+						.catch(handleError('Failed to install module'))
 				})
 				.catch((e) => {
 					setImportError('Failed to load module package to import')
 					console.error('Failed to load module package to import:', e)
 				})
 		},
-		[installTarMutation, notifier]
+		[installTarMutation, handleError]
 	)
 
 	const startBundleImportMutation = useMutationExt(trpc.instances.modulesManager.bundleUpload.start.mutationOptions())
@@ -164,10 +151,8 @@ export function ImportModules(): React.JSX.Element {
 						})
 				})
 				.catch((e) => {
-					console.error('failed', e)
-
 					notifier.close(NOTIFICATION_ID_IMPORT)
-					notifier.show('Importing module bundle...', 'Failed!', 5000)
+					handleError('Failed to import module bundle')(e)
 				})
 		},
 		[
@@ -176,6 +161,7 @@ export function ImportModules(): React.JSX.Element {
 			uploadBundleChunkMutation,
 			completeBundleImportMutation,
 			notifier,
+			handleError,
 		]
 	)
 

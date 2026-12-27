@@ -37,6 +37,7 @@ import type { DataDatabase } from '../Data/Database.js'
 import type { LabeledValue, MetricsRegistry } from '../Data/Metrics.js'
 import LogController, { type Logger } from '../Log/Controller.js'
 import type { AppInfo } from '../Registry.js'
+import { UserError } from '../Resources/UserError.js'
 import type { ServiceOscSender } from '../Service/OscSender.js'
 import type { SurfaceController } from '../Surface/Controller.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
@@ -730,11 +731,14 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		if (values.label !== null) {
 			const idUsingLabel = this.getIdForLabel(ModuleInstanceType.Connection, values.label)
 			if (idUsingLabel && idUsingLabel !== id) {
-				return { ok: false, message: 'duplicate label' }
+				return {
+					ok: false,
+					message: `The label "${values.label}" is already in use. Please use a unique label for this connection`,
+				}
 			}
 
 			if (!isLabelValid(values.label)) {
-				return { ok: false, message: 'invalid label' }
+				return { ok: false, message: `The label "${values.label}" is not valid` }
 			}
 		}
 
@@ -839,7 +843,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 
 		const label = this.#configStore.makeLabelUnique(ModuleInstanceType.Connection, labelBase)
 
-		if (this.getIdForLabel(ModuleInstanceType.Connection, label)) throw new Error(`Label "${label}" already in use`)
+		if (this.getIdForLabel(ModuleInstanceType.Connection, label))
+			throw new UserError('conflict', `Label "${label}" already in use`)
 
 		this.#logger.info('Adding connection ' + moduleId + ' ' + product)
 
@@ -1045,7 +1050,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 
 		const label = this.#configStore.makeLabelUnique(ModuleInstanceType.Surface, labelBase)
 
-		if (this.getIdForLabel(ModuleInstanceType.Surface, label)) throw new Error(`Label "${label}" already in use`)
+		if (this.getIdForLabel(ModuleInstanceType.Surface, label))
+			throw new UserError('conflict', `Label "${label}" already in use`)
 
 		this.#logger.info('Adding surface module ' + moduleId)
 
@@ -1144,11 +1150,14 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		if (data.label !== null) {
 			const idUsingLabel = this.getIdForLabel(ModuleInstanceType.Surface, data.label)
 			if (idUsingLabel && idUsingLabel !== instanceId) {
-				return { ok: false, message: 'duplicate label' }
+				return {
+					ok: false,
+					message: `The label "${data.label}" is already in use. Please use a unique label for this surface integration`,
+				}
 			}
 
 			if (!isLabelValid(data.label)) {
-				return { ok: false, message: 'invalid label' }
+				return { ok: false, message: `The label "${data.label}" is not valid` }
 			}
 		}
 

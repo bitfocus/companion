@@ -14,6 +14,7 @@ import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataDatabase } from '../Data/Database.js'
 import type { DataStoreSchemaTableView } from '../Data/Tables/SchemaTableView.js'
 import LogController from '../Log/Controller.js'
+import { UserError } from '../Resources/UserError.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import { ServiceSurfaceDiscovery } from './Discovery.js'
 import { OutboundSurfaceCollections } from './OutboundCollections.js'
@@ -200,7 +201,7 @@ export class SurfaceOutboundController {
 
 					const instanceInfo = this.#surfaceInstancesInfo.get(input.instanceId)
 					if (!instanceInfo)
-						return { ok: false, error: 'Surface integration does not support remote connections' } as const
+						throw new UserError('bad_request', 'Surface integration does not support remote connections')
 
 					let displayName = 'New Remote Surface'
 					let config = instanceInfo.defaultConfig
@@ -208,7 +209,7 @@ export class SurfaceOutboundController {
 						const connectionInfo = this.discovery.getInfoForConnectionId(input.instanceId, input.connectionId)
 						if (!connectionInfo) {
 							this.#logger.warn(`Unknown connection ID ${input.connectionId} for instance ${input.instanceId}`)
-							return { ok: false, error: 'Unknown connection' } as const
+							throw new UserError('not_found', 'Unknown connection')
 						}
 
 						displayName = connectionInfo.displayName
@@ -216,7 +217,7 @@ export class SurfaceOutboundController {
 
 						// Check if an existing surface matches this config
 						if (this.#doesExistingSurfaceMatchNewConfig(input.instanceId, config)) {
-							return { ok: false, error: 'A connection with matching configuration already exists' } as const
+							throw new UserError('conflict', 'A connection with matching configuration already exists')
 						}
 					}
 
@@ -245,7 +246,7 @@ export class SurfaceOutboundController {
 
 					this.addOutboundConnection(newInfo)
 
-					return { ok: true, id } as const
+					return id
 				}),
 
 			remove: publicProcedure

@@ -1,3 +1,6 @@
+import { assertNever } from '@companion-app/shared/Util.js'
+import type { UserError } from '../../Resources/UserError.js'
+
 /**
  * Custom error class for REST API errors with HTTP status codes and error codes.
  */
@@ -44,5 +47,26 @@ export class RestApiError extends Error {
 
 	static unprocessable(message: string, details?: unknown): RestApiError {
 		return new RestApiError(422, 'UNPROCESSABLE_ENTITY', message, details)
+	}
+
+	/** The response for an expected failure thrown from below the REST layer */
+	static fromUserError(e: UserError): RestApiError {
+		switch (e.kind) {
+			case 'bad_request':
+				return RestApiError.badRequest(e.message)
+			case 'forbidden':
+				return RestApiError.forbidden(e.message)
+			case 'not_found':
+				return RestApiError.notFound(e.message)
+			case 'conflict':
+				return RestApiError.conflict(e.message)
+			case 'precondition_failed':
+				return new RestApiError(412, 'PRECONDITION_FAILED', e.message)
+			case 'unavailable':
+				return new RestApiError(503, 'SERVICE_UNAVAILABLE', e.message)
+			default:
+				assertNever(e.kind)
+				return new RestApiError(500, 'INTERNAL_ERROR', e.message)
+		}
 	}
 }

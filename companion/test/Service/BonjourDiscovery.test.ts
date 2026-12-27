@@ -1,4 +1,3 @@
-import { initTRPC } from '@trpc/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockDeep } from 'vitest-mock-extended'
 import type { BonjourQuery, BonjourQuerySource, ClientBonjourEvent } from '@companion-app/shared/Model/Common.js'
@@ -6,7 +5,7 @@ import type { DataUserConfig } from '../../lib/Data/UserConfig.js'
 import type { InstanceController } from '../../lib/Instance/Controller.js'
 import type { LinkController } from '../../lib/Link/Controller.js'
 import { ServiceBonjourDiscovery } from '../../lib/Service/BonjourDiscovery.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { mockGetKey } from '../utils/MockUserConfig.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
@@ -58,7 +57,6 @@ vi.mock('@julusian/bonjour-service', async () => {
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 const mockOptions = {
@@ -115,7 +113,7 @@ async function subscribe(
 	service: ServiceBonjourDiscovery,
 	input: BonjourQuerySource
 ): Promise<SubscriptionTester<ClientBonjourEvent>> {
-	const caller = t.createCallerFactory(service.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(service.createTrpcRouter())(testCtx)
 	const iterable = (await caller.watchQuery(input)) as AsyncIterable<ClientBonjourEvent>
 	return new SubscriptionTester(iterable, { timeoutMs: 1000 })
 }
@@ -355,7 +353,7 @@ describe('ServiceBonjourDiscovery', () => {
 
 		it('throws when a Link transport field has no query', async () => {
 			const { service } = createService()
-			const caller = t.createCallerFactory(service.createTrpcRouter())(testCtx)
+			const caller = createCallerFactory(service.createTrpcRouter())(testCtx)
 			const iterable = (await caller.watchQuery({
 				type: 'link-transport',
 				transportType: 'direct-client',
@@ -366,7 +364,7 @@ describe('ServiceBonjourDiscovery', () => {
 
 		it('throws when the manifest has no such query', async () => {
 			const { service } = createService({})
-			const caller = t.createCallerFactory(service.createTrpcRouter())(testCtx)
+			const caller = createCallerFactory(service.createTrpcRouter())(testCtx)
 			const iterable = (await caller.watchQuery(INPUT)) as AsyncIterable<ClientBonjourEvent>
 			await expect(iterable[Symbol.asyncIterator]().next()).rejects.toThrow('Missing bonjour query')
 		})
@@ -374,21 +372,21 @@ describe('ServiceBonjourDiscovery', () => {
 		it('throws when the connection manifest is missing', async () => {
 			const { service, instanceController } = createService()
 			;(instanceController.getManifestForConnection as any).mockReturnValue(undefined)
-			const caller = t.createCallerFactory(service.createTrpcRouter())(testCtx)
+			const caller = createCallerFactory(service.createTrpcRouter())(testCtx)
 			const iterable = (await caller.watchQuery(INPUT)) as AsyncIterable<ClientBonjourEvent>
 			await expect(iterable[Symbol.asyncIterator]().next()).rejects.toThrow('Missing bonjour query')
 		})
 
 		it('rejects a query with an empty type', async () => {
 			const { service } = createService({ q1: { type: '', protocol: 'tcp' } })
-			const caller = t.createCallerFactory(service.createTrpcRouter())(testCtx)
+			const caller = createCallerFactory(service.createTrpcRouter())(testCtx)
 			const iterable = (await caller.watchQuery(INPUT)) as AsyncIterable<ClientBonjourEvent>
 			await expect(iterable[Symbol.asyncIterator]().next()).rejects.toThrow('Invalid type for bonjour query')
 		})
 
 		it('rejects a query with an empty protocol', async () => {
 			const { service } = createService({ q1: { type: 'http', protocol: '' } })
-			const caller = t.createCallerFactory(service.createTrpcRouter())(testCtx)
+			const caller = createCallerFactory(service.createTrpcRouter())(testCtx)
 			const iterable = (await caller.watchQuery(INPUT)) as AsyncIterable<ClientBonjourEvent>
 			await expect(iterable[Symbol.asyncIterator]().next()).rejects.toThrow('Invalid protocol for bonjour query')
 		})
@@ -396,7 +394,7 @@ describe('ServiceBonjourDiscovery', () => {
 		it('throws when the bonjour server is not running', async () => {
 			const { service } = createService()
 			;(service as any).close()
-			const caller = t.createCallerFactory(service.createTrpcRouter())(testCtx)
+			const caller = createCallerFactory(service.createTrpcRouter())(testCtx)
 			const iterable = (await caller.watchQuery(INPUT)) as AsyncIterable<ClientBonjourEvent>
 			await expect(iterable[Symbol.asyncIterator]().next()).rejects.toThrow('Bonjour not running')
 		})

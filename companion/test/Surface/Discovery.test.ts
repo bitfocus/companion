@@ -1,8 +1,7 @@
-import { initTRPC } from '@trpc/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SurfacesDiscoveryUpdate } from '@companion-app/shared/Model/Surfaces.js'
 import { getSatelliteServices, ServiceSurfaceDiscovery } from '../../lib/Surface/Discovery.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 
 // The real Bonjour opens mdns sockets, so its browsers are plain EventEmitters, driven by the tests
@@ -35,8 +34,6 @@ vi.mock('@julusian/bonjour-service', async () => {
 
 	return { Bonjour }
 })
-
-const t = initTRPC.context<TrpcContext>().create()
 
 function satellite(name: string, type: string, txt: Record<string, string> = {}) {
 	return { name, fqdn: `${name}._${type}._tcp.local`, addresses: ['10.0.0.1'], port: 9999, txt }
@@ -77,7 +74,7 @@ describe('ServiceSurfaceDiscovery', () => {
 
 	/** Subscribe, returning the init value */
 	async function subscribe(): Promise<SurfacesDiscoveryUpdate> {
-		const caller = t.createCallerFactory(discovery.createTrpcRouter())(createMockTrpcContext())
+		const caller = createCallerFactory(discovery.createTrpcRouter())(createMockTrpcContext())
 		const iterable = (await caller.watchForSurfaces()) as AsyncIterable<SurfacesDiscoveryUpdate>
 		const it = iterable[Symbol.asyncIterator]()
 		iterator = it

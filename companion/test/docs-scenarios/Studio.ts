@@ -453,12 +453,14 @@ async function createSurfaces(app: TestApp): Promise<void> {
 		versionId: module.versions[0].version,
 	})
 	// Connect to the presenter's panel, once it has been installed and started, and has found the panels
-	await waitFor(async () => {
-		const result = await app
-			.trpc()
-			.surfaces.outbound.add({ instanceId, connectionId: `${instanceId}:demo-panel-presenter` })
-		return result.ok
-	}, 60_000)
+	await waitFor(
+		async () =>
+			app
+				.trpc()
+				.surfaces.outbound.add({ instanceId, connectionId: `${instanceId}:demo-panel-presenter` })
+				.catch(() => null),
+		60_000
+	)
 }
 
 /** Change the config of a connection */
@@ -468,6 +470,5 @@ async function setConnectionConfig(
 	label: string,
 	config: Record<string, string | number>
 ): Promise<void> {
-	const error = await app.trpc().instances.connections.setConfig({ connectionId, label, config })
-	if (error) throw new Error(`Failed to configure "${label}": ${error}`)
+	await app.trpc().instances.connections.setConfig({ connectionId, label, config })
 }

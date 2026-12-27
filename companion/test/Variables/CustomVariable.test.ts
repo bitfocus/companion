@@ -1,7 +1,6 @@
-import { initTRPC } from '@trpc/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { CustomVariableDefinition } from '@companion-app/shared/Model/CustomVariableModel.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { VariablesCustomVariable } from '../../lib/Variables/CustomVariable.js'
 import { VariablesValues } from '../../lib/Variables/Values.js'
 import { createMockTrpcContext } from '../Util.js'
@@ -9,7 +8,6 @@ import { FakeDataDatabase } from '../utils/FakeTableView.js'
 import { mockUserConfig } from '../utils/MockUserConfig.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 function makeDef(overrides: Partial<CustomVariableDefinition> = {}): CustomVariableDefinition {
@@ -34,7 +32,7 @@ function createCustomVariables(initial?: Record<string, CustomVariableDefinition
 	const definitionChanged = vi.fn()
 	custom.on('custom_variable_definition_changed', definitionChanged)
 
-	const caller = t.createCallerFactory(custom.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(custom.createTrpcRouter())(testCtx)
 
 	return { db, table, values, custom, definitionChanged, caller }
 }
@@ -103,11 +101,11 @@ describe('VariablesCustomVariable', () => {
 			const { custom } = createCustomVariables({ my_var: makeDef() })
 
 			expect(custom.hasCustomVariable('__proto__')).toBe(false)
-			expect(custom.setValue('__proto__', 'polluted')).toBe('Unknown name')
-			expect(custom.setVariableDescription('__proto__', 'polluted')).toBe('Unknown name')
-			expect(custom.setVariableNotes('__proto__', 'polluted')).toBe('Unknown name')
-			expect(custom.setPersistence('__proto__', true)).toBe('Unknown name')
-			expect(custom.setVariableDefaultValue('__proto__', 'polluted')).toBe('Unknown name')
+			expect(custom.setValue('__proto__', 'polluted')).toBe('Custom variable "__proto__" does not exist')
+			expect(custom.setVariableDescription('__proto__', 'polluted')).toBe('Custom variable "__proto__" does not exist')
+			expect(custom.setVariableNotes('__proto__', 'polluted')).toBe('Custom variable "__proto__" does not exist')
+			expect(custom.setPersistence('__proto__', true)).toBe('Custom variable "__proto__" does not exist')
+			expect(custom.setVariableDefaultValue('__proto__', 'polluted')).toBe('Custom variable "__proto__" does not exist')
 			expect(custom.getVariableDescription('__proto__')).toBe('Unknown name')
 			custom.setOrder(null, '__proto__', 0)
 			custom.syncValueToDefault('__proto__')
@@ -162,7 +160,7 @@ describe('VariablesCustomVariable', () => {
 		test('setValue rejects an unknown variable', () => {
 			const { custom } = createCustomVariables()
 
-			expect(custom.setValue('unknown', 'x')).toBe('Unknown name')
+			expect(custom.setValue('unknown', 'x')).toBe('Custom variable "unknown" does not exist')
 		})
 
 		test('setValue does not touch the default for non-persisted variables', () => {
@@ -237,7 +235,9 @@ describe('VariablesCustomVariable', () => {
 		test('the default of a persisted variable cannot be changed directly', () => {
 			const { custom } = createCustomVariables({ my_var: makeDef({ persistCurrentValue: true }) })
 
-			expect(custom.setVariableDefaultValue('my_var', 'nope')).toBe('Cannot change default')
+			expect(custom.setVariableDefaultValue('my_var', 'nope')).toBe(
+				`The startup value of "my_var" can't be changed while its current value is persisted`
+			)
 		})
 
 		test('setVariableDefaultValue updates a non-persisted variable', () => {
@@ -250,8 +250,8 @@ describe('VariablesCustomVariable', () => {
 		test('unknown variables are rejected', () => {
 			const { custom } = createCustomVariables()
 
-			expect(custom.setPersistence('unknown', true)).toBe('Unknown name')
-			expect(custom.setVariableDefaultValue('unknown', 'x')).toBe('Unknown name')
+			expect(custom.setPersistence('unknown', true)).toBe('Custom variable "unknown" does not exist')
+			expect(custom.setVariableDefaultValue('unknown', 'x')).toBe('Custom variable "unknown" does not exist')
 		})
 	})
 
@@ -263,7 +263,7 @@ describe('VariablesCustomVariable', () => {
 			expect(custom.getVariableDescription('my_var')).toBe('What it does')
 			expect(table.data['my_var'].description).toBe('What it does')
 
-			expect(custom.setVariableDescription('unknown', 'x')).toBe('Unknown name')
+			expect(custom.setVariableDescription('unknown', 'x')).toBe('Custom variable "unknown" does not exist')
 			expect(custom.getVariableDescription('unknown')).toBe('Unknown name')
 		})
 	})
@@ -277,7 +277,7 @@ describe('VariablesCustomVariable', () => {
 			// Notes are internal, so they don't change the variable's definition
 			expect(definitionChanged).not.toHaveBeenCalled()
 
-			expect(custom.setVariableNotes('unknown', 'x')).toBe('Unknown name')
+			expect(custom.setVariableNotes('unknown', 'x')).toBe('Custom variable "unknown" does not exist')
 		})
 	})
 
@@ -507,14 +507,38 @@ describe('VariablesCustomVariable', () => {
 		test('mutations are exposed', async () => {
 			const { custom, caller } = createCustomVariables()
 
-			await expect(caller.create({ name: 'my_var', defaultVal: 'x' })).resolves.toBe(null)
+			await expect(caller.create({ name: 'my_var', defaultVal: 'x' })).resolves.toBeUndefined()
 			expect(custom.hasCustomVariable('my_var')).toBe(true)
 
-			await expect(caller.setCurrent({ name: 'my_var', value: 'current' })).resolves.toBe(null)
+			await expect(caller.setCurrent({ name: 'my_var', value: 'current' })).resolves.toBeUndefined()
 			expect(custom.getValue('my_var')).toBe('current')
 
 			await caller.delete({ name: 'my_var' })
 			expect(custom.hasCustomVariable('my_var')).toBe(false)
+		})
+
+		test('mutations fail with a user error', async () => {
+			const { caller } = createCustomVariables({ existing: makeDef() })
+
+			await expect(caller.create({ name: 'existing', defaultVal: 'x' })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+				message: 'Variable "existing" already exists',
+			})
+			await expect(caller.create({ name: 'bad name!', defaultVal: 'x' })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+			})
+			await expect(caller.setCurrent({ name: 'missing', value: 1 })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+				message: 'Custom variable "missing" does not exist',
+			})
+			await expect(caller.setDefault({ name: 'missing', value: 1 })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+			await expect(caller.setDescription({ name: 'missing', description: 'x' })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+			})
+			await expect(caller.setNotes({ name: 'missing', notes: 'x' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+			await expect(caller.setPersistence({ name: 'missing', value: true })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+			})
 		})
 	})
 })

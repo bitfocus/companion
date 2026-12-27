@@ -5,19 +5,37 @@ import {
 	type InstanceConfig,
 } from '@companion-app/shared/Model/Instance.js'
 import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import { validateInputValue } from '@companion-app/shared/ValidateInputValue.js'
 import type { Logger } from '../../Log/Controller.js'
+import { UserError, type UserErrorKind } from '../../Resources/UserError.js'
 import type { InstanceConfigStore } from '../ConfigStore.js'
 import type { InstanceController } from '../Controller.js'
 
 export type ConnectionOperationErrorCode = 'not_found' | 'invalid_input' | 'conflict' | 'forbidden'
 
-export class ConnectionOperationError extends Error {
+function connectionOperationErrorKind(code: ConnectionOperationErrorCode): UserErrorKind {
+	switch (code) {
+		case 'not_found':
+			return 'not_found'
+		case 'invalid_input':
+			return 'bad_request'
+		case 'conflict':
+			return 'conflict'
+		case 'forbidden':
+			return 'forbidden'
+		default:
+			assertNever(code)
+			return 'bad_request'
+	}
+}
+
+export class ConnectionOperationError extends UserError {
 	readonly code: ConnectionOperationErrorCode
 	readonly details?: unknown
 
 	constructor(code: ConnectionOperationErrorCode, message: string, details?: unknown) {
-		super(message)
+		super(connectionOperationErrorKind(code), message)
 		this.name = 'ConnectionOperationError'
 		this.code = code
 		this.details = details
@@ -98,10 +116,9 @@ export class ConnectionOperations {
 			this.#logger.info(`Created connection "${input.label}" (${id})`)
 			return id
 		} catch (e) {
-			throw new ConnectionOperationError(
-				'invalid_input',
-				e instanceof Error ? e.message : 'Failed to create connection'
-			)
+			// Anything else is unexpected, so is left to be reported
+			if (!(e instanceof UserError)) throw e
+			throw new ConnectionOperationError('invalid_input', e.message)
 		}
 	}
 

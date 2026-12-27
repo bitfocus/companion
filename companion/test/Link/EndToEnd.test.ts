@@ -74,14 +74,12 @@ async function pairDirectly({ a, b }: Linked): Promise<void> {
 		return id!
 	})
 
-	expect(
-		await a.api.transportSectionAction({
-			transportId: DirectServerBuiltinTransport.id,
-			entryId,
-			actionId: 'pair',
-			input: code,
-		})
-	).toBeNull()
+	await a.api.transportSectionAction({
+		transportId: DirectServerBuiltinTransport.id,
+		entryId,
+		actionId: 'pair',
+		input: code,
+	})
 }
 
 const NETWORKS = [

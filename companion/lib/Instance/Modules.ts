@@ -25,6 +25,7 @@ import type { SomeModuleManifest } from '@companion-app/shared/Model/ModuleManif
 import { assertNever } from '@companion-app/shared/Util.js'
 import LogController from '../Log/Controller.js'
 import type { AppInfo } from '../Registry.js'
+import { UserError } from '../Resources/UserError.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import type { InstanceController } from './Controller.js'
 import { resolveHelpAssetPath } from './HelpAsset.js'
@@ -138,7 +139,8 @@ export class InstanceModules {
 		// Make sure the module is not in use
 		const { labels } = this.#instanceController.findActiveUsagesOfModule(moduleType, moduleId, versionId)
 		if (labels.length > 0)
-			throw new Error(
+			throw new UserError(
+				'conflict',
 				`Cannot uninstall ${moduleType} module ${moduleId} version ${versionId} while it is in use by: ${labels.join(', ')}`
 			)
 

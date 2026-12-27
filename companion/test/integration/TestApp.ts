@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { initTRPC, type TRPCRouterCaller } from '@trpc/server'
+import type { TRPCRouterCaller } from '@trpc/server'
 import type { BuildOptions } from 'esbuild'
 import { nanoid } from 'nanoid'
 import supertest from 'supertest'
@@ -44,13 +44,6 @@ process.env.DISABLE_MDNS = '1'
 
 // Explicit annotations - the inferred types are too large for declaration emit to serialize
 type AppRouterCallerFactory = TRPCRouterCaller<AppRouter['_def']['_config']['$types'], AppRouter['_def']['record']>
-
-// A local trpc instance is enough to build a caller for the real router - the middleware lives on
-// the procedures themselves (this mirrors how the unit tests call trpc routers)
-function createTrpcCallerFactory(trpcRouter: AppRouter): AppRouterCallerFactory {
-	const t = initTRPC.context<TrpcContext>().create()
-	return t.createCallerFactory(trpcRouter)
-}
 
 export type TestAppTrpcCaller = ReturnType<AppRouterCallerFactory>
 
@@ -365,7 +358,7 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
 	}
 
 	const { Registry } = await import('../../lib/Registry.js')
-	const { createTrpcRouter } = await import('../../lib/UI/TRPC.js')
+	const { createTrpcRouter, createCallerFactory } = await import('../../lib/UI/TRPC.js')
 
 	const registry = new Registry(
 		{
@@ -444,7 +437,7 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
 
 	// Building a second router for in-process calls is safe - ready() already bound its own copy to
 	// the websocket handler, and the router builders are side-effect free
-	const trpcCallerFactory = createTrpcCallerFactory(createTrpcRouter(registry))
+	const trpcCallerFactory: AppRouterCallerFactory = createCallerFactory(createTrpcRouter(registry))
 
 	const getEditableEntities = (controlId: SomeControlId) => {
 		const control = registry.controls.getControl(controlId)

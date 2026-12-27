@@ -1,17 +1,14 @@
-import { initTRPC } from '@trpc/server'
 import { describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
 import { createActionSetsTrpcRouter } from '../../lib/Controls/ActionSetsTrpcRouter.js'
 import type { SomeStepManager } from '../../lib/Controls/Entities/ControlActionSetAndStepsManager.js'
 import { ControlEntityListPoolButton } from '../../lib/Controls/Entities/EntityListPoolButton.js'
 import type { SomeControl } from '../../lib/Controls/IControlFragments.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { createPool, createPoolDeps } from './Entities/EntityListPoolTestHelpers.js'
 
 const CONTROL_ID = CreateBankControlId('control0')
-
-const t = initTRPC.context<TrpcContext>().create()
 
 function createCaller(actionSets: SomeStepManager) {
 	const controls = new Map<SomeControlId, SomeControl>([
@@ -23,7 +20,7 @@ function createCaller(actionSets: SomeStepManager) {
 			} as SomeControl,
 		],
 	])
-	return t.createCallerFactory(createActionSetsTrpcRouter(controls))(createMockTrpcContext())
+	return createCallerFactory(createActionSetsTrpcRouter(controls))(createMockTrpcContext())
 }
 
 describe('action-set surface cue preference router', () => {

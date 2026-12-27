@@ -1,12 +1,9 @@
-import { initTRPC } from '@trpc/server'
 import { describe, expect, it, vi } from 'vitest'
 import { exprVal } from '@companion-app/shared/Model/Options.js'
 import { ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleModel.js'
 import { createStylesTrpcRouter } from '../../lib/Controls/StylesTrpcRouter.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
-
-const t = initTRPC.context<TrpcContext>().create()
 
 function setup() {
 	const elementTree = {
@@ -28,7 +25,7 @@ function setup() {
 		['no-style', { supportsLayeredStyle: false }],
 	])
 
-	const caller = t.createCallerFactory(createStylesTrpcRouter(controlsMap))(createMockTrpcContext())
+	const caller = createCallerFactory(createStylesTrpcRouter(controlsMap))(createMockTrpcContext())
 	return { caller, elementTree }
 }
 

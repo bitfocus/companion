@@ -22,6 +22,7 @@ import { Button, ButtonGroup } from '~/Components/Button'
 import { RelativeTime } from '~/Components/RelativeTime.js'
 import { Table } from '~/Components/Table.js'
 import { useTableVisibilityHelper } from '~/Components/TableVisibility.js'
+import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import { LastUpdatedTimestamp as StoreLastUpdatedTimestamp } from './LastUpdatedTimestamp.js'
@@ -338,7 +339,7 @@ interface ModuleUninstallButtonProps {
 }
 
 function ModuleUninstallButton({ moduleType, moduleId, versionId, disabled }: ModuleUninstallButtonProps) {
-	const { notifier } = useContext(RootAppStoreContext)
+	const handleError = useMutationErrorHandler()
 
 	const [isRunningInstallOrUninstall, setIsRunningInstallOrUninstall] = useState(false)
 
@@ -347,20 +348,11 @@ function ModuleUninstallButton({ moduleType, moduleId, versionId, disabled }: Mo
 		setIsRunningInstallOrUninstall(true)
 		uninstallModuleMutation
 			.mutateAsync({ moduleType, moduleId, versionId })
-			.then((failureReason) => {
-				if (failureReason) {
-					console.error('Failed to uninstall module', failureReason)
-
-					notifier.show('Failed to uninstall module', failureReason, 5000)
-				}
-			})
-			.catch((err) => {
-				console.error('Failed to uninstall module', err)
-			})
+			.catch(handleError('Failed to uninstall module'))
 			.finally(() => {
 				setIsRunningInstallOrUninstall(false)
 			})
-	}, [uninstallModuleMutation, notifier, moduleType, moduleId, versionId])
+	}, [uninstallModuleMutation, handleError, moduleType, moduleId, versionId])
 
 	return (
 		<Button
@@ -392,7 +384,7 @@ interface ModuleInstallButtonProps {
 }
 
 function ModuleInstallButton({ moduleType, moduleId, versionId, apiVersion, hasTarUrl }: ModuleInstallButtonProps) {
-	const { notifier } = useContext(RootAppStoreContext)
+	const handleError = useMutationErrorHandler()
 
 	const [isRunningInstallOrUninstall, setIsRunningInstallOrUninstall] = useState(false)
 
@@ -401,20 +393,11 @@ function ModuleInstallButton({ moduleType, moduleId, versionId, apiVersion, hasT
 		setIsRunningInstallOrUninstall(true)
 		installStoreModuleMutation // TODO: 30s timeout?
 			.mutateAsync({ moduleType, moduleId, versionId })
-			.then((failureReason) => {
-				if (failureReason) {
-					console.error('Failed to install module', failureReason)
-
-					notifier.show('Failed to install module', failureReason, 5000)
-				}
-			})
-			.catch((err) => {
-				console.error('Failed to install module', err)
-			})
+			.catch(handleError('Failed to install module'))
 			.finally(() => {
 				setIsRunningInstallOrUninstall(false)
 			})
-	}, [installStoreModuleMutation, notifier, moduleType, moduleId, versionId])
+	}, [installStoreModuleMutation, handleError, moduleType, moduleId, versionId])
 
 	if (!hasTarUrl) {
 		return (

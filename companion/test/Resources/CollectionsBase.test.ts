@@ -1,4 +1,3 @@
-import { initTRPC } from '@trpc/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
 	EnabledCollectionSchema,
@@ -8,11 +7,10 @@ import {
 import { DataDatabase } from '../../lib/Data/Database.js'
 import { BROKEN_ROWS_TABLE } from '../../lib/Data/Tables/ParsedTableViewBase.js'
 import { EnabledCollectionsBaseController } from '../../lib/Resources/EnabledCollectionsBase.js'
-import { router, type TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, router, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 const TABLE = 'test_collections'
@@ -72,7 +70,7 @@ function createCollections(rows: Record<string, unknown> = {}) {
 	for (const [id, row] of Object.entries(rows)) table.set(id, row)
 
 	const collections = new TestCollections(db)
-	const caller = t.createCallerFactory(collections.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(collections.createTrpcRouter())(testCtx)
 
 	/** What a restart would load */
 	const reload = () => new TestCollections(db).collectionData
