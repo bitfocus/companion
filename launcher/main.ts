@@ -1,4 +1,4 @@
-// @ts-check
+import type { Stats } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,14 +15,17 @@ import semver from 'semver'
 import stripAnsi from 'strip-ansi'
 import systeminformation from 'systeminformation'
 import { RespawnMonitor } from 'thread-tools'
-import { LAUNCHER_STATUS_LABELS } from '@companion-app/shared/Model/LauncherAppInfo.js'
+import {
+	LAUNCHER_STATUS_LABELS,
+	type LauncherAppInfo,
+	type LauncherVersionWarning,
+} from '@companion-app/shared/Model/LauncherAppInfo.js'
 import { ConfigReleaseDirs } from '@companion-app/shared/Paths.js'
-import { loadLauncherUiPage } from './launcher-ui.js'
-import { getSettingsWindow, showSettings } from './settings.js'
+import { loadLauncherUiPage } from './launcher-ui.ts'
+import { getSettingsWindow, showSettings } from './settings.ts'
 
 // Show a warning in the launcher window
-/** @type {import('@companion-app/shared/Model/LauncherAppInfo.js').LauncherVersionWarning | null} */
-let version_warning = null
+let version_warning: LauncherVersionWarning | null = null
 
 // Electron works on older versions of macos than nodejs, we should give a proper warning if we know companion will get stuck in a crash loop
 if (process.platform === 'darwin') {
@@ -30,8 +33,7 @@ if (process.platform === 'darwin') {
 		const minimumVersion = '13.5'
 		const supportedVersions = new semver.Range(`>=${minimumVersion}`)
 
-		/** @type {any} */
-		const versionInfo = parsePlist(fs.readFileSync('/System/Library/CoreServices/SystemVersion.plist', 'utf8'))
+		const versionInfo: any = parsePlist(fs.readFileSync('/System/Library/CoreServices/SystemVersion.plist', 'utf8'))
 		const productVersion = semver.coerce(versionInfo.ProductVersion)
 
 		if (productVersion && !supportedVersions.test(productVersion)) {
@@ -94,13 +96,11 @@ if (!lock) {
 	})
 
 	/**
-	 * @param {string} line - the main log string.
-	 * @param {string} [prefix]
-	 * @returns {void}
+	 * @param line - the main log string.
 	 *
 	 * Side-effect: logs `${new Date().toISOString()} ${prefix}: ${line}` to logStream and console
 	 */
-	function customLog(line, prefix) {
+	function customLog(line: string, prefix?: string): void {
 		line = stripAnsi(line.trim())
 		if (prefix) line = `${new Date().toISOString()} ${prefix}: ${line}`
 
@@ -169,7 +169,7 @@ if (!lock) {
 		defaults: configDefaults,
 	})
 
-	let sentryDsn
+	let sentryDsn: string | undefined
 	try {
 		sentryDsn = fs
 			.readFileSync(new URL('../SENTRY', import.meta.url))
@@ -185,8 +185,7 @@ if (!lock) {
 		companionRootPath = fileURLToPath(new URL('../companion', import.meta.url))
 	}
 
-	/** @type {import('@companion-app/shared/Model/LauncherAppInfo.js').LauncherAppInfo} */
-	let appInfo = {
+	let appInfo: LauncherAppInfo = {
 		// The version number of the build was set to match the BUILD file
 		appVersion: app.getVersion(),
 
@@ -246,8 +245,7 @@ if (!lock) {
 		updateTrayMenu()
 	}
 
-	/** @type {RespawnMonitor} */
-	let child
+	let child: RespawnMonitor | undefined
 
 	function rebindHttp() {
 		const ip = uiConfig.get('bind_ip')
@@ -262,15 +260,11 @@ if (!lock) {
 		}
 	}
 
-	/** @type {electron.BrowserWindow | null} */
-	let window
-	/** @type {electron.Tray | null} */
-	let tray = null
+	let window: BrowserWindow | null = null
+	let tray: electron.Tray | null = null
 
-	/** @type {Record<string, ReturnType<typeof debounceFn>>} */
-	const cachedDebounces = {}
-	/** @type {Map<string, Set<string>>} */
-	const pendingChangedFiles = new Map()
+	const cachedDebounces: Record<string, ReturnType<typeof debounceFn>> = {}
+	const pendingChangedFiles = new Map<string, Set<string>>()
 
 	const triggerRestart = debounceFn(
 		() => {
@@ -301,12 +295,7 @@ if (!lock) {
 	])
 	const watchedFileExtensions = ['.mjs', '.js', '.cjs', '.ts', '.mts', '.cts', '.json']
 
-	/**
-	 * @param {string} filePath
-	 * @param {import('fs').Stats | undefined} stats
-	 * @returns {boolean}
-	 */
-	function isIgnoredPath(filePath, stats) {
+	function isIgnoredPath(filePath: string, stats: Stats | undefined): boolean {
 		if (filePath.split(/[\\/]/).some((segment) => ignoredDirNames.has(segment))) {
 			return true
 		}
@@ -319,14 +308,12 @@ if (!lock) {
 		return false
 	}
 
-	/** @type {ReturnType<typeof chokidar.watch> | null} */
-	let watcher = null
-	/** @type {boolean} */
+	let watcher: ReturnType<typeof chokidar.watch> | null = null
 	let pendingWatcher = false
 	function restartWatcher() {
 		if (pendingWatcher) return
 
-		Promise.resolve().then(async () => {
+		void Promise.resolve().then(async () => {
 			try {
 				pendingWatcher = true
 				try {
@@ -460,7 +447,8 @@ if (!lock) {
 			showWindow()
 		})
 
-		loadLauncherUiPage(thisWindow, 'launcher.html').then(() => {
+		// Never rejects: a failed load has already been reported
+		void loadLauncherUiPage(thisWindow, 'launcher.html').then(() => {
 			thisWindow.webContents.setBackgroundThrottling(false)
 		})
 
@@ -503,7 +491,8 @@ if (!lock) {
 		})
 
 		ipcMain.on('launcher-copy-url', () => {
-			if (appInfo.appLaunch) electron.clipboard.writeText(appInfo.appLaunch)
+			if (appInfo.appLaunch)
+				electron.clipboard.writeText(appInfo.appLaunch).catch((e) => console.error('Failed to copy url:', e))
 		})
 
 		ipcMain.on('launcher-set-bind-ip', (e, msg) => {
@@ -573,35 +562,39 @@ if (!lock) {
 						restartWatcher()
 					}
 				})
+				.catch((e) => console.error('Failed to pick dev modules path:', e))
 		})
 
 		ipcMain.on('network-interfaces:get', () => {
-			systeminformation.networkInterfaces().then((list) => {
-				const interfaces = [
-					{ id: '0.0.0.0', label: 'All interfaces: IPv4 only' },
-					{ id: '::', label: 'All interfaces: IPv4 and IPv6' },
-					{ id: '127.0.0.1', label: 'localhost: 127.0.0.1' },
-				]
+			systeminformation
+				.networkInterfaces()
+				.then((list) => {
+					const interfaces = [
+						{ id: '0.0.0.0', label: 'All interfaces: IPv4 only' },
+						{ id: '::', label: 'All interfaces: IPv4 and IPv6' },
+						{ id: '127.0.0.1', label: 'localhost: 127.0.0.1' },
+					]
 
-				if (Array.isArray(list)) {
-					for (const obj of list) {
-						if (obj.ip4 && !obj.internal) {
-							let label = `${obj.iface}: ${obj.ip4}`
-							if (obj.type && obj.type !== 'unknown') label += ` (${obj.type})`
+					if (Array.isArray(list)) {
+						for (const obj of list) {
+							if (obj.ip4 && !obj.internal) {
+								let label = `${obj.iface}: ${obj.ip4}`
+								if (obj.type && obj.type !== 'unknown') label += ` (${obj.type})`
 
-							interfaces.push({
-								id: obj.ip4,
-								label: label,
-							})
+								interfaces.push({
+									id: obj.ip4,
+									label: label,
+								})
+							}
 						}
 					}
-				}
 
-				// Send to main launcher window only
-				if (window) {
-					window.webContents.send('network-interfaces:get', interfaces)
-				}
-			})
+					// Send to main launcher window only
+					if (window) {
+						window.webContents.send('network-interfaces:get', interfaces)
+					}
+				})
+				.catch((e) => console.error('Failed to list network interfaces:', e))
 		})
 
 		ipcMain.on('save-config', (e, configData) => {
@@ -786,6 +779,7 @@ if (!lock) {
 					performQuit()
 				}
 			})
+			.catch(() => null)
 	}
 
 	function performQuit() {
@@ -837,8 +831,7 @@ if (!lock) {
 		.then(async () => {
 			// Check for a more recently modified db
 			const dirs = fs.readdirSync(configDir)
-			/** @type {[number, string] | null} */
-			let mostRecentDir = null
+			let mostRecentDir: [number, string] | null = null
 			for (const dirname of dirs) {
 				try {
 					const dbStat = fs.statSync(path.join(configDir, dirname, 'db.sqlite'))
@@ -973,8 +966,7 @@ if (!lock) {
 				}
 			})
 
-			/** @type {NodeJS.Timeout | null} */
-			let crashTimeout = null
+			let crashTimeout: NodeJS.Timeout | null = null
 
 			// Find the node binary
 			const nodejsBasePath = app.isPackaged
@@ -1012,7 +1004,6 @@ if (!lock) {
 				}
 			})
 
-			/** @type {boolean} */
 			let disableSystemCa = false
 
 			child = new RespawnMonitor(
@@ -1063,7 +1054,7 @@ if (!lock) {
 				customLog(`Companion process started`, 'Application')
 
 				if (isLocked) {
-					child.child?.send({
+					child?.child?.send({
 						messageType: 'lock-screen',
 						status: isLocked,
 					})
@@ -1110,7 +1101,7 @@ if (!lock) {
 
 				customLog(`Restart Count: ${restartCounter}`, 'Application')
 				if (restartCounter > 3) {
-					child.stop()
+					child?.stop()
 					dialog.showErrorBox('Unable to start', 'Companion is unable to start')
 					app.exit(1)
 				}
@@ -1133,7 +1124,7 @@ if (!lock) {
 			child.on('warn', (data) => {
 				customLog(data.toString())
 			})
-			child.on('message', (/** @type {any} */ data) => {
+			child.on('message', (data: any) => {
 				console.log('Received IPC message', data)
 				if (data.messageType === 'fatal-error') {
 					electron.dialog.showErrorBox(data.title, data.body)

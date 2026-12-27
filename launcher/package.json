@@ -2,12 +2,12 @@
 	"name": "@companion-app/launcher",
 	"description": "Companion",
 	"version": "5.2.0",
-	"main": "main.js",
+	"main": "main.ts",
 	"license": "MIT",
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"start": "electron main.js",
+		"start": "electron main.ts",
 		"dev": "electron dev.js"
 	},
 	"dependencies": {

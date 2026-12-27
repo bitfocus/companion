@@ -1,16 +1,14 @@
-// @ts-check
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, shell } from 'electron'
-import { loadLauncherUiPage } from './launcher-ui.js'
+import { loadLauncherUiPage } from './launcher-ui.ts'
 
-/** @type {BrowserWindow | null} */
-let settingsWindow = null
+let settingsWindow: BrowserWindow | null = null
 
-export function getSettingsWindow() {
+export function getSettingsWindow(): BrowserWindow | null {
 	return settingsWindow
 }
 
-export function showSettings(/** @type {BrowserWindow | null} */ parentWindow) {
+export function showSettings(parentWindow: BrowserWindow | null): void {
 	console.log('show settings')
 
 	if (settingsWindow) {
@@ -50,7 +48,7 @@ export function showSettings(/** @type {BrowserWindow | null} */ parentWindow) {
 			return { action: 'allow' }
 		}
 		// open url in a browser and prevent default
-		shell.openExternal(url)
+		shell.openExternal(url).catch(() => null)
 		return { action: 'deny' }
 	})
 

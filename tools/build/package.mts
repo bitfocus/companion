@@ -257,7 +257,7 @@ if (process.env.ELECTRON !== '0') {
 					},
 				],
 			},
-			files: ['**/*', 'assets/*'],
+			files: ['**/*', 'assets/*', '!tsconfig.json', '!*.tsbuildinfo'],
 			extraResources: [
 				{
 					from: '../dist',
