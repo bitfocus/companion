@@ -152,10 +152,28 @@ export function computeIsLocalClient(clientIp: string | undefined): boolean {
 }
 
 /**
+ * Add `userError` to what the client receives for an error, as it can't check for a UserError itself
+ */
+export function formatTrpcError<TShape extends { data: object }>(
+	shape: TShape,
+	error: TRPCError
+): TShape & { data: { userError: boolean } } {
+	return {
+		...shape,
+		data: {
+			...shape.data,
+			userError: error.cause instanceof UserError,
+		},
+	}
+}
+
+/**
  * Initialization of tRPC backend
  * Should be done only once per backend!
  */
-const t = initTRPC.context<TrpcContext>().create()
+const t = initTRPC.context<TrpcContext>().create({
+	errorFormatter: ({ shape, error }) => formatTrpcError(shape, error),
+})
 
 // Ahead of the others, so the rejected calls of an outdated webui don't reach sentry
 const webuiOutdatedMiddleware = t.middleware(async ({ ctx, next }) => {
@@ -260,6 +278,8 @@ const sentryMiddleware = t.middleware(async ({ next, path, type, getRawInput }) 
  * that can be used throughout the router
  */
 export const router = t.router
+
+export const createCallerFactory = t.createCallerFactory
 
 export const publicProcedure = t.procedure
 	.use(webuiOutdatedMiddleware)

@@ -1,5 +1,4 @@
 import EventEmitter from 'node:events'
-import { initTRPC } from '@trpc/server'
 import { describe, expect, it, test, vi } from 'vitest'
 import {
 	CreateBankControlId,
@@ -32,7 +31,7 @@ import {
 	PreviewElementStream,
 	pruneRawElementsToTarget,
 } from '../../lib/Preview/ElementStream.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory } from '../../lib/UI/TRPC.js'
 import type { VariableValueData } from '../../lib/Variables/Util.js'
 import { VariablesAndExpressionParser } from '../../lib/Variables/VariablesAndExpressionParser.js'
 import { createMockTrpcContext } from '../Util.js'
@@ -189,7 +188,6 @@ function findElement(
 
 // ── test harness ─────────────────────────────────────────────────────────────
 
-const t = initTRPC.context<TrpcContext>().create()
 const userconfig = mockUserConfig({ timezone: '' })
 
 const CONTROL_ID = CreateBankControlId('control1')
@@ -314,7 +312,7 @@ function createHarness(initialElements: SomeButtonGraphicsElement[], initialVari
 		controlEvents,
 		renderClock
 	)
-	const createCaller = t.createCallerFactory(stream.createTrpcRouter())
+	const createCaller = createCallerFactory(stream.createTrpcRouter())
 	const caller = createCaller(createMockTrpcContext())
 
 	/** The preview contexts opened for each control, which element streams are watched through */

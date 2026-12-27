@@ -1,16 +1,14 @@
-import { initTRPC } from '@trpc/server'
 import { describe, expect, test } from 'vitest'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { VariablesInstanceDefinitions } from '../../lib/Variables/InstanceDefinitions.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 function createDefinitions() {
 	const definitions = new VariablesInstanceDefinitions()
-	const caller = t.createCallerFactory(definitions.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(definitions.createTrpcRouter())(testCtx)
 	return { definitions, caller }
 }
 

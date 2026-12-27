@@ -1,16 +1,14 @@
 import { EventEmitter } from 'node:events'
-import { initTRPC } from '@trpc/server'
 import { describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId, CreatePageControlId } from '@companion-app/shared/ControlId.js'
 import type { PageModel } from '@companion-app/shared/Model/PageModel.js'
 import type { ControlCommonEvents } from '../../lib/Controls/ControlDependencies.js'
 import { PageController } from '../../lib/Page/Controller.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 import { createStore, threePages } from './Helpers.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 function createFixture(initialPages: PageModel[] | undefined = threePages()) {
@@ -42,7 +40,7 @@ function createFixture(initialPages: PageModel[] | undefined = threePages()) {
 	const controlEvents = new EventEmitter<ControlCommonEvents>()
 
 	const controller = new PageController(graphics as any, controls as any, userconfig as any, controlEvents, store)
-	const caller = t.createCallerFactory(controller.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
 
 	return { db, store, graphics, controls, controlInstances, userconfig, controlEvents, controller, caller }
 }

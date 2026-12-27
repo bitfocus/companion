@@ -1,13 +1,11 @@
-import { initTRPC } from '@trpc/server'
 import { describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId, CreateTriggerControlId } from '@companion-app/shared/ControlId.js'
 import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import { ActionRecorder } from '../../lib/Instance/ActionRecorder.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 function createRecorder(validConnectionIds: string[] = ['conn1', 'conn2']) {
@@ -26,7 +24,7 @@ function createRecorder(validConnectionIds: string[] = ['conn1', 'conn2']) {
 	}
 
 	const recorder = new ActionRecorder(instanceController as any, controlStore as any)
-	const caller = t.createCallerFactory(recorder.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(recorder.createTrpcRouter())(testCtx)
 
 	return {
 		recorder,

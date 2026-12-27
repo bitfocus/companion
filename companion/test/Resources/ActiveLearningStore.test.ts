@@ -1,14 +1,11 @@
-import { initTRPC } from '@trpc/server'
 import { describe, expect, test } from 'vitest'
 import { ActiveLearningStore } from '../../lib/Resources/ActiveLearningStore.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
-
-const t = initTRPC.context<TrpcContext>().create()
 
 function createStore() {
 	const store = new ActiveLearningStore()
-	const caller = t.createCallerFactory(store.createTrpcRouter())(createMockTrpcContext())
+	const caller = createCallerFactory(store.createTrpcRouter())(createMockTrpcContext())
 	return { store, caller }
 }
 

@@ -2,20 +2,21 @@ import { EventEmitter } from 'node:events'
 import os from 'node:os'
 import type * as SentryNode from '@sentry/node'
 import { captureException } from '@sentry/node'
-import { initTRPC, TRPCError } from '@trpc/server'
+import { TRPCError } from '@trpc/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import z from 'zod'
 import { WEBUI_BUILD_DEV, WEBUI_OUTDATED_MESSAGE } from '@companion-app/shared/WebuiBuildCheck.js'
 import { UserError } from '../../lib/Resources/UserError.js'
 import {
 	computeIsLocalClient,
+	createCallerFactory,
+	formatTrpcError,
 	isWebuiOutdated,
 	mergeEventTriggers,
 	publicProcedure,
 	router,
 	throttleIterator,
 	toIterable,
-	type TrpcContext,
 } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 
@@ -270,8 +271,7 @@ describe('publicProcedure errors', () => {
 		vi.clearAllMocks()
 	})
 
-	const t = initTRPC.context<TrpcContext>().create()
-	const caller = t.createCallerFactory(
+	const caller = createCallerFactory(
 		router({
 			userError: publicProcedure.mutation(() => {
 				throw new UserError('conflict', 'Image with name "a" already exists')
@@ -317,6 +317,15 @@ describe('publicProcedure errors', () => {
 		expect(err.code).toBe('INTERNAL_SERVER_ERROR')
 		expect(captureException).toHaveBeenCalledOnce()
 		expect(captureException).toHaveBeenCalledWith(err, expect.anything())
+	})
+
+	it('marks a UserError for the client', async () => {
+		const userError = await getError(async () => caller.userError())
+		const bug = await getError(async () => caller.bug())
+
+		const shape = { message: '', code: 0, data: { code: 'X' } }
+		expect(formatTrpcError(shape, userError).data).toEqual({ code: 'X', userError: true })
+		expect(formatTrpcError(shape, bug).data).toEqual({ code: 'X', userError: false })
 	})
 
 	it('reports invalid input', async () => {

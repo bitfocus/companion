@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events'
 import path from 'node:path'
-import { initTRPC } from '@trpc/server'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { mockDeep } from 'vitest-mock-extended'
 import {
@@ -13,7 +12,7 @@ import type { DataUserConfig, DataUserConfigEvents } from '../../lib/Data/UserCo
 import { BackupController } from '../../lib/ImportExport/Backups.js'
 import type { ExportController } from '../../lib/ImportExport/Export.js'
 import type { AppInfo } from '../../lib/Registry.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import type { VariablesValues } from '../../lib/Variables/Values.js'
 import { createMockTrpcContext } from '../Util.js'
 
@@ -34,7 +33,6 @@ vi.mock('node-cron', async (importOriginal) => {
 const writeExportToFile = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/ImportExport/Util.js', () => ({ writeExportToFile }))
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 const DEFAULT_DIR = path.join('/config', 'backups')
@@ -83,7 +81,7 @@ function createController(rules: BackupRulesConfig[], backupName = 'backup-1') {
 		userConfig,
 		db,
 		exportController,
-		caller: t.createCallerFactory(controller.createTrpcRouter())(testCtx),
+		caller: createCallerFactory(controller.createTrpcRouter())(testCtx),
 	}
 }
 

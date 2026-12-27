@@ -1,10 +1,9 @@
-import { initTRPC } from '@trpc/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { OutboundSurfaceInfo } from '@companion-app/shared/Model/Surfaces.js'
 import { DataDatabase } from '../../lib/Data/Database.js'
 import { BROKEN_ROWS_TABLE } from '../../lib/Data/Tables/ParsedTableViewBase.js'
 import { SurfaceOutboundController } from '../../lib/Surface/Outbound.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
@@ -22,7 +21,6 @@ vi.mock('../../lib/Surface/Discovery.js', async () => {
 	}
 })
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 const TABLE = 'surfaces_remote'
@@ -58,7 +56,7 @@ function createController(rows: Record<string, unknown> = {}) {
 
 	controller.init()
 
-	const caller = t.createCallerFactory(controller.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
 	const discovery = vi.mocked(controller.discovery)
 
 	openControllers.push({ db, controller })

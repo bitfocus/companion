@@ -1,6 +1,5 @@
 import os from 'node:os'
 import path from 'node:path'
-import { initTRPC } from '@trpc/server'
 import fs from 'fs-extra'
 import type { UdevRuleDefinition } from 'udev-generator'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,15 +8,13 @@ import {
 	type ExecAsyncFn,
 	type InstanceUdevRulesControllerOptions,
 } from '../../lib/Instance/UdevRules.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
 const HEADLESS_FILENAME = '50-companion-headless.rules'
 const DESKTOP_FILENAME = '50-companion-desktop.rules'
 const SAMPLE_RULES = 'KERNEL=="hidraw*", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="5678", MODE:="660"\n'
-
-const t = initTRPC.context<TrpcContext>().create()
 
 const tempDirs: string[] = []
 afterEach(async () => {
@@ -53,7 +50,7 @@ async function setup(options: Partial<InstanceUdevRulesControllerOptions> & { us
 
 /** Read the first status value yielded by the `status` subscription */
 async function readStatus(controller: InstanceUdevRulesController, ctx: TrpcContext = createMockTrpcContext()) {
-	const caller = t.createCallerFactory(controller.createTrpcRouter())(ctx)
+	const caller = createCallerFactory(controller.createTrpcRouter())(ctx)
 	const sub = new SubscriptionTester(await caller.status())
 	try {
 		return await sub.next()
@@ -202,7 +199,7 @@ describe('InstanceUdevRulesController', () => {
 			const { controller, generatedDir, systemDir, execAsync } = await setup({ isDesktopBuild: true })
 			await fs.writeFile(path.join(generatedDir, DESKTOP_FILENAME), SAMPLE_RULES)
 
-			const caller = t.createCallerFactory(controller.createTrpcRouter())(
+			const caller = createCallerFactory(controller.createTrpcRouter())(
 				createMockTrpcContext({ isLocalClient: () => true })
 			)
 			await caller.applyRules()
@@ -217,7 +214,7 @@ describe('InstanceUdevRulesController', () => {
 		it('rejects when the client is not on the same machine', async () => {
 			const { controller, execAsync } = await setup({ isDesktopBuild: true })
 
-			const caller = t.createCallerFactory(controller.createTrpcRouter())(
+			const caller = createCallerFactory(controller.createTrpcRouter())(
 				createMockTrpcContext({ isLocalClient: () => false })
 			)
 

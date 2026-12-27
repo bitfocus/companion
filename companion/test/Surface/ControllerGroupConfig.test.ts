@@ -1,15 +1,13 @@
-import { initTRPC } from '@trpc/server'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { mockDeep } from 'vitest-mock-extended'
 import { createTables } from '../../lib/Data/Schema/v1.js'
 import { DataStoreBase } from '../../lib/Data/StoreBase.js'
 import { SurfaceController } from '../../lib/Surface/Controller.js'
 import type { SurfaceHandlerDependencies } from '../../lib/Surface/Types.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { mockGetKey } from '../utils/MockUserConfig.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 class TestDatabase extends DataStoreBase<any> {
@@ -35,7 +33,7 @@ function createController() {
 	deps.pageStore.isPageIdValid.mockImplementation((id) => ['page-1', 'page-2', 'page-3'].includes(id))
 
 	const controller = new SurfaceController(db as any, deps, true)
-	return { controller, caller: t.createCallerFactory(controller.createTrpcRouter())(testCtx) }
+	return { controller, caller: createCallerFactory(controller.createTrpcRouter())(testCtx) }
 }
 
 describe('surface group config', () => {

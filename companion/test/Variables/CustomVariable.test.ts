@@ -1,7 +1,6 @@
-import { initTRPC } from '@trpc/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { CustomVariableDefinition } from '@companion-app/shared/Model/CustomVariableModel.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { VariablesCustomVariable } from '../../lib/Variables/CustomVariable.js'
 import { VariablesValues } from '../../lib/Variables/Values.js'
 import { createMockTrpcContext } from '../Util.js'
@@ -9,7 +8,6 @@ import { FakeDataDatabase } from '../utils/FakeTableView.js'
 import { mockUserConfig } from '../utils/MockUserConfig.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 function makeDef(overrides: Partial<CustomVariableDefinition> = {}): CustomVariableDefinition {
@@ -34,7 +32,7 @@ function createCustomVariables(initial?: Record<string, CustomVariableDefinition
 	const definitionChanged = vi.fn()
 	custom.on('custom_variable_definition_changed', definitionChanged)
 
-	const caller = t.createCallerFactory(custom.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(custom.createTrpcRouter())(testCtx)
 
 	return { db, table, values, custom, definitionChanged, caller }
 }

@@ -1,14 +1,12 @@
-import { initTRPC } from '@trpc/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { UserConfigModel } from '@companion-app/shared/Model/UserConfigModel.js'
 import { DataUserConfig } from '../../lib/Data/UserConfig.js'
 import type { AppInfo } from '../../lib/Registry.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { FakeDataDatabase } from '../utils/FakeTableView.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 function makeAppInfo(installNameOverride?: string): AppInfo {
@@ -32,7 +30,7 @@ function createUserConfig(
 	if (opts.existing) table.data['userconfig'] = structuredClone(opts.existing)
 
 	const userconfig = new DataUserConfig(makeAppInfo(opts.installNameOverride), db.asDataDatabase())
-	const caller = t.createCallerFactory(userconfig.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(userconfig.createTrpcRouter())(testCtx)
 
 	return { db, table, userconfig, caller }
 }

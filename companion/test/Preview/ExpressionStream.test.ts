@@ -1,4 +1,3 @@
-import { initTRPC } from '@trpc/server'
 import { describe, expect, it, vi } from 'vitest'
 import { CreateBankControlId, CreatePageControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
@@ -8,7 +7,7 @@ import type { ControlsController } from '../../lib/Controls/Controller.js'
 import type { RenderClock } from '../../lib/Controls/RenderClock.js'
 import type { IPageStore } from '../../lib/Page/Store.js'
 import { PreviewExpressionStream } from '../../lib/Preview/ExpressionStream.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import type { LocalVariablesController } from '../../lib/Variables/LocalVariablesController.js'
 import type { VariableValueData } from '../../lib/Variables/Util.js'
 import { VariablesAndExpressionParser } from '../../lib/Variables/VariablesAndExpressionParser.js'
@@ -18,7 +17,6 @@ import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
 // ── test infrastructure ──────────────────────────────────────────────────────
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 const userconfig = mockUserConfig({ timezone: '' })
 
@@ -80,7 +78,7 @@ function createStream(
 	const renderClock = { subscribe: vi.fn(() => () => {}) } as unknown as RenderClock
 	const stream = new PreviewExpressionStream(controlsController, pageStore, localVariables, renderClock)
 	const router = stream.createTrpcRouter()
-	const caller = t.createCallerFactory(router)(testCtx)
+	const caller = createCallerFactory(router)(testCtx)
 	return { stream, caller }
 }
 
