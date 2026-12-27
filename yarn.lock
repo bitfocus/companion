@@ -1714,7 +1714,7 @@ __metadata:
     file-stream-rotator: "npm:^1.0.0"
     fs-extra: "npm:^11.4.1"
     nanoid: "npm:^6.0.2"
-    plist: "npm:^5.2.2"
+    plist: "npm:^6.0.2"
     semver: "npm:^7.8.6"
     strip-ansi: "npm:^8.0.0"
     systeminformation: "npm:^6.3.2"
@@ -8786,13 +8786,6 @@ __metadata:
     "@webassemblyjs/ast": "npm:1.14.1"
     "@xtuc/long": "npm:4.2.2"
   checksum: 10c0/8d7768608996a052545251e896eac079c98e0401842af8dd4de78fba8d90bd505efb6c537e909cd6dae96e09db3fa2e765a6f26492553a675da56e2db51f9d24
-  languageName: node
-  linkType: hard
-
-"@xmldom/xmldom@npm:^0.8.8":
-  version: 0.8.15
-  resolution: "@xmldom/xmldom@npm:0.8.15"
-  checksum: 10c0/59d09b85824b684fba5a0a224d5b43abea1a0d745e8d8b8136a7013e996eb6da122fdbb3deb32ed1621923a10e1937b1f7917cea43481d9d5b976e8c1ff836c1
   languageName: node
   linkType: hard
 
@@ -18221,18 +18214,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"plist@npm:3.1.0":
-  version: 3.1.0
-  resolution: "plist@npm:3.1.0"
-  dependencies:
-    "@xmldom/xmldom": "npm:^0.8.8"
-    base64-js: "npm:^1.5.1"
-    xmlbuilder: "npm:^15.1.1"
-  checksum: 10c0/db19ba50faafc4103df8e79bcd6b08004a56db2a9dd30b3e5c8b0ef30398ef44344a674e594d012c8fc39e539a2b72cb58c60a76b4b4401cbbc7c8f6b028d93d
-  languageName: node
-  linkType: hard
-
-"plist@npm:^3.0.5, plist@npm:^3.1.0":
+"plist@npm:^3.0.5, plist@npm:^3.1.0, plist@npm:^3.1.1":
   version: 3.1.1
   resolution: "plist@npm:3.1.1"
   dependencies:
@@ -18243,13 +18225,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"plist@npm:^5.2.2":
-  version: 5.2.2
-  resolution: "plist@npm:5.2.2"
+"plist@npm:^6.0.2":
+  version: 6.0.2
+  resolution: "plist@npm:6.0.2"
   dependencies:
     "@xmldom/xmldom": "npm:^0.9.10"
     xmlbuilder: "npm:^15.1.1"
-  checksum: 10c0/da5393b050d590ee158de28ffe5d21281473c75b0402eb8dda63756a0712493fd7b02a2d107fc836a729dcd273bff112f05054d82966eaf84147e3fda0aaae44
+  checksum: 10c0/30c28d8e559ac778f83d39f98076790c55bef43a9fd19ab8c97d9d3389ef7d4b76884036be223101d9b963cbde2f4674bf1d82425226d75c384fef313baa5744
   languageName: node
   linkType: hard
 

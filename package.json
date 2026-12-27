@@ -115,7 +115,8 @@
     "webpack-dev-server": "^6.1.0",
     "@hey-api/shared/cross-spawn@npm:7.0.6": "^7.1.2",
     "@hey-api/shared/semver@npm:7.8.4": "^7.8.6",
-    "@hey-api/json-schema-ref-parser/js-yaml@npm:4.2.0": "^4.3.0"
+    "@hey-api/json-schema-ref-parser/js-yaml@npm:4.2.0": "^4.3.0",
+    "plist@npm:3.1.0": "npm:^3.1.1"
   },
   "dependenciesMeta": {
     "@sentry/cli": {
