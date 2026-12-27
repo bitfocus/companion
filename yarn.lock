@@ -1915,28 +1915,28 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@companion-module/base@npm:2.3.0-nightly-main-20261223-224204-449503d":
-  version: 2.3.0-nightly-main-20261223-224204-449503d
-  resolution: "@companion-module/base@npm:2.3.0-nightly-main-20261223-224204-449503d"
+"@companion-module/base@npm:~2.3.0":
+  version: 2.3.0
+  resolution: "@companion-module/base@npm:2.3.0"
   dependencies:
     colord: "npm:^2.14.1"
     zod: "npm:^4.6.7"
-  checksum: 10c0/230b2007da5a0950ff547a2cca2fb57f2f61c72d7b308811b4d83cc25f4ba7f95f5a6a4f34ab1e165f03255af1e7dbb896fdc240414b05a0e7553f250c5be285
+  checksum: 10c0/bb95cb7ce6d79d0627e9667dc62f27bf7923de3004e10ac37eb91d0f143c45c3c74947bf59c05a58ded346191cb276b74305299031c17b8183d197bac11f994f
   languageName: node
   linkType: hard
 
-"@companion-module/host@npm:1.3.0-nightly-main-20261223-224213-449503d":
-  version: 1.3.0-nightly-main-20261223-224213-449503d
-  resolution: "@companion-module/host@npm:1.3.0-nightly-main-20261223-224213-449503d"
+"@companion-module/host@npm:1.3.0":
+  version: 1.3.0
+  resolution: "@companion-module/host@npm:1.3.0"
   dependencies:
-    "@companion-module/base": "npm:~2.2.2"
+    "@companion-module/base": "npm:~2.3.0"
     colord: "npm:^2.14.1"
     debounce-fn: "npm:^7.0.0"
     fast-deep-equal: "npm:^3.1.3"
     p-queue: "npm:^10.0.0"
     semver: "npm:^7.8.6"
     zod: "npm:^4.6.7"
-  checksum: 10c0/c429344647b68ebad8a0be2af702a3ad5bcfe2dc5947f5f85f5bf3414d9df049d8aacde8683a1d1afa728c25809a8fe9600d3802430c948994cd51d3d3a9354e
+  checksum: 10c0/7f0095becd2af3dfd3259384529a355b4c33956f92fa2da6334b524500172b267ce480b03f5011a097c656a2404f63b6300f179e9c12410e9c66b535e7eddda6
   languageName: node
   linkType: hard
 
@@ -10641,7 +10641,7 @@ __metadata:
     "@companion-app/satellite-protocol": "npm:*"
     "@companion-app/shared": "npm:*"
     "@companion-module/base-old": "npm:@companion-module/base@~1.15.0"
-    "@companion-module/host": "npm:1.3.0-nightly-main-20261101-133634-8ffed90"
+    "@companion-module/host": "npm:1.3.0"
     "@companion-surface/host": "npm:1.5.0"
     "@julusian/bonjour-service": "npm:^1.6.0"
     "@julusian/image-rs": "npm:^2.5.0"
