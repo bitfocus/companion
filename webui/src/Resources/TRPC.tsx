@@ -62,9 +62,14 @@ export const trpcWsClient = createWSClient({
 		// which it can't answer the ping. The default 1s would drop (and reload) the UI part way through.
 		pongTimeoutMs: 30000,
 	},
-	onError: (error) => {
-		// This is probably pretty noisy, but there are some issues around here that need debugging
-		Sentry.captureException(error, { tags: { area: 'trpc-ws-client' } })
+	onError: (evt) => {
+		// The connection drops whenever companion restarts or the machine sleeps, so this is kept as context for other
+		// errors rather than reported
+		Sentry.addBreadcrumb({
+			category: 'trpc-ws-client',
+			level: 'warning',
+			message: `WebSocket ${evt?.type ?? 'error'}`,
+		})
 	},
 })
 
