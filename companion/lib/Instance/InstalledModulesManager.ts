@@ -267,20 +267,27 @@ export class InstanceInstalledModulesManager {
 
 					if (!this.#isCustomModuleImportAllowed(ctx)) {
 						this.#logger.warn(`Rejected custom module import from remote client ${ctx.clientIp ?? 'unknown'}`)
-						return (
+						throw new UserError(
+							'forbidden',
 							'Importing custom modules is only allowed from the local machine. ' +
-							describeHowToEnableDangerousFeature('--enable-restricted-modules', 'COMPANION_ENABLE_RESTRICTED_MODULES')
+								describeHowToEnableDangerousFeature(
+									'--enable-restricted-modules',
+									'COMPANION_ENABLE_RESTRICTED_MODULES'
+								)
 						)
 					}
 
 					const tarBuffer = Buffer.from(input.tarBuffer, 'base64')
 
-					// TODO - error handling for this whole function
-
-					const decompressedData = await gunzipP(tarBuffer, { maxOutputLength: MAX_DECOMPRESSED_MODULE_TAR_SIZE })
+					const decompressedData = await gunzipP(tarBuffer, {
+						maxOutputLength: MAX_DECOMPRESSED_MODULE_TAR_SIZE,
+					}).catch((e: unknown) => {
+						// eg 'incorrect header check', when the file isn't a module
+						this.#logger.warn(`Failed to decompress module data: ${stringifyError(e)}`)
+						return null
+					})
 					if (!decompressedData) {
-						this.#logger.warn(`Failed to decompress module data`)
-						return 'Failed to decompress data'
+						throw new UserError('bad_request', 'Failed to decompress the file. Is it a module?')
 					}
 
 					const manifestJson = await extractManifestFromTar(decompressedData).catch((e: unknown) => {
@@ -288,12 +295,12 @@ export class InstanceInstalledModulesManager {
 					})
 					if (!manifestJson) {
 						this.#logger.warn(`Failed to find manifest in module archive`)
-						return "Doesn't look like a valid module, missing manifest"
+						throw new UserError('bad_request', "Doesn't look like a valid module, missing manifest")
 					}
 
 					if (!semver.parse(manifestJson.version, { loose: true })) {
 						this.#logger.warn(`Invalid version "${manifestJson.version}" in module manifest`)
-						return `Invalid module version: ${manifestJson.version}`
+						throw new UserError('bad_request', `Invalid module version: ${manifestJson.version}`)
 					}
 
 					const moduleDir = path.join(
@@ -302,10 +309,10 @@ export class InstanceInstalledModulesManager {
 					)
 					if (fs.existsSync(moduleDir)) {
 						this.#logger.warn(`Module ${manifestJson.id} v${manifestJson.version} already exists on disk`)
-						return `Module ${manifestJson.id} v${manifestJson.version} already exists`
+						throw new UserError('conflict', `Module ${manifestJson.id} v${manifestJson.version} already exists`)
 					}
 
-					return this.#installModuleFromTarBuffer(moduleDir, manifestJson, decompressedData, null)
+					await this.#installModuleFromTarBuffer(moduleDir, manifestJson, decompressedData, null)
 				}),
 
 			installStoreModule: publicProcedure
@@ -326,10 +333,10 @@ export class InstanceInstalledModulesManager {
 					)
 					if (!versionInfo) {
 						this.#logger.warn(`Unable to install ${input.moduleId} v${input.versionId}, it is not known in the store`)
-						return `Module ${input.moduleId} v${input.versionId} not found`
+						throw new UserError('not_found', `Module ${input.moduleId} v${input.versionId} not found`)
 					}
 
-					return this.#installModuleVersionFromStore(input.moduleType, input.moduleId, versionInfo)
+					await this.#installModuleVersionFromStore(input.moduleType, input.moduleId, versionInfo)
 				}),
 
 			uninstallModule: publicProcedure
@@ -341,7 +348,7 @@ export class InstanceInstalledModulesManager {
 					})
 				)
 				.mutation(async ({ input }) => {
-					return this.#uninstallModule(input.moduleType, input.moduleId, input.versionId)
+					await this.#uninstallModule(input.moduleType, input.moduleId, input.versionId)
 				}),
 		})
 	}
@@ -350,28 +357,28 @@ export class InstanceInstalledModulesManager {
 		moduleType: ModuleInstanceType,
 		moduleId: string,
 		versionInfo: ModuleStoreModuleInfoVersion
-	): Promise<string | null> {
+	): Promise<void> {
 		const moduleVersion = versionInfo.id
 
+		// The store should never offer these, so they are reported as bugs
 		if (!semver.parse(moduleVersion, { loose: true })) {
-			this.#logger.warn(`Invalid version "${moduleVersion}" in module manifest`)
-			return `Invalid module version: ${moduleVersion}`
+			throw new Error(`Invalid module version from store: ${moduleVersion}`)
 		}
 
 		const moduleDir = path.join(this.#getModulesDirForType(moduleType), `${moduleId}-${moduleVersion}`)
 		if (fs.existsSync(moduleDir)) {
 			this.#logger.warn(`Module ${moduleId} v${moduleVersion} already exists on disk`)
-			return `Module ${moduleId} v${moduleVersion} already exists`
+			throw new UserError('conflict', `Module ${moduleId} v${moduleVersion} already exists`)
 		}
 
 		if (!versionInfo.tarUrl) {
 			this.#logger.error(`Module ${moduleId} v${moduleVersion} has no download URL`)
-			return `Module ${moduleId} v${moduleVersion} has no download URL`
+			throw new UserError('unavailable', `Module ${moduleId} v${moduleVersion} has no download URL`)
 		}
 
 		if (!versionInfo.tarSha) {
 			this.#logger.error(`Module ${moduleId} v${moduleVersion} has no download checksum`)
-			return `Module ${moduleId} v${moduleVersion} has no download checksum`
+			throw new UserError('unavailable', `Module ${moduleId} v${moduleVersion} has no download checksum`)
 		}
 
 		const timeBeforeDownload = Date.now()
@@ -396,8 +403,7 @@ export class InstanceInstalledModulesManager {
 				bytesReceived += chunk.byteLength
 				if (bytesReceived > MAX_MODULE_TAR_SIZE) {
 					setImmediate(() => abortControl.abort()) // Defer the abort, until the trpc call is finished
-					this.#logger.error(`Module too large to download safely`)
-					return 'Module is too large to download safely'
+					throw new Error('Module is too large to download safely')
 				}
 				chunks.push(chunk)
 			}
@@ -418,36 +424,29 @@ export class InstanceInstalledModulesManager {
 
 		const bufferChecksum = crypto.createHash('sha256').update(fullTarBuffer).digest('hex')
 		if (bufferChecksum !== versionInfo.tarSha) {
+			// Most likely damaged on the way, eg by a proxy
 			this.#logger.error(`Download did not match checksum`)
-			return 'Download did not match checksum'
+			throw new UserError('unavailable', 'Download did not match checksum')
 		}
 
+		// The download matched its checksum, so anything wrong from here on is a problem with what the store has
 		const decompressedData = await gunzipP(fullTarBuffer, { maxOutputLength: MAX_DECOMPRESSED_MODULE_TAR_SIZE })
-		if (!decompressedData) {
-			this.#logger.error(`Failed to decompress module data`)
-			return 'Failed to decompress data'
-		}
 
-		const manifestJson = await extractManifestFromTar(decompressedData).catch((e: unknown) => {
-			this.#logger.error(`Failed to extract manifest from module`, e)
-		})
-		if (!manifestJson) {
-			this.#logger.warn(`Failed to find manifest in module archive`)
-			return "Doesn't look like a valid module, missing manifest"
-		}
+		const manifestJson = await extractManifestFromTar(decompressedData)
+		if (!manifestJson) throw new Error(`Module ${moduleId} v${moduleVersion} from the store has no manifest`)
 
 		if (manifestJson.id !== moduleId) {
-			const msg = `Module manifest does not match requested module. Got ${manifestJson.id}@${manifestJson.version}, expected ${moduleId}@${moduleVersion}`
-			this.#logger.warn(msg)
-			return msg
+			throw new Error(
+				`Module manifest does not match requested module. Got ${manifestJson.id}@${manifestJson.version}, expected ${moduleId}@${moduleVersion}`
+			)
 		}
 		if ((manifestJson.type as ModuleInstanceType) !== moduleType) {
-			const msg = `Module type does not match requested module type. Got ${manifestJson.type}, expected ${moduleType}`
-			this.#logger.warn(msg)
-			return msg
+			throw new Error(
+				`Module type does not match requested module type. Got ${manifestJson.type}, expected ${moduleType}`
+			)
 		}
 
-		return this.#installModuleFromTarBuffer(moduleDir, manifestJson, decompressedData, null, {
+		await this.#installModuleFromTarBuffer(moduleDir, manifestJson, decompressedData, null, {
 			forceVersion: moduleVersion,
 		})
 	}
@@ -458,7 +457,7 @@ export class InstanceInstalledModulesManager {
 		uncompressedData: Buffer,
 		subdirName: string | null,
 		options?: { forceVersion?: string }
-	): Promise<string | null> {
+	): Promise<void> {
 		try {
 			await fs.mkdirp(moduleDir)
 
@@ -508,34 +507,27 @@ export class InstanceInstalledModulesManager {
 
 		// Let other interested parties know that a module has been installed
 		await this.#modulesManager.loadInstalledModule(moduleDir, manifestJson)
-
-		return null
 	}
 
-	async #uninstallModule(moduleType: ModuleInstanceType, moduleId: string, versionId: string): Promise<string | null> {
+	async #uninstallModule(moduleType: ModuleInstanceType, moduleId: string, versionId: string): Promise<void> {
 		this.#logger.info(`Uninstalling ${moduleType} ${moduleId} v${versionId}`)
 
-		try {
-			const moduleDir = path.join(this.#getModulesDirForType(moduleType), `${moduleId}-${versionId}`)
-			if (!fs.existsSync(moduleDir)) return `Module ${moduleType} ${moduleId} v${versionId} doesn't exist`
-
-			// Stop any usages of the module
-			await this.#modulesManager.uninstallModule(moduleType, moduleId, versionId)
-
-			// Delete the module code
-			await fs
-				.rm(moduleDir, {
-					recursive: true,
-					retryDelay: 1000, // Give it a second to ensure no files are in use
-					maxRetries: 5, // Try a few times, just in case
-				})
-				.catch(() => null)
-		} catch (e) {
-			this.#logger.error(`Error uninstalling module`, e)
-			return `Internal error uninstalling module: ${stringifyError(e, true)}`
+		const moduleDir = path.join(this.#getModulesDirForType(moduleType), `${moduleId}-${versionId}`)
+		if (!fs.existsSync(moduleDir)) {
+			throw new UserError('not_found', `Module ${moduleType} ${moduleId} v${versionId} doesn't exist`)
 		}
 
-		return null
+		// Stop any usages of the module
+		await this.#modulesManager.uninstallModule(moduleType, moduleId, versionId)
+
+		// Delete the module code
+		await fs
+			.rm(moduleDir, {
+				recursive: true,
+				retryDelay: 1000, // Give it a second to ensure no files are in use
+				maxRetries: 5, // Try a few times, just in case
+			})
+			.catch(() => null)
 	}
 }
 
