@@ -10,6 +10,7 @@
  */
 
 import { EventEmitter } from 'node:events'
+import * as Sentry from '@sentry/node'
 import type express from 'express'
 import { nanoid } from 'nanoid'
 import workerPool from 'workerpool'
@@ -123,7 +124,7 @@ export class ImportExportController {
 		return this.#poolExec('parseImportData', [arrayBuffer, gz], [arrayBuffer])
 	}
 
-	readonly #multipartUploader = new MultipartUploader<[string | null, ClientImportObject | null], null>(
+	readonly #multipartUploader = new MultipartUploader<ClientImportObject, null>(
 		'ImportExport/Controller',
 		MAX_IMPORT_FILE_SIZE,
 		async (_name, data, _userData, _updateProgress, sessionCtx) => {
@@ -135,9 +136,7 @@ export class ImportExportController {
 			const result = await parseImportBuffer(data, this.#parseYamlInWorker)
 			this.#logger.info(`Import: Parsing complete in ${(performance.now() - parseStartTime).toFixed(1)}ms`)
 
-			if (result.error) {
-				return [result.error, null]
-			}
+			if (result.error) throw new UserError('bad_request', result.error)
 
 			return this.#buildClientImportObject(result.data, sessionCtx)
 		},
@@ -148,12 +147,16 @@ export class ImportExportController {
 	 * Upgrade a freshly-parsed import object, store it on the session as the pending import, and build
 	 * the minimal summary object sent back to the client.
 	 */
-	#buildClientImportObject(rawObject: unknown, sessionCtx: TrpcContext): [string | null, ClientImportObject | null] {
+	#buildClientImportObject(rawObject: unknown, sessionCtx: TrpcContext): ClientImportObject {
 		let importObject: SomeExport
 		try {
 			importObject = upgradeImport(rawObject, this.#userConfigController.getAll())
 		} catch (e) {
-			return [stringifyError(e), null]
+			if (e instanceof UserError) throw e
+
+			// The file is shown as invalid, but it may be an upgrade or schema bug, so report it
+			Sentry.captureException(e)
+			throw new UserError('bad_request', `Unable to load this file: ${stringifyError(e)}`)
 		}
 
 		// fix any db instances missing the upgradeIndex property
@@ -245,7 +248,7 @@ export class ImportExportController {
 		}
 
 		// rest is done from browser
-		return [null, clientObject]
+		return clientObject
 	}
 
 	/**
