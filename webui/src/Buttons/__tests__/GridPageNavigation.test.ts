@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
 	getLastButtonsView,
 	rememberButtonsView,
@@ -29,6 +29,31 @@ describe('where /buttons comes back to', () => {
 		act(() => rememberButtonsView('3/pages'))
 
 		expect(result.current).toBe('/buttons/3/pages')
+	})
+
+	it('still follows the page when session storage will not keep it', () => {
+		rememberButtonsView('3/pages')
+		const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new Error('QuotaExceededError')
+		})
+		vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+		try {
+			rememberButtonsView('4/presets')
+			expect(getLastButtonsView()).toBe('4/presets')
+		} finally {
+			setItem.mockRestore()
+			vi.mocked(console.warn).mockRestore()
+		}
+
+		rememberButtonsView('5')
+		expect(getLastButtonsView()).toBe('5')
+	})
+
+	it('comes back to the page remembered before the rest of the view was', () => {
+		window.sessionStorage.setItem('lastButtonsPage', '6')
+
+		expect(getLastButtonsView()).toBe('6')
 	})
 })
 

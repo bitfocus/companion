@@ -1,21 +1,32 @@
 import { useSyncExternalStore } from 'react'
 import { safeGetSessionStorage, safeSetSessionStorage } from '~/Helpers/SafeStorage.js'
-import { parseButtonsSplat } from './ButtonsUrl.js'
+import { parseButtonsSplat, type ButtonsPanel } from './ButtonsUrl.js'
 
 const SESSION_STORAGE_LAST_BUTTONS_VIEW = 'lastButtonsView'
+/** Where only the page was remembered, before the rest of the view was */
+const SESSION_STORAGE_LAST_BUTTONS_PAGE = 'lastButtonsPage'
 
 const listeners = new Set<() => void>()
 
+/** The view, when session storage would not keep it, so this tab still follows it */
+let unsavedView: string | null = null
+
 /** Remember what the buttons page was showing, so opening /buttons again comes back to it */
 export function rememberButtonsView(splat: string): void {
-	if (safeGetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_VIEW) === splat) return
+	if (getLastButtonsView() === splat) return
 	safeSetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_VIEW, splat)
+	unsavedView = safeGetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_VIEW) === splat ? null : splat
 	for (const listener of listeners) listener()
 }
 
 /** What follows `/buttons/` when it is opened without anything, which is wherever it was left */
 export function getLastButtonsView(): string {
-	return safeGetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_VIEW) || '1'
+	return (
+		unsavedView ||
+		safeGetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_VIEW) ||
+		safeGetSessionStorage(SESSION_STORAGE_LAST_BUTTONS_PAGE) ||
+		'1'
+	)
 }
 
 function subscribe(listener: () => void): () => void {
@@ -41,4 +52,10 @@ export function resolveViewedPage(rawPageNumber: number | null, pageCount: numbe
 	const wanted = rawPageNumber ?? parseButtonsSplat(getLastButtonsView()).pageNumber ?? 1
 
 	return Math.min(Math.max(wanted, 1), highestPage)
+}
+
+/** Which panel to show for what the URL says: an empty cell can only be made on a page which exists */
+export function resolveViewedPanel(panel: ButtonsPanel, pageCount: number): ButtonsPanel {
+	if (panel.kind === 'create' && panel.location.pageNumber > pageCount) return { kind: 'default' }
+	return panel
 }

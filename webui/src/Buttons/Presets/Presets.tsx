@@ -1,5 +1,6 @@
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useEffect, useMemo } from 'react'
+import { isVirtualConnectionId } from '@companion-app/shared/ConnectionId.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import { Grid } from '~/Components/Grid'
 import './Presets.css'
@@ -31,8 +32,12 @@ export const ConnectionPresets = observer(function ConnectionPresets({ source, s
 
 	const { isReady, loadError, restartSub } = usePresetsDefinitions(presetsDefinitionsStore)
 
-	// A connection which has gone (or a stale link to one) leaves nothing to show, so go back to choosing
-	const missingConnection = source?.kind === 'connection' && !connections.getInfo(source.connectionId)
+	// A connection which has gone (or a stale link to one) leaves nothing to show, so go back to choosing.
+	// The custom presets are not a connection, so are never missing.
+	const missingConnection =
+		source?.kind === 'connection' &&
+		!isVirtualConnectionId(source.connectionId) &&
+		!connections.getInfo(source.connectionId)
 	useEffect(() => {
 		if (missingConnection) setSource(null)
 	}, [missingConnection, setSource])

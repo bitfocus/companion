@@ -1,4 +1,3 @@
-import { useCallback } from 'react'
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { LayeredButtonModel, NormalButtonRuntimeProps } from '@companion-app/shared/Model/ButtonModel.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
@@ -27,8 +26,6 @@ export function LayeredButtonPanel({
 }: LayeredButtonPanelProps): React.JSX.Element {
 	const setControlNotes = useControlNotesSetter(controlId, 'button-layered')
 	const notesState = useNotesEditor(controlId, config.options.notes, setControlNotes)
-	const { setPosition } = position
-	const setStepId = useCallback((stepId: string | null) => setPosition('actions', stepId), [setPosition])
 	const editorTabs = useButtonEditorMainTab(config.steps, LayeredButtonExtraTabs, position)
 
 	return (
@@ -50,7 +47,7 @@ export function LayeredButtonPanel({
 				inputFields={null}
 				activeMainTab={editorTabs.activeTab}
 				stepId={position.stepId}
-				setStepId={setStepId}
+				setStepId={position.setStepId}
 			/>
 		</EditButtonLayout>
 	)

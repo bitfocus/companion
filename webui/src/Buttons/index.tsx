@@ -36,7 +36,7 @@ import {
 } from './ButtonsUrl.js'
 import { EditButton } from './EditButton/EditButton.js'
 import type { ButtonEditorPosition } from './EditButton/useButtonEditorMainTab.js'
-import { getLastButtonsView, rememberButtonsView, resolveViewedPage } from './GridPageNavigation.js'
+import { getLastButtonsView, rememberButtonsView, resolveViewedPage, resolveViewedPanel } from './GridPageNavigation.js'
 import type { GridTransferOperation, GridTransferPair } from './GridTools/index.js'
 import { locationAfterTransfer } from './GridTransferRequest.js'
 import { unionGridBounds } from './GridViewAs.js'
@@ -108,8 +108,8 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	const splat = useButtonsSplat()
 	// Until the URL is known, show what was last shown, without writing anything back
 	const urlState = useMemo(() => parseButtonsSplat(splat ?? getLastButtonsView()), [splat])
-	const urlPanel = urlState.panel
 	const pageCount = pages.pageCount
+	const urlPanel = useMemo(() => resolveViewedPanel(urlState.panel, pageCount), [urlState.panel, pageCount])
 
 	// Resolved for this render, and the URL corrected afterwards, rather than mutating as we go
 	const pageNumber = useMemo(() => resolveViewedPage(urlState.pageNumber, pageCount), [urlState.pageNumber, pageCount])
@@ -212,10 +212,10 @@ export const ButtonsPage = observer(function ButtonsPage() {
 
 	// What the grid's callbacks need, without rebuilding them (and the tools, and every cell) as it changes.
 	// Kept in a layout effect, so it is up to date before any effect could call one.
-	const latest = useRef({ editorPanel, editorLocation, setEditorPanel })
+	const latest = useRef({ urlEditor, editorPanel, editorLocation, setEditorPanel })
 	useLayoutEffect(() => {
-		latest.current = { editorPanel, editorLocation, setEditorPanel }
-	}, [editorPanel, editorLocation, setEditorPanel])
+		latest.current = { urlEditor, editorPanel, editorLocation, setEditorPanel }
+	}, [urlEditor, editorPanel, editorLocation, setEditorPanel])
 
 	const gridSize = userConfig.properties?.gridSize
 
@@ -312,7 +312,8 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	useEffect(() => {
 		const { editorLocation } = latest.current
 		if (!urlEditorLocationKey || !editorLocation || editorLocation.pageNumber !== pageNumber) return
-		if (gridStore.isSelected(urlEditorLocationKey) || gridStore.selectionCount > 1) return
+		// Including over a multiple selection, since the link asks for this one button
+		if (gridStore.isSelected(urlEditorLocationKey) && gridStore.selectionCount === 1) return
 		gridStore.setSelection([editorLocation])
 	}, [urlEditorLocationKey, pageNumber, gridStore])
 
@@ -346,20 +347,32 @@ export const ButtonsPage = observer(function ButtonsPage() {
 
 	// The tab exists only while there is a button for it to show, so it goes away for the length of a
 	// multiple selection, and would leave the panel blank if it was the tab you were on
-	const hidesEditor = !!urlEditor && selectionCount > 1
+	// Only a selection growing does this: a link to an editor replaces the selection instead
+	const multipleSelected = selectionCount > 1
 	useEffect(() => {
-		if (hidesEditor) goTo(pageNumber, { kind: 'pages' })
-	}, [hidesEditor, goTo, pageNumber])
+		if (multipleSelected && latest.current.urlEditor) goTo(pageNumber, { kind: 'pages' })
+	}, [multipleSelected, goTo, pageNumber])
 
 	const editorPosition = useMemo<ButtonEditorPosition>(
 		() => ({
 			tab: editorPanel?.kind === 'edit' ? editorPanel.tab : null,
 			stepId: editorPanel?.kind === 'edit' ? editorPanel.stepId : null,
+			// These can arrive late (a step selected once it has been added), so they only change the button
+			// they were for, and only as it is now
 			setPosition: (tab, stepId) => {
-				if (editorPanel?.kind === 'edit') setEditorPanel({ ...editorPanel, tab, stepId })
+				const { editorPanel: current, setEditorPanel } = latest.current
+				if (current?.kind === 'edit' && current.controlId === editorControlId) {
+					setEditorPanel({ ...current, tab, stepId })
+				}
+			},
+			setStepId: (stepId) => {
+				const { editorPanel: current, setEditorPanel } = latest.current
+				if (current?.kind !== 'edit' || current.controlId !== editorControlId) return
+				if (current.tab !== null && current.tab !== 'actions') return
+				setEditorPanel({ ...current, tab: 'actions', stepId })
 			},
 		}),
-		[editorPanel, setEditorPanel]
+		[editorPanel, editorControlId]
 	)
 
 	const setPresetsSource = useCallback(

@@ -24,6 +24,8 @@ export interface ButtonEditorPosition {
 	/** The action step asked for, or null for the first */
 	stepId: string | null
 	setPosition: (tab: string, stepId: string | null) => void
+	/** Show an action step, if the Actions tab of this button is still the one shown */
+	setStepId: (stepId: string | null) => void
 }
 
 export interface ButtonEditorMainTabState {

@@ -365,6 +365,54 @@ describe('the panel beside the grid', () => {
 		expect(editButtonProps.position).toMatchObject({ tab: 'actions', stepId: '1' })
 	})
 
+	it('ignores a step chosen late for a button no longer being edited', () => {
+		currentSplat = '2/edit/2-1-1/actions'
+		setup()
+		const { setStepId } = editButtonProps.position
+
+		act(() => view.actions.openEditor(at(1, 2, 2)))
+		act(() => {
+			// As adding a step does, once the new step has arrived
+			setStepId('2')
+		})
+
+		expect(currentSplat).toBe('2/edit/2-1-2/actions')
+	})
+
+	it('ignores a step chosen late once another tab is shown', () => {
+		currentSplat = '2/edit/2-1-1/actions'
+		setup()
+		const { setStepId } = editButtonProps.position
+
+		act(() => {
+			editButtonProps.position.setPosition('style', null)
+		})
+		act(() => {
+			setStepId('2')
+		})
+
+		expect(currentSplat).toBe('2/edit/2-1-1/style')
+	})
+
+	it('selects the button a link names, in place of several selected', () => {
+		setup()
+		act(() => view.store.setSelection([at(1, 1, 2), at(1, 2, 2)]))
+
+		act(() => setUrl('2/edit/2-1-3'))
+
+		expect(currentSplat).toBe('2/edit/2-1-3')
+		expect(view.store.selectedLocations).toEqual([at(1, 3, 2)])
+		expect(editButtonProps.location).toEqual(at(1, 3, 2))
+	})
+
+	it('shows nothing to make for an empty cell on a page which does not exist', () => {
+		currentSplat = '99/create/99/0/0'
+		setup()
+
+		expect(currentSplat).toBe('3')
+		expect(screen.queryByTestId('edit-button')).toBeNull()
+	})
+
 	it('follows a link to a button on another page, selecting it as a click would', () => {
 		setup()
 

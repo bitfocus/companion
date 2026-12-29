@@ -11,7 +11,7 @@ function steps(count: number): NormalButtonSteps {
 
 /** Where the URL puts the editor; it doesn't change unless a test says so */
 function position(tab: string | null, stepId: string | null = null): ButtonEditorPosition {
-	return { tab, stepId, setPosition: vi.fn() }
+	return { tab, stepId, setPosition: vi.fn(), setStepId: vi.fn() }
 }
 
 describe('useButtonEditorMainTab', () => {
