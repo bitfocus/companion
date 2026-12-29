@@ -86,7 +86,7 @@ function PopoverMenuItemContents({ data }: { data: MenuActionItemProps }): React
 			{data.description ? (
 				<span className="dropdown-item-label flex-1">
 					<span className="block">{data.label}</span>
-					<span className="block text-xs text-muted">{data.description}</span>
+					<span className="block max-w-xs text-xs text-muted">{data.description}</span>
 				</span>
 			) : (
 				<span className="dropdown-item-label flex-1">{data.label}</span>
