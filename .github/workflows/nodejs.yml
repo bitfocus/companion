@@ -418,6 +418,21 @@ jobs:
           }
           Write-Host "Installer signed by $($Signature.SignerCertificate.Subject)"
 
+      - name: Verify installer contents are signed
+        if: ${{ env.SIGN_BUILD == 'true' }}
+        shell: pwsh
+        run: |
+          # The NSIS plugins in $PLUGINSDIR are loaded from %TEMP% at install time; Smart App Control blocks unsigned ones
+          7z x electron-output/companion-win64.exe -oinstaller-contents -y | Out-Null
+          $Files = Get-ChildItem -Recurse -File -Path installer-contents -Include *.dll,*.exe
+          if ($Files.Count -eq 0) { throw "No binaries found in the installer" }
+          $Unsigned = @($Files | Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' })
+          if ($Unsigned.Count -gt 0) {
+            $Unsigned | ForEach-Object { Write-Host "Not signed: $($_.FullName)" }
+            throw "$($Unsigned.Count) of $($Files.Count) binaries in the installer are not signed"
+          }
+          Write-Host "All $($Files.Count) binaries in the installer are signed"
+
       - name: Determine files to upload
         id: filenames
         shell: bash
@@ -526,6 +541,21 @@ jobs:
             throw "Installer signature is not valid: $($Signature.Status) $($Signature.StatusMessage)"
           }
           Write-Host "Installer signed by $($Signature.SignerCertificate.Subject)"
+
+      - name: Verify installer contents are signed
+        if: ${{ env.SIGN_BUILD == 'true' }}
+        shell: pwsh
+        run: |
+          # The NSIS plugins in $PLUGINSDIR are loaded from %TEMP% at install time; Smart App Control blocks unsigned ones
+          7z x electron-output/companion-winarm64.exe -oinstaller-contents -y | Out-Null
+          $Files = Get-ChildItem -Recurse -File -Path installer-contents -Include *.dll,*.exe
+          if ($Files.Count -eq 0) { throw "No binaries found in the installer" }
+          $Unsigned = @($Files | Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' })
+          if ($Unsigned.Count -gt 0) {
+            $Unsigned | ForEach-Object { Write-Host "Not signed: $($_.FullName)" }
+            throw "$($Unsigned.Count) of $($Files.Count) binaries in the installer are not signed"
+          }
+          Write-Host "All $($Files.Count) binaries in the installer are signed"
 
       - name: Determine files to upload
         id: filenames
