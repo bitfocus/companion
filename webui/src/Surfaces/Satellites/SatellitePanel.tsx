@@ -35,8 +35,8 @@ export function SatellitePanel({ entry }: { entry: SatelliteEntry }): React.JSX.
 				{entry.type === 'address' && (
 					<Note tone="neutral" icon={faLockOpen} actions={null}>
 						This client is not encrypted, so it is known only by its address. Anyone on the network can see and change
-						what it sends, or use its address to pretend to be it. Update it to a version that supports encryption. To
-						refuse unencrypted clients, turn on{' '}
+						what it sends, and another device given its address later, such as by DHCP, would be approved in its place.
+						Update it to a version that supports encryption. To refuse unencrypted clients, turn on{' '}
 						<Link to="/settings/protocols/$protocolId" params={{ protocolId: 'satellite' }}>
 							Require encryption
 						</Link>

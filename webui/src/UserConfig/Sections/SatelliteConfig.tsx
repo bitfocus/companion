@@ -31,8 +31,9 @@ export const SatelliteConfig = observer(function SatelliteConfig(props: UserConf
 				help={
 					<>
 						New satellite clients must be approved on the <Link to="/surfaces/satellites">Satellites</Link> page before
-						they can add surfaces. An unencrypted client is approved by its address, which anyone on the network can
-						use. Clients already approved, including those let in while this was off, stay approved.
+						they can add surfaces. An unencrypted client is approved by its address, so another device given that
+						address later, such as by DHCP, is approved too. Clients already approved, including those let in while this
+						was off, stay approved.
 					</>
 				}
 			/>

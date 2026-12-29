@@ -46,8 +46,9 @@ A new client then has to be approved before it can add any surfaces:
 **Revoke approval** makes a client wait for approval again. Clients let in before **Require approval** was turned on stay
 approved, so check the list after turning it on.
 
-A client which doesn't encrypt its connection has no fingerprint, so it is approved by its address instead. This is
-weak: anyone on the network can use an approved address. Turn on **Require encryption** to refuse such clients.
+A client which doesn't encrypt its connection has no fingerprint, so it is approved by its address instead. The
+approval stays with the address rather than the client: if the address is later given to another device, such as by
+DHCP, that device is approved too. Turn on **Require encryption** to refuse such clients.
 
 ## Developer Documentation
 

@@ -131,8 +131,9 @@ something which still needs them.
 
 - **Require approval**  
   New satellite clients must be approved on the [Satellites](../connect/surfaces.md#satellites) tab of the Surfaces
-  page before they can add surfaces. A client which doesn't encrypt its connection is approved by its address, which
-  anyone on the network can use. See [Approval](../../5_remote-control/satellite.md#approval).
+  page before they can add surfaces. A client which doesn't encrypt its connection is approved by its address, so if
+  that address is later given to another device, such as by DHCP, that device is approved too. See
+  [Approval](../../5_remote-control/satellite.md#approval).
 
 - **Fingerprint**  
   The fingerprint encrypted satellite clients show when they first connect, to check they have found this Companion.
