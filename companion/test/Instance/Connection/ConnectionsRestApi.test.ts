@@ -1569,6 +1569,7 @@ describe('REST API v1 — Connections', () => {
 					label: 'Host',
 					description: null,
 					tooltip: null,
+					visibleWhen: null,
 					default: 'localhost',
 					multiline: false,
 					placeholder: 'IP or hostname',
@@ -1581,6 +1582,7 @@ describe('REST API v1 — Connections', () => {
 					label: 'Port',
 					description: null,
 					tooltip: null,
+					visibleWhen: null,
 					default: 4455,
 					min: 1,
 					max: 65535,
@@ -1595,6 +1597,7 @@ describe('REST API v1 — Connections', () => {
 					label: 'Protocol',
 					description: null,
 					tooltip: null,
+					visibleWhen: null,
 					default: 'ws',
 					choices: [
 						{ value: 'ws', label: 'WebSocket', disabled: false },
@@ -1610,11 +1613,20 @@ describe('REST API v1 — Connections', () => {
 					label: 'Password',
 					description: null,
 					tooltip: null,
+					visibleWhen: null,
 					default: '',
 					minLength: null,
 					pattern: null,
 				},
-				{ id: 'info', type: 'staticText', label: 'Info', description: null, tooltip: null, text: 'Some info text' },
+				{
+					id: 'info',
+					type: 'staticText',
+					label: 'Info',
+					description: null,
+					tooltip: null,
+					visibleWhen: null,
+					text: 'Some info text',
+				},
 			])
 		})
 

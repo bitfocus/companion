@@ -5,6 +5,7 @@ import {
 	JsonValueSchema,
 	TlsTrustValueSchema,
 	type CompanionColorPresetValue,
+	type IsVisibleUiFn,
 	type SomeCompanionInputField,
 } from '@companion-app/shared/Model/Options.js'
 import { assertNever } from '@companion-app/shared/Util.js'
@@ -46,20 +47,39 @@ const ColorPresetSchema = z
 	})
 	.meta({ id: 'OptionFieldColorPreset' })
 
-const OptionIdSchema = z
-	.string()
-	.describe('Option id, used as the key in the options of an action, a feedback or a style element.')
-	.meta({ example: 'input' })
+const VISIBLE_WHEN_DESCRIPTION =
+	'An expression which says whether the field is shown, reading the values of the other fields as `$(options:<id>)`. The field is shown while it is truthy, and always when this is null. The visibility of a field of some older modules can not be described, and is given as null.'
 
-const ConfigIdSchema = z
-	.string()
-	.describe('Config field id, used as the key in the config, or the secrets for a `secret` field.')
-	.meta({ example: 'host' })
+/** The properties whose meaning depends on what the fields are of */
+const OptionCommonShape = {
+	id: z
+		.string()
+		.describe('Option id, used as the key in the options of an action, a feedback or a style element.')
+		.meta({ example: 'input' }),
+	visibleWhen: z
+		.string()
+		.nullable()
+		.describe(
+			`${VISIBLE_WHEN_DESCRIPTION} It only reads fields whose \`supportsExpressions\` is false, as the others can be expressions.`
+		)
+		.meta({ example: '$(options:mode) == "custom"' }),
+}
+
+const ConfigCommonShape = {
+	id: z
+		.string()
+		.describe('Config field id, used as the key in the config, or the secrets for a `secret` field.')
+		.meta({ example: 'host' }),
+	visibleWhen: z.string().nullable().describe(VISIBLE_WHEN_DESCRIPTION).meta({ example: '!$(options:bonjourHost)' }),
+}
 
 /** The properties every field has */
-function baseShape<const TType extends string>(id: z.ZodString, type: TType) {
+function baseShape<const TType extends string>(
+	common: typeof OptionCommonShape | typeof ConfigCommonShape,
+	type: TType
+) {
 	return {
-		id,
+		...common,
 		type: z.literal(type),
 		label: z.string().describe('Display label of the field.').meta({ example: 'Input' }),
 		description: z.string().nullable().describe('Longer description of the field, shown below it.'),
@@ -70,7 +90,7 @@ function baseShape<const TType extends string>(id: z.ZodString, type: TType) {
 /** The properties of a field of an action, a feedback or a style element which holds a value */
 function valueShape<const TType extends string, TValue extends z.ZodType<JsonValue>>(type: TType, value: TValue) {
 	return {
-		...baseShape(OptionIdSchema, type),
+		...baseShape(OptionCommonShape, type),
 		default: value.describe('The value of the field when it is added.'),
 		supportsExpressions: z
 			.boolean()
@@ -81,7 +101,7 @@ function valueShape<const TType extends string, TValue extends z.ZodType<JsonVal
 /** The properties of a config field which holds a value */
 function configValueShape<const TType extends string, TValue extends z.ZodType<JsonValue>>(type: TType, value: TValue) {
 	return {
-		...baseShape(ConfigIdSchema, type),
+		...baseShape(ConfigCommonShape, type),
 		default: value.describe('The value of the field when the connection is added.'),
 	}
 }
@@ -176,7 +196,7 @@ const MultiSelectFieldSchema = z
 	.meta({ id: 'MultiSelectOptionField', description: 'Any number of values, picked from a list.' })
 
 const StaticTextFieldSchema = z
-	.object({ ...baseShape(OptionIdSchema, 'staticText'), ...StaticTextShape })
+	.object({ ...baseShape(OptionCommonShape, 'staticText'), ...StaticTextShape })
 	.meta({ id: 'StaticTextOptionField', description: 'Text shown to the user, which holds no value.' })
 
 const VariableFieldSchema = z
@@ -387,7 +407,7 @@ const MultiSelectConfigFieldSchema = z
 	.meta({ id: 'MultiSelectConnectionConfigField', description: 'Any number of values, picked from a list.' })
 
 const StaticTextConfigFieldSchema = z
-	.object({ ...baseShape(ConfigIdSchema, 'staticText'), ...StaticTextShape })
+	.object({ ...baseShape(ConfigCommonShape, 'staticText'), ...StaticTextShape })
 	.meta({ id: 'StaticTextConnectionConfigField', description: 'Text shown to the user, which holds no value.' })
 
 const BonjourDeviceConfigFieldSchema = z
@@ -403,7 +423,7 @@ const BonjourDeviceConfigFieldSchema = z
 
 const ButtonConfigFieldSchema = z
 	.object({
-		...baseShape(ConfigIdSchema, 'button'),
+		...baseShape(ConfigCommonShape, 'button'),
 		disabledWhileDirty: z
 			.boolean()
 			.describe('Whether the button is disabled while the config has unsaved changes, as it acts on the saved config.'),
@@ -457,6 +477,21 @@ function toBase(field: SomeCompanionInputField) {
 		label: field.label,
 		description: field.description ?? null,
 		tooltip: field.tooltip ?? null,
+		visibleWhen: toVisibleWhen(field.isVisibleUi),
+	}
+}
+
+/** Only the expression form can be described. The function form, of older modules, is JS run in the web UI */
+function toVisibleWhen(isVisible: IsVisibleUiFn | undefined): string | null {
+	if (!isVisible) return null
+	switch (isVisible.type) {
+		case 'expression':
+			return isVisible.fn
+		case 'function':
+			return null
+		default:
+			assertNever(isVisible.type)
+			return null
 	}
 }
 
@@ -780,7 +815,7 @@ function toColorPreset(preset: CompanionColorPresetValue): z.infer<typeof ColorP
 }
 
 function fixedSelect(
-	base: Pick<OptionField, 'id' | 'label' | 'description' | 'tooltip'>,
+	base: Pick<OptionField, 'id' | 'label' | 'description' | 'tooltip' | 'visibleWhen'>,
 	defaultValue: string,
 	supportsExpressions: boolean,
 	choices: [value: string, label: string][]

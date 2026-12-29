@@ -8,7 +8,7 @@ import {
 } from '../../lib/Instance/OptionFieldRestApi.js'
 
 const BASE = { id: 'f', label: 'Field' }
-const PUBLIC_BASE = { id: 'f', label: 'Field', description: null, tooltip: null }
+const PUBLIC_BASE = { id: 'f', label: 'Field', description: null, tooltip: null, visibleWhen: null }
 const PUBLIC_VALUE = { ...PUBLIC_BASE, supportsExpressions: true }
 
 const MULTI_SELECT_DEFAULTS = {
@@ -45,6 +45,7 @@ describe('REST API option fields', () => {
 			default: true,
 			description: 'More',
 			tooltip: 'Hint',
+			visibleWhen: '$(options:x)',
 			supportsExpressions: false,
 		})
 
@@ -340,6 +341,7 @@ describe('REST API option fields', () => {
 			label: 'Name',
 			description: null,
 			tooltip: null,
+			visibleWhen: null,
 			type: 'text',
 			default: 'x',
 			supportsExpressions: true,
@@ -370,6 +372,17 @@ describe('REST API option fields', () => {
 	test('rejects the fields which are only for connection config', () => {
 		expect(() => convert({ ...BASE, type: 'secret-text' })).toThrow()
 		expect(() => convert({ ...BASE, type: 'bonjour-device', valueFormat: 'address' })).toThrow()
+	})
+
+	test('describes only the expression form of visibility, as the function form is JS for the web UI', () => {
+		const field = { ...BASE, type: 'checkbox', default: false } as const
+		expect(convert({ ...field, isVisibleUi: { type: 'expression', fn: '!$(options:a)' } })).toMatchObject({
+			visibleWhen: '!$(options:a)',
+		})
+		expect(
+			convert({ ...field, isVisibleUi: { type: 'function', fn: '(options) => !options.a', data: {} } })
+		).toMatchObject({ visibleWhen: null })
+		expect(convert(field)).toMatchObject({ visibleWhen: null })
 	})
 
 	test('gives a number without limits null limits', () => {
@@ -406,6 +419,7 @@ describe('REST API connection config fields', () => {
 			...PUBLIC_BASE,
 			type: 'text',
 			default: 'abc',
+			visibleWhen: '$(options:x)',
 			multiline: false,
 			placeholder: null,
 			minLength: null,
