@@ -99,8 +99,11 @@ function SatelliteStatusSection({ entry }: { entry: SatelliteEntry }) {
 }
 
 function SatelliteSurfacesSection({ entry }: { entry: SatelliteEntry }) {
-	const surfaces = entry.connections.flatMap((c) => c.surfaces)
-	const attempted = entry.connections.flatMap((c) => c.attemptedSurfaces)
+	// Keyed by connection too, as two connections from one address may offer the same device id
+	const surfaces = entry.connections.flatMap((c) => c.surfaces.map((surface) => ({ connectionId: c.id, surface })))
+	const attempted = entry.connections.flatMap((c) =>
+		c.attemptedSurfaces.map((surface) => ({ connectionId: c.id, surface }))
+	)
 
 	return (
 		<EditSectionCard title="Surfaces">
@@ -121,11 +124,11 @@ function SatelliteSurfacesSection({ entry }: { entry: SatelliteEntry }) {
 	)
 }
 
-function SurfacesList({ surfaces }: { surfaces: SatelliteClientSurface[] }) {
+function SurfacesList({ surfaces }: { surfaces: { connectionId: string; surface: SatelliteClientSurface }[] }) {
 	return (
 		<div className="flex flex-col min-w-0">
-			{surfaces.map((surface) => (
-				<span key={surface.deviceId} className="truncate">
+			{surfaces.map(({ connectionId, surface }) => (
+				<span key={`${connectionId}:${surface.deviceId}`} className="truncate">
 					{surface.productName} <span className="text-muted">· {surface.serial}</span>
 				</span>
 			))}
