@@ -7,7 +7,7 @@ import type { GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import type { ButtonGridStore } from './ButtonGridStore.js'
 import { buildTransferPairs } from './GridGeometry.js'
-import type { GridToolActions, GridTransferPair } from './GridTools/index.js'
+import type { GridToolActions, GridTransferOperation, GridTransferPair } from './GridTools/index.js'
 import { planGridTransferRequest } from './GridTransferRequest.js'
 
 export interface UseGridToolActionsOptions {
@@ -19,7 +19,7 @@ export interface UseGridToolActionsOptions {
 	/** Asks before anything that cannot be undone, and explains a paste that would go nowhere */
 	confirmRef: React.RefObject<GenericConfirmModalRef | null>
 	/** Buttons have been carried to new places, so anything showing one needs to follow it and rebuild */
-	onGridChanged: (pairs: GridTransferPair[]) => void
+	onGridChanged: (operation: GridTransferOperation, pairs: GridTransferPair[]) => void
 }
 
 /**
@@ -80,7 +80,7 @@ export function useGridToolActions({
 				// Follow the buttons to where they landed. Leaving the old positions selected points at
 				// where they used to be, which is no use for whatever you want to do next.
 				store.setSelection(carrying.map((pair) => pair.toLocation))
-				onGridChanged(carrying)
+				onGridChanged(operation, carrying)
 				onApplied()
 			}
 

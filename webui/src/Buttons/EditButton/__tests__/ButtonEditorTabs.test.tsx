@@ -45,6 +45,8 @@ function editorProps(name?: string): EditorProps {
 		rotaryActions: false,
 		localVariablesStore: {} as EditorProps['localVariablesStore'],
 		activeMainTab: 'actions',
+		stepId: null,
+		setStepId: vi.fn(),
 	}
 }
 
@@ -143,5 +145,50 @@ describe('the live step in the editor header', () => {
 		const { container } = render(<LiveStepLabel steps={makeSteps(undefined, undefined)} currentStepId="9" />)
 
 		expect(container).toBeEmptyDOMElement()
+	})
+})
+
+describe('which step is edited', () => {
+	function twoStepProps(stepId: string | null): EditorProps {
+		const props = editorProps()
+		return {
+			...props,
+			steps: { ...props.steps, 1: { ...props.steps[0], options: { name: 'Second' } } },
+			stepId,
+		}
+	}
+
+	const stepButton = (name: string) => screen.getByRole('button', { name })
+
+	it('is the first step when none is named', () => {
+		render(<ButtonEditorTabs {...twoStepProps(null)} />)
+
+		expect(stepButton('Step 1')).toHaveAttribute('aria-pressed', 'true')
+	})
+
+	it('is the step named', () => {
+		render(<ButtonEditorTabs {...twoStepProps('1')} />)
+
+		expect(stepButton('Second (2)')).toHaveAttribute('aria-pressed', 'true')
+	})
+
+	it('is named when chosen, with the first named as none so a link to a button opens on it', async () => {
+		const user = userEvent.setup()
+		const props = twoStepProps('1')
+		render(<ButtonEditorTabs {...props} />)
+
+		await user.click(stepButton('Step 1'))
+		expect(props.setStepId).toHaveBeenLastCalledWith(null)
+
+		await user.click(stepButton('Second (2)'))
+		expect(props.setStepId).toHaveBeenLastCalledWith('1')
+	})
+
+	it('goes back to the first when the step named has gone, and says so', () => {
+		const props = twoStepProps('7')
+		render(<ButtonEditorTabs {...props} />)
+
+		expect(stepButton('Step 1')).toHaveAttribute('aria-pressed', 'true')
+		expect(props.setStepId).toHaveBeenCalledWith(null)
 	})
 })

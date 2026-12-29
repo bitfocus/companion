@@ -19,14 +19,15 @@ import { LayeredButtonPanel } from './LayeredButtonPanel.js'
 import { LinkButtonPanel } from './LinkButtonPanel.js'
 import { PageButtonPanel } from './PageButtonPanel.js'
 import { PresetReferencePanel } from './PresetReferencePanel.js'
+import type { ButtonEditorPosition } from './useButtonEditorMainTab.js'
 
 interface EditButtonProps {
 	location: ControlLocation
 	onKeyUp: (e: React.KeyboardEvent<HTMLDivElement>) => void
-	navigateToControl: ((location: ControlLocation) => void) | undefined
+	position: ButtonEditorPosition
 }
 
-export const EditButton = observer(function EditButton({ location, onKeyUp, navigateToControl }: EditButtonProps) {
+export const EditButton = observer(function EditButton({ location, onKeyUp, position }: EditButtonProps) {
 	const { pages } = useContext(RootAppStoreContext)
 
 	const controlId = pages.getControlIdAtLocation(location)
@@ -44,12 +45,7 @@ export const EditButton = observer(function EditButton({ location, onKeyUp, navi
 				<>
 					<LoadingRetryOrError dataReady={dataReady} error={loadError} doRetry={reloadConfig} design="pulse" />
 					{dataReady && (
-						<EditButtonPanel
-							controlId={controlId}
-							location={location}
-							control={controlConfig}
-							navigateToControl={navigateToControl}
-						/>
+						<EditButtonPanel controlId={controlId} location={location} control={controlConfig} position={position} />
 					)}
 				</>
 			) : (
@@ -72,15 +68,10 @@ interface EditButtonPanelProps {
 	controlId: BankControlId
 	location: ControlLocation
 	control: UIControlState<SomeButtonModel>
-	navigateToControl: ((location: ControlLocation) => void) | undefined
+	position: ButtonEditorPosition
 }
 
-function EditButtonPanel({
-	controlId,
-	location,
-	control,
-	navigateToControl,
-}: EditButtonPanelProps): React.JSX.Element | null {
+function EditButtonPanel({ controlId, location, control, position }: EditButtonPanelProps): React.JSX.Element | null {
 	switch (control.type) {
 		case 'button-layered':
 			return (
@@ -89,19 +80,13 @@ function EditButtonPanel({
 					location={location}
 					config={control.config}
 					runtimeProps={control.runtime}
+					position={position}
 				/>
 			)
 		case 'preset-reference':
 			return <PresetReferencePanel controlId={controlId} location={location} config={control.config} />
 		case 'button-reference':
-			return (
-				<ButtonReferencePanel
-					controlId={controlId}
-					location={location}
-					config={control.config}
-					navigateToControl={navigateToControl}
-				/>
-			)
+			return <ButtonReferencePanel controlId={controlId} location={location} config={control.config} />
 		case 'link-button':
 			return (
 				<LinkButtonPanel

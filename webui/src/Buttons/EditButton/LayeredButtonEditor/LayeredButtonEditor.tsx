@@ -30,6 +30,8 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 	location,
 	inputFields,
 	activeMainTab,
+	stepId,
+	setStepId,
 }: {
 	/** A button, or a custom preset which is built like one */
 	config: LayeredButtonModel | CustomPresetModel
@@ -40,6 +42,9 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 	/** The inputs of a custom preset, which its fields can use as `$(inputs:<id>)`, or null for a button */
 	inputFields: SomeCompanionInputField[] | null
 	activeMainTab: string
+	/** The action step being edited, or null for the first */
+	stepId: string | null
+	setStepId: (stepId: string | null) => void
 }) {
 	const configRef = useRef<LayeredButtonModel | CustomPresetModel>(config)
 	configRef.current = config // update the ref every render
@@ -84,6 +89,8 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 					runtimeProps={runtimeProps}
 					rotaryActions={config?.options?.rotaryActions}
 					activeMainTab={activeMainTab}
+					stepId={stepId}
+					setStepId={setStepId}
 					localVariablesStore={localVariablesStore}
 					disabledSetStep={config?.options?.stepProgression === 'expression'}
 				>

@@ -1,9 +1,10 @@
 import { faArrowUpRightFromSquare, faClone } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { useNavigate } from '@tanstack/react-router'
 import { useSubscription } from '@trpc/tanstack-react-query'
 import classNames from 'classnames'
 import { observer } from 'mobx-react-lite'
-import { useCallback, useId } from 'react'
+import { useCallback, useContext, useId } from 'react'
 import { formatLocation, type SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { ExpressionStreamResult } from '@companion-app/shared/ExpressionResult.js'
 import type { ButtonReferenceButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
@@ -19,12 +20,13 @@ import { Note } from '~/Components/Note.js'
 import { useControlOptionsSetter } from '~/Controls/useControlOptionsSetter.js'
 import { trpc } from '~/Resources/TRPC.js'
 import { PreventDefaultHandler } from '~/Resources/util.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { buttonEditorRoute } from '../ButtonsUrl.js'
 import { ButtonLocationInput } from './ButtonLocationInput.js'
 
 interface ButtonReferenceEditorProps {
 	config: ButtonReferenceButtonModel
 	controlId: SomeControlId
-	navigateToControl: ((location: ControlLocation) => void) | undefined
 }
 
 /**
@@ -34,7 +36,6 @@ interface ButtonReferenceEditorProps {
 export const ButtonReferenceEditor = observer(function ButtonReferenceEditor({
 	config,
 	controlId,
-	navigateToControl,
 }: ButtonReferenceEditorProps) {
 	const setOption = useControlOptionsSetter(controlId, 'button-reference')
 
@@ -64,7 +65,7 @@ export const ButtonReferenceEditor = observer(function ButtonReferenceEditor({
 					<ButtonLocationInput inputId={fieldId} controlId={controlId} value={location} setValue={setLocation} />
 				</Grid.Col>
 
-				<ResolvedLocationRow controlId={controlId} location={location} navigateToControl={navigateToControl} />
+				<ResolvedLocationRow controlId={controlId} location={location} />
 			</Form>
 		</>
 	)
@@ -73,14 +74,15 @@ export const ButtonReferenceEditor = observer(function ButtonReferenceEditor({
 interface ResolvedLocationRowProps {
 	controlId: SomeControlId
 	location: ExpressionOrValue<string>
-	navigateToControl: ((location: ControlLocation) => void) | undefined
 }
 
 /**
  * Shows the live resolved value of the location field (after variable/expression interpolation), with a shortcut
  * to open that button's editor.
  */
-function ResolvedLocationRow({ controlId, location, navigateToControl }: ResolvedLocationRowProps) {
+const ResolvedLocationRow = observer(function ResolvedLocationRow({ controlId, location }: ResolvedLocationRowProps) {
+	const { pages } = useContext(RootAppStoreContext)
+	const navigate = useNavigate()
 	const rawValue = String(location.value ?? '')
 
 	const sub = useSubscription(
@@ -128,8 +130,12 @@ function ResolvedLocationRow({ controlId, location, navigateToControl }: Resolve
 					className="shrink-0 whitespace-nowrap"
 					color="secondary"
 					variant="outline"
-					disabled={!targetLocation || !navigateToControl}
-					onClick={() => targetLocation && navigateToControl?.(targetLocation)}
+					disabled={!targetLocation}
+					onClick={() => {
+						if (!targetLocation) return
+						// Going somewhere, so Back comes back to this button
+						void navigate(buttonEditorRoute(pages.getControlIdAtLocation(targetLocation), targetLocation, null))
+					}}
 					title={
 						targetLocation
 							? `Open the editor for ${formatLocation(targetLocation)}`
@@ -146,7 +152,7 @@ function ResolvedLocationRow({ controlId, location, navigateToControl }: Resolve
 			)}
 		</Grid.Col>
 	)
-}
+})
 
 /** Parse a resolved `page/row/column` string into a location. Returns null for relative/invalid forms. */
 function tryParseLocation(str: string): ControlLocation | null {

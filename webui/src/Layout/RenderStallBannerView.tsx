@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { formatLocation } from '@companion-app/shared/ControlId.js'
 import type { QuarantinedRender, RenderStallStatus } from '@companion-app/shared/Model/RenderStall.js'
+import { buttonsRoute } from '~/Buttons/ButtonsUrl.js'
 import { StaticAlert } from '~/Components/Alert.js'
 import { Button } from '~/Components/Button.js'
 import { RelativeTime } from '~/Components/RelativeTime.js'
@@ -81,7 +82,8 @@ function QuarantinedRenderRow({
 	return (
 		<li>
 			{entry.location ? (
-				<Link to="/buttons/$page" params={{ page: String(entry.location.pageNumber) }}>
+				// The page opens whatever is there now, as an empty cell's editor or the button's
+				<Link {...buttonsRoute(entry.location.pageNumber, { kind: 'create', location: entry.location })}>
 					Button {formatLocation(entry.location)}
 				</Link>
 			) : (

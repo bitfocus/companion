@@ -39,7 +39,8 @@ import { Route as AppModulesRouteImport } from './routes/_app/modules.tsx'
 import { Route as AppSurfacesRouteImport } from './routes/_app/surfaces.tsx'
 import { Route as AppTriggersRouteImport } from './routes/_app/triggers.tsx'
 import { Route as StandaloneEmulatorRouteImport } from './routes/_standalone/emulator.tsx'
-import { Route as AppButtonsPageRouteImport } from './routes/_app/buttons/$page.tsx'
+import { Route as AppButtonsIndexRouteImport } from './routes/_app/buttons/index.tsx'
+import { Route as AppButtonsSplatRouteImport } from './routes/_app/buttons/$.tsx'
 import { Route as AppConnectionsIndexRouteImport } from './routes/_app/connections/index.tsx'
 import { Route as AppConnectionsConnectionIdRouteImport } from './routes/_app/connections/$connectionId.tsx'
 import { Route as AppConnectionsAddRouteImport } from './routes/_app/connections/add.tsx'
@@ -276,9 +277,14 @@ const StandaloneTabletDotlazyRoute = StandaloneTabletDotlazyRouteImport.update({
 } as any).lazy(() =>
   import('./routes/_standalone/tablet.lazy.tsx').then((d) => d.Route),
 )
-const AppButtonsPageRoute = AppButtonsPageRouteImport.update({
-  id: '/$page',
-  path: '/$page',
+const AppButtonsIndexRoute = AppButtonsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppButtonsRoute,
+} as any)
+const AppButtonsSplatRoute = AppButtonsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => AppButtonsRoute,
 } as any)
 const AppConnectionsIndexRoute = AppConnectionsIndexRouteImport.update({
@@ -774,7 +780,7 @@ export interface FileRoutesByFullPath {
   '/triggers': typeof AppTriggersRouteWithChildren
   '/emulator': typeof StandaloneEmulatorRouteWithChildren
   '/tablet': typeof StandaloneTabletDotlazyRoute
-  '/buttons/$page': typeof AppButtonsPageRoute
+  '/buttons/$': typeof AppButtonsSplatRoute
   '/connections/$connectionId': typeof AppConnectionsConnectionIdRouteWithChildren
   '/connections/add': typeof AppConnectionsAddRoute
   '/custom-actions/$controlId': typeof AppCustomActionsControlIdRouteWithChildren
@@ -804,6 +810,7 @@ export interface FileRoutesByFullPath {
   '/variables/expression': typeof AppVariablesExpressionRouteWithChildren
   '/connection-debug/$connectionId': typeof StandaloneConnectionDebugDotconnectionIdRoute
   '/emulator/$emulatorId': typeof StandaloneEmulatorEmulatorIdDotlazyRoute
+  '/buttons/': typeof AppButtonsIndexRoute
   '/connections/': typeof AppConnectionsIndexRoute
   '/custom-actions/': typeof AppCustomActionsIndexRoute
   '/custom-elements/': typeof AppCustomElementsIndexRoute
@@ -871,13 +878,12 @@ export interface FileRoutesByTo {
   '/tablet3': typeof RedirectsTablet3Route
   '/$': typeof AppSplatRoute
   '/action-recorder': typeof AppActionRecorderRoute
-  '/buttons': typeof AppButtonsRouteWithChildren
   '/cloud': typeof AppCloudRoute
   '/import-export': typeof AppImportExportRoute
   '/log': typeof AppLogRoute
   '/tablet': typeof StandaloneTabletDotlazyRoute
   '/': typeof AppIndexRoute
-  '/buttons/$page': typeof AppButtonsPageRoute
+  '/buttons/$': typeof AppButtonsSplatRoute
   '/connections/$connectionId': typeof AppConnectionsConnectionIdRouteWithChildren
   '/connections/add': typeof AppConnectionsAddRoute
   '/custom-actions/$controlId': typeof AppCustomActionsControlIdRouteWithChildren
@@ -898,6 +904,7 @@ export interface FileRoutesByTo {
   '/variables/$oldLabel': typeof AppVariablesOldLabelRoute
   '/connection-debug/$connectionId': typeof StandaloneConnectionDebugDotconnectionIdRoute
   '/emulator/$emulatorId': typeof StandaloneEmulatorEmulatorIdDotlazyRoute
+  '/buttons': typeof AppButtonsIndexRoute
   '/connections': typeof AppConnectionsIndexRoute
   '/custom-actions': typeof AppCustomActionsIndexRoute
   '/custom-elements': typeof AppCustomElementsIndexRoute
@@ -984,7 +991,7 @@ export interface FileRoutesById {
   '/_standalone/emulator': typeof StandaloneEmulatorRouteWithChildren
   '/_standalone/tablet': typeof StandaloneTabletDotlazyRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/buttons/$page': typeof AppButtonsPageRoute
+  '/_app/buttons/$': typeof AppButtonsSplatRoute
   '/_app/connections/$connectionId': typeof AppConnectionsConnectionIdRouteWithChildren
   '/_app/connections/add': typeof AppConnectionsAddRoute
   '/_app/custom-actions/$controlId': typeof AppCustomActionsControlIdRouteWithChildren
@@ -1014,6 +1021,7 @@ export interface FileRoutesById {
   '/_app/variables/expression': typeof AppVariablesExpressionRouteWithChildren
   '/_standalone/connection-debug/$connectionId': typeof StandaloneConnectionDebugDotconnectionIdRoute
   '/_standalone/emulator/$emulatorId': typeof StandaloneEmulatorEmulatorIdDotlazyRoute
+  '/_app/buttons/': typeof AppButtonsIndexRoute
   '/_app/connections/': typeof AppConnectionsIndexRoute
   '/_app/custom-actions/': typeof AppCustomActionsIndexRoute
   '/_app/custom-elements/': typeof AppCustomElementsIndexRoute
@@ -1100,7 +1108,7 @@ export interface FileRouteTypes {
     | '/triggers'
     | '/emulator'
     | '/tablet'
-    | '/buttons/$page'
+    | '/buttons/$'
     | '/connections/$connectionId'
     | '/connections/add'
     | '/custom-actions/$controlId'
@@ -1130,6 +1138,7 @@ export interface FileRouteTypes {
     | '/variables/expression'
     | '/connection-debug/$connectionId'
     | '/emulator/$emulatorId'
+    | '/buttons/'
     | '/connections/'
     | '/custom-actions/'
     | '/custom-elements/'
@@ -1197,13 +1206,12 @@ export interface FileRouteTypes {
     | '/tablet3'
     | '/$'
     | '/action-recorder'
-    | '/buttons'
     | '/cloud'
     | '/import-export'
     | '/log'
     | '/tablet'
     | '/'
-    | '/buttons/$page'
+    | '/buttons/$'
     | '/connections/$connectionId'
     | '/connections/add'
     | '/custom-actions/$controlId'
@@ -1224,6 +1232,7 @@ export interface FileRouteTypes {
     | '/variables/$oldLabel'
     | '/connection-debug/$connectionId'
     | '/emulator/$emulatorId'
+    | '/buttons'
     | '/connections'
     | '/custom-actions'
     | '/custom-elements'
@@ -1309,7 +1318,7 @@ export interface FileRouteTypes {
     | '/_standalone/emulator'
     | '/_standalone/tablet'
     | '/_app/'
-    | '/_app/buttons/$page'
+    | '/_app/buttons/$'
     | '/_app/connections/$connectionId'
     | '/_app/connections/add'
     | '/_app/custom-actions/$controlId'
@@ -1339,6 +1348,7 @@ export interface FileRouteTypes {
     | '/_app/variables/expression'
     | '/_standalone/connection-debug/$connectionId'
     | '/_standalone/emulator/$emulatorId'
+    | '/_app/buttons/'
     | '/_app/connections/'
     | '/_app/custom-actions/'
     | '/_app/custom-elements/'
@@ -1617,11 +1627,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StandaloneTabletDotlazyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/buttons/$page': {
-      id: '/_app/buttons/$page'
-      path: '/$page'
-      fullPath: '/buttons/$page'
-      preLoaderRoute: typeof AppButtonsPageRouteImport
+    '/_app/buttons/': {
+      id: '/_app/buttons/'
+      path: '/'
+      fullPath: '/buttons/'
+      preLoaderRoute: typeof AppButtonsIndexRouteImport
+      parentRoute: typeof AppButtonsRoute
+    }
+    '/_app/buttons/$': {
+      id: '/_app/buttons/$'
+      path: '/$'
+      fullPath: '/buttons/$'
+      preLoaderRoute: typeof AppButtonsSplatRouteImport
       parentRoute: typeof AppButtonsRoute
     }
     '/_app/connections/': {
@@ -2209,11 +2226,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppButtonsRouteChildren {
-  AppButtonsPageRoute: typeof AppButtonsPageRoute
+  AppButtonsSplatRoute: typeof AppButtonsSplatRoute
+  AppButtonsIndexRoute: typeof AppButtonsIndexRoute
 }
 
 const AppButtonsRouteChildren: AppButtonsRouteChildren = {
-  AppButtonsPageRoute: AppButtonsPageRoute,
+  AppButtonsSplatRoute: AppButtonsSplatRoute,
+  AppButtonsIndexRoute: AppButtonsIndexRoute,
 }
 
 const AppButtonsRouteWithChildren = AppButtonsRoute._addFileChildren(

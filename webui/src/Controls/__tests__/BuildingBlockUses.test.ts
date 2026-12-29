@@ -50,11 +50,10 @@ function createStores(): UseControlStores {
 
 describe('describeUseControl', () => {
 	test('a button is described by where it is', () => {
-		// It can only be found by its page
 		expect(describeUseControl(placedButton, createStores())).toEqual({
 			kind: 'Button',
 			name: '2/1/4',
-			link: { type: 'buttons-page', pageNumber: 2 },
+			link: { type: 'button', controlId: placedButton, location: { pageNumber: 2, row: 1, column: 4 } },
 		})
 	})
 
@@ -81,7 +80,7 @@ describe('describeUseControl', () => {
 		expect(describeUseControl(placedButton, stores)).toEqual({
 			kind: 'Button',
 			name: '1/0/0',
-			link: { type: 'buttons-page', pageNumber: 1 },
+			link: { type: 'button', controlId: placedButton, location: { pageNumber: 1, row: 0, column: 0 } },
 		})
 	})
 
