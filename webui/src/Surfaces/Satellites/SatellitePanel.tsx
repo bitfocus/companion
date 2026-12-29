@@ -57,7 +57,7 @@ function SatelliteStatusSection({ connection }: { connection: SatelliteConnectio
 			)}
 			{app && (
 				<ConfigFieldRow label="Application" htmlFor={null} help={null}>
-					{app}
+					<span className="break-all">{app}</span>
 				</ConfigFieldRow>
 			)}
 			<ConfigFieldRow label="Address" htmlFor={null} help={null}>
