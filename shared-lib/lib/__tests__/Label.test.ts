@@ -14,7 +14,18 @@ describe('isLabelValid', () => {
 	})
 
 	test('rejects reserved words, in any case', () => {
-		for (const word of ['internal', 'this', 'local', 'companion', 'image', 'custom', 'expression', 'page', 'options']) {
+		for (const word of [
+			'internal',
+			'this',
+			'local',
+			'companion',
+			'image',
+			'custom',
+			'expression',
+			'page',
+			'options',
+			'inputs',
+		]) {
 			expect(isLabelValid(word), word).toBe(false)
 			expect(isLabelValid(word.toUpperCase()), word).toBe(false)
 		}

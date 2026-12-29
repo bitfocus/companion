@@ -190,7 +190,7 @@ export class VariablesAndExpressionParser {
 	/**
 	 * Create a child parser for the elements of a custom element: they see the global variables and the `this:` and
 	 * `page:` variables of the control drawing them, as the entities of a custom action see those of its caller, but
-	 * only their own `options:*` values. Not the `local:` variables of the control, nor the values of any element they
+	 * only their own `inputs:*` values. Not the `local:` variables of the control, nor the values of any element they
 	 * are drawn inside.
 	 */
 	createCustomElementChildParser(optionValues: VariableValues): VariablesAndExpressionParser {

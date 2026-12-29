@@ -216,7 +216,7 @@ export class ControlCustomFeedback
 	}
 
 	/**
-	 * A parser for the entities of a copy of this custom feedback, held by a feedback which uses it. The `options:*`
+	 * A parser for the entities of a copy of this custom feedback, held by a feedback which uses it. The `inputs:*`
 	 * and `local:*` variables are those of the copy, and the `this:*` and `page:*` variables those of the caller
 	 * @param values The inputs of the copy
 	 * @param localVariableEntities The local variables of the copy

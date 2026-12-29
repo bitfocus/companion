@@ -278,12 +278,12 @@ describe('custom presets', () => {
 			controlId,
 			elementId: 'text0',
 			key: 'text',
-			value: exprExpr('`CAM ${$(options:camera)}`'),
+			value: exprExpr('`CAM ${$(inputs:camera)}`'),
 		})
 
 		// The custom preset itself is previewed with the default of the input
 		const presetParser = app.registry.controls.createVariablesAndExpressionParser(controlId)
-		expect(presetParser.executeExpression('$(options:camera)', undefined)).toMatchObject({ ok: true, value: 1 })
+		expect(presetParser.executeExpression('$(inputs:camera)', undefined)).toMatchObject({ ok: true, value: 1 })
 
 		// Placed buttons have a local variable for the input, and a linked one can set it
 		await vi.waitFor(() => {
@@ -343,7 +343,7 @@ describe('custom presets', () => {
 		})
 		await app.trpc().controls.setOptionsField({
 			controlId,
-			change: { controlType: 'custom-preset', key: 'stepExpression', value: '$(options:step)' },
+			change: { controlType: 'custom-preset', key: 'stepExpression', value: '$(inputs:step)' },
 		})
 
 		const control = app.registry.controls.getControl(controlId)
@@ -375,7 +375,7 @@ describe('custom presets', () => {
 		})
 		await app.trpc().controls.setOptionsField({
 			controlId,
-			change: { controlType: 'custom-preset', key: 'stepExpression', value: '$(options:step)' },
+			change: { controlType: 'custom-preset', key: 'stepExpression', value: '$(inputs:step)' },
 		})
 
 		const control = app.registry.controls.getControl(controlId)
@@ -399,7 +399,7 @@ describe('custom presets', () => {
 			controlId,
 			field: { type: 'expression', id: 'next', label: 'Next', default: '$(custom:drawn_base) + 1' },
 		})
-		await setText(controlId, 'CAM $(options:camera) NEXT $(options:next)')
+		await setText(controlId, 'CAM $(inputs:camera) NEXT $(inputs:next)')
 
 		const control = app.registry.controls.getControl(controlId)
 		if (!(control instanceof ControlCustomPreset)) throw new Error('Expected a custom preset')
@@ -474,7 +474,7 @@ describe('custom presets', () => {
 		await inputs.add({ controlId, field: cameraInput })
 		await inputs.add({
 			controlId,
-			field: { type: 'expression', id: 'next', label: 'Next', default: '$(options:camera) + 1' },
+			field: { type: 'expression', id: 'next', label: 'Next', default: '$(inputs:camera) + 1' },
 		})
 
 		await inputs.update({ controlId, inputId: 'camera', field: { ...cameraInput, id: 'channel' } })
@@ -482,7 +482,7 @@ describe('custom presets', () => {
 		const control = app.registry.controls.getControl(controlId)
 		if (!(control instanceof ControlCustomPreset)) throw new Error('Expected a custom preset')
 		expect(control.buildingBlockInputs.fields.find((field) => field.id === 'next')).toMatchObject({
-			default: '$(options:channel) + 1',
+			default: '$(inputs:channel) + 1',
 		})
 	})
 

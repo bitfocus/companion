@@ -126,7 +126,7 @@ export abstract class ButtonControlRuntimeBase<
 	}
 
 	/**
-	 * The `$(options:*)` variables of the button. Only a custom preset has them, as its inputs
+	 * The `$(inputs:*)` variables of the button. Only a custom preset has them, as its inputs
 	 */
 	protected getInputVariables(): ButtonInputVariables | null {
 		return null

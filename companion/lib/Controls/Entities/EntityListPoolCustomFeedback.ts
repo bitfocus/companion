@@ -27,7 +27,7 @@ import type { NewSpecialExpressionValue } from './SpecialExpressions.js'
 import type { NewFeedbackValue } from './Types.js'
 
 export interface ControlEntityListPoolCustomFeedbackProps extends ControlEntityListPoolProps {
-	/** Get the `$(options:*)` variables for when the custom feedback is not being used, from the defaults of its inputs */
+	/** Get the `$(inputs:*)` variables for when the custom feedback is not being used, from the defaults of its inputs */
 	getDefaultInputVariables: () => VariableValues
 }
 
@@ -100,7 +100,7 @@ export class ControlEntityListPoolCustomFeedback extends WithEntityEditing(Contr
 	 * @param localVariableEntities The local variables of the copy
 	 * @param callerLocation The location of the control of the caller
 	 * @param callerPageEntities The page variables of the control of the caller
-	 * @param overrideVariableValues Any additional variables, including the `options:*` of the copy
+	 * @param overrideVariableValues Any additional variables, including the `inputs:*` of the copy
 	 * @param options Options for the parser
 	 */
 	createCopyParser(

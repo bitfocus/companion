@@ -1286,6 +1286,7 @@ describe('createParseElementsContext', () => {
 				warning: null,
 				description: undefined,
 				options: [],
+				optionsVariableLabel: 'options',
 				elements: [],
 			}
 			const ctx = makeCtx({ compositeElements: { conn1: { elem1: definition } } })
@@ -1305,6 +1306,7 @@ describe('createParseElementsContext', () => {
 				warning: null,
 				description: undefined,
 				options: [],
+				optionsVariableLabel: 'options',
 				elements: [],
 			}
 			const ctx = makeCtx({ compositeElements: { conn1: { elem1: definition } } })

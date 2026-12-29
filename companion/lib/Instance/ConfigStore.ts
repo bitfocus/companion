@@ -309,6 +309,8 @@ export class InstanceConfigStore {
 		}
 
 		prefix = makeLabelSafe(prefix)
+		// A reserved word is never given out, so it doesn't have to be renamed once it is in use
+		if (prefix && !isLabelValid(prefix)) prefix = `${prefix}_1`
 
 		let label = prefix
 		let i = 1
@@ -328,7 +330,7 @@ export class InstanceConfigStore {
 		const safeLabel = makeLabelSafe(label)
 		if (!safeLabel || isLabelValid(safeLabel)) return safeLabel
 
-		return this.makeLabelUnique(moduleType, `${safeLabel}_1`, ignoreId)
+		return this.makeLabelUnique(moduleType, safeLabel, ignoreId)
 	}
 
 	moveInstance(

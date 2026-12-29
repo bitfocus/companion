@@ -490,6 +490,7 @@ describe('InstanceDefinitions', () => {
 				sortKey: null,
 				description: undefined,
 				options: [],
+				optionsVariableLabel: 'options' as const,
 				elements: [makeTextLayer('t', text)],
 				warning: null,
 			}

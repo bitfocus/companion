@@ -330,7 +330,7 @@ describe('ControlCustomFeedback', () => {
 	describe('value of a feedback using it', () => {
 		test('is true when all of its feedbacks are, seeing the inputs given', async () => {
 			const { createCaller } = createHarness({
-				feedbacks: [check('$(options:n) > 4'), check('$(options:n) < 8')],
+				feedbacks: [check('$(inputs:n) > 4'), check('$(inputs:n) < 8')],
 			})
 
 			const { caller, callerEntity } = createCaller(useFeedback({ n: exprVal(5) }))
@@ -344,7 +344,7 @@ describe('ControlCustomFeedback', () => {
 		})
 
 		test('keeps its value when an input changes without changing it', async () => {
-			const { createCaller } = createHarness({ feedbacks: [check('$(options:n) > 4')] })
+			const { createCaller } = createHarness({ feedbacks: [check('$(inputs:n) > 4')] })
 
 			const { caller, callerEntity } = createCaller(useFeedback({ n: exprVal(5) }))
 			await expectValue(callerEntity, true)
@@ -356,7 +356,7 @@ describe('ControlCustomFeedback', () => {
 		})
 
 		test('uses the default for an input which is not given', async () => {
-			const { createCaller } = createHarness({ feedbacks: [check('$(options:n) == 3')] })
+			const { createCaller } = createHarness({ feedbacks: [check('$(inputs:n) == 3')] })
 
 			const { callerEntity } = createCaller(useFeedback())
 			await expectValue(callerEntity, true)
@@ -385,7 +385,7 @@ describe('ControlCustomFeedback', () => {
 
 		test('sees the local variables of its copy, computed from the inputs', async () => {
 			const { createCaller } = createHarness({
-				localVariables: [computedValue('double', '$(options:n) * 2')],
+				localVariables: [computedValue('double', '$(inputs:n) * 2')],
 				feedbacks: [check('$(local:double) == 10')],
 			})
 
@@ -459,13 +459,13 @@ describe('ControlCustomFeedback', () => {
 
 		test('can use another custom feedback, with its own inputs', async () => {
 			const { deps, controlStore, createCaller } = createHarness({
-				feedbacks: [useFeedback({ n: { isExpression: true, value: '$(options:n) + 1' } }, 'inner')],
+				feedbacks: [useFeedback({ n: { isExpression: true, value: '$(inputs:n) + 1' } }, 'inner')],
 			})
 
 			const inner = new ControlCustomFeedback(deps, CreateCustomFeedbackControlId('inner'), null, false)
 			controlStore.controls.set(inner.controlId, inner)
 			inner.buildingBlockInputs.add(numberInput)
-			inner.entities.entityAdd('feedbacks', null, check('$(options:n) == 6'))
+			inner.entities.entityAdd('feedbacks', null, check('$(inputs:n) == 6'))
 
 			const { callerEntity } = createCaller(useFeedback({ n: exprVal(5) }))
 			await expectValue(callerEntity, true)
@@ -635,14 +635,14 @@ describe('ControlCustomFeedback', () => {
 	describe('inputs', () => {
 		test('renaming an input renames the references to it, including in whether a feedback is inverted', async () => {
 			const { control, createCaller } = createHarness({
-				feedbacks: [{ ...check('$(options:n) == 5'), isInverted: exprExpr('$(options:n) != 5') }],
+				feedbacks: [{ ...check('$(inputs:n) == 5'), isInverted: exprExpr('$(inputs:n) != 5') }],
 			})
 
 			expect(control.buildingBlockInputs.update('n', { ...numberInput, id: 'renamed' })).toBe(true)
 
 			const [feedback] = control.entities.getFeedbackEntities()
-			expect(feedback.rawOptions.expression).toEqual(exprVal('$(options:renamed) == 5'))
-			expect(feedback.rawIsInverted).toEqual(exprExpr('$(options:renamed) != 5'))
+			expect(feedback.rawOptions.expression).toEqual(exprVal('$(inputs:renamed) == 5'))
+			expect(feedback.rawIsInverted).toEqual(exprExpr('$(inputs:renamed) != 5'))
 
 			// And a use which gives the input under its new id sees it
 			const { callerEntity } = createCaller(useFeedback({ renamed: exprVal(5) }))
@@ -650,7 +650,7 @@ describe('ControlCustomFeedback', () => {
 		})
 
 		test('the feedbacks which use it follow an input being renamed', async () => {
-			const { control, controlStore, createCaller } = createHarness({ feedbacks: [check('$(options:n) == 5')] })
+			const { control, controlStore, createCaller } = createHarness({ feedbacks: [check('$(inputs:n) == 5')] })
 
 			const { callerEntity } = createCaller(useFeedback({ n: exprVal(5) }))
 			await expectValue(callerEntity, true)
@@ -706,7 +706,7 @@ describe('ControlCustomFeedback', () => {
 		}
 
 		test('parses its inputs in the context of the action, rather than using its cached value', async () => {
-			const { deps, createCaller } = createHarness({ feedbacks: [check('$(options:n) > 4')] })
+			const { deps, createCaller } = createHarness({ feedbacks: [check('$(inputs:n) > 4')] })
 
 			// Outside of the action the variable has a value which makes it false
 			deps.variableValues.setVariableValues('custom', [{ id: 'level', value: 1 }])
@@ -734,13 +734,13 @@ describe('ControlCustomFeedback', () => {
 
 		test('passes them on to a custom feedback it uses, and its inputs', async () => {
 			const { deps, controlStore, createCaller } = createHarness({
-				feedbacks: [useFeedback({ n: exprExpr('$(options:n) + 1') }, 'inner')],
+				feedbacks: [useFeedback({ n: exprExpr('$(inputs:n) + 1') }, 'inner')],
 			})
 
 			const inner = new ControlCustomFeedback(deps, CreateCustomFeedbackControlId('inner'), null, false)
 			controlStore.controls.set(inner.controlId, inner)
 			inner.buildingBlockInputs.add(numberInput)
-			inner.entities.entityAdd('feedbacks', null, check("$(this:surface_id) == 'surface0' && $(options:n) == 6"))
+			inner.entities.entityAdd('feedbacks', null, check("$(this:surface_id) == 'surface0' && $(inputs:n) == 6"))
 
 			deps.variableValues.setVariableValues('custom', [{ id: 'level', value: 1 }])
 			const { callerEntity } = createCaller(useFeedback({ n: exprExpr('$(custom:level)') }))
@@ -752,7 +752,7 @@ describe('ControlCustomFeedback', () => {
 
 		test('an input which can only be parsed in the action is parsed there, though the feedback holds no copy', async () => {
 			const { deps, createCaller, customFeedbackInstances } = createHarness({
-				feedbacks: [check('$(options:n) > 4')],
+				feedbacks: [check('$(inputs:n) > 4')],
 			})
 
 			// Outside of an action there is no delta, so the input is invalid and no copy is held
@@ -773,13 +773,13 @@ describe('ControlCustomFeedback', () => {
 
 		test('without a held copy, a custom feedback it uses sees the inputs from the action too', async () => {
 			const { deps, controlStore, createCaller } = createHarness({
-				feedbacks: [useFeedback({ n: exprExpr('$(options:n) + 1') }, 'inner')],
+				feedbacks: [useFeedback({ n: exprExpr('$(inputs:n) + 1') }, 'inner')],
 			})
 
 			const inner = new ControlCustomFeedback(deps, CreateCustomFeedbackControlId('inner'), null, false)
 			controlStore.controls.set(inner.controlId, inner)
 			inner.buildingBlockInputs.add(numberInput)
-			inner.entities.entityAdd('feedbacks', null, check('$(options:n) == 6'))
+			inner.entities.entityAdd('feedbacks', null, check('$(inputs:n) == 6'))
 
 			const { callerEntity } = createCaller(useFeedback({ n: exprExpr('$(this:delta)') }))
 			await expectValue(callerEntity, false)
@@ -791,7 +791,7 @@ describe('ControlCustomFeedback', () => {
 
 		test('sees the local variables of its copy, computed in the context', async () => {
 			const { deps, createCaller } = createHarness({
-				localVariables: [computedValue('double', '$(options:n) * 2')],
+				localVariables: [computedValue('double', '$(inputs:n) * 2')],
 				feedbacks: [check('$(local:double) == 14')],
 			})
 

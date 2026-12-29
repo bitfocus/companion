@@ -562,7 +562,7 @@ export function buildExecutionThisVariables(extras: RunActionExtras): VariableVa
 }
 
 /**
- * The overrides derived from an action's execution context: the `$(this:*)` variables, and the `$(options:*)` of
+ * The overrides derived from an action's execution context: the `$(this:*)` variables, and the `$(inputs:*)` of
  * the custom action being run. Used when parsing the options of internal and connection actions, and of an
  * internal action's child feedbacks.
  */

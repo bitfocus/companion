@@ -81,15 +81,15 @@ describe('buildCustomPresetButton', () => {
 					id: 'fb',
 					connectionId: 'internal',
 					definitionId: 'check_expression',
-					options: { expression: exprVal('$(custom:selected) == $(options:camera)') },
+					options: { expression: exprVal('$(custom:selected) == $(inputs:camera)') },
 					upgradeIndex: undefined,
 				},
 			],
 			style: {
-				layers: [{ id: 'text0', name: 'Text', type: 'text', text: exprExpr('`CAM ${$(options:camera)}`') } as any],
+				layers: [{ id: 'text0', name: 'Text', type: 'text', text: exprExpr('`CAM ${$(inputs:camera)}`') } as any],
 			},
 		})
-		preset.options.stepExpression = '$(options:camera) > 4 ? 2 : 1'
+		preset.options.stepExpression = '$(inputs:camera) > 4 ? 2 : 1'
 
 		const { model } = buildCustomPresetButton(internalModule, preset)
 
@@ -97,14 +97,14 @@ describe('buildCustomPresetButton', () => {
 		expect((model.style.layers[0] as any).text).toEqual(exprExpr('`CAM ${$(local:camera)}`'))
 		expect(model.options.stepExpression).toBe('$(local:camera) > 4 ? 2 : 1')
 		// The preset itself is left as it was
-		expect((preset.feedbacks[0].options as any).expression).toEqual(exprVal('$(custom:selected) == $(options:camera)'))
+		expect((preset.feedbacks[0].options as any).expression).toEqual(exprVal('$(custom:selected) == $(inputs:camera)'))
 	})
 
 	test('an input can reference another input', () => {
 		const { model } = buildCustomPresetButton(
 			internalModule,
 			makePreset({
-				inputs: [{ type: 'expression', id: 'next', label: 'Next', default: '$(options:camera) + 1' }, cameraInput],
+				inputs: [{ type: 'expression', id: 'next', label: 'Next', default: '$(inputs:camera) + 1' }, cameraInput],
 			})
 		)
 

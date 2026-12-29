@@ -1272,6 +1272,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						description: undefined,
 						elements: [makeTextEl({ id: 'inner-text', text: val('inner') })],
 						options: [],
+						optionsVariableLabel: 'options',
 					},
 				},
 			})
@@ -1395,6 +1396,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						description: undefined,
 						elements: compositeElements,
 						options: [],
+						optionsVariableLabel: 'options',
 					},
 				},
 			})
@@ -1657,6 +1659,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				warning: null,
 				description: '',
 				options: [],
+				optionsVariableLabel: 'options',
 				elements: [makeTextEl({ id: 'child1', text: val('Inside Composite') })],
 			}
 
@@ -1728,7 +1731,16 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 		}
 
 		function makeDefinition(id: string, elements: SomeButtonGraphicsElement[]): CompositeElementDefinition {
-			return { id, name: id, sortKey: null, description: '', options: [], elements, warning: null }
+			return {
+				id,
+				name: id,
+				sortKey: null,
+				description: '',
+				options: [],
+				optionsVariableLabel: 'options',
+				elements,
+				warning: null,
+			}
 		}
 
 		async function convert(
@@ -1911,6 +1923,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				warning: null,
 				description: '',
 				options: [],
+				optionsVariableLabel: 'options',
 				elements: [makeTextEl({ id: 'inner1', text: val('Inside Composite') })],
 			}
 
@@ -2143,6 +2156,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						warning: null,
 						description: '',
 						options: [option],
+						optionsVariableLabel: 'options',
 						elements: [makeTextEl({ id: 'label', text: { isExpression: true, value: childText } })],
 					},
 				},
@@ -2334,7 +2348,10 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 			expect(await convertWithOption(createMockParser(), option, join, { 'opt:tags': val(['b']) }, overrides)).toBe('c')
 		})
 
-		test('injects textinput option value into composite child', async () => {
+		test.each([
+			['options', 'inputs'],
+			['inputs', 'options'],
+		] as const)('injects textinput option value into composite child as $(%s:x)', async (label, otherLabel) => {
 			const compositeDefinition: CompositeElementDefinition = {
 				id: 'labelComposite',
 				name: 'Label Composite',
@@ -2350,7 +2367,11 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						useVariables: CompanionFieldVariablesSupport.InternalParser,
 					},
 				],
-				elements: [makeTextEl({ id: 'label', text: val('$(options:labelText)') })],
+				optionsVariableLabel: label,
+				elements: [
+					makeTextEl({ id: 'label', text: val(`$(${label}:labelText)`) }),
+					makeTextEl({ id: 'other', text: val(`$(${otherLabel}:labelText)`) }),
+				],
 			}
 
 			const instanceDefs = createMockInstanceDefinitions({
@@ -2393,6 +2414,8 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 
 			const groupElement = result.elements[0] as ButtonGraphicsGroupDrawElement
 			expect((groupElement.children[0] as { text: string }).text).toBe('Custom Label')
+			// The other label is not the values of its options
+			expect((groupElement.children[1] as { text: string }).text).not.toBe('Custom Label')
 		})
 
 		test('uses default option value when not provided', async () => {
@@ -2410,6 +2433,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						default: 'Default Label',
 					},
 				],
+				optionsVariableLabel: 'options',
 				elements: [makeTextEl({ id: 'label', text: val('$(options:labelText)') })],
 			}
 
@@ -2463,6 +2487,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				warning: null,
 				description: '',
 				options: [],
+				optionsVariableLabel: 'options',
 				// Authored by the module - must NOT be able to reach global variables
 				elements: [makeTextEl({ id: 'label', text: val('$(internal:foo)') })],
 			}
@@ -2525,6 +2550,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						useVariables: CompanionFieldVariablesSupport.InternalParser,
 					},
 				],
+				optionsVariableLabel: 'options',
 				elements: [
 					makeTextEl({ id: 'inner-label', text: val('$(options:inner)') }),
 					makeTextEl({ id: 'inner-global', text: val('$(internal:foo)') }),
@@ -2546,6 +2572,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						useVariables: CompanionFieldVariablesSupport.InternalParser,
 					},
 				],
+				optionsVariableLabel: 'options',
 				elements: [
 					// Nested composite child forwarding the outer option into the inner option
 					{
@@ -2625,6 +2652,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 				warning: null,
 				description: '',
 				options: [],
+				optionsVariableLabel: 'options',
 				elements: [makeBoxEl({ id: 'child', color: val(0xff0000) })],
 			}
 
@@ -2810,6 +2838,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						default: false,
 					},
 				],
+				optionsVariableLabel: 'options',
 				elements: [makeBoxEl({ id: 'box', color: val(0xff0000) })],
 			}
 
@@ -2872,6 +2901,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						max: 100,
 					},
 				],
+				optionsVariableLabel: 'options',
 				elements: [makeBoxEl({ id: 'box', color: val(0xff0000) })],
 			}
 
@@ -2936,6 +2966,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 						],
 					},
 				],
+				optionsVariableLabel: 'options',
 				elements: [makeBoxEl({ id: 'box', color: val(0xff0000) })],
 			}
 
@@ -3036,6 +3067,7 @@ describe('ConvertSomeButtonGraphicsElementForDrawing', () => {
 					isVisibleUi: { type: 'expression', fn: "$(options:expr) == 'x'", data: undefined },
 				},
 			],
+			optionsVariableLabel: 'options',
 			elements: [
 				makeTextEl({
 					id: 'label',
