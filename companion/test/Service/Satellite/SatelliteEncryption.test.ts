@@ -220,6 +220,19 @@ describe('satellite encryption', () => {
 			expect(api.getStatus().connections).toMatchObject([{ encryption: 'encrypted' }])
 		})
 
+		test('tells the ui when a connection already listed finishes its handshake', () => {
+			const { api, logger } = createService()
+			const client = new TestClient(api, logger)
+			client.connection.processMessage('PING\n')
+			expect(api.getStatus().connections).toMatchObject([{ encryption: 'plaintext' }])
+
+			const seen: string[] = []
+			api.events.on('status', () => seen.push(api.getStatus().connections[0].encryption))
+			client.encrypt()
+
+			expect(seen.at(-1)).toBe('encrypted')
+		})
+
 		test('discards anything sent after ENCRYPT-START in the same data', () => {
 			const { api, logger } = createService()
 			const client = new TestClient(api, logger)

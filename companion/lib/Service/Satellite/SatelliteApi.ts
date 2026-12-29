@@ -726,7 +726,9 @@ export class ServiceSatelliteApi {
 		socket.sendLine(`${this.#formatBegin()}\n`)
 		socket.sendLine(`${this.#formatCaps({ APPROVED: true })}\n`)
 
-		this.#markListed(socketState)
+		// It may already be listed, if it sent something before ENCRYPT-START
+		if (socketState.listed) this.events.emit('status')
+		else this.#markListed(socketState)
 	}
 
 	/**
