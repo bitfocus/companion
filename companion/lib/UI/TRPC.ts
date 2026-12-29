@@ -318,6 +318,7 @@ export function createTrpcRouter(registry: Registry) {
 
 		bonjour: registry.services.bonjourDiscovery.createTrpcRouter(),
 		restApiKeys: registry.services.restApi.createTrpcRouter(),
+		satelliteRegenerateServerKey: publicProcedure.mutation(() => registry.services.satelliteApi.regenerateServerKey()),
 
 		actionRecorder: registry.instance.actionRecorder.createTrpcRouter(),
 		surfaces: registry.surfaces.createTrpcRouter(),
