@@ -9,6 +9,7 @@ import {
 	formatSatelliteMessage,
 	isFalsey,
 	isTruthy,
+	MAX_CLIENT_INFO_LENGTH,
 	MAX_KEYS_PER_ROW,
 	MAX_KEYS_TOTAL,
 	MAX_LINE_LENGTH,
@@ -37,7 +38,11 @@ import {
 	type SatelliteSurfaceLayout,
 } from '@companion-app/satellite-protocol'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import type { SatelliteConnectionInfo, SatelliteStatus } from '@companion-app/shared/Model/Satellite.js'
+import type {
+	SatelliteClientInfo,
+	SatelliteConnectionInfo,
+	SatelliteStatus,
+} from '@companion-app/shared/Model/Satellite.js'
 import type { GridSize, SurfaceSchemaLayoutDefinition } from '@companion-app/shared/Model/Surfaces.js'
 import type { UserConfigKeyChange } from '@companion-app/shared/Model/UserConfigModel.js'
 import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
@@ -465,6 +470,9 @@ export class ServiceSatelliteApi {
 			case 'BITMAP-COST':
 				this.#bitmapCost(socket, params)
 				break
+			case 'CLIENT-INFO':
+				this.#clientInfo(socket, socketState, params)
+				break
 			case 'PING':
 				// The ping's payload, if any, is echoed back as the rest of the line
 				socket.sendMessage(body ? `PONG ${body}` : 'PONG', null, null, {})
@@ -498,6 +506,7 @@ export class ServiceSatelliteApi {
 		const socketState: SatelliteSocketState = {
 			clientId,
 			connectedAt: Date.now(),
+			clientInfo: { name: null, appName: null, appVersion: null },
 			subscriptions: new Map(),
 			writeQueue: new ImageWriteQueue(socketLogger, async (subId: string, image: ImageResult) => {
 				const sub = socketState.subscriptions.get(subId)
@@ -944,6 +953,38 @@ export class ServiceSatelliteApi {
 		socket.sendMessage(messageName, 'OK', id, {})
 	}
 
+	/** The client describes itself, for the user. Each one sent replaces the last */
+	#clientInfo(socket: SatelliteSocketWrapper, socketState: SatelliteSocketState, params: ParsedParams): void {
+		const messageName = 'CLIENT-INFO'
+		const fields = [
+			['name', 'NAME'],
+			['appName', 'APP_NAME'],
+			['appVersion', 'APP_VERSION'],
+		] as const
+
+		const clientInfo: SatelliteClientInfo = { name: null, appName: null, appVersion: null }
+		for (const [field, key] of fields) {
+			const value = params[key]
+			if (value === undefined) continue
+			if (value === true) return this.#formatAndSendError(socket, messageName, undefined, `Missing value for ${key}`)
+
+			const text = value.trim()
+			if (text.length > MAX_CLIENT_INFO_LENGTH) {
+				return this.#formatAndSendError(
+					socket,
+					messageName,
+					undefined,
+					`${key} is longer than ${MAX_CLIENT_INFO_LENGTH} characters`
+				)
+			}
+			clientInfo[field] = text || null
+		}
+
+		socketState.clientInfo = clientInfo
+		socket.sendMessage(messageName, 'OK', null, {})
+		this.events.emit('status')
+	}
+
 	#changePage(socket: SatelliteSocketWrapper, params: ParsedParams): void {
 		const messageName = 'CHANGE-PAGE'
 		const device = this.#parseDeviceFromMessageAndReportError(socket, messageName, params)
@@ -1268,6 +1309,7 @@ export class ServiceSatelliteApi {
 				surfaces: [...this.#devices.values()]
 					.filter((device) => device.socket === socket)
 					.map((device) => ({ serial: device.serial, productName: device.productName })),
+				clientInfo: socketState.clientInfo,
 			})
 		}
 
@@ -1330,6 +1372,7 @@ const MAX_ROTATION_STEPS = 100
 interface SatelliteSocketState {
 	clientId: string
 	connectedAt: number
+	clientInfo: SatelliteClientInfo
 	subscriptions: Map<string, SatelliteSubscription>
 	writeQueue: ImageWriteQueue<string, [ImageResult]>
 	encryption: SatelliteSocketEncryption

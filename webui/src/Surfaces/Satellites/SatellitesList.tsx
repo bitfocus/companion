@@ -6,6 +6,7 @@ import type { SatelliteConnectionInfo } from '@companion-app/shared/Model/Satell
 import { NonIdealState } from '~/Components/NonIdealState.js'
 import { useActivateOnKey } from '~/Hooks/useActivateOnKey.js'
 import { SatelliteStatusBadge } from './SatelliteBadges.js'
+import { satelliteConnectionName } from './SatelliteName.js'
 
 /** The satellite clients that are connected */
 export function SatellitesList({
@@ -60,7 +61,7 @@ function SatelliteRow({ connection, isSelected }: { connection: SatelliteConnect
 			onKeyDown={doSelectKey}
 		>
 			<div className="flex flex-col grow min-w-0">
-				<b className="truncate">{connection.remoteAddress ?? 'Unknown address'}</b>
+				<b className="truncate">{satelliteConnectionName(connection)}</b>
 				<span className="truncate text-muted text-sm">{describeConnection(connection)}</span>
 			</div>
 
@@ -69,9 +70,10 @@ function SatelliteRow({ connection, isSelected }: { connection: SatelliteConnect
 	)
 }
 
-/** Its key and surfaces, in a few words */
+/** Its address (when named), key and surfaces, in a few words */
 function describeConnection(connection: SatelliteConnectionInfo): string {
 	const parts: string[] = []
+	if (connection.clientInfo.name && connection.remoteAddress) parts.push(connection.remoteAddress)
 	if (connection.fingerprint) parts.push(connection.fingerprint.slice(0, 11))
 	parts.push(connection.surfaces.length > 0 ? connection.surfaces.map((s) => s.productName).join(', ') : 'No surfaces')
 	return parts.join(' · ')

@@ -265,6 +265,38 @@ describe('ServiceSatelliteApi', () => {
 		})
 	})
 
+	describe('CLIENT-INFO', () => {
+		test('is shown in the status, and each one replaces the last', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('CLIENT-INFO NAME=" Studio desk " APP_NAME="Companion Satellite" APP_VERSION="1.12.0"\n')
+			expect(socket.lastMessage).toBe('CLIENT-INFO OK\n')
+			expect(api.getStatus().connections[0].clientInfo).toEqual({
+				name: 'Studio desk',
+				appName: 'Companion Satellite',
+				appVersion: '1.12.0',
+			})
+
+			processMessage('CLIENT-INFO NAME=""\n')
+			expect(api.getStatus().connections[0].clientInfo).toEqual({ name: null, appName: null, appVersion: null })
+		})
+
+		test.each([
+			['NAME\n', 'Missing value for NAME'],
+			[`APP_NAME="${'x'.repeat(101)}"\n`, 'APP_NAME is longer than 100 characters'],
+		])('rejects %s, keeping what was sent before', (args, message) => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+			processMessage('CLIENT-INFO NAME="Studio desk"\n')
+
+			processMessage(`CLIENT-INFO ${args}`)
+
+			expect(socket.lastMessage).toBe(`CLIENT-INFO ERROR MESSAGE="${message}"\n`)
+			expect(api.getStatus().connections[0].clientInfo.name).toBe('Studio desk')
+		})
+	})
+
 	describe('ADD-DEVICE', () => {
 		test('error when missing DEVICEID', () => {
 			const { api, logger } = createService()

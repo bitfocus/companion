@@ -9,6 +9,7 @@ import { PanelHeader } from '~/Layout/PanelHeader.js'
 import { CloseButton } from '~/Layout/PanelIcons.js'
 import { ConfigFieldRow } from '~/UserConfig/Components/ConfigFieldRows.js'
 import { SatelliteStatusBadge } from './SatelliteBadges.js'
+import { satelliteConnectionApp, satelliteConnectionName } from './SatelliteName.js'
 
 /** A satellite connection: how it is connected, and its surfaces */
 export function SatellitePanel({ connection }: { connection: SatelliteConnectionInfo }): React.JSX.Element {
@@ -17,7 +18,7 @@ export function SatellitePanel({ connection }: { connection: SatelliteConnection
 
 	return (
 		<>
-			<PanelHeader icon={faSatelliteDish} title={connection.remoteAddress ?? 'Unknown address'}>
+			<PanelHeader icon={faSatelliteDish} title={satelliteConnectionName(connection)}>
 				<CloseButton closeFn={doClose} />
 			</PanelHeader>
 
@@ -40,6 +41,8 @@ export function SatellitePanel({ connection }: { connection: SatelliteConnection
 }
 
 function SatelliteStatusSection({ connection }: { connection: SatelliteConnectionInfo }) {
+	const app = satelliteConnectionApp(connection)
+
 	return (
 		<EditSectionCard title="Status" summary={<SatelliteStatusBadge connection={connection} />}>
 			{connection.fingerprint && (
@@ -52,6 +55,14 @@ function SatelliteStatusSection({ connection }: { connection: SatelliteConnectio
 					<CopyButton text={connection.fingerprint} variant="ghost" />
 				</ConfigFieldRow>
 			)}
+			{app && (
+				<ConfigFieldRow label="Application" htmlFor={null} help={null}>
+					{app}
+				</ConfigFieldRow>
+			)}
+			<ConfigFieldRow label="Address" htmlFor={null} help={null}>
+				{connection.remoteAddress ?? 'Unknown'}
+			</ConfigFieldRow>
 			<ConfigFieldRow label="Connected" htmlFor={null} help={null}>
 				{connection.transport === 'tcp' ? 'TCP' : 'WebSocket'}, {new Date(connection.connectedAt).toLocaleString()}
 			</ConfigFieldRow>

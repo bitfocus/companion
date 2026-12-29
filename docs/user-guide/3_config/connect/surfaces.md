@@ -104,5 +104,6 @@ On the left is the connections that have been setup, and on the right is discove
 ## Satellites
 
 The **Satellites** tab lists the [satellite](../../5_remote-control/satellite.md) clients, such as Companion Satellite,
-which are connected to Companion, and whether each connection is encrypted. Select one to see its fingerprint and its
-surfaces. See [Encryption](../../5_remote-control/satellite.md#encryption).
+which are connected to Companion, and whether each connection is encrypted. Each is listed by the name it was given in
+the client, or by its address if it has none. Select one to see its fingerprint, which application and version it is,
+and its surfaces. See [Encryption](../../5_remote-control/satellite.md#encryption).

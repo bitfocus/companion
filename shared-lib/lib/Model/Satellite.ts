@@ -4,6 +4,14 @@ export interface SatelliteClientSurface {
 	productName: string
 }
 
+/** What the client has said about itself, with CLIENT-INFO */
+export interface SatelliteClientInfo {
+	/** The name of this installation of the client */
+	name: string | null
+	appName: string | null
+	appVersion: string | null
+}
+
 /** A connection from a satellite client */
 export interface SatelliteConnectionInfo {
 	/** Unique to this connection */
@@ -15,6 +23,7 @@ export interface SatelliteConnectionInfo {
 	/** The fingerprint of the client's key, once the session is encrypted */
 	fingerprint: string | null
 	surfaces: SatelliteClientSurface[]
+	clientInfo: SatelliteClientInfo
 }
 
 export interface SatelliteStatus {

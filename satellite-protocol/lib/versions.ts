@@ -112,6 +112,12 @@ export const SATELLITE_FEATURES = {
 		description:
 			'CAPS lists in ENCRYPTION how the session may continue (Noise protocols, and plaintext if allowed). ENCRYPT-START upgrades the connection',
 	},
+	clientInfo: {
+		since: '1.18.0',
+		capsFlag: null,
+		description:
+			'CLIENT-INFO describes the client to the user: NAME (of this installation), APP_NAME and APP_VERSION, each optional. Each one sent replaces the last. Send it once encrypted, if encrypting',
+	},
 } as const satisfies Record<string, SatelliteFeatureDefinition>
 
 export type SatelliteFeatureId = keyof typeof SATELLITE_FEATURES
