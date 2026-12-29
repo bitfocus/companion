@@ -73,4 +73,9 @@ export type SatelliteSetupResult =
 			/** It connected without encryption, and must be approved by its address before it can add surfaces */
 			awaitingApproval: boolean
 	  }
-	| { ok: false; message: string }
+	| {
+			ok: false
+			/** Whether a username and password, or another account, may get past it */
+			credentialsNeeded: boolean
+			message: string
+	  }

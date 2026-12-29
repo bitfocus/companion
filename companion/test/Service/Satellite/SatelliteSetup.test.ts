@@ -4,6 +4,7 @@ import LogController from '../../../lib/Log/Controller.js'
 import {
 	SATELLITE_SETUP_CONNECT_TIMEOUT_MS,
 	setupSatellite,
+	type SatelliteSetupCredentials,
 	type SatelliteSetupHost,
 	type SatelliteSetupInput,
 } from '../../../lib/Service/Satellite/SatelliteSetup.js'
@@ -22,14 +23,28 @@ interface FakeEncryption {
 	error: { code: string; message: string; expectedFingerprint?: string; receivedFingerprint?: string } | null
 }
 
+interface FakeAccount {
+	password: string
+	role: 'admin' | 'readonly'
+}
+
+function errorResponse(statusCode: number, message: string): Response {
+	return Response.json({ statusCode, error: 'Error', message }, { status: statusCode })
+}
+
 /** Stands in for the satellite app's http api */
 function createSatellite(encryption: FakeEncryption | undefined) {
 	const satellite = {
 		reachable: true,
 		connected: true,
 		encryption,
-		configResponse: { status: 200, text: '' },
+		/** Accounts when its api requires logging in, or 'legacy' for one from before auth */
+		auth: null as Record<string, FakeAccount> | 'legacy' | null,
+		configResponse: { status: 200, message: '' },
 		posted: [] as Record<string, unknown>[],
+		logins: [] as Record<string, unknown>[],
+		/** Tokens issued, and whether they have been logged out */
+		tokens: new Map<string, { account: FakeAccount; loggedOut: boolean }>(),
 		/** Called when a config is accepted, to simulate it reconnecting */
 		onConfig: (_body: Record<string, unknown>) => {},
 	}
@@ -40,6 +55,38 @@ function createSatellite(encryption: FakeEncryption | undefined) {
 			if (!satellite.reachable) throw new Error('ECONNREFUSED')
 			expect(url.host).toBe('192.168.1.50:9999')
 
+			const accounts = satellite.auth
+			if (url.pathname === '/api/auth/status') {
+				if (accounts === 'legacy') return errorResponse(404, 'Not Found')
+				return Response.json({ authEnabled: !!accounts, account: null })
+			}
+			if (url.pathname === '/api/auth/login' && init?.method === 'POST') {
+				const body = JSON.parse(init.body as string)
+				satellite.logins.push(body)
+				const account = accounts && accounts !== 'legacy' ? accounts[body.username] : undefined
+				if (!account || account.password !== body.password) return errorResponse(401, 'Invalid credentials')
+				const token = `token-${satellite.tokens.size}`
+				satellite.tokens.set(token, { account, loggedOut: false })
+				return Response.json({
+					token,
+					expiresAt: '2027-01-01T00:00:00.000Z',
+					account: { username: body.username, role: account.role },
+				})
+			}
+
+			let account: FakeAccount | null = null
+			if (accounts && accounts !== 'legacy') {
+				const header = new Headers(init?.headers).get('Authorization')
+				const issued = header?.startsWith('Bearer ') ? satellite.tokens.get(header.slice(7)) : undefined
+				if (!issued || issued.loggedOut) return errorResponse(401, 'Unauthorized')
+				account = issued.account
+			}
+
+			if (url.pathname === '/api/auth/logout' && init?.method === 'POST') {
+				const header = new Headers(init.headers).get('Authorization')!
+				satellite.tokens.get(header.slice(7))!.loggedOut = true
+				return new Response(null, { status: 204 })
+			}
 			if (url.pathname === '/api/status') {
 				return Response.json({
 					connected: satellite.connected,
@@ -50,12 +97,16 @@ function createSatellite(encryption: FakeEncryption | undefined) {
 				})
 			}
 			if (url.pathname === '/api/config' && init?.method === 'POST') {
+				if (account?.role === 'readonly') return errorResponse(403, 'Forbidden')
 				const body = JSON.parse(init.body as string)
 				satellite.posted.push(body)
-				if (satellite.configResponse.status === 200) satellite.onConfig(body)
-				return new Response(satellite.configResponse.text, { status: satellite.configResponse.status })
+				if (satellite.configResponse.status !== 200) {
+					return errorResponse(satellite.configResponse.status, satellite.configResponse.message)
+				}
+				satellite.onConfig(body)
+				return Response.json({})
 			}
-			return new Response('Not found', { status: 404 })
+			return errorResponse(404, 'Not Found')
 		})
 	)
 
@@ -97,8 +148,12 @@ const input: SatelliteSetupInput = {
 	companionAddress: '192.168.1.10',
 }
 
-async function run(host: SatelliteSetupHost, setupInput: SatelliteSetupInput = input): Promise<SatelliteSetupResult> {
-	const promise = setupSatellite(LogController.createLogger('Test'), host, setupInput)
+async function run(
+	host: SatelliteSetupHost,
+	setupInput: SatelliteSetupInput = input,
+	credentials: SatelliteSetupCredentials | null = null
+): Promise<SatelliteSetupResult> {
+	const promise = setupSatellite(LogController.createLogger('Test'), host, setupInput, credentials)
 	await vi.advanceTimersByTimeAsync(SATELLITE_SETUP_CONNECT_TIMEOUT_MS + 2000)
 	return promise
 }
@@ -170,7 +225,11 @@ describe('setupSatellite', () => {
 			const { host } = createHost()
 
 			const result = await run(host, { ...input, announcedFingerprint: 'EE:FF' })
-			expect(result).toEqual({ ok: false, message: expect.stringContaining("doesn't match the one it announced") })
+			expect(result).toEqual({
+				ok: false,
+				credentialsNeeded: false,
+				message: expect.stringContaining("doesn't match the one it announced"),
+			})
 			expect(host.approveClient).not.toHaveBeenCalled()
 			expect(satellite.posted).toHaveLength(0)
 		})
@@ -191,7 +250,11 @@ describe('setupSatellite', () => {
 			const { host, states } = createHost()
 			states.set(`key:${SATELLITE_KEY}`, 'blocked')
 
-			await expect(run(host)).resolves.toEqual({ ok: false, message: expect.stringContaining('blocked') })
+			await expect(run(host)).resolves.toEqual({
+				ok: false,
+				credentialsNeeded: false,
+				message: expect.stringContaining('blocked'),
+			})
 			expect(states.get(`key:${SATELLITE_KEY}`)).toBe('blocked')
 			expect(satellite.posted).toHaveLength(0)
 		})
@@ -202,6 +265,7 @@ describe('setupSatellite', () => {
 
 			await expect(run(host)).resolves.toEqual({
 				ok: false,
+				credentialsNeeded: false,
 				message: "The Satellite didn't connect to this Companion in time",
 			})
 		})
@@ -225,6 +289,7 @@ describe('setupSatellite', () => {
 
 			await expect(run(host)).resolves.toEqual({
 				ok: false,
+				credentialsNeeded: false,
 				message: `The Satellite refused Companion's key: it expected ${COMPANION_FINGERPRINT}, but was given EE:FF`,
 			})
 		})
@@ -237,7 +302,11 @@ describe('setupSatellite', () => {
 				satellite.encryption = { ...encryptedTo(null, null), error: { code: 'something-new', message: 'Oops' } }
 			}
 
-			await expect(run(host)).resolves.toEqual({ ok: false, message: "The Satellite couldn't connect: Oops" })
+			await expect(run(host)).resolves.toEqual({
+				ok: false,
+				credentialsNeeded: false,
+				message: "The Satellite couldn't connect: Oops",
+			})
 		})
 	})
 
@@ -274,6 +343,7 @@ describe('setupSatellite', () => {
 
 			await expect(run(host)).resolves.toEqual({
 				ok: false,
+				credentialsNeeded: false,
 				message: expect.stringContaining("doesn't support encryption"),
 			})
 			expect(satellite.posted).toHaveLength(0)
@@ -288,9 +358,134 @@ describe('setupSatellite', () => {
 
 			await expect(run(host)).resolves.toEqual({
 				ok: false,
+				credentialsNeeded: false,
 				message: expect.stringContaining('Check it can reach Companion at 192.168.1.10'),
 			})
 		})
+	})
+
+	describe('a satellite whose api requires logging in', () => {
+		const admin = { username: 'admin', password: 'secret' }
+
+		function createAuthSatellite() {
+			const satellite = createSatellite(encryptedTo(null, null))
+			satellite.auth = {
+				admin: { password: 'secret', role: 'admin' },
+				viewer: { password: 'look', role: 'readonly' },
+			}
+			satellite.onConfig = () => {
+				satellite.encryption = encryptedTo(COMPANION_FINGERPRINT, true)
+			}
+			return satellite
+		}
+
+		it('asks for a username and password, before changing anything', async () => {
+			const satellite = createAuthSatellite()
+			const { host } = createHost()
+
+			await expect(run(host)).resolves.toEqual({
+				ok: false,
+				credentialsNeeded: true,
+				message: 'This Satellite needs a username and password',
+			})
+			expect(host.approveClient).not.toHaveBeenCalled()
+			expect(satellite.posted).toHaveLength(0)
+		})
+
+		it('logs in, sets it up with the token, and logs out again', async () => {
+			const satellite = createAuthSatellite()
+			const { host } = createHost()
+
+			await expect(run(host, input, admin)).resolves.toEqual({ ok: true, encrypted: true, awaitingApproval: false })
+			expect(satellite.logins).toEqual([{ username: 'admin', password: 'secret', ttlSeconds: expect.any(Number) }])
+			expect(satellite.posted).toHaveLength(1)
+			expect([...satellite.tokens.values()]).toEqual([expect.objectContaining({ loggedOut: true })])
+		})
+
+		it('logs out when setup fails after logging in', async () => {
+			const satellite = createAuthSatellite()
+			satellite.onConfig = () => {
+				satellite.connected = false
+			}
+
+			await expect(run(createHost().host, input, admin)).resolves.toMatchObject({ ok: false })
+			expect([...satellite.tokens.values()]).toEqual([expect.objectContaining({ loggedOut: true })])
+		})
+
+		it('says when the username or password is wrong', async () => {
+			const satellite = createAuthSatellite()
+
+			await expect(run(createHost().host, input, { username: 'admin', password: 'nope' })).resolves.toEqual({
+				ok: false,
+				credentialsNeeded: true,
+				message: 'Wrong username or password',
+			})
+			expect(satellite.posted).toHaveLength(0)
+		})
+
+		it('asks for an admin account when given a readonly one, before approving anything', async () => {
+			const satellite = createAuthSatellite()
+			const { host } = createHost()
+
+			await expect(run(host, input, { username: 'viewer', password: 'look' })).resolves.toEqual({
+				ok: false,
+				credentialsNeeded: true,
+				message: "This account can't change the Satellite's settings. Use an admin account",
+			})
+			expect(host.approveClient).not.toHaveBeenCalled()
+			expect(satellite.posted).toHaveLength(0)
+			expect([...satellite.tokens.values()]).toEqual([expect.objectContaining({ loggedOut: true })])
+		})
+
+		it('asks for an admin account when the satellite refuses to change its settings', async () => {
+			const satellite = createAuthSatellite()
+			// eg the account was made readonly after logging in
+			satellite.auth = { admin: { password: 'secret', role: 'admin' } }
+			const original = vi.mocked(fetch).getMockImplementation()!
+			vi.mocked(fetch).mockImplementation(async (url, init) =>
+				(url as URL).pathname === '/api/config'
+					? Response.json({ statusCode: 403 }, { status: 403 })
+					: original(url, init)
+			)
+
+			await expect(run(createHost().host, input, admin)).resolves.toEqual({
+				ok: false,
+				credentialsNeeded: true,
+				message: "This account can't change the Satellite's settings. Use an admin account",
+			})
+		})
+
+		it('asks for a username and password when its api refuses the request without one', async () => {
+			const satellite = createAuthSatellite()
+			// eg it announced no auth, or turned it on since being checked
+			vi.mocked(fetch).mockImplementationOnce(async () => Response.json({ authEnabled: false, account: null }))
+
+			await expect(run(createHost().host)).resolves.toEqual({
+				ok: false,
+				credentialsNeeded: true,
+				message: 'This Satellite needs a username and password',
+			})
+			expect(satellite.posted).toHaveLength(0)
+		})
+	})
+
+	it('needs no login from a satellite from before its api could require one', async () => {
+		const satellite = createSatellite(encryptedTo(COMPANION_FINGERPRINT, true))
+		satellite.auth = 'legacy'
+
+		await expect(run(createHost().host, input, { username: 'ignored', password: 'ignored' })).resolves.toMatchObject({
+			ok: true,
+		})
+		expect(satellite.logins).toHaveLength(0)
+	})
+
+	it('needs no login when its api has auth turned off, even when given credentials', async () => {
+		const satellite = createSatellite(encryptedTo(COMPANION_FINGERPRINT, true))
+
+		await expect(run(createHost().host, input, { username: 'ignored', password: 'ignored' })).resolves.toMatchObject({
+			ok: true,
+		})
+		expect(satellite.logins).toHaveLength(0)
 	})
 
 	it('reports a satellite which cannot be reached', async () => {
@@ -299,17 +494,19 @@ describe('setupSatellite', () => {
 
 		await expect(run(createHost().host)).resolves.toEqual({
 			ok: false,
+			credentialsNeeded: false,
 			message: 'Could not reach the Satellite at 192.168.1.50:9999',
 		})
 	})
 
 	it('reports a configuration the satellite refused', async () => {
 		const satellite = createSatellite(encryptedTo(null, null))
-		satellite.configResponse = { status: 400, text: 'Invalid pinnedServerFingerprint' }
+		satellite.configResponse = { status: 400, message: 'Invalid pinnedServerFingerprint' }
 
 		await expect(run(createHost().host)).resolves.toEqual({
 			ok: false,
-			message: 'The Satellite refused the configuration: Invalid pinnedServerFingerprint',
+			credentialsNeeded: false,
+			message: 'The Satellite refused the request: Invalid pinnedServerFingerprint',
 		})
 	})
 })

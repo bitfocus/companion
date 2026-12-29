@@ -1438,17 +1438,24 @@ export class ServiceSatelliteApi {
 						satellitePort: z.number().int().min(1).max(65535),
 						announcedFingerprint: z.string().nullable(),
 						companionAddress: z.string().min(1, 'Companion address is required'),
+						/** For a satellite whose api requires logging in. Used for this setup only, never stored */
+						credentials: z.object({ username: z.string(), password: z.string() }).nullable(),
 					})
 				)
 				.mutation(async ({ input }) =>
-					setupSatellite(self.#setupLogger, self.#setupHost(), {
-						// TODO - choose the address reachable from here
-						satelliteAddress: input.satelliteAddresses[0],
-						satellitePort: input.satellitePort,
-						satelliteAddresses: input.satelliteAddresses,
-						announcedFingerprint: input.announcedFingerprint,
-						companionAddress: input.companionAddress,
-					})
+					setupSatellite(
+						self.#setupLogger,
+						self.#setupHost(),
+						{
+							// TODO - choose the address reachable from here
+							satelliteAddress: input.satelliteAddresses[0],
+							satellitePort: input.satellitePort,
+							satelliteAddresses: input.satelliteAddresses,
+							announcedFingerprint: input.announcedFingerprint,
+							companionAddress: input.companionAddress,
+						},
+						input.credentials
+					)
 				),
 		})
 	}

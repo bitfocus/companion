@@ -6,6 +6,8 @@ import { Button } from '~/Components/Button.js'
 import { DropdownInputField } from '~/Components/DropdownInputField.js'
 import { Form, FormLabel } from '~/Components/Form.js'
 import { Modal } from '~/Components/Modal'
+import { SecretTextInputField } from '~/Components/SecretTextInputField.js'
+import { TextInputFieldSimple } from '~/Components/TextInputField.js'
 import { LoadingBar } from '~/Resources/Loading.js'
 import { trpc } from '~/Resources/TRPC'
 
@@ -18,12 +20,21 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 
 	const [selectedAddress, setSelectedAddress] = useState<string | null>(null)
 
+	// Kept once asked for, so the fields stay while it tries again
+	const [credentialsAsked, setCredentialsAsked] = useState(false)
+	const [username, setUsername] = useState('')
+	const [password, setPassword] = useState('')
+
 	const buttonRef = useRef<HTMLButtonElement>(null)
 
 	const saveMutation = useMutation(trpc.satellites.setup.mutationOptions())
 	const saveMutate = saveMutation.mutate
 	const resetSaveMutation = saveMutation.reset
 	const result = saveMutation.data ?? null
+
+	useEffect(() => {
+		if (result && !result.ok && result.credentialsNeeded) setCredentialsAsked(true)
+	}, [result])
 
 	const doAction = useCallback(
 		(e: React.FormEvent) => {
@@ -37,9 +48,10 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 				satellitePort: data.port,
 				announcedFingerprint: data.fingerprint,
 				companionAddress: selectedAddress,
+				credentials: credentialsAsked ? { username, password } : null,
 			})
 		},
-		[saveMutate, data, selectedAddress]
+		[saveMutate, data, selectedAddress, credentialsAsked, username, password]
 	)
 
 	// Show that it connected for a moment before closing
@@ -64,6 +76,9 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 		() => ({
 			show(surfaceInfo) {
 				resetSaveMutation()
+				setCredentialsAsked(surfaceInfo.apiAuth)
+				setUsername('')
+				setPassword('')
 				setData(surfaceInfo)
 				setShow(true)
 				refetchExternalAddresses().catch((e) => {
@@ -79,6 +94,8 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 	}, [])
 
 	const companionAddressFieldId = useId()
+	const usernameFieldId = useId()
+	const passwordFieldId = useId()
 
 	return (
 		<Modal.Root open={show} onOpenChange={setShow} onOpenChangeComplete={onOpenChangeComplete}>
@@ -111,6 +128,17 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 									</>
 								)}
 
+								{credentialsAsked && (
+									<>
+										<p className="mt-3 mb-2">Log in to the Satellite with an admin account, to change its settings</p>
+										<FormLabel htmlFor={usernameFieldId}>Username</FormLabel>
+										<TextInputFieldSimple id={usernameFieldId} value={username} setValue={setUsername} immediateValue />
+										<FormLabel htmlFor={passwordFieldId}>Password</FormLabel>
+										<SecretTextInputField id={passwordFieldId} value={password} setValue={setPassword} immediateValue />
+										<p className="text-muted">These are only used for this setup, and are not stored</p>
+									</>
+								)}
+
 								{saveMutation.isPending && (
 									<StaticAlert color="info">Waiting for the Satellite to connect…</StaticAlert>
 								)}
@@ -133,7 +161,13 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 								ref={buttonRef}
 								color="primary"
 								onClick={doAction}
-								disabled={!externalAddressesQuery.data || !selectedAddress || saveMutation.isPending || !!result?.ok}
+								disabled={
+									!externalAddressesQuery.data ||
+									!selectedAddress ||
+									(credentialsAsked && (!username || !password)) ||
+									saveMutation.isPending ||
+									!!result?.ok
+								}
 								aria-busy={saveMutation.isPending}
 							>
 								Setup

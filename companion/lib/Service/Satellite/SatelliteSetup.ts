@@ -65,6 +65,104 @@ export interface SatelliteSetupHost {
 	findPlaintextConnection(clientIds: string[]): { approval: 'approved' | 'pending' | 'blocked' | null } | undefined
 }
 
+/** The credentials of an account on the satellite app, when its api requires them */
+export interface SatelliteSetupCredentials {
+	username: string
+	password: string
+}
+
+/** Long enough to configure the satellite and watch it connect. Logged out at the end anyway */
+const TOKEN_TTL_SECONDS = 300
+
+const AuthStatusSchema = z.object({ authEnabled: z.boolean() })
+const LoginResponseSchema = z.object({
+	token: z.string().min(1),
+	account: z.object({ username: z.string(), role: z.enum(['admin', 'readonly']) }),
+})
+type SatelliteAccountRole = z.infer<typeof LoginResponseSchema>['account']['role']
+
+const ErrorBodySchema = z.object({ message: z.string() })
+
+class SatelliteHttpError extends Error {
+	constructor(
+		readonly status: number,
+		/** The message in the error body, for the user. Not to be acted on */
+		readonly reason: string | null
+	) {
+		super(`HTTP ${status}${reason ? `: ${reason}` : ''}`)
+	}
+}
+
+/** The satellite app's http api, logged in to when it needs that */
+class SatelliteAppApi {
+	readonly #baseUrl: URL
+	#token: string | null = null
+
+	constructor(baseUrl: URL) {
+		this.#baseUrl = baseUrl
+	}
+
+	get host(): string {
+		return this.#baseUrl.host
+	}
+
+	async #request(path: string, init: { method: 'GET' | 'POST'; body: unknown }): Promise<Response> {
+		const headers: Record<string, string> = {}
+		if (init.body !== undefined) headers['Content-Type'] = 'application/json'
+		if (this.#token) headers.Authorization = `Bearer ${this.#token}`
+
+		const res = await fetch(new URL(path, this.#baseUrl), {
+			method: init.method,
+			headers,
+			body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+		})
+		if (!res.ok) {
+			const body: unknown = await res.json().catch(() => null)
+			const parsed = ErrorBodySchema.safeParse(body)
+			throw new SatelliteHttpError(res.status, parsed.success ? parsed.data.message : null)
+		}
+		return res
+	}
+
+	/** Whether the api requires logging in. Satellites from before it could return 404, and need none */
+	async authEnabled(): Promise<boolean> {
+		try {
+			const res = await this.#request('auth/status', { method: 'GET', body: undefined })
+			return AuthStatusSchema.parse(await res.json()).authEnabled
+		} catch (e) {
+			if (e instanceof SatelliteHttpError && e.status === 404) return false
+			throw e
+		}
+	}
+
+	/** Log in, returning the role of the account */
+	async login(credentials: SatelliteSetupCredentials): Promise<SatelliteAccountRole> {
+		const res = await this.#request('auth/login', {
+			method: 'POST',
+			body: { username: credentials.username, password: credentials.password, ttlSeconds: TOKEN_TTL_SECONDS },
+		})
+		const response = LoginResponseSchema.parse(await res.json())
+		this.#token = response.token
+		return response.account.role
+	}
+
+	async logout(): Promise<void> {
+		if (!this.#token) return
+		await this.#request('auth/logout', { method: 'POST', body: undefined })
+		this.#token = null
+	}
+
+	async status(): Promise<SatelliteAppStatus> {
+		const res = await this.#request('status', { method: 'GET', body: undefined })
+		return SatelliteAppStatusSchema.parse(await res.json())
+	}
+
+	async setConfig(config: Record<string, unknown>): Promise<void> {
+		await this.#request('config', { method: 'POST', body: config })
+	}
+}
+
 /**
  * Point a satellite app at this Companion, through its http api, and wait for it to connect.
  * One that supports encryption is approved, and has Companion's key pinned so that it can only connect encrypted.
@@ -72,20 +170,57 @@ export interface SatelliteSetupHost {
 export async function setupSatellite(
 	logger: Logger,
 	host: SatelliteSetupHost,
-	input: SatelliteSetupInput
+	input: SatelliteSetupInput,
+	credentials: SatelliteSetupCredentials | null
 ): Promise<SatelliteSetupResult> {
 	const baseUrl = new URL('http://localhost/api/')
 	baseUrl.hostname = input.satelliteAddress
 	baseUrl.port = input.satellitePort.toString()
+	const api = new SatelliteAppApi(baseUrl)
 
-	logger.info(`Setting up satellite at ${baseUrl.host} to connect to ${input.companionAddress}:${SATELLITE_TCP_PORT}`)
+	logger.info(`Setting up satellite at ${api.host} to connect to ${input.companionAddress}:${SATELLITE_TCP_PORT}`)
 
+	let role: SatelliteAccountRole | null = null
+	try {
+		if (await api.authEnabled()) {
+			if (!credentials) {
+				return { ok: false, credentialsNeeded: true, message: 'This Satellite needs a username and password' }
+			}
+			try {
+				role = await api.login(credentials)
+			} catch (e) {
+				if (e instanceof SatelliteHttpError && e.status === 401) {
+					return { ok: false, credentialsNeeded: true, message: 'Wrong username or password' }
+				}
+				throw e
+			}
+		}
+	} catch (e) {
+		logger.warn(`Could not log in to the satellite: ${stringifyError(e)}`)
+		return failure(api, e)
+	}
+
+	try {
+		// Refused before anything is approved, rather than by the satellite when it is configured
+		if (role === 'readonly') return READONLY_ACCOUNT_FAILURE
+		return await configureAndWait(logger, host, input, api)
+	} finally {
+		api.logout().catch((e) => logger.debug(`Could not log out of the satellite: ${stringifyError(e)}`))
+	}
+}
+
+async function configureAndWait(
+	logger: Logger,
+	host: SatelliteSetupHost,
+	input: SatelliteSetupInput,
+	api: SatelliteAppApi
+): Promise<SatelliteSetupResult> {
 	let initialStatus: SatelliteAppStatus
 	try {
-		initialStatus = await fetchStatus(baseUrl)
+		initialStatus = await api.status()
 	} catch (e) {
 		logger.warn(`Could not read the satellite status: ${stringifyError(e)}`)
-		return { ok: false, message: `Could not reach the Satellite at ${baseUrl.host}` }
+		return failure(api, e)
 	}
 
 	const config: Record<string, unknown> = {
@@ -100,6 +235,7 @@ export async function setupSatellite(
 		if (input.announcedFingerprint !== null && input.announcedFingerprint !== fingerprint) {
 			return {
 				ok: false,
+				credentialsNeeded: false,
 				message: `The Satellite's key (${fingerprint}) doesn't match the one it announced (${input.announcedFingerprint})`,
 			}
 		}
@@ -107,7 +243,11 @@ export async function setupSatellite(
 		const clientId = `key:${publicKey}`
 		const state = host.getClientState(clientId)
 		if (state === 'blocked') {
-			return { ok: false, message: 'This Satellite is blocked. Unblock it on the Satellites page first' }
+			return {
+				ok: false,
+				credentialsNeeded: false,
+				message: 'This Satellite is blocked. Unblock it on the Satellites page first',
+			}
 		}
 		// Approved before it is pointed here, so it isn't left waiting for approval
 		if (state !== 'approved') host.approveClient(clientId)
@@ -118,24 +258,16 @@ export async function setupSatellite(
 	} else if (host.encryptionRequired) {
 		return {
 			ok: false,
+			credentialsNeeded: false,
 			message: "This Satellite doesn't support encryption, which Companion requires. Update it to a newer version",
 		}
 	}
 
 	try {
-		const res = await fetch(new URL('config', baseUrl), {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(config),
-			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-		})
-		if (!res.ok) {
-			const text = await res.text().catch(() => '')
-			return { ok: false, message: `The Satellite refused the configuration: ${text || res.statusText}` }
-		}
+		await api.setConfig(config)
 	} catch (e) {
 		logger.warn(`Could not configure the satellite: ${stringifyError(e)}`)
-		return { ok: false, message: `Could not reach the Satellite at ${baseUrl.host}` }
+		return failure(api, e)
 	}
 
 	const addressClientIds = input.satelliteAddresses
@@ -149,7 +281,7 @@ export async function setupSatellite(
 		await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
 
 		try {
-			lastStatus = await fetchStatus(baseUrl)
+			lastStatus = await api.status()
 		} catch (e) {
 			logger.debug(`Could not read the satellite status: ${stringifyError(e)}`)
 			continue
@@ -173,20 +305,40 @@ export async function setupSatellite(
 	}
 
 	const error = lastStatus?.encryption?.error
-	if (error) return { ok: false, message: describeEncryptionError(error) }
+	if (error) return { ok: false, credentialsNeeded: false, message: describeEncryptionError(error) }
 	if (lastStatus && !lastStatus.connected) {
 		return {
 			ok: false,
+			credentialsNeeded: false,
 			message: `The Satellite didn't connect. Check it can reach Companion at ${input.companionAddress}, or choose another address`,
 		}
 	}
-	return { ok: false, message: "The Satellite didn't connect to this Companion in time" }
+	return { ok: false, credentialsNeeded: false, message: "The Satellite didn't connect to this Companion in time" }
 }
 
-async function fetchStatus(baseUrl: URL): Promise<SatelliteAppStatus> {
-	const res = await fetch(new URL('status', baseUrl), { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
-	if (!res.ok) throw new Error(`HTTP ${res.status}`)
-	return SatelliteAppStatusSchema.parse(await res.json())
+const READONLY_ACCOUNT_FAILURE: SatelliteSetupResult = {
+	ok: false,
+	credentialsNeeded: true,
+	message: "This account can't change the Satellite's settings. Use an admin account",
+}
+
+/** Why a request to the satellite failed, as the user is told */
+function failure(api: SatelliteAppApi, e: unknown): SatelliteSetupResult {
+	if (e instanceof SatelliteHttpError) {
+		switch (e.status) {
+			case 401:
+				return { ok: false, credentialsNeeded: true, message: 'This Satellite needs a username and password' }
+			case 403:
+				return READONLY_ACCOUNT_FAILURE
+			default:
+				return {
+					ok: false,
+					credentialsNeeded: false,
+					message: `The Satellite refused the request: ${e.reason ?? `HTTP ${e.status}`}`,
+				}
+		}
+	}
+	return { ok: false, credentialsNeeded: false, message: `Could not reach the Satellite at ${api.host}` }
 }
 
 function describeEncryptionError(error: SatelliteAppEncryptionError): string {

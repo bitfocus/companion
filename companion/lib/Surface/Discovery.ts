@@ -189,6 +189,7 @@ export class ServiceSurfaceDiscovery {
 			port: service.port,
 
 			apiEnabled: service.txt?.restEnabled === 'true',
+			apiAuth: service.txt?.apiAuth === '1',
 			fingerprint: getSatelliteServiceFingerprint(service),
 		}
 	}

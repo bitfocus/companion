@@ -367,6 +367,8 @@ export interface ClientDiscoveredSurfaceInfoSatellite {
 	port: number
 
 	apiEnabled: boolean
+	/** Whether it announced that its api requires logging in */
+	apiAuth: boolean
 	/** The fingerprint of the key it announced, to match it to its connection. Null when it announced none */
 	fingerprint: string | null
 }
