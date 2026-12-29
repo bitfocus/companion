@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import {
 	decodeSatelliteVariableValue,
 	encodeSatelliteVariableValue,
+	formatSatelliteLine,
 	formatSatelliteMessage,
 	isFalsey,
 	isTruthy,
@@ -309,6 +310,11 @@ describe('formatSatelliteMessage', () => {
 
 	test.each([Number.NaN, Number.POSITIVE_INFINITY])('rejects the number %s', (value) => {
 		expect(() => formatSatelliteMessage('X', null, null, { V: value })).toThrow()
+	})
+
+	test('formatSatelliteLine is the same message without the newline', () => {
+		expect(formatSatelliteLine('X', 'OK', 'dev', { A: 1, B: true })).toBe('X OK DEVICEID="dev" A=1 B=1')
+		expect(formatSatelliteMessage('X', 'OK', 'dev', { A: 1, B: true })).toBe('X OK DEVICEID="dev" A=1 B=1\n')
 	})
 })
 

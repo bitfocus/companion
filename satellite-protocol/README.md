@@ -11,7 +11,7 @@ It depends only on `zod`, and uses no node built-ins, so it can be used from nod
 Each part is also available as its own entry point, so a client that doesn't need the schemas doesn't
 bundle zod (the package is side-effect free, so bundlers drop it from the root import too).
 
-- **`/codec`**: `parseLineParameters`, `formatSatelliteMessage`, `splitSatelliteCommand`,
+- **`/codec`**: `parseLineParameters`, `formatSatelliteMessage` (`formatSatelliteLine` without the newline), `splitSatelliteCommand`,
   `SatelliteLineBuffer` (splits received data, strings or UTF-8 bytes, into lines and guards against unbounded lines),
   `isTruthy`/`isFalsey`, `parseSatelliteBitmapFormat`
 - **`/constants`**: `API_VERSION`, line and grid limits, `SATELLITE_BITMAP_FORMATS`

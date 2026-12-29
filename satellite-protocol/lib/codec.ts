@@ -246,6 +246,19 @@ export function formatSatelliteMessage(
 	deviceId: string | null,
 	args: SatelliteMessageArgs
 ): string {
+	return formatSatelliteLine(messageName, status, deviceId, args) + '\n'
+}
+
+/**
+ * Format a Satellite API message without its terminating newline, as the handshake prologue needs it.
+ * See `formatSatelliteMessage`.
+ */
+export function formatSatelliteLine(
+	messageName: string,
+	status: 'OK' | 'ERROR' | null,
+	deviceId: string | null,
+	args: SatelliteMessageArgs
+): string {
 	const chunks: string[] = [messageName]
 	if (status) chunks.push(status)
 	if (deviceId) chunks.push(`DEVICEID=${quoteValue(deviceId)}`)
@@ -265,7 +278,7 @@ export function formatSatelliteMessage(
 		chunks.push(`${key}=${valueStr}`)
 	}
 
-	return chunks.join(' ') + '\n'
+	return chunks.join(' ')
 }
 
 /**

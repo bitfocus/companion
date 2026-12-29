@@ -4,6 +4,7 @@ import {
 	API_VERSION,
 	buildSatelliteNoisePrologue,
 	decodeSatelliteVariableValue,
+	formatSatelliteLine,
 	formatSatelliteMessage,
 	isFalsey,
 	isTruthy,
@@ -581,21 +582,21 @@ export class ServiceSatelliteApi {
 	}
 
 	#formatBegin(): string {
-		return formatSatelliteMessage('BEGIN', null, null, {
+		return formatSatelliteLine('BEGIN', null, null, {
 			CompanionVersion: this.#serviceApi.appInfo.appBuild,
 			ApiVersion: API_VERSION,
-		}).slice(0, -1)
+		})
 	}
 
 	#formatCaps(extra: SatelliteMessageArgs): string {
-		return formatSatelliteMessage('CAPS', null, null, {
+		return formatSatelliteLine('CAPS', null, null, {
 			SUBSCRIPTIONS: !!this.#userconfig.getKey('satellite_subscriptions_enabled'),
 			NONSQUARE: true,
 			BITMAP_FORMATS: SATELLITE_BITMAP_FORMATS.join(','),
 			ROTARY_AMOUNT: true,
 			BITMAP_CACHE: true,
 			...extra,
-		}).slice(0, -1)
+		})
 	}
 
 	/** How a new session may continue, most preferred first */
