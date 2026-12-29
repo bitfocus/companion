@@ -5,6 +5,7 @@ import type { DataUserConfig } from '../../lib/Data/UserConfig.js'
 import type { LinkController } from '../../lib/Link/Controller.js'
 import type { AppInfo } from '../../lib/Registry.js'
 import { ServiceMdnsAdvertise } from '../../lib/Service/MdnsAdvertise.js'
+import type { SatelliteTrustStore } from '../../lib/Service/Satellite/SatelliteTrustStore.js'
 
 // The real Bonjour opens mdns sockets, so record what is published instead
 const hoisted = vi.hoisted(() => ({ instances: [] as any[] }))
@@ -35,15 +36,20 @@ function createService(config: Partial<UserConfigModel>) {
 		isTransportConnected: (transportId: string) =>
 			transportId === 'direct-server' && !!values.link_direct_enabled && listening,
 	})
+	const satelliteTrust = Object.assign(new EventEmitter(), {
+		serverKeyPair: { publicKey: Buffer.alloc(32, 1), secretKey: Buffer.alloc(32) },
+	})
 	const service = new ServiceMdnsAdvertise(
 		userconfig,
 		{ machineId: 'machine', appVersion: '5.2.0' } as AppInfo,
-		link as unknown as LinkController
+		link as unknown as LinkController,
+		satelliteTrust as unknown as SatelliteTrustStore
 	)
 
 	return {
 		service,
 		link,
+		satelliteTrust,
 		set(change: UserConfigKeyChange) {
 			Object.assign(values, { [change.key]: change.value })
 			service.updateUserConfig(change)
@@ -126,6 +132,23 @@ describe('ServiceMdnsAdvertise', () => {
 		await vi.advanceTimersByTimeAsync(100)
 		expect(ctx.published()).toContainEqual(
 			expect.objectContaining({ type: 'comp-link-ws', txt: expect.objectContaining({ linkId: 'new-link-id' }) })
+		)
+	})
+
+	it("announces Companion's satellite key with the satellite services, and again when it is regenerated", async () => {
+		vi.useFakeTimers()
+		const ctx = createService({})
+		for (const type of ['comp-sat-tcp', 'comp-sat-ws']) {
+			expect(ctx.published()).toContainEqual(
+				expect.objectContaining({ type, txt: expect.objectContaining({ publicKey: '01'.repeat(32) }) })
+			)
+		}
+
+		ctx.satelliteTrust.serverKeyPair = { publicKey: Buffer.alloc(32, 2), secretKey: Buffer.alloc(32) }
+		ctx.satelliteTrust.emit('serverKey')
+		await vi.advanceTimersByTimeAsync(100)
+		expect(ctx.published()).toContainEqual(
+			expect.objectContaining({ type: 'comp-sat-tcp', txt: expect.objectContaining({ publicKey: '02'.repeat(32) }) })
 		)
 	})
 
