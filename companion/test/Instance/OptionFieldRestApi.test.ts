@@ -385,6 +385,10 @@ describe('REST API option fields', () => {
 		expect(convert(field)).toMatchObject({ visibleWhen: null })
 	})
 
+	test('leaves out a default which an older module did not give', () => {
+		expect(convert({ ...BASE, type: 'checkbox' } as any)).toMatchObject({ type: 'boolean', default: undefined })
+	})
+
 	test('gives a number without limits null limits', () => {
 		expect(convert({ ...BASE, type: 'number', default: 1 })).toMatchObject({ min: null, max: null })
 	})

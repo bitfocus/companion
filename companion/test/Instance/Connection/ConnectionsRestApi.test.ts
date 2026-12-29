@@ -1681,6 +1681,33 @@ describe('REST API v1 — Connections', () => {
 			])
 		})
 
+		test('leaves out the defaults a legacy module did not give, rather than failing', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const rawFields: any[] = [
+				{ id: 'port', type: 'number', label: 'Port', min: 1, max: 65535 },
+				{ id: 'tally', type: 'checkbox', label: 'Tally' },
+				{ id: 'colour', type: 'colorpicker', label: 'Colour' },
+				{ id: 'mode', type: 'dropdown', label: 'Mode', choices: [{ id: 'a', label: 'A' }] },
+				{ id: 'inputs', type: 'multidropdown', label: 'Inputs', choices: [{ id: 1, label: 'One' }] },
+			]
+			const mockInstance = {
+				requestConfigFields: async () => translateLegacyConnectionConfigFields(rawFields),
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data.map((f: any) => f.type)).toEqual(['number', 'boolean', 'color', 'select', 'multiSelect'])
+			for (const field of res.body.data) expect(field).not.toHaveProperty('default')
+		})
+
 		test('reports a dynamic dropdown of a current module as waiting, without its declared choices', async () => {
 			const { app, instanceController, validToken } = createService()
 

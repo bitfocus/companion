@@ -48,7 +48,7 @@ const ColorPresetSchema = z
 	.meta({ id: 'OptionFieldColorPreset' })
 
 const VISIBLE_WHEN_DESCRIPTION =
-	'An expression which says whether the field is shown, reading the values of the other fields as `$(options:<id>)`. The field is shown while it is truthy, and always when this is null. The visibility of a field of some older modules can not be described, and is given as null.'
+	'An expression which says whether the field is shown, reading the values of the other fields as `$(options:<id>)`. The field is shown while it is truthy, other than the strings "false" and "0", which hide it, and is shown if the expression fails. It is always shown when this is null. The visibility of a field of some older modules can not be described, and is given as null.'
 
 /** The properties whose meaning depends on what the fields are of */
 const OptionCommonShape = {
@@ -91,7 +91,10 @@ function baseShape<const TType extends string>(
 function valueShape<const TType extends string, TValue extends z.ZodType<JsonValue>>(type: TType, value: TValue) {
 	return {
 		...baseShape(OptionCommonShape, type),
-		default: value.describe('The value of the field when it is added.'),
+		// Older modules can leave it out, which leaves the value unset
+		default: value
+			.optional()
+			.describe('The value of the field when it is added. Left out when there is none, and the value starts unset.'),
 		supportsExpressions: z
 			.boolean()
 			.describe('Whether the value can be given as an expression, which is evaluated when it is used.'),
@@ -102,7 +105,12 @@ function valueShape<const TType extends string, TValue extends z.ZodType<JsonVal
 function configValueShape<const TType extends string, TValue extends z.ZodType<JsonValue>>(type: TType, value: TValue) {
 	return {
 		...baseShape(ConfigCommonShape, type),
-		default: value.describe('The value of the field when the connection is added.'),
+		// Older modules can leave it out, which leaves the value unset
+		default: value
+			.optional()
+			.describe(
+				'The value of the field when the connection is added. Left out when there is none, and the value starts unset.'
+			),
 	}
 }
 
