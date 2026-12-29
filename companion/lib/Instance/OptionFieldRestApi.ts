@@ -811,6 +811,7 @@ function toConnectionConfigField(field: SomeCompanionInputField): ConnectionConf
 		case 'internal:table':
 		case 'internal:list':
 		case 'internal:keyboard-key':
+		case 'internal:execution_mode':
 			throw new Error(`A ${field.type} field can't be in connection config`)
 		default:
 			assertNever(field)
