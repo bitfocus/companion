@@ -1,6 +1,6 @@
 import Noise from 'noise-handshake'
 import CipherState from 'noise-handshake/cipher.js'
-import { generateKeyPair } from 'noise-handshake/dh.js'
+import { generateKeyPair, type KeyPair } from 'noise-handshake/dh.js'
 import { buildSatelliteNoisePrologue, formatSatelliteMessage } from '@companion-app/satellite-protocol'
 
 export const SATELLITE_NOISE_VECTOR_PATH = new URL(
@@ -16,6 +16,15 @@ const hex = (data: Uint8Array) => Buffer.from(data).toString('hex')
 const line = (message: string, args: Record<string, string | number | boolean>) =>
 	formatSatelliteMessage(message, null, null, args)
 
+function publishedKeys(staticKeyPair: KeyPair, ephemeralKeyPair: KeyPair) {
+	return {
+		staticSecretKey: hex(staticKeyPair.secretKey),
+		staticPublicKey: hex(staticKeyPair.publicKey),
+		ephemeralSecretKey: hex(ephemeralKeyPair.secretKey),
+		ephemeralPublicKey: hex(ephemeralKeyPair.publicKey),
+	}
+}
+
 /**
  * A complete encrypted session with fixed keys, for other implementations to check against. Written to
  * `satellite-protocol/assets/satellite-noise-vector.json`, and checked against it by the test.
@@ -25,6 +34,9 @@ export function buildSatelliteNoiseVector(): unknown {
 	const serverStatic = generateKeyPair(fixedSecretKey(2))
 	const clientEphemeral = generateKeyPair(fixedSecretKey(3))
 	const serverEphemeral = generateKeyPair(fixedSecretKey(4))
+	// Recorded now, as noise-handshake wipes the ephemeral keys once the handshake is complete
+	const clientKeys = publishedKeys(clientStatic, clientEphemeral)
+	const serverKeys = publishedKeys(serverStatic, serverEphemeral)
 
 	const begin = line('BEGIN', { CompanionVersion: '5.0.0', ApiVersion: '1.18.0' })
 	const caps = line('CAPS', { SUBSCRIPTIONS: true, ENCRYPTION: `${PROTOCOL},plaintext` })
@@ -39,12 +51,17 @@ export function buildSatelliteNoiseVector(): unknown {
 	;(client as { e: unknown }).e = clientEphemeral
 	;(server as { e: unknown }).e = serverEphemeral
 
-	const message1 = client.send()
-	server.recv(message1)
-	const message2 = server.send()
-	client.recv(message2)
-	const message3 = client.send()
-	server.recv(message3)
+	// Each message is recorded as it is sent: noise-handshake reads the remote ephemeral key as a view into the
+	// message, and wipes it once the handshake is complete
+	const handshake: Array<{ from: 'client' | 'server'; message: string }> = []
+	const exchange = (from: 'client' | 'server', sender: Noise, receiver: Noise) => {
+		const message = sender.send()
+		handshake.push({ from, message: hex(message) })
+		receiver.recv(message)
+	}
+	exchange('client', client, server)
+	exchange('server', server, client)
+	exchange('client', client, server)
 
 	if (!client.tx || !client.rx || !server.tx || !server.rx || !client.hash) throw new Error('Handshake incomplete')
 
@@ -67,21 +84,9 @@ export function buildSatelliteNoiseVector(): unknown {
 		protocol: PROTOCOL,
 		lines: { begin: begin.slice(0, -1), caps: caps.slice(0, -1), encryptStart: encryptStart.slice(0, -1) },
 		prologue: hex(prologue),
-		client: {
-			staticSecretKey: hex(clientStatic.secretKey),
-			staticPublicKey: hex(clientStatic.publicKey),
-			ephemeralSecretKey: hex(clientEphemeral.secretKey),
-		},
-		server: {
-			staticSecretKey: hex(serverStatic.secretKey),
-			staticPublicKey: hex(serverStatic.publicKey),
-			ephemeralSecretKey: hex(serverEphemeral.secretKey),
-		},
-		handshake: [
-			{ from: 'client', message: hex(message1) },
-			{ from: 'server', message: hex(message2) },
-			{ from: 'client', message: hex(message3) },
-		],
+		client: clientKeys,
+		server: serverKeys,
+		handshake,
 		handshakeHash: hex(client.hash),
 		transport,
 	}
