@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import {
 	chunkSatellitePlaintext,
 	encodeSatelliteTcpFrame,
+	encodeSatelliteTcpFrameHeader,
 	NOISE_TAG_LENGTH,
 	SatelliteTcpFrameReader,
 } from '../encryption.js'
@@ -43,6 +44,12 @@ describe('encodeSatelliteTcpFrame', () => {
 	test('rejects an empty or oversized message', () => {
 		expect(() => encodeSatelliteTcpFrame(new Uint8Array(0))).toThrow()
 		expect(() => encodeSatelliteTcpFrame(new Uint8Array(65536))).toThrow()
+	})
+
+	test('is the header followed by the message', () => {
+		const message = new Uint8Array(300).fill(9)
+		expect(encodeSatelliteTcpFrameHeader(300)).toEqual(new Uint8Array([1, 44]))
+		expect(encodeSatelliteTcpFrame(message)).toEqual(new Uint8Array([1, 44, ...message]))
 	})
 })
 

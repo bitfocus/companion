@@ -1,6 +1,6 @@
 import net, { type Socket } from 'node:net'
 import {
-	encodeSatelliteTcpFrame,
+	encodeSatelliteTcpFrameHeader,
 	NOISE_MAX_MESSAGE_SIZE,
 	SatelliteTcpFrameReader,
 } from '@companion-app/satellite-protocol'
@@ -160,6 +160,10 @@ class SatelliteTcpSocket extends SatelliteSocketWrapper {
 	}
 
 	override writeNoiseMessage(message: Uint8Array): void {
-		this.#socket.write(encodeSatelliteTcpFrame(message))
+		// Corked so the header and message go out in one write, without copying them into one buffer
+		this.#socket.cork()
+		this.#socket.write(encodeSatelliteTcpFrameHeader(message.length))
+		this.#socket.write(message)
+		this.#socket.uncork()
 	}
 }

@@ -20,8 +20,9 @@ bundle zod (the package is side-effect free, so bundlers drop it from the root i
   _enabled_ on this connection.
 - **`/encryption`**: everything for encrypting a session except the Noise implementation itself:
   `parseSatelliteEncryptionOptions` and `chooseSatelliteEncryption` (how the session continues, from `ENCRYPTION`
-  in CAPS), `parseSatelliteMaxMessageSize`, `buildSatelliteNoisePrologue`, `encodeSatelliteTcpFrame` and
-  `SatelliteTcpFrameReader` (Noise messages over TCP), `chunkSatellitePlaintext`, and
+  in CAPS), `parseSatelliteMaxMessageSize`, `buildSatelliteNoisePrologue`, `encodeSatelliteTcpFrame` (or
+  `encodeSatelliteTcpFrameHeader`, to write the message after it without copying) and `SatelliteTcpFrameReader`
+  (Noise messages over TCP), `chunkSatellitePlaintext`, and
   `formatSatelliteKeyFingerprint`/`normaliseSatelliteKeyFingerprint`. The Noise protocol named in `ENCRYPTION`
   (`Noise_XX_25519_ChaChaPoly_BLAKE2b`) comes from a Noise library, such as
   [noise-handshake](https://github.com/holepunchto/noise-handshake).

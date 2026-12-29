@@ -70,15 +70,21 @@ export function buildSatelliteNoisePrologue(beginLine: string, capsLine: string,
 	return new TextEncoder().encode(`${SATELLITE_NOISE_PROLOGUE_PREFIX}${beginLine}\n${capsLine}\n${encryptStartLine}\n`)
 }
 
-/** Frame a Noise message for sending over TCP: a 2 byte big endian length, then the message */
-export function encodeSatelliteTcpFrame(message: Uint8Array): Uint8Array {
-	if (message.length === 0 || message.length > NOISE_MAX_MESSAGE_SIZE) {
+/**
+ * The 2 byte big endian length which goes before a Noise message sent over TCP. Writing this then the message avoids
+ * copying the message into a frame
+ */
+export function encodeSatelliteTcpFrameHeader(messageLength: number): Uint8Array {
+	if (!Number.isInteger(messageLength) || messageLength < 1 || messageLength > NOISE_MAX_MESSAGE_SIZE) {
 		throw new Error(`A Noise message must be 1 to ${NOISE_MAX_MESSAGE_SIZE} bytes`)
 	}
+	return new Uint8Array([messageLength >> 8, messageLength & 0xff])
+}
 
+/** Frame a Noise message for sending over TCP: a 2 byte big endian length, then the message */
+export function encodeSatelliteTcpFrame(message: Uint8Array): Uint8Array {
 	const frame = new Uint8Array(2 + message.length)
-	frame[0] = message.length >> 8
-	frame[1] = message.length & 0xff
+	frame.set(encodeSatelliteTcpFrameHeader(message.length), 0)
 	frame.set(message, 2)
 	return frame
 }
