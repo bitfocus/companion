@@ -297,6 +297,25 @@ describe('ServiceSatelliteApi', () => {
 		})
 	})
 
+	describe('status', () => {
+		test('lists the surfaces by device id, as a serial need not be unique', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+			for (const deviceId of ['a', 'b']) {
+				const device = mockDeep<SurfaceIPSatellite>(mockOptions)
+				Object.defineProperty(device, 'info', { value: { surfaceId: deviceId } })
+				surfaceController.addSatelliteDevice.mockReturnValueOnce(device)
+				processMessage(`ADD-DEVICE DEVICEID="${deviceId}" SERIAL="panel" SERIAL_IS_UNIQUE=0 PRODUCT_NAME="Panel"\n`)
+			}
+
+			expect(socket.lastMessage).toBe('ADD-DEVICE OK DEVICEID="b"\n')
+			expect(api.getStatus().connections[0].surfaces).toEqual([
+				{ deviceId: 'a', serial: 'panel', productName: 'Panel' },
+				{ deviceId: 'b', serial: 'panel', productName: 'Panel' },
+			])
+		})
+	})
+
 	describe('ADD-DEVICE', () => {
 		test('error when missing DEVICEID', () => {
 			const { api, logger } = createService()

@@ -1308,7 +1308,7 @@ export class ServiceSatelliteApi {
 				fingerprint: encryption.state === 'encrypted' ? encryption.fingerprint : null,
 				surfaces: [...this.#devices.values()]
 					.filter((device) => device.socket === socket)
-					.map((device) => ({ serial: device.serial, productName: device.productName })),
+					.map((device) => ({ deviceId: device.id, serial: device.serial, productName: device.productName })),
 				clientInfo: socketState.clientInfo,
 			})
 		}

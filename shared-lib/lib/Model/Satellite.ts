@@ -1,5 +1,7 @@
 /** A surface a satellite client has added */
 export interface SatelliteClientSurface {
+	/** The DEVICEID the client gave it. Unique within the client, where the serial may not be */
+	deviceId: string
 	serial: string
 	productName: string
 }

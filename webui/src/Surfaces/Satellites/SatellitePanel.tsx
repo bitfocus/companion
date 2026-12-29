@@ -78,7 +78,7 @@ function SatelliteSurfacesSection({ connection }: { connection: SatelliteConnect
 			) : (
 				<div className="flex flex-col min-w-0">
 					{connection.surfaces.map((surface) => (
-						<span key={surface.serial} className="truncate">
+						<span key={surface.deviceId} className="truncate">
 							{surface.productName} <span className="text-muted">· {surface.serial}</span>
 						</span>
 					))}
