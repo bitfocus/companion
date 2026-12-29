@@ -101,6 +101,9 @@ For some of these, Companion needs to connect to the surface which can be setup 
 
 On the left is the connections that have been setup, and on the right is discovered surfaces on your network that you can setup.
 
+A discovered Companion Satellite which is already connected to this Companion shows **Connected** instead of **Setup**,
+which opens it on the [Satellites](#satellites) tab. Only a Satellite which encrypts its connection can be recognised.
+
 ## Satellites
 
 The **Satellites** tab lists the [satellite](../../5_remote-control/satellite.md) clients, such as Companion Satellite,
