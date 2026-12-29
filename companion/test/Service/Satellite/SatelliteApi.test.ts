@@ -2,10 +2,12 @@ import { describe, expect, test, vi } from 'vitest'
 import { mock, mockDeep } from 'vitest-mock-extended'
 import { API_VERSION, MAX_KEYS_TOTAL, MAX_LINE_LENGTH, parseLineParameters } from '@companion-app/satellite-protocol'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
+import { DataDatabase } from '../../../lib/Data/Database.js'
 import type { DataUserConfig } from '../../../lib/Data/UserConfig.js'
 import type { ImageResult } from '../../../lib/Graphics/ImageResult.js'
 import type { Logger } from '../../../lib/Log/Controller.js'
 import { SatelliteSocketWrapper, ServiceSatelliteApi } from '../../../lib/Service/Satellite/SatelliteApi.js'
+import { SatelliteTrustStore } from '../../../lib/Service/Satellite/SatelliteTrustStore.js'
 import type { ServiceApi } from '../../../lib/Service/ServiceApi.js'
 import type { SurfaceController } from '../../../lib/Surface/Controller.js'
 import type { SurfaceIPSatellite } from '../../../lib/Surface/IP/Satellite.js'
@@ -19,11 +21,17 @@ const mockOptions = {
 // Concrete test implementation of the abstract SatelliteSocketWrapper
 class TestSocketWrapper extends SatelliteSocketWrapper {
 	readonly remoteAddress = '127.0.0.1'
+	readonly transport = 'tcp'
 	readonly writtenData: string[] = []
+	readonly noiseMessages: Uint8Array[] = []
 	destroyed = false
 
 	protected write(data: string): void {
 		this.writtenData.push(data)
+	}
+
+	writeNoiseMessage(message: Uint8Array): void {
+		this.noiseMessages.push(message)
 	}
 
 	destroy(): void {
@@ -40,16 +48,25 @@ class TestSocketWrapper extends SatelliteSocketWrapper {
 	}
 }
 
-function createService({ subscriptionsEnabled = false }: { subscriptionsEnabled?: boolean } = {}) {
+function createService({
+	subscriptionsEnabled = false,
+	encryptionRequired = false,
+}: { subscriptionsEnabled?: boolean; encryptionRequired?: boolean } = {}) {
 	const serviceApi = mockDeep<ServiceApi>(mockOptions)
 	const surfaceController = mockDeep<SurfaceController>(mockOptions)
 	const userconfig = mockDeep<DataUserConfig>(mockOptions)
 
 	serviceApi.appInfo.appBuild = 'test-build-123'
 	serviceApi.acquireDisplayedLocation.mockReturnValue(() => undefined)
-	userconfig.getKey.mockReturnValue(subscriptionsEnabled)
+	const config = new Map<string, boolean>([
+		['satellite_subscriptions_enabled', subscriptionsEnabled],
+		['satellite_encryption_required', encryptionRequired],
+	])
+	userconfig.getKey.mockImplementation((key) => config.get(key) as any)
+	surfaceController.on.mockReturnValue(surfaceController)
 
-	const api = new ServiceSatelliteApi(serviceApi, surfaceController, userconfig)
+	const trust = new SatelliteTrustStore(new DataDatabase(':memory:', () => {}))
+	const api = new ServiceSatelliteApi(serviceApi, surfaceController, userconfig, trust)
 	const logger = mock<Logger>({
 		info: vi.fn(),
 		debug: vi.fn(),
@@ -58,7 +75,7 @@ function createService({ subscriptionsEnabled = false }: { subscriptionsEnabled?
 		warn: vi.fn(),
 	})
 
-	return { serviceApi, surfaceController, userconfig, api, logger }
+	return { serviceApi, surfaceController, userconfig, config, trust, api, logger }
 }
 
 function createSocketAndInit(api: ServiceSatelliteApi, logger: Logger) {

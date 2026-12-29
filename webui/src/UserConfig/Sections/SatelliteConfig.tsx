@@ -10,6 +10,12 @@ export const SatelliteConfig = observer(function SatelliteConfig(props: UserConf
 			<ConfigStaticField label="WebSocket Port" value={16623} help="This port is fixed." />
 			<ConfigSwitchField
 				userConfig={props}
+				label="Require encryption"
+				field="satellite_encryption_required"
+				help="Refuse satellite clients which don't encrypt their connection."
+			/>
+			<ConfigSwitchField
+				userConfig={props}
 				label="Button Subscriptions API"
 				field="satellite_subscriptions_enabled"
 				help={

@@ -1,4 +1,4 @@
-import { WebSocketServer, type WebSocket } from 'ws'
+import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import LogController from '../Log/Controller.js'
@@ -83,14 +83,26 @@ export class ServiceSatelliteWebsocket extends ServiceBase {
 					})
 
 					try {
-						const api = this.#api.initSocket(socketLogger, new SatelliteWSSocket(socket, req.socket.remoteAddress))
+						const wrapper = new SatelliteWSSocket(socket, req.socket.remoteAddress)
+						const api = this.#api.initSocket(socketLogger, wrapper)
 						cleanupDevices = api.cleanupDevices
 
-						socket.on('message', (data) => {
+						socket.on('message', (data, isBinary) => {
 							lastReceived = Date.now()
 
-							// eslint-disable-next-line @typescript-eslint/no-base-to-string
-							api.processMessage(data.toString())
+							if (!wrapper.usesNoiseFraming) {
+								// eslint-disable-next-line @typescript-eslint/no-base-to-string
+								api.processMessage(data.toString())
+								return
+							}
+
+							// Once encrypted, every frame is one Noise message. A text frame isn't part of the protocol
+							if (!isBinary) {
+								socketLogger.info('Closing connection: text frame after ENCRYPT-START')
+								socket.terminate()
+								return
+							}
+							api.processNoiseMessage(rawDataToBuffer(data))
 						})
 					} catch (e) {
 						socketLogger.error(`Failed to initialise satellite connection: ${stringifyError(e)}`)
@@ -120,6 +132,7 @@ export class ServiceSatelliteWebsocket extends ServiceBase {
 class SatelliteWSSocket extends SatelliteSocketWrapper {
 	readonly #socket: WebSocket
 	readonly remoteAddress: string | undefined
+	readonly transport = 'websocket'
 
 	constructor(socket: WebSocket, remoteAddress: string | undefined) {
 		super()
@@ -135,4 +148,14 @@ class SatelliteWSSocket extends SatelliteSocketWrapper {
 	protected override write(data: string): void {
 		this.#socket.send(data)
 	}
+
+	override writeNoiseMessage(message: Uint8Array): void {
+		this.#socket.send(message, { binary: true })
+	}
+}
+
+function rawDataToBuffer(data: RawData): Buffer {
+	if (Buffer.isBuffer(data)) return data
+	if (Array.isArray(data)) return Buffer.concat(data)
+	return Buffer.from(data)
 }

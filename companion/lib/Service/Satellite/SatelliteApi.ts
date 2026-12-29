@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import {
 	API_VERSION,
+	buildSatelliteNoisePrologue,
 	decodeSatelliteVariableValue,
 	formatSatelliteMessage,
 	isFalsey,
@@ -12,9 +13,13 @@ import {
 	parseLineParameters,
 	parseSatelliteBitmapFormat,
 	parseSatelliteControlEvents,
+	parseSatelliteMaxMessageSize,
 	parseSatelliteVariableEncoding,
 	parseStringParamWithBooleanFallback,
 	SATELLITE_BITMAP_FORMATS,
+	SATELLITE_ENCRYPTION_PLAINTEXT,
+	SATELLITE_HANDSHAKE_TIMEOUT_MS,
+	SATELLITE_NOISE_PROTOCOLS,
 	SatelliteConfigFieldsSchema,
 	SatelliteControlStylePresetSchema,
 	SatelliteLineBuffer,
@@ -46,15 +51,38 @@ import { sanitizePluginConfigFields } from '../../Surface/PluginConfigFields.js'
 import type { ServiceApi } from '../ServiceApi.js'
 import { SatelliteBitmapCache } from './SatelliteBitmapCache.js'
 import { translateSatelliteConfigFields } from './SatelliteConfigFields.js'
+import { SatelliteNoiseSession } from './SatelliteNoiseSession.js'
 import { sendBitmapEvictions, sendSatelliteStyleMessage } from './SatelliteRenderUtil.js'
+import { formatSatelliteKeyFingerprintSync, type SatelliteTrustStore } from './SatelliteTrustStore.js'
 
 export abstract class SatelliteSocketWrapper {
 	abstract readonly remoteAddress?: string
+	abstract readonly transport: 'tcp' | 'websocket'
 
 	/** The bitmaps the client is caching for this connection, or null if it has not opted in to caching */
 	bitmapCache: SatelliteBitmapCache | null = null
 
+	/** Where lines go once ENCRYPT-START has been accepted. Until its handshake completes, nothing is sent */
+	#session: SatelliteNoiseSession | null = null
+
+	/** Write plaintext */
 	protected abstract write(data: string): void
+
+	/** Send a whole Noise message, framed for the transport */
+	abstract writeNoiseMessage(message: Uint8Array): void
+
+	/**
+	 * Whether data in both directions is now Noise messages: set once ENCRYPT-START is accepted, after which the
+	 * transport passes what it receives to processNoiseMessage
+	 */
+	get usesNoiseFraming(): boolean {
+		return this.#session !== null
+	}
+
+	/** Switch to Noise messages, once ENCRYPT-START OK has been sent */
+	startNoiseFraming(session: SatelliteNoiseSession): void {
+		this.#session = session
+	}
 
 	sendMessage(
 		messageName: string,
@@ -62,16 +90,37 @@ export abstract class SatelliteSocketWrapper {
 		deviceId: string | null,
 		args: SatelliteMessageArgs
 	): void {
-		this.write(formatSatelliteMessage(messageName, status, deviceId, args))
+		this.sendLine(formatSatelliteMessage(messageName, status, deviceId, args))
+	}
+
+	/** Send a formatted line, including its terminator */
+	sendLine(line: string): void {
+		const session = this.#session
+		if (!session) {
+			this.write(line)
+		} else if (session.isComplete) {
+			try {
+				session.send(line)
+			} catch {
+				this.destroy()
+			}
+		}
+		// Else the handshake is in progress, and nothing may be sent
 	}
 
 	abstract destroy(): void
 }
 
 export interface SatelliteInitSocketResult {
-	processMessage: (data: string) => void
+	/** Data received in plaintext */
+	processMessage: (data: string | Uint8Array) => void
+	/** A whole Noise message received, once the transport uses Noise framing */
+	processNoiseMessage: (message: Uint8Array) => void
 	cleanupDevices: () => number
 }
+
+/** In plaintext, these are all that is accepted when encryption is required */
+const PLAINTEXT_COMMANDS_WHEN_REQUIRED = new Set(['PING', 'PONG', 'QUIT', 'ENCRYPT-START'])
 
 /**
  * Class providing the Satellite/Remote Surface api.
@@ -94,6 +143,7 @@ export class ServiceSatelliteApi {
 	readonly #serviceApi: ServiceApi
 	readonly #surfaceController: SurfaceController
 	readonly #userconfig: DataUserConfig
+	readonly #trust: SatelliteTrustStore
 
 	/**
 	 * The remote devices
@@ -105,10 +155,16 @@ export class ServiceSatelliteApi {
 	 */
 	readonly #socketStates = new Map<SatelliteSocketWrapper, SatelliteSocketState>()
 
-	constructor(serviceApi: ServiceApi, surfaceController: SurfaceController, userconfig: DataUserConfig) {
+	constructor(
+		serviceApi: ServiceApi,
+		surfaceController: SurfaceController,
+		userconfig: DataUserConfig,
+		trust: SatelliteTrustStore
+	) {
 		this.#serviceApi = serviceApi
 		this.#surfaceController = surfaceController
 		this.#userconfig = userconfig
+		this.#trust = trust
 	}
 
 	/**
@@ -322,8 +378,28 @@ export class ServiceSatelliteApi {
 
 		const { command: cmd, body } = splitSatelliteCommand(line)
 		const params = parseLineParameters(body)
+		const command = cmd.toUpperCase()
 
-		switch (cmd.toUpperCase()) {
+		const encryption = socketState.encryption
+		if (
+			encryption.state === 'plaintext' &&
+			!encryption.options.includes(SATELLITE_ENCRYPTION_PLAINTEXT) &&
+			!PLAINTEXT_COMMANDS_WHEN_REQUIRED.has(command)
+		) {
+			socketLogger.info(`Closing plaintext connection, as encryption is required`)
+			this.#formatAndSendError(
+				socket,
+				command,
+				undefined,
+				'This Companion requires an encrypted connection. Please update your Satellite client.'
+			)
+			socket.destroy()
+			return
+		}
+		switch (command) {
+			case 'ENCRYPT-START':
+				this.#encryptStart(socketLogger, socket, socketState, line, params)
+				break
 			case 'ADD-DEVICE':
 				this.#addDevice(socketLogger, socket, socketState, params)
 				break
@@ -395,6 +471,10 @@ export class ServiceSatelliteApi {
 
 		const clientId = nanoid()
 
+		const beginLine = this.#formatBegin()
+		const options = this.#encryptionOptions()
+		const capsLine = this.#formatCaps({ ENCRYPTION: options.join(',') })
+
 		const socketState: SatelliteSocketState = {
 			clientId,
 			subscriptions: new Map(),
@@ -407,19 +487,10 @@ export class ServiceSatelliteApi {
 					socketLogger.debug(`sendSubState failed: ${stringifyError(e)}`)
 				}
 			}),
+			encryption: { state: 'plaintext', beginLine, capsLine, options },
 		}
-		socket.sendMessage('BEGIN', null, null, {
-			CompanionVersion: this.#serviceApi.appInfo.appBuild,
-			ApiVersion: API_VERSION,
-		})
-
-		socket.sendMessage('CAPS', null, null, {
-			SUBSCRIPTIONS: !!this.#userconfig.getKey('satellite_subscriptions_enabled'),
-			NONSQUARE: true,
-			BITMAP_FORMATS: SATELLITE_BITMAP_FORMATS.join(','),
-			ROTARY_AMOUNT: true,
-			BITMAP_CACHE: true,
-		})
+		socket.sendLine(`${beginLine}\n`)
+		socket.sendLine(`${capsLine}\n`)
 
 		// Register the per-socket state only once the handshake has been sent, so a failure while
 		// sending it doesn't leave an orphaned entry in the map (the caller wires up cleanup around
@@ -427,23 +498,66 @@ export class ServiceSatelliteApi {
 		this.#socketStates.set(socket, socketState)
 
 		const lineBuffer = new SatelliteLineBuffer(MAX_LINE_LENGTH)
-		return {
-			processMessage: (data) => {
-				const { lines, overflow } = lineBuffer.push(data)
+		const processLines = (data: string | Uint8Array) => {
+			const wasPlaintext = socketState.encryption.state === 'plaintext'
+			const { lines, overflow } = lineBuffer.push(data)
 
-				for (const line of lines) {
-					try {
-						this.#handleCommand(socketLogger, socket, socketState, line)
-					} catch (e) {
-						socketLogger.error(`Error processing command: ${stringifyError(e)}`)
-					}
+			for (const line of lines) {
+				try {
+					this.#handleCommand(socketLogger, socket, socketState, line)
+				} catch (e) {
+					socketLogger.error(`Error processing command: ${stringifyError(e)}`)
 				}
 
-				// A client streaming data without ever sending a newline ("buffer bomb")
-				if (overflow) {
-					socketLogger.warn(`Closing connection: line exceeded ${MAX_LINE_LENGTH} bytes`)
-					this.#formatAndSendError(socket, 'ERROR', undefined, 'Line too long')
+				// Anything after ENCRYPT-START is not part of the encrypted session, so is discarded
+				if (wasPlaintext && socketState.encryption.state !== 'plaintext') {
+					lineBuffer.clear()
+					return
+				}
+			}
+
+			// A client streaming data without ever sending a newline ("buffer bomb")
+			if (overflow) {
+				socketLogger.warn(`Closing connection: line exceeded ${MAX_LINE_LENGTH} bytes`)
+				this.#formatAndSendError(socket, 'ERROR', undefined, 'Line too long')
+				socket.destroy()
+			}
+		}
+
+		return {
+			processMessage: (data) => {
+				if (socketState.encryption.state !== 'plaintext') {
+					socketLogger.warn('Closing connection: plaintext received after ENCRYPT-START')
 					socket.destroy()
+					return
+				}
+				processLines(data)
+			},
+			processNoiseMessage: (message) => {
+				const encryption = socketState.encryption
+				if (encryption.state === 'plaintext') {
+					socket.destroy()
+					return
+				}
+
+				let plaintext: Uint8Array | null
+				try {
+					plaintext = encryption.session.receive(message)
+				} catch (e) {
+					// No error is sent: the session can't be trusted any more
+					socketLogger.info(`Closing encrypted connection: ${stringifyError(e)}`)
+					socket.destroy()
+					return
+				}
+
+				if (encryption.state === 'handshake') {
+					if (encryption.session.isComplete) {
+						clearTimeout(encryption.timeout)
+						lineBuffer.clear()
+						this.#completeHandshake(socketLogger, socket, socketState, encryption.session)
+					}
+				} else if (plaintext !== null && plaintext.length > 0) {
+					processLines(plaintext)
 				}
 			},
 			cleanupDevices: () => {
@@ -456,11 +570,118 @@ export class ServiceSatelliteApi {
 					}
 				}
 				const socketState = this.#socketStates.get(socket)
-				if (socketState) for (const sub of socketState.subscriptions.values()) sub.releaseDisplayed?.()
+				if (socketState) {
+					for (const sub of socketState.subscriptions.values()) sub.releaseDisplayed?.()
+					if (socketState.encryption.state === 'handshake') clearTimeout(socketState.encryption.timeout)
+				}
 				this.#socketStates.delete(socket)
 				return count
 			},
 		}
+	}
+
+	#formatBegin(): string {
+		return formatSatelliteMessage('BEGIN', null, null, {
+			CompanionVersion: this.#serviceApi.appInfo.appBuild,
+			ApiVersion: API_VERSION,
+		}).slice(0, -1)
+	}
+
+	#formatCaps(extra: SatelliteMessageArgs): string {
+		return formatSatelliteMessage('CAPS', null, null, {
+			SUBSCRIPTIONS: !!this.#userconfig.getKey('satellite_subscriptions_enabled'),
+			NONSQUARE: true,
+			BITMAP_FORMATS: SATELLITE_BITMAP_FORMATS.join(','),
+			ROTARY_AMOUNT: true,
+			BITMAP_CACHE: true,
+			...extra,
+		}).slice(0, -1)
+	}
+
+	/** How a new session may continue, most preferred first */
+	#encryptionOptions(): string[] {
+		const required = !!this.#userconfig.getKey('satellite_encryption_required')
+		return required ? [...SATELLITE_NOISE_PROTOCOLS] : [...SATELLITE_NOISE_PROTOCOLS, SATELLITE_ENCRYPTION_PLAINTEXT]
+	}
+
+	/**
+	 * Upgrade the connection to an encrypted session
+	 */
+	#encryptStart(
+		socketLogger: Logger,
+		socket: SatelliteSocketWrapper,
+		socketState: SatelliteSocketState,
+		line: string,
+		params: ParsedParams
+	): void {
+		const messageName = 'ENCRYPT-START'
+		const encryption = socketState.encryption
+		if (encryption.state !== 'plaintext') {
+			return this.#formatAndSendError(socket, messageName, undefined, 'Encryption has already been started')
+		}
+
+		const hasDevices = [...this.#devices.values()].some((device) => device.socket === socket)
+		if (hasDevices || socketState.subscriptions.size > 0) {
+			return this.#formatAndSendError(
+				socket,
+				messageName,
+				undefined,
+				'ENCRYPT-START must come before any device or subscription'
+			)
+		}
+
+		const protocol = params.PROTOCOL
+		if (
+			typeof protocol !== 'string' ||
+			protocol === SATELLITE_ENCRYPTION_PLAINTEXT ||
+			!encryption.options.includes(protocol)
+		) {
+			return this.#formatAndSendError(socket, messageName, undefined, 'Unsupported PROTOCOL')
+		}
+
+		const maxMessageSize = parseSatelliteMaxMessageSize(params.MAX_MESSAGE_SIZE)
+		if (maxMessageSize === null) {
+			return this.#formatAndSendError(socket, messageName, undefined, 'Invalid MAX_MESSAGE_SIZE')
+		}
+
+		socketLogger.debug(`starting encryption with ${protocol}`)
+
+		// The line buffer has already removed the terminator
+		const prologue = buildSatelliteNoisePrologue(encryption.beginLine, encryption.capsLine, line)
+		const session = new SatelliteNoiseSession(this.#trust.serverKeyPair, prologue, maxMessageSize, (message) =>
+			socket.writeNoiseMessage(message)
+		)
+
+		// The last plaintext line, after which both directions are Noise messages
+		socket.sendMessage(messageName, 'OK', null, {})
+		socket.startNoiseFraming(session)
+
+		const timeout = setTimeout(() => {
+			socketLogger.info('Closing connection: the encryption handshake timed out')
+			socket.destroy()
+		}, SATELLITE_HANDSHAKE_TIMEOUT_MS)
+
+		socketState.encryption = { state: 'handshake', session, timeout }
+	}
+
+	#completeHandshake(
+		socketLogger: Logger,
+		socket: SatelliteSocketWrapper,
+		socketState: SatelliteSocketState,
+		session: SatelliteNoiseSession
+	): void {
+		const remoteKey = session.remoteStaticKey
+		if (!remoteKey) {
+			socket.destroy()
+			return
+		}
+		const fingerprint = formatSatelliteKeyFingerprintSync(remoteKey)
+		socketState.encryption = { state: 'encrypted', session, fingerprint }
+		socketLogger.info(`encrypted session with satellite ${fingerprint}`)
+
+		// Sent again inside the session, as only these copies are protected from tampering
+		socket.sendLine(`${this.#formatBegin()}\n`)
+		socket.sendLine(`${this.#formatCaps({ APPROVED: true })}\n`)
 	}
 
 	/**
@@ -980,6 +1201,19 @@ export class ServiceSatelliteApi {
 			for (const socket of this.#socketStates.keys()) {
 				socket.destroy()
 			}
+		} else if (key === 'satellite_encryption_required') {
+			// Those not yet encrypted were told in CAPS whether plaintext is allowed, so must reconnect to be told again
+			for (const [socket, socketState] of this.#socketStates) {
+				if (socketState.encryption.state !== 'encrypted') socket.destroy()
+			}
+		}
+	}
+
+	/** Replace Companion's key pair. Every encrypted session is closed, so that its client sees the new key */
+	regenerateServerKey(): void {
+		this.#trust.regenerateServerKey()
+		for (const [socket, socketState] of this.#socketStates) {
+			if (socketState.encryption.state !== 'plaintext') socket.destroy()
 		}
 	}
 
@@ -1027,7 +1261,24 @@ interface SatelliteSocketState {
 	clientId: string
 	subscriptions: Map<string, SatelliteSubscription>
 	writeQueue: ImageWriteQueue<string, [ImageResult]>
+	encryption: SatelliteSocketEncryption
 }
+
+type SatelliteSocketEncryption =
+	| {
+			state: 'plaintext'
+			/** The BEGIN and CAPS lines as sent, without their terminator, for the prologue */
+			beginLine: string
+			capsLine: string
+			/** The ENCRYPTION options offered in CAPS */
+			options: readonly string[]
+	  }
+	| { state: 'handshake'; session: SatelliteNoiseSession; timeout: NodeJS.Timeout }
+	| {
+			state: 'encrypted'
+			session: SatelliteNoiseSession
+			fingerprint: string
+	  }
 
 /** Whether an edge of a STYLE bitmap is a size it can be drawn at: a whole pixel at least */
 function isUsableBitmapEdge(edge: number): boolean {

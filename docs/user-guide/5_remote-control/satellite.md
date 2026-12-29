@@ -18,6 +18,15 @@ The most common way to use this is with the [Companion Satellite](https://l.comp
 If Companion is running behind a firewall or in Docker, make sure TCP port `16622` (and `16623` for WebSockets) is forwarded to the Companion host.
 :::
 
+## Encryption
+
+A satellite client which supports it encrypts its connection, so nobody else on the network can see or change what it
+sends. The client shows Companion's fingerprint when it first connects, and remembers it, so it can tell if something
+else pretends to be Companion later.
+
+Clients which don't encrypt their connection are still allowed, unless **Require encryption** is turned on in
+[Settings](../3_config/system/settings.md#satellite).
+
 ## Developer Documentation
 
 If you are building your own Satellite client (for example, to connect a custom device), the full protocol specification is available in the [developer documentation](https://companion.free/for-developers/Satellite-API).

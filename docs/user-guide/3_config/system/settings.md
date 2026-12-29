@@ -126,6 +126,9 @@ something which still needs them.
 - **Satellite TCP Listen Port** and **Satellite Websocket Listen Port**  
   The ports Companion listens for [satellite](../../5_remote-control/satellite.md) clients on.
 
+- **Require encryption**  
+  Refuses satellite clients which don't encrypt their connection.
+
 - **Enable Button Subscriptions API**  
   Allows satellite clients to subscribe to any button in Companion, rather than only showing the pages of a
   surface. This is needed for some integrations to work fully, such as the Elgato Stream Deck plugin, but it lets
