@@ -44,6 +44,7 @@ import type {
 	SatelliteClientInfo,
 	SatelliteClientSurface,
 	SatelliteConnectionInfo,
+	SatelliteSetupProgress,
 	SatelliteStatus,
 } from '@companion-app/shared/Model/Satellite.js'
 import type { GridSize, SurfaceSchemaLayoutDefinition } from '@companion-app/shared/Model/Surfaces.js'
@@ -1430,7 +1431,10 @@ export class ServiceSatelliteApi {
 
 			regenerateServerKey: publicProcedure.mutation(() => self.regenerateServerKey()),
 
-			/** Point a discovered satellite app at this Companion, and wait for it to connect */
+			/**
+			 * Point a discovered satellite app at this Companion, and wait for it to connect, sending its progress.
+			 * Unsubscribing cancels it
+			 */
 			setup: publicProcedure
 				.input(
 					z.object({
@@ -1442,8 +1446,13 @@ export class ServiceSatelliteApi {
 						credentials: z.object({ username: z.string(), password: z.string() }).nullable(),
 					})
 				)
-				.mutation(async ({ input }) =>
-					setupSatellite(
+				.subscription(async function* ({ input, signal }) {
+					const abort = new AbortController()
+					signal?.addEventListener('abort', () => abort.abort(), { once: true })
+
+					const updates = new EventEmitter<{ progress: [SatelliteSetupProgress] }>()
+					const progress = toIterable(updates, 'progress', signal)
+					void setupSatellite(
 						self.#setupLogger,
 						self.#setupHost(),
 						{
@@ -1454,9 +1463,20 @@ export class ServiceSatelliteApi {
 							announcedFingerprint: input.announcedFingerprint,
 							companionAddress: input.companionAddress,
 						},
-						input.credentials
+						input.credentials,
+						abort.signal,
+						(update) => updates.emit('progress', update)
 					)
-				),
+
+					try {
+						for await (const [update] of progress) {
+							yield update
+							if (update.result) return
+						}
+					} finally {
+						abort.abort()
+					}
+				}),
 		})
 	}
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SatelliteSetupResult } from '@companion-app/shared/Model/Satellite.js'
+import type { SatelliteSetupProgress, SatelliteSetupResult } from '@companion-app/shared/Model/Satellite.js'
 import LogController from '../../../lib/Log/Controller.js'
 import {
 	SATELLITE_SETUP_CONNECT_TIMEOUT_MS,
@@ -148,14 +148,31 @@ const input: SatelliteSetupInput = {
 	companionAddress: '192.168.1.10',
 }
 
+/** The progress reported by the last run */
+let reported: SatelliteSetupProgress[] = []
+
 async function run(
 	host: SatelliteSetupHost,
 	setupInput: SatelliteSetupInput = input,
-	credentials: SatelliteSetupCredentials | null = null
+	credentials: SatelliteSetupCredentials | null = null,
+	signal: AbortSignal = new AbortController().signal
 ): Promise<SatelliteSetupResult> {
-	const promise = setupSatellite(LogController.createLogger('Test'), host, setupInput, credentials)
+	reported = []
+	const promise = setupSatellite(
+		LogController.createLogger('Test'),
+		host,
+		setupInput,
+		credentials,
+		signal,
+		(progress) => reported.push(structuredClone(progress))
+	)
 	await vi.advanceTimersByTimeAsync(SATELLITE_SETUP_CONNECT_TIMEOUT_MS + 2000)
 	return promise
+}
+
+/** The steps last reported, as `state label` */
+function finalSteps(): string[] {
+	return reported.at(-1)!.steps.map((step) => `${step.state} ${step.label}`)
 }
 
 describe('setupSatellite', () => {
@@ -266,7 +283,7 @@ describe('setupSatellite', () => {
 			await expect(run(host)).resolves.toEqual({
 				ok: false,
 				credentialsNeeded: false,
-				message: "The Satellite didn't connect to this Companion in time",
+				message: "It didn't connect to this Companion in time",
 			})
 		})
 
@@ -344,7 +361,7 @@ describe('setupSatellite', () => {
 			await expect(run(host)).resolves.toEqual({
 				ok: false,
 				credentialsNeeded: false,
-				message: expect.stringContaining("doesn't support encryption"),
+				message: expect.stringContaining('Companion requires encryption'),
 			})
 			expect(satellite.posted).toHaveLength(0)
 		})
@@ -486,6 +503,121 @@ describe('setupSatellite', () => {
 			ok: true,
 		})
 		expect(satellite.logins).toHaveLength(0)
+	})
+
+	describe('progress', () => {
+		it('reports each step, ending with the result', async () => {
+			const satellite = createSatellite(encryptedTo(null, null))
+			satellite.auth = { admin: { password: 'secret', role: 'admin' } }
+			satellite.onConfig = () => {
+				satellite.encryption = encryptedTo(COMPANION_FINGERPRINT, true)
+			}
+
+			const result = await run(createHost().host, input, { username: 'admin', password: 'secret' })
+
+			expect(reported.at(-1)).toMatchObject({
+				satelliteAddress: '192.168.1.50',
+				companionAddress: '192.168.1.10:16622',
+				result,
+			})
+			expect(reported.slice(0, -1).every((progress) => progress.result === null)).toBe(true)
+			expect(finalSteps()).toEqual([
+				'done Contact the Satellite',
+				'done Log in to the Satellite as admin',
+				'done Check its key matches the one it announced',
+				'done Approve it in Companion',
+				"done Point it at Companion, and pin Companion's key",
+				'done Wait for it to connect',
+				'done Log out',
+			])
+			expect(reported.at(-1)!.steps[2].detail).toEqual({ text: SATELLITE_FINGERPRINT, monospace: true })
+		})
+
+		it('shows the steps still to come once it knows what the satellite supports', async () => {
+			const satellite = createSatellite(encryptedTo(null, null))
+			satellite.onConfig = () => {
+				satellite.encryption = encryptedTo(COMPANION_FINGERPRINT, true)
+			}
+
+			await run(createHost().host)
+
+			const whileApproving = reported.find((progress) =>
+				progress.steps.some((step) => step.id === 'approve' && step.state === 'active')
+			)
+			expect(whileApproving?.steps.map((step) => `${step.state} ${step.id}`)).toEqual([
+				'done contact',
+				'done key',
+				'active approve',
+				'pending configure',
+				'pending connect',
+			])
+		})
+
+		it('marks the step which failed, with why', async () => {
+			const satellite = createSatellite(encryptedTo(null, null))
+			satellite.onConfig = () => {
+				satellite.connected = false
+			}
+
+			await run(createHost().host)
+
+			const steps = reported.at(-1)!.steps
+			expect(steps.at(-1)).toMatchObject({
+				id: 'connect',
+				state: 'failed',
+				detail: { text: expect.stringContaining("It didn't connect"), monospace: false },
+			})
+			expect(steps.slice(0, -1).every((step) => step.state === 'done')).toBe(true)
+		})
+
+		it('says when a satellite does not support encryption', async () => {
+			const satellite = createSatellite(undefined)
+			const { host, setPlaintextConnection } = createHost()
+			satellite.onConfig = () => setPlaintextConnection({ clientIds: ['address:192.168.1.50'], approval: null })
+
+			await run(host)
+			expect(finalSteps()).toEqual([
+				'done Contact the Satellite',
+				'done Check it supports encryption',
+				'done Point it at Companion',
+				'done Wait for it to connect',
+			])
+		})
+	})
+
+	describe('cancelling', () => {
+		it('stops waiting, and still logs out', async () => {
+			const satellite = createSatellite(encryptedTo(null, null))
+			satellite.auth = { admin: { password: 'secret', role: 'admin' } }
+			const abort = new AbortController()
+			satellite.onConfig = () => setTimeout(() => abort.abort(), 3000)
+
+			const promise = run(createHost().host, input, { username: 'admin', password: 'secret' }, abort.signal)
+			await expect(promise).resolves.toEqual({ ok: false, credentialsNeeded: false, message: 'Cancelled' })
+
+			expect(finalSteps()).toEqual([
+				'done Contact the Satellite',
+				'done Log in to the Satellite as admin',
+				'done Check its key matches the one it announced',
+				'done Approve it in Companion',
+				"done Point it at Companion, and pin Companion's key",
+				'failed Wait for it to connect',
+				'done Log out',
+			])
+			expect([...satellite.tokens.values()]).toEqual([expect.objectContaining({ loggedOut: true })])
+		})
+
+		it('does not configure the satellite once cancelled', async () => {
+			const satellite = createSatellite(encryptedTo(null, null))
+			const abort = new AbortController()
+			abort.abort()
+
+			await expect(run(createHost().host, input, null, abort.signal)).resolves.toMatchObject({
+				ok: false,
+				message: 'Cancelled',
+			})
+			expect(satellite.posted).toHaveLength(0)
+		})
 	})
 
 	it('reports a satellite which cannot be reached', async () => {

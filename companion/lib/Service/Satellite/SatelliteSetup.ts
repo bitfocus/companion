@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import type { SatelliteSetupResult } from '@companion-app/shared/Model/Satellite.js'
+import type {
+	SatelliteSetupProgress,
+	SatelliteSetupResult,
+	SatelliteSetupStep,
+	SatelliteSetupStepState,
+} from '@companion-app/shared/Model/Satellite.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import type { Logger } from '../../Log/Controller.js'
@@ -96,17 +101,22 @@ class SatelliteHttpError extends Error {
 /** The satellite app's http api, logged in to when it needs that */
 class SatelliteAppApi {
 	readonly #baseUrl: URL
+	readonly #signal: AbortSignal
 	#token: string | null = null
 
-	constructor(baseUrl: URL) {
+	constructor(baseUrl: URL, signal: AbortSignal) {
 		this.#baseUrl = baseUrl
+		this.#signal = signal
 	}
 
 	get host(): string {
 		return this.#baseUrl.host
 	}
 
-	async #request(path: string, init: { method: 'GET' | 'POST'; body: unknown }): Promise<Response> {
+	async #request(
+		path: string,
+		init: { method: 'GET' | 'POST'; body: unknown; cancellable: boolean }
+	): Promise<Response> {
 		const headers: Record<string, string> = {}
 		if (init.body !== undefined) headers['Content-Type'] = 'application/json'
 		if (this.#token) headers.Authorization = `Bearer ${this.#token}`
@@ -115,7 +125,9 @@ class SatelliteAppApi {
 			method: init.method,
 			headers,
 			body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+			signal: init.cancellable
+				? AbortSignal.any([this.#signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])
+				: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		})
 		if (!res.ok) {
 			const body: unknown = await res.json().catch(() => null)
@@ -128,7 +140,7 @@ class SatelliteAppApi {
 	/** Whether the api requires logging in. Satellites from before it could return 404, and need none */
 	async authEnabled(): Promise<boolean> {
 		try {
-			const res = await this.#request('auth/status', { method: 'GET', body: undefined })
+			const res = await this.#request('auth/status', { method: 'GET', body: undefined, cancellable: true })
 			return AuthStatusSchema.parse(await res.json()).authEnabled
 		} catch (e) {
 			if (e instanceof SatelliteHttpError && e.status === 404) return false
@@ -141,87 +153,189 @@ class SatelliteAppApi {
 		const res = await this.#request('auth/login', {
 			method: 'POST',
 			body: { username: credentials.username, password: credentials.password, ttlSeconds: TOKEN_TTL_SECONDS },
+			cancellable: true,
 		})
 		const response = LoginResponseSchema.parse(await res.json())
 		this.#token = response.token
 		return response.account.role
 	}
 
+	get loggedIn(): boolean {
+		return this.#token !== null
+	}
+
 	async logout(): Promise<void> {
 		if (!this.#token) return
-		await this.#request('auth/logout', { method: 'POST', body: undefined })
+		// Not cancellable, so it still logs out when setup is cancelled
+		await this.#request('auth/logout', { method: 'POST', body: undefined, cancellable: false })
 		this.#token = null
 	}
 
 	async status(): Promise<SatelliteAppStatus> {
-		const res = await this.#request('status', { method: 'GET', body: undefined })
+		const res = await this.#request('status', { method: 'GET', body: undefined, cancellable: true })
 		return SatelliteAppStatusSchema.parse(await res.json())
 	}
 
 	async setConfig(config: Record<string, unknown>): Promise<void> {
-		await this.#request('config', { method: 'POST', body: config })
+		await this.#request('config', { method: 'POST', body: config, cancellable: true })
+	}
+}
+
+/** The steps, in the order they are shown. Only those which apply are added */
+const STEP_ORDER = ['contact', 'login', 'key', 'approve', 'configure', 'connect', 'logout'] as const
+type SetupStepId = (typeof STEP_ORDER)[number]
+
+/** The steps of one setup, reported as they change */
+class SetupSteps {
+	readonly #steps = new Map<SetupStepId, SatelliteSetupStep & { startedAt: number | null }>()
+	readonly #satelliteAddress: string
+	readonly #companionAddress: string
+	readonly #onProgress: (progress: SatelliteSetupProgress) => void
+
+	constructor(
+		satelliteAddress: string,
+		companionAddress: string,
+		onProgress: (progress: SatelliteSetupProgress) => void
+	) {
+		this.#satelliteAddress = satelliteAddress
+		this.#companionAddress = companionAddress
+		this.#onProgress = onProgress
+	}
+
+	/** Add a step still to come */
+	add(id: SetupStepId, label: string): void {
+		if (this.#steps.has(id)) return
+		this.#steps.set(id, { id, label, state: 'pending', detail: null, durationMs: null, startedAt: null })
+		this.report(null)
+	}
+
+	start(id: SetupStepId, label: string): void {
+		this.#steps.set(id, { id, label, state: 'active', detail: null, durationMs: null, startedAt: Date.now() })
+		this.report(null)
+	}
+
+	finish(id: SetupStepId, label: string | null, detail: SatelliteSetupStep['detail']): void {
+		this.#end(id, 'done', label, detail)
+	}
+
+	/** Fail the step in progress, if there is one */
+	failActive(message: string): void {
+		for (const step of this.#steps.values()) {
+			if (step.state === 'active')
+				this.#end(step.id as SetupStepId, 'failed', null, { text: message, monospace: false })
+		}
+	}
+
+	#end(id: SetupStepId, state: SatelliteSetupStepState, label: string | null, detail: SatelliteSetupStep['detail']) {
+		const step = this.#steps.get(id)
+		if (!step) return
+		step.state = state
+		if (label !== null) step.label = label
+		step.detail = detail
+		step.durationMs = step.startedAt !== null ? Date.now() - step.startedAt : null
+		this.report(null)
+	}
+
+	report(result: SatelliteSetupResult | null): void {
+		this.#onProgress({
+			satelliteAddress: this.#satelliteAddress,
+			companionAddress: this.#companionAddress,
+			steps: STEP_ORDER.flatMap((id) => {
+				const step = this.#steps.get(id)
+				if (!step) return []
+				const { startedAt: _startedAt, ...shown } = step
+				return [{ ...shown, detail: shown.detail ? { ...shown.detail } : null }]
+			}),
+			result,
+		})
 	}
 }
 
 /**
  * Point a satellite app at this Companion, through its http api, and wait for it to connect.
  * One that supports encryption is approved, and has Companion's key pinned so that it can only connect encrypted.
+ * Each change to its steps is passed to `onProgress`, ending with one carrying the result.
  */
 export async function setupSatellite(
 	logger: Logger,
 	host: SatelliteSetupHost,
 	input: SatelliteSetupInput,
-	credentials: SatelliteSetupCredentials | null
+	credentials: SatelliteSetupCredentials | null,
+	signal: AbortSignal,
+	onProgress: (progress: SatelliteSetupProgress) => void
 ): Promise<SatelliteSetupResult> {
 	const baseUrl = new URL('http://localhost/api/')
 	baseUrl.hostname = input.satelliteAddress
 	baseUrl.port = input.satellitePort.toString()
-	const api = new SatelliteAppApi(baseUrl)
+	const api = new SatelliteAppApi(baseUrl, signal)
+	const companionAddress = `${input.companionAddress}:${SATELLITE_TCP_PORT}`
+	const steps = new SetupSteps(input.satelliteAddress, companionAddress, onProgress)
 
-	logger.info(`Setting up satellite at ${api.host} to connect to ${input.companionAddress}:${SATELLITE_TCP_PORT}`)
+	logger.info(`Setting up satellite at ${api.host} to connect to ${companionAddress}`)
 
-	let role: SatelliteAccountRole | null = null
+	let result: SatelliteSetupResult
 	try {
-		if (await api.authEnabled()) {
-			if (!credentials) {
-				return { ok: false, credentialsNeeded: true, message: 'This Satellite needs a username and password' }
-			}
-			try {
-				role = await api.login(credentials)
-			} catch (e) {
-				if (e instanceof SatelliteHttpError && e.status === 401) {
-					return { ok: false, credentialsNeeded: true, message: 'Wrong username or password' }
-				}
-				throw e
-			}
-		}
+		result = await runSetup(logger, host, input, credentials, signal, api, steps)
 	} catch (e) {
-		logger.warn(`Could not log in to the satellite: ${stringifyError(e)}`)
-		return failure(api, e)
+		if (signal.aborted) {
+			result = { ok: false, credentialsNeeded: false, message: 'Cancelled' }
+		} else {
+			logger.warn(`Could not set up the satellite: ${stringifyError(e)}`)
+			result = failure(api, e)
+		}
+	}
+	if (!result.ok) steps.failActive(result.message)
+
+	if (api.loggedIn) {
+		steps.start('logout', 'Log out')
+		try {
+			await api.logout()
+			steps.finish('logout', null, null)
+		} catch (e) {
+			logger.debug(`Could not log out of the satellite: ${stringifyError(e)}`)
+			steps.failActive(`Could not log out: ${stringifyError(e)}`)
+		}
 	}
 
-	try {
-		// Refused before anything is approved, rather than by the satellite when it is configured
-		if (role === 'readonly') return READONLY_ACCOUNT_FAILURE
-		return await configureAndWait(logger, host, input, api)
-	} finally {
-		api.logout().catch((e) => logger.debug(`Could not log out of the satellite: ${stringifyError(e)}`))
-	}
+	steps.report(result)
+	return result
 }
 
-async function configureAndWait(
+async function runSetup(
 	logger: Logger,
 	host: SatelliteSetupHost,
 	input: SatelliteSetupInput,
-	api: SatelliteAppApi
+	credentials: SatelliteSetupCredentials | null,
+	signal: AbortSignal,
+	api: SatelliteAppApi,
+	steps: SetupSteps
 ): Promise<SatelliteSetupResult> {
-	let initialStatus: SatelliteAppStatus
-	try {
-		initialStatus = await api.status()
-	} catch (e) {
-		logger.warn(`Could not read the satellite status: ${stringifyError(e)}`)
-		return failure(api, e)
+	steps.start('contact', 'Contact the Satellite')
+	const authEnabled = await api.authEnabled()
+	steps.finish('contact', null, null)
+
+	if (authEnabled) {
+		if (!credentials) {
+			return { ok: false, credentialsNeeded: true, message: 'This Satellite needs a username and password' }
+		}
+		steps.add('logout', 'Log out')
+		steps.start('login', `Log in to the Satellite as ${credentials.username}`)
+		let role: SatelliteAccountRole
+		try {
+			role = await api.login(credentials)
+		} catch (e) {
+			if (e instanceof SatelliteHttpError && e.status === 401) {
+				return { ok: false, credentialsNeeded: true, message: 'Wrong username or password' }
+			}
+			throw e
+		}
+		// Refused before anything is approved, rather than by the satellite when it is configured
+		if (role === 'readonly') return READONLY_ACCOUNT_FAILURE
+		steps.finish('login', null, null)
 	}
+
+	steps.start('key', 'Read its key')
+	const initialStatus = await api.status()
 
 	const config: Record<string, unknown> = {
 		protocol: 'tcp',
@@ -231,6 +345,10 @@ async function configureAndWait(
 
 	const publicKey = initialStatus.encryption?.clientPublicKey.toLowerCase() ?? null
 	if (publicKey) {
+		steps.add('approve', 'Approve it in Companion')
+		steps.add('configure', "Point it at Companion, and pin Companion's key")
+		steps.add('connect', 'Wait for it to connect')
+
 		const fingerprint = formatSatelliteKeyFingerprintSync(Buffer.from(publicKey, 'hex'))
 		if (input.announcedFingerprint !== null && input.announcedFingerprint !== fingerprint) {
 			return {
@@ -239,7 +357,12 @@ async function configureAndWait(
 				message: `The Satellite's key (${fingerprint}) doesn't match the one it announced (${input.announcedFingerprint})`,
 			}
 		}
+		steps.finish('key', input.announcedFingerprint !== null ? 'Check its key matches the one it announced' : null, {
+			text: fingerprint,
+			monospace: true,
+		})
 
+		steps.start('approve', 'Approve it in Companion')
 		const clientId = `key:${publicKey}`
 		const state = host.getClientState(clientId)
 		if (state === 'blocked') {
@@ -251,25 +374,35 @@ async function configureAndWait(
 		}
 		// Approved before it is pointed here, so it isn't left waiting for approval
 		if (state !== 'approved') host.approveClient(clientId)
+		steps.finish('approve', null, state === 'approved' ? { text: 'It was already approved', monospace: false } : null)
 
 		config.pinnedServerFingerprint = host.serverFingerprint
 		// Never cleared here, as that would weaken a choice made on the satellite
 		if (host.encryptionRequired) config.encryptionRequired = true
-	} else if (host.encryptionRequired) {
-		return {
-			ok: false,
-			credentialsNeeded: false,
-			message: "This Satellite doesn't support encryption, which Companion requires. Update it to a newer version",
+	} else {
+		const label = 'Check it supports encryption'
+		if (host.encryptionRequired) {
+			steps.start('key', label)
+			return {
+				ok: false,
+				credentialsNeeded: false,
+				message: "It doesn't, and Companion requires encryption. Update it to a newer version",
+			}
 		}
+		steps.add('configure', 'Point it at Companion')
+		steps.add('connect', 'Wait for it to connect')
+		steps.finish('key', label, {
+			text: "It doesn't, so its connection won't be encrypted. Update it to encrypt it",
+			monospace: false,
+		})
 	}
 
-	try {
-		await api.setConfig(config)
-	} catch (e) {
-		logger.warn(`Could not configure the satellite: ${stringifyError(e)}`)
-		return failure(api, e)
-	}
+	signal.throwIfAborted()
+	steps.start('configure', publicKey ? "Point it at Companion, and pin Companion's key" : 'Point it at Companion')
+	await api.setConfig(config)
+	steps.finish('configure', null, null)
 
+	steps.start('connect', 'Wait for it to connect')
 	const addressClientIds = input.satelliteAddresses
 		.map((address) => satelliteAddressClientId(address))
 		.filter((id) => id !== null)
@@ -278,11 +411,12 @@ async function configureAndWait(
 	let lastStatus: SatelliteAppStatus | null = null
 	const deadline = Date.now() + SATELLITE_SETUP_CONNECT_TIMEOUT_MS
 	while (Date.now() < deadline) {
-		await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
+		await sleep(POLL_INTERVAL_MS, signal)
 
 		try {
 			lastStatus = await api.status()
 		} catch (e) {
+			if (signal.aborted) throw e
 			logger.debug(`Could not read the satellite status: ${stringifyError(e)}`)
 			continue
 		}
@@ -296,11 +430,20 @@ async function configureAndWait(
 				encryption.serverFingerprint === host.serverFingerprint &&
 				encryption.approved === true
 			) {
+				steps.finish('connect', null, null)
 				return { ok: true, encrypted: true, awaitingApproval: false }
 			}
 		} else {
 			const connection = host.findPlaintextConnection(addressClientIds)
-			if (connection) return { ok: true, encrypted: false, awaitingApproval: connection.approval === 'pending' }
+			if (connection) {
+				const awaitingApproval = connection.approval === 'pending'
+				steps.finish(
+					'connect',
+					null,
+					awaitingApproval ? { text: 'It is waiting to be approved by its address', monospace: false } : null
+				)
+				return { ok: true, encrypted: false, awaitingApproval }
+			}
 		}
 	}
 
@@ -310,10 +453,25 @@ async function configureAndWait(
 		return {
 			ok: false,
 			credentialsNeeded: false,
-			message: `The Satellite didn't connect. Check it can reach Companion at ${input.companionAddress}, or choose another address`,
+			message: `It didn't connect. Check it can reach Companion at ${input.companionAddress}, or choose another address`,
 		}
 	}
-	return { ok: false, credentialsNeeded: false, message: "The Satellite didn't connect to this Companion in time" }
+	return { ok: false, credentialsNeeded: false, message: "It didn't connect to this Companion in time" }
+}
+
+async function sleep(ms: number, signal: AbortSignal): Promise<void> {
+	await new Promise<void>((resolve, reject) => {
+		if (signal.aborted) return reject(new Error('Cancelled'))
+		const timeout = setTimeout(() => {
+			signal.removeEventListener('abort', onAbort)
+			resolve()
+		}, ms)
+		const onAbort = () => {
+			clearTimeout(timeout)
+			reject(new Error('Cancelled'))
+		}
+		signal.addEventListener('abort', onAbort, { once: true })
+	})
 }
 
 const READONLY_ACCOUNT_FAILURE: SatelliteSetupResult = {
