@@ -108,8 +108,19 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	const splat = useButtonsSplat()
 	// Until the URL is known, show what was last shown, without writing anything back
 	const urlState = useMemo(() => parseButtonsSplat(splat ?? getLastButtonsView()), [splat])
+	const gridSize = userConfig.properties?.gridSize
+
+	// A viewed surface draws its own face over the grid, but the configured grid stays the coordinate
+	// space: controls it has beyond the grid are shown unconfigurable rather than placed off-grid.
+	const viewAs = useGridViewAs()
+
 	const pageCount = pages.pageCount
-	const urlPanel = useMemo(() => resolveViewedPanel(urlState.panel, pageCount), [urlState.panel, pageCount])
+	// Only a viewed surface reaches cells off the grid, to offer growing it to them
+	const createGrid = viewAs.resolution.status === 'off' ? (gridSize ?? null) : null
+	const urlPanel = useMemo(
+		() => resolveViewedPanel(urlState.panel, pageCount, createGrid),
+		[urlState.panel, pageCount, createGrid]
+	)
 
 	// Resolved for this render, and the URL corrected afterwards, rather than mutating as we go
 	const pageNumber = useMemo(() => resolveViewedPage(urlState.pageNumber, pageCount), [urlState.pageNumber, pageCount])
@@ -216,12 +227,6 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	useLayoutEffect(() => {
 		latest.current = { urlEditor, editorPanel, editorLocation, setEditorPanel }
 	}, [urlEditor, editorPanel, editorLocation, setEditorPanel])
-
-	const gridSize = userConfig.properties?.gridSize
-
-	// A viewed surface draws its own face over the grid, but the configured grid stays the coordinate
-	// space: controls it has beyond the grid are shown unconfigurable rather than placed off-grid.
-	const viewAs = useGridViewAs()
 
 	const surfaceView = viewAs.resolution.status === 'ready' ? viewAs.resolution.view : null
 
@@ -350,8 +355,11 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	// Only a selection growing does this: a link to an editor replaces the selection instead
 	const multipleSelected = selectionCount > 1
 	useEffect(() => {
-		if (multipleSelected && latest.current.urlEditor) goTo(pageNumber, { kind: 'pages' })
-	}, [multipleSelected, goTo, pageNumber])
+		// Checked as it is now, since a link arriving with it replaces the selection first
+		if (multipleSelected && gridStore.selectionCount > 1 && latest.current.urlEditor) {
+			goTo(pageNumber, { kind: 'pages' })
+		}
+	}, [multipleSelected, gridStore, goTo, pageNumber])
 
 	const editorPosition = useMemo<ButtonEditorPosition>(
 		() => ({

@@ -413,6 +413,25 @@ describe('the panel beside the grid', () => {
 		expect(screen.queryByTestId('edit-button')).toBeNull()
 	})
 
+	it('shows nothing to make for an empty cell off the grid', () => {
+		currentSplat = '2/create/2/99/99'
+		setup()
+
+		expect(currentSplat).toBe('2')
+		expect(screen.queryByTestId('edit-button')).toBeNull()
+	})
+
+	it('follows a link to a button on another page over several selected', () => {
+		setup()
+		act(() => view.store.setSelection([at(1, 1, 2), at(1, 2, 2)]))
+
+		act(() => setUrl('3/edit/3-1-3'))
+
+		expect(currentSplat).toBe('3/edit/3-1-3')
+		expect(view.store.selectedLocations).toEqual([at(1, 3, 3)])
+		expect(editButtonProps.location).toEqual(at(1, 3, 3))
+	})
+
 	it('follows a link to a button on another page, selecting it as a click would', () => {
 		setup()
 

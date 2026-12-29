@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+import { isLocationOnGrid } from '@companion-app/shared/ControlId.js'
+import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
 import { safeGetSessionStorage, safeSetSessionStorage } from '~/Helpers/SafeStorage.js'
 import { parseButtonsSplat, type ButtonsPanel } from './ButtonsUrl.js'
 
@@ -54,8 +56,17 @@ export function resolveViewedPage(rawPageNumber: number | null, pageCount: numbe
 	return Math.min(Math.max(wanted, 1), highestPage)
 }
 
-/** Which panel to show for what the URL says: an empty cell can only be made on a page which exists */
-export function resolveViewedPanel(panel: ButtonsPanel, pageCount: number): ButtonsPanel {
-	if (panel.kind === 'create' && panel.location.pageNumber > pageCount) return { kind: 'default' }
+/**
+ * Which panel to show for what the URL says: an empty cell can only be made on a page which exists, and
+ * within `createGrid` when given one.
+ */
+export function resolveViewedPanel(
+	panel: ButtonsPanel,
+	pageCount: number,
+	createGrid: UserConfigGridSize | null
+): ButtonsPanel {
+	if (panel.kind !== 'create') return panel
+	if (panel.location.pageNumber > pageCount) return { kind: 'default' }
+	if (createGrid && !isLocationOnGrid(createGrid, panel.location)) return { kind: 'default' }
 	return panel
 }
