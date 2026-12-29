@@ -1,4 +1,5 @@
 import { InstanceVersionUpdatePolicy } from '@companion-app/shared/Model/Instance.js'
+import type { ConnectionConfigField } from '../OptionFieldRestApi.js'
 
 const AtemConfigExample = {
 	host: '10.50.0.20',
@@ -69,43 +70,79 @@ export const ConnectionMoveBodyExample = {
 	],
 }
 
-export const ConfigFieldsResponseExample = [
+export const ConfigFieldsResponseExample: ConnectionConfigField[] = [
 	{
 		id: 'bonjourHost',
-		type: 'bonjour-device',
+		type: 'bonjourDevice',
 		label: 'Device',
+		description: null,
+		tooltip: null,
+		visibleWhen: null,
+		default: null,
+		valueFormat: 'address',
 	},
 	{
 		id: 'host',
-		type: 'textinput',
+		type: 'text',
 		label: 'Target IP',
+		description: null,
+		tooltip: null,
+		visibleWhen: '!$(options:bonjourHost)',
 		default: '',
-		regex: '/^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/',
+		multiline: false,
+		placeholder: null,
+		minLength: null,
+		pattern: '/^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/',
+	},
+	{
+		id: 'password',
+		type: 'secret',
+		label: 'Password',
+		description: null,
+		tooltip: null,
+		visibleWhen: null,
+		default: '',
+		minLength: null,
+		pattern: null,
 	},
 	{
 		id: 'modelID',
-		type: 'dropdown',
+		type: 'select',
 		label: 'Model',
+		description: null,
+		tooltip: null,
+		visibleWhen: null,
 		default: 0,
 		choices: [
-			{ id: 0, label: 'Auto Detect' },
-			{ id: 33, label: 'Mini Extreme ISO G2' },
+			{ value: 0, label: 'Auto Detect', disabled: false },
+			{ value: 33, label: 'Mini Extreme ISO G2', disabled: false },
 		],
+		dynamicChoices: false,
+		allowCustomValues: false,
+		customValuePattern: null,
 	},
 	{
 		id: 'fadeFps',
 		type: 'number',
 		label: 'Framerate for fades',
+		description: null,
 		tooltip: 'Higher is smoother, but has higher impact on system performance',
+		visibleWhen: null,
 		default: 10,
 		min: 5,
 		max: 60,
 		step: 1,
+		integer: false,
+		clampToRange: false,
+		allowAuto: false,
 	},
 	{
 		id: 'enableCameraControl',
-		type: 'checkbox',
+		type: 'boolean',
 		label: 'Enable Camera Control',
+		description: null,
+		tooltip: null,
+		visibleWhen: null,
 		default: false,
 	},
 ]
