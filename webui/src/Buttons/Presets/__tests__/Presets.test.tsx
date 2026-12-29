@@ -43,7 +43,8 @@ describe('which presets are shown', () => {
 	it('goes back to choosing for a connection which has gone', () => {
 		const { setSource } = setup({ kind: 'connection', connectionId: 'gone' })
 
-		expect(setSource).toHaveBeenCalledWith(null)
+		// A correction, rather than somewhere to come back from
+		expect(setSource).toHaveBeenCalledWith(null, 'replace')
 	})
 
 	it('shows the custom presets, which are not a connection', () => {

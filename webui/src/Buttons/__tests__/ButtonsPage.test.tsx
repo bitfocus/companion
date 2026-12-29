@@ -16,7 +16,14 @@ function setUrl(splat: string | null) {
 	currentSplat = splat
 	for (const listener of urlListeners) listener()
 }
-const navigateMock = vi.fn((options: { to: string; params: { _splat: string } }) => setUrl(options.params._splat))
+const navigateMock = vi.fn((options: { to: string; params: { _splat: string }; replace?: boolean }) =>
+	setUrl(options.params._splat)
+)
+
+/** Whether the last navigation left history behind for Back to return to */
+function lastNavigationPushed(): boolean {
+	return !navigateMock.mock.lastCall?.[0].replace
+}
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
 	const original = await importOriginal<Record<string, unknown>>()
@@ -520,7 +527,7 @@ describe('the panel beside the grid', () => {
 		setup()
 
 		act(() => {
-			presetsProps.setSource({ kind: 'installation', peerId: 'peer1' })
+			presetsProps.setSource({ kind: 'installation', peerId: 'peer1' }, 'push')
 		})
 
 		expect(currentSplat).toBe('2/presets/link/peer1')
@@ -558,6 +565,82 @@ describe('the panel beside the grid', () => {
 
 		// Switching the panel mid-gesture is exactly what a narrow screen cannot afford
 		expect(tab(/Buttons/)).toHaveAttribute('aria-selected', 'true')
+	})
+})
+
+describe('what Back returns to', () => {
+	it('comes back from opening another button', () => {
+		setup()
+		act(() => view.actions.openEditor(at(1, 1, 2)))
+
+		expect(currentSplat).toBe('2/edit/2-1-1')
+		expect(lastNavigationPushed()).toBe(true)
+	})
+
+	it('adds nothing for opening the button already open', () => {
+		currentSplat = '2/edit/2-1-1'
+		setup()
+		navigateMock.mockClear()
+
+		act(() => view.actions.openEditor(at(1, 1, 2)))
+
+		expect(navigateMock).not.toHaveBeenCalled()
+	})
+
+	it('comes back from another panel', () => {
+		setup()
+
+		act(() => tab(/Presets/)?.click())
+
+		expect(currentSplat).toBe('2/presets')
+		expect(lastNavigationPushed()).toBe(true)
+	})
+
+	it('comes back from the presets of a source', () => {
+		currentSplat = '2/presets'
+		setup()
+
+		act(() => {
+			presetsProps.setSource({ kind: 'connection', connectionId: 'conn1' }, 'push')
+		})
+
+		expect(currentSplat).toBe('2/presets/connection/conn1')
+		expect(lastNavigationPushed()).toBe(true)
+	})
+
+	it('comes back from another page chosen in the grid', () => {
+		setup()
+
+		act(() => {
+			panelProps.changePage(3)
+		})
+
+		expect(currentSplat).toBe('3')
+		expect(lastNavigationPushed()).toBe(true)
+	})
+
+	it('keeps no history of the pages flipped through by key', () => {
+		setup()
+		act(() => view.store.setSelection([at(1, 1, 2)]))
+
+		act(() => {
+			panelProps.onKeyDown({ key: 'PageUp', target: document.body, preventDefault: () => undefined })
+		})
+
+		expect(currentSplat).toBe('3')
+		expect(lastNavigationPushed()).toBe(false)
+	})
+
+	it("keeps no history of the editor's tab", () => {
+		currentSplat = '2/edit/2-1-1/style'
+		setup()
+
+		act(() => {
+			editButtonProps.position.setPosition('actions', null)
+		})
+
+		expect(currentSplat).toBe('2/edit/2-1-1/actions')
+		expect(lastNavigationPushed()).toBe(false)
 	})
 })
 

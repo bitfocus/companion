@@ -4,6 +4,12 @@ import { assertNever } from '~/Resources/util.js'
 import type { PresetsSource } from './Presets/PresetsSource.js'
 
 /** The panel beside the grid, and what it is showing */
+/**
+ * How a change to the buttons page's URL is kept: `push` for going somewhere (another button, panel or page),
+ * which Back returns from, and `replace` for a correction or a detail (the editor's tab), which leaves no history
+ */
+export type ButtonsHistory = 'push' | 'replace'
+
 export type ButtonsPanel =
 	/** Nothing chosen: the grid tab on a narrow screen, the pages list on a wide one */
 	| { kind: 'default' }

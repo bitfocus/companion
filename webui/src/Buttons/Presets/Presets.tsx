@@ -6,6 +6,7 @@ import { Grid } from '~/Components/Grid'
 import './Presets.css'
 import { LoadingRetryOrError } from '~/Resources/Loading.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import type { ButtonsHistory } from '../ButtonsUrl.js'
 import { LinkPresetsPages } from './LinkPresetsPages.js'
 import { PresetDefinitionsStore, usePresetsDefinitions } from './PresetDefinitionsStore.js'
 import { PresetsConnectionList } from './PresetsConnectionList.js'
@@ -15,18 +16,21 @@ import type { PresetsSource } from './PresetsSource.js'
 interface ConnectionPresetsProps {
 	/** What the presets are being chosen from, or null while choosing one */
 	source: PresetsSource | null
-	setSource: (source: PresetsSource | null) => void
+	setSource: (source: PresetsSource | null, history: ButtonsHistory) => void
 }
 
 export const ConnectionPresets = observer(function ConnectionPresets({ source, setSource }: ConnectionPresetsProps) {
 	const { connections } = useContext(RootAppStoreContext)
 
-	const clearSelection = useCallback(() => setSource(null), [setSource])
+	const clearSelection = useCallback(() => setSource(null, 'push'), [setSource])
 	const selectConnection = useCallback(
-		(connectionId: string) => setSource({ kind: 'connection', connectionId }),
+		(connectionId: string) => setSource({ kind: 'connection', connectionId }, 'push'),
 		[setSource]
 	)
-	const selectInstallation = useCallback((peerId: string) => setSource({ kind: 'installation', peerId }), [setSource])
+	const selectInstallation = useCallback(
+		(peerId: string) => setSource({ kind: 'installation', peerId }, 'push'),
+		[setSource]
+	)
 
 	const presetsDefinitionsStore = useMemo(() => new PresetDefinitionsStore(), [])
 
@@ -39,7 +43,7 @@ export const ConnectionPresets = observer(function ConnectionPresets({ source, s
 		!isVirtualConnectionId(source.connectionId) &&
 		!connections.getInfo(source.connectionId)
 	useEffect(() => {
-		if (missingConnection) setSource(null)
+		if (missingConnection) setSource(null, 'replace')
 	}, [missingConnection, setSource])
 
 	if (!isReady) {

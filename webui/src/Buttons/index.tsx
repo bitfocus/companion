@@ -32,6 +32,7 @@ import {
 	editorPanelAt,
 	parseButtonsSplat,
 	type ButtonEditorPanel,
+	type ButtonsHistory,
 	type ButtonsPanel,
 } from './ButtonsUrl.js'
 import { EditButton } from './EditButton/EditButton.js'
@@ -106,6 +107,10 @@ export const ButtonsPage = observer(function ButtonsPage() {
 
 	const navigate = useNavigate()
 	const splat = useButtonsSplat()
+	const latestSplat = useRef(splat)
+	useLayoutEffect(() => {
+		latestSplat.current = splat
+	}, [splat])
 	// Until the URL is known, show what was last shown, without writing anything back
 	const urlState = useMemo(() => parseButtonsSplat(splat ?? getLastButtonsView()), [splat])
 	const gridSize = userConfig.properties?.gridSize
@@ -126,9 +131,10 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	const pageNumber = useMemo(() => resolveViewedPage(urlState.pageNumber, pageCount), [urlState.pageNumber, pageCount])
 
 	const goTo = useCallback(
-		(pageNumber: number, panel: ButtonsPanel) => {
-			// Moving around within the page leaves no history behind, so Back leaves the buttons page
-			void navigate({ ...buttonsRoute(pageNumber, panel), replace: true })
+		(pageNumber: number, panel: ButtonsPanel, history: ButtonsHistory) => {
+			// Going nowhere leaves nothing to go back to
+			if (buildButtonsSplat(pageNumber, panel) === latestSplat.current) return
+			void navigate({ ...buttonsRoute(pageNumber, panel), replace: history === 'replace' })
 		},
 		[navigate]
 	)
@@ -136,7 +142,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	// The URL says what is shown, which is not always what it was asked to show
 	const shownSplat = buildButtonsSplat(pageNumber, urlPanel)
 	useEffect(() => {
-		if (splat !== null && shownSplat !== splat) goTo(pageNumber, urlPanel)
+		if (splat !== null && shownSplat !== splat) goTo(pageNumber, urlPanel, 'replace')
 	}, [shownSplat, splat, goTo, pageNumber, urlPanel])
 
 	useEffect(() => {
@@ -144,12 +150,15 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	}, [splat, shownSplat])
 
 	const setPageNumber = useCallback(
-		(pageNumber: number) => {
+		(pageNumber: number, history: ButtonsHistory) => {
 			// The panel stays as it is, so an open editor can be used while looking at another page
-			goTo(pageNumber, urlPanel)
+			goTo(pageNumber, urlPanel, history)
 		},
 		[goTo, urlPanel]
 	)
+	const goToPage = useCallback((pageNumber: number) => setPageNumber(pageNumber, 'push'), [setPageNumber])
+	// Holding a key would otherwise leave a page of history for every page flipped past
+	const flipToPage = useCallback((pageNumber: number) => setPageNumber(pageNumber, 'replace'), [setPageNumber])
 
 	// The editor and the presets keep their place while another panel is shown, so their tabs go back to it
 	const urlEditor = isEditorPanel(urlPanel) ? urlPanel : null
@@ -169,7 +178,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	const setEditorPanel = useCallback(
 		(panel: ButtonEditorPanel | null) => {
 			if (urlEditor) {
-				goTo(pageNumber, panel ?? { kind: 'default' })
+				goTo(pageNumber, panel ?? { kind: 'default' }, 'replace')
 			} else {
 				setLastEditor(panel)
 			}
@@ -273,7 +282,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 			const current = latest.current.editorPanel
 			const tab = current?.kind === 'edit' ? current.tab : null
 			const stepId = current?.kind === 'edit' ? current.stepId : null
-			goTo(location.pageNumber, editorPanelAt(pages.getControlIdAtLocation(location), location, tab, stepId))
+			goTo(location.pageNumber, editorPanelAt(pages.getControlIdAtLocation(location), location, tab, stepId), 'push')
 			setTabResetToken(nanoid())
 		},
 		[goTo, pages]
@@ -357,7 +366,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	useEffect(() => {
 		// Checked as it is now, since a link arriving with it replaces the selection first
 		if (multipleSelected && gridStore.selectionCount > 1 && latest.current.urlEditor) {
-			goTo(pageNumber, { kind: 'pages' })
+			goTo(pageNumber, { kind: 'pages' }, 'replace')
 		}
 	}, [multipleSelected, gridStore, goTo, pageNumber])
 
@@ -384,7 +393,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	)
 
 	const setPresetsSource = useCallback(
-		(source: PresetsSource | null) => goTo(pageNumber, { kind: 'presets', source }),
+		(source: PresetsSource | null, history: ButtonsHistory) => goTo(pageNumber, { kind: 'presets', source }, history),
 		[goTo, pageNumber]
 	)
 
@@ -392,17 +401,17 @@ export const ButtonsPage = observer(function ButtonsPage() {
 		// The tab bar names its tabs as plain strings
 		switch (tab) {
 			case 'grid':
-				goTo(pageNumber, { kind: 'default' })
+				goTo(pageNumber, { kind: 'default' }, 'push')
 				break
 			case 'edit':
-				if (lastEditor) goTo(pageNumber, lastEditor)
+				if (lastEditor) goTo(pageNumber, lastEditor, 'push')
 				break
 			case 'pages':
 			case 'page-variables':
-				goTo(pageNumber, { kind: tab })
+				goTo(pageNumber, { kind: tab }, 'push')
 				break
 			case 'presets':
-				goTo(pageNumber, { kind: 'presets', source: lastPresetsSource })
+				goTo(pageNumber, { kind: 'presets', source: lastPresetsSource }, 'push')
 				break
 			default:
 				break
@@ -420,7 +429,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 		gridSize,
 		pageNumber,
 		pageCount,
-		setPageNumber,
+		setPageNumber: flipToPage,
 		zoom: zoomController,
 	})
 
@@ -428,7 +437,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 		<MyErrorBoundary>
 			<ButtonsGridPanel
 				pageNumber={pageNumber}
-				changePage={setPageNumber}
+				changePage={goToPage}
 				onKeyDown={handleKeyDownInButtons}
 				contextMenuButton={contextMenuOpen ? contextMenuLocation : null}
 				onButtonContextMenu={doButtonContextMenu}
@@ -502,7 +511,7 @@ export const ButtonsPage = observer(function ButtonsPage() {
 								</TabArea.Panel>
 								<TabArea.Panel value="pages">
 									<MyErrorBoundary>
-										<PagesList pageNumber={pageNumber} setPageNumber={setPageNumber} />
+										<PagesList pageNumber={pageNumber} setPageNumber={goToPage} />
 									</MyErrorBoundary>
 								</TabArea.Panel>
 								<TabArea.Panel value="page-variables">

@@ -133,11 +133,8 @@ const ResolvedLocationRow = observer(function ResolvedLocationRow({ controlId, l
 					disabled={!targetLocation}
 					onClick={() => {
 						if (!targetLocation) return
-						// Moving around within the buttons page, which leaves no history behind
-						void navigate({
-							...buttonEditorRoute(pages.getControlIdAtLocation(targetLocation), targetLocation, null),
-							replace: true,
-						})
+						// Going somewhere, so Back comes back to this button
+						void navigate(buttonEditorRoute(pages.getControlIdAtLocation(targetLocation), targetLocation, null))
 					}}
 					title={
 						targetLocation
