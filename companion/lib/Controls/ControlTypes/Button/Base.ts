@@ -407,14 +407,14 @@ export abstract class ButtonControlRuntimeBase<
 	 */
 	override rotateControl(delta: number, surfaceId: string | undefined): boolean {
 		const setId = delta > 0 ? 'rotate_right' : 'rotate_left'
-		const actions = this.entities.getActionsToExecuteForSet(setId)
+		const { actions, executionMode } = this.entities.getActionsToExecuteForSet(setId)
 
 		const location = this.deps.pageStore.getLocationOfControlId(this.controlId)
 
 		this.logger.silly(`found ${actions.length} actions`)
 		this.actionRunner
 			.runActions(actions, {
-				executionMode: this.entities.getExecutionModeForSet(setId),
+				executionMode,
 				surfaceId,
 				location,
 				rotationDelta: delta,

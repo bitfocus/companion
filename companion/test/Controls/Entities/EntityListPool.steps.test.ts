@@ -285,7 +285,7 @@ describe('EntityListPool - step progression', () => {
 		const action = actionModel()
 		pool.entityAdd(downSet('0'), null, action)
 
-		const actions = pool.getActionsToExecuteForSet('down')
+		const { actions } = pool.getActionsToExecuteForSet('down')
 
 		expect(actions.map((e) => e.id)).toEqual([action.id])
 	})
@@ -293,7 +293,7 @@ describe('EntityListPool - step progression', () => {
 	test('getActionsToExecuteForSet is empty for an unknown set', () => {
 		const { pool } = createPool()
 
-		expect(pool.getActionsToExecuteForSet(9999)).toEqual([])
+		expect(pool.getActionsToExecuteForSet(9999)).toEqual({ actions: [], executionMode: 'concurrent' })
 	})
 })
 
@@ -433,8 +433,8 @@ describe('EntityListPool - action set execution mode', () => {
 		const { pool } = createPool()
 		pool.actionSetAdd('0')
 
-		expect(pool.getExecutionModeForSet('down')).toBe('concurrent')
-		expect(pool.getExecutionModeForSet(1000)).toBe('concurrent')
+		expect(pool.getActionsToExecuteForSet('down').executionMode).toBe('concurrent')
+		expect(pool.getActionsToExecuteForSet(1000).executionMode).toBe('concurrent')
 	})
 
 	test('changes the mode of only that set, and keeps it through a storage round-trip', () => {
@@ -450,9 +450,9 @@ describe('EntityListPool - action set execution mode', () => {
 			{ feedbacks: [], localVariables: [], steps: structuredClone(pool.asNormalButtonSteps()) },
 			false
 		)
-		expect(reloadedPool.getExecutionModeForSet(1000)).toBe('sequential')
-		expect(reloadedPool.getExecutionModeForSet('down')).toBe('concurrent')
-		expect(reloadedPool.getExecutionModeForSet('up')).toBe('concurrent')
+		expect(reloadedPool.getActionsToExecuteForSet(1000).executionMode).toBe('sequential')
+		expect(reloadedPool.getActionsToExecuteForSet('down').executionMode).toBe('concurrent')
+		expect(reloadedPool.getActionsToExecuteForSet('up').executionMode).toBe('concurrent')
 	})
 
 	test('only changes sets which exist, and reports no change when the mode already matches', () => {
@@ -472,7 +472,7 @@ describe('EntityListPool - action set execution mode', () => {
 		pool.stepDuplicate('0')
 		pool.stepSelectCurrent('1')
 
-		expect(pool.getExecutionModeForSet('up')).toBe('sequential')
-		expect(pool.getExecutionModeForSet('down')).toBe('concurrent')
+		expect(pool.getActionsToExecuteForSet('up').executionMode).toBe('sequential')
+		expect(pool.getActionsToExecuteForSet('down').executionMode).toBe('concurrent')
 	})
 })

@@ -711,21 +711,16 @@ export abstract class ButtonEntityListPoolBase
 		}
 	}
 
-	/** A set of the current step */
-	#getCurrentStepSet(setId: ActionSetId) {
+	/** The actions of a set of the current step, and how they are run */
+	getActionsToExecuteForSet(setId: ActionSetId): {
+		actions: ControlEntityInstance[]
+		executionMode: ActionExecutionMode
+	} {
 		const [this_step_id] = this.validateCurrentStepIdAndGetNextProgression()
-		if (!this_step_id) return undefined
+		const set = this_step_id ? this.steps.get(this_step_id)?.sets.get(setId) : undefined
+		if (!set) return { actions: [], executionMode: 'concurrent' }
 
-		return this.steps.get(this_step_id)?.sets.get(setId)
-	}
-
-	getActionsToExecuteForSet(setId: ActionSetId): ControlEntityInstance[] {
-		return this.#getCurrentStepSet(setId)?.list.getDirectEntities() ?? []
-	}
-
-	/** How the actions of a set of the current step are run */
-	getExecutionModeForSet(setId: ActionSetId): ActionExecutionMode {
-		return this.#getCurrentStepSet(setId)?.properties.executionMode ?? 'concurrent'
+		return { actions: set.list.getDirectEntities(), executionMode: set.properties.executionMode }
 	}
 
 	getStepActions(stepId: string):
