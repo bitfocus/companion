@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionExecutionMode.js'
@@ -53,11 +53,13 @@ describe('ExecutionModeButton', () => {
 
 describe('ExecutionModeField', () => {
 	function renderField(value: string, inherited: ActionExecutionMode | null, setValue = vi.fn()) {
-		return render(
+		const utils = render(
 			<ExecutionModeContext.Provider value={inherited}>
 				<ExecutionModeField id="mode" value={value} setValue={setValue} disabled={false} />
 			</ExecutionModeContext.Provider>
 		)
+		const trigger = utils.container.querySelector<HTMLButtonElement>('.dropdown-field-select-trigger')!
+		return { trigger, setValue }
 	}
 
 	it.each([
@@ -66,31 +68,29 @@ describe('ExecutionModeField', () => {
 		['inherit', null, 'Inherit'],
 		['sequential', 'concurrent', 'Sequential'],
 	] as const)('shows %s, inside %s actions, as %s', (value, inherited, label) => {
-		renderField(value, inherited)
+		const { trigger } = renderField(value, inherited)
 
-		expect(screen.getByRole('button')).toHaveTextContent(new RegExp(`^${label.replace(/[()]/g, '\\$&')}$`))
+		expect(trigger.textContent?.trim()).toBe(label)
 	})
 
 	it('offers inherit with the mode it resolves to, and the two modes', async () => {
-		renderField('inherit', 'sequential')
+		const { trigger } = renderField('inherit', 'sequential')
 
-		await userEvent.click(screen.getByRole('button', { name: 'Inherit (Sequential)' }))
+		await userEvent.click(trigger)
 
-		// The menu's item, rather than the button which opened it
-		const inherit = await screen.findByRole('button', {
-			name: /^Inherit \(Sequential\).*Run them in the mode of the actions this is in/,
-		})
-		expect(inherit).toContainElement(screen.getByLabelText('Selected'))
-		expect(screen.getByRole('button', { name: /^Concurrent/ })).toBeInTheDocument()
-		expect(screen.getByRole('button', { name: /^Sequential/ })).toBeInTheDocument()
+		const listbox = await screen.findByRole('listbox')
+		expect(
+			within(listbox)
+				.getAllByRole('option')
+				.map((o) => o.textContent)
+		).toEqual(['Inherit (Sequential)', 'Concurrent', 'Sequential'])
 	})
 
 	it('sets the mode which is picked', async () => {
-		const setValue = vi.fn()
-		renderField('inherit', 'concurrent', setValue)
+		const { trigger, setValue } = renderField('inherit', 'concurrent')
 
-		await userEvent.click(screen.getByRole('button', { name: 'Inherit (Concurrent)' }))
-		await userEvent.click(await screen.findByRole('button', { name: /^Sequential/ }))
+		await userEvent.click(trigger)
+		await userEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Sequential' }))
 
 		expect(setValue).toHaveBeenCalledExactlyOnceWith('sequential')
 	})
