@@ -6,7 +6,7 @@ import yaml from 'yaml'
 import { EXPORT_VERSION, type ExportFull } from '@companion-app/shared/Model/Export/Latest.js'
 import { postExport } from '../../lib/ImportExport/HttpBackup.js'
 
-const data: ExportFull = { version: EXPORT_VERSION, type: 'full', notes: 'caf\u00e9' }
+const data: ExportFull = { version: EXPORT_VERSION, type: 'full', notes: 'café' }
 const filename = 'nightly.companionconfig'
 
 async function listen(server: http.Server): Promise<URL> {
