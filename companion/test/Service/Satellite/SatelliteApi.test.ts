@@ -299,6 +299,31 @@ describe('ServiceSatelliteApi', () => {
 	})
 
 	describe('status', () => {
+		test('lists a plaintext connection once it sends something other than ENCRYPT-START', () => {
+			const { api, logger } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+			expect(api.getStatus().connections).toEqual([])
+
+			processMessage('PING\n')
+
+			expect(api.getStatus().connections).toMatchObject([{ encryption: 'plaintext' }])
+		})
+
+		test('lists a plaintext connection which sends nothing after 2 seconds', () => {
+			vi.useFakeTimers()
+			try {
+				const { api, logger } = createService()
+				createSocketAndInit(api, logger)
+
+				vi.advanceTimersByTime(1999)
+				expect(api.getStatus().connections).toEqual([])
+				vi.advanceTimersByTime(1)
+				expect(api.getStatus().connections).toMatchObject([{ encryption: 'plaintext' }])
+			} finally {
+				vi.useRealTimers()
+			}
+		})
+
 		test('lists the surfaces by device id, as a serial need not be unique', () => {
 			const { api, logger, surfaceController } = createService()
 			const { socket, processMessage } = createSocketAndInit(api, logger)

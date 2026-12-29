@@ -422,6 +422,9 @@ export class ServiceSatelliteApi {
 			socket.destroy()
 			return
 		}
+		// Anything but ENCRYPT-START in plaintext means it is staying in plaintext
+		if (encryption.state === 'plaintext' && command !== 'ENCRYPT-START') this.#markListed(socketState)
+
 		switch (command) {
 			case 'ENCRYPT-START':
 				this.#encryptStart(socketLogger, socket, socketState, line, params)
@@ -508,6 +511,8 @@ export class ServiceSatelliteApi {
 			clientId,
 			connectedAt: Date.now(),
 			clientInfo: { name: null, appName: null, appVersion: null },
+			listed: false,
+			listTimer: null,
 			subscriptions: new Map(),
 			writeQueue: new ImageWriteQueue(socketLogger, async (subId: string, image: ImageResult) => {
 				const sub = socketState.subscriptions.get(subId)
@@ -527,7 +532,7 @@ export class ServiceSatelliteApi {
 		// sending it doesn't leave an orphaned entry in the map (the caller wires up cleanup around
 		// the value returned below).
 		this.#socketStates.set(socket, socketState)
-		this.events.emit('status')
+		socketState.listTimer = setTimeout(() => this.#markListed(socketState), LIST_PLAINTEXT_AFTER_MS)
 
 		const lineBuffer = new SatelliteLineBuffer(MAX_LINE_LENGTH)
 		const processLines = (data: string | Uint8Array) => {
@@ -608,6 +613,7 @@ export class ServiceSatelliteApi {
 				if (socketState) {
 					for (const sub of socketState.subscriptions.values()) sub.releaseDisplayed?.()
 					if (socketState.encryption.state === 'handshake') clearTimeout(socketState.encryption.timeout)
+					if (socketState.listTimer) clearTimeout(socketState.listTimer)
 				}
 				this.#socketStates.delete(socket)
 				this.events.emit('status')
@@ -720,6 +726,19 @@ export class ServiceSatelliteApi {
 		socket.sendLine(`${this.#formatBegin()}\n`)
 		socket.sendLine(`${this.#formatCaps({ APPROVED: true })}\n`)
 
+		this.#markListed(socketState)
+	}
+
+	/**
+	 * Show a connection to the user, once it is encrypted or staying in plaintext. Until then it may be about to start
+	 * encrypting, which would change how it is shown, so it would flicker
+	 */
+	#markListed(socketState: SatelliteSocketState): void {
+		if (socketState.listed || socketState.encryption.state === 'handshake') return
+
+		socketState.listed = true
+		if (socketState.listTimer) clearTimeout(socketState.listTimer)
+		socketState.listTimer = null
 		this.events.emit('status')
 	}
 
@@ -1307,6 +1326,7 @@ export class ServiceSatelliteApi {
 	getStatus(): SatelliteStatus {
 		const connections: SatelliteConnectionInfo[] = []
 		for (const [socket, socketState] of this.#socketStates) {
+			if (!socketState.listed) continue
 			const encryption = socketState.encryption
 			connections.push({
 				id: socketState.clientId,
@@ -1378,10 +1398,16 @@ interface SatelliteSubscription {
  */
 const MAX_ROTATION_STEPS = 100
 
+/** How long a plaintext connection which sends nothing waits to be listed, giving it time to start encrypting */
+const LIST_PLAINTEXT_AFTER_MS = 2000
+
 interface SatelliteSocketState {
 	clientId: string
 	connectedAt: number
 	clientInfo: SatelliteClientInfo
+	/** Shown to the user, once it is clear whether it will encrypt. See #markListed */
+	listed: boolean
+	listTimer: NodeJS.Timeout | null
 	subscriptions: Map<string, SatelliteSubscription>
 	writeQueue: ImageWriteQueue<string, [ImageResult]>
 	encryption: SatelliteSocketEncryption
