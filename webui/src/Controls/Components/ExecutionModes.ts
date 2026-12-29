@@ -31,6 +31,7 @@ export const ExecutionModeContext = createContext<ActionExecutionMode | null>(nu
  * @param fields The fields of the entity's definition
  * @param options The entity's option values
  * @param inherited The mode the entity runs in, or null when it isn't known
+ * @returns The mode, or null when it isn't known
  */
 export function getChildExecutionMode(
 	fields: SomeCompanionInputField[],
@@ -41,7 +42,9 @@ export function getChildExecutionMode(
 	if (!field) return inherited
 
 	const raw = options[field.id]
-	const mode = ChildExecutionModeSchema.safeParse(raw && !raw.isExpression ? raw.value : field.default)
+	// As the runtime reads it: an expression only when the field allows them, and then its mode isn't known here
+	if (raw?.isExpression && !field.disableAutoExpression) return null
+	const mode = ChildExecutionModeSchema.safeParse(raw ? raw.value : field.default)
 	if (!mode.success || mode.data === 'inherit') return inherited
 	return mode.data
 }

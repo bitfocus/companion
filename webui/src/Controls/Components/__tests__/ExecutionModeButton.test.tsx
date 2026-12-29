@@ -112,6 +112,14 @@ describe('getChildExecutionMode', () => {
 		expect(getChildExecutionMode(fields, options, null)).toBe('sequential')
 	})
 
+	it('reads a value marked as an expression as the value, when the field disables expressions', () => {
+		const options = { execution_mode: { isExpression: true, value: 'sequential' } } as const
+		expect(getChildExecutionMode([{ ...fields[0], disableAutoExpression: true }], options, 'concurrent')).toBe(
+			'sequential'
+		)
+		expect(getChildExecutionMode(fields, options, 'concurrent')).toBeNull()
+	})
+
 	it('passes on the mode it runs in when the field inherits, or has no value', () => {
 		const options = { execution_mode: { isExpression: false, value: 'inherit' } } as const
 		expect(getChildExecutionMode(fields, options, 'sequential')).toBe('sequential')
