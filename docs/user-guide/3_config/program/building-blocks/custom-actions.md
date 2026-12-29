@@ -36,7 +36,7 @@ From the list, you can also test run, clone or delete a custom action. You can g
 
 Add actions here in the same way you add them to a button. Any action you can use on a button can go in a custom action, including the logic actions (**Logic: If**, **Logic: While loop**, …), connection actions, and other custom actions.
 
-They run in the same way as a button's actions, see [Execution order](../buttons/creating/actions.md#execution-order).
+They run in the same way as a button's actions, see [Execution order](../buttons/creating/actions.md#execution-order). The icon in the heading of the actions sets whether they run **Concurrent** or **Sequential**. A custom action always runs its actions in this mode, whatever the mode of the button or trigger it is used in.
 
 **Test Run** runs the actions straight away, using the default value of each input. The value previews in the editor work the same way: in the screenshot above, `$(this:location)` previews as `$NA` because it only has a value when a button runs the action.
 

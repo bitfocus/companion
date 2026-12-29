@@ -39,17 +39,24 @@ The cue is on for every group by default. To turn it off for one group, click th
 
 ## Execution order
 
-The actions of a button, and of a trigger, start together: Companion doesn't wait for one action to finish before starting the next. This is called **Concurrent** mode.
+Each list of actions has its own **execution mode**: the press, release, duration and rotation groups of a button, the actions of a [trigger](../../triggers.md), and those of a [custom action](../../building-blocks/custom-actions.md). The icon in the heading of the list shows its mode. Click it to change the mode.
 
-The exception is the **internal: Wait** action. The actions after a Wait are held back until it is over, so you can use it to space out a sequence.
+![Execution mode menu](images/action-execution-mode.png 'Execution mode menu')
 
-To run actions strictly one after another, put them inside an **internal: Action Group** set to **Sequential**. Each action then waits for the one before it to finish. Not every module lets Companion know when one of its actions has finished, but many do. This lets you build sequences which must happen in a particular order, without relying on short waits.
+- **Concurrent** (the default): the actions start together. Companion doesn't wait for one action to finish before starting the next. The exception is the **internal: Wait** action: the actions after a Wait are held back until it is over, so you can use it to space out a sequence.
+- **Sequential**: each action starts once the one before it has finished. Not every module lets Companion know when one of its actions has finished, but many do. An action which doesn't is treated as finished straight away. This lets you build sequences which must happen in a particular order, without relying on short waits.
 
-An **Action Group** has three modes:
+As each list has its own mode, two buttons with the same actions can behave differently. If one doesn't do what you expect, check the icon.
+
+A custom action always runs its actions in its own mode, whatever the mode of the list it is used in.
+
+### Action groups
+
+To use a different mode for some of the actions in a list, put them inside an **internal: Action Group**. It has three modes:
 
 - **Concurrent**: its actions start together, held back by any Wait actions.
 - **Sequential**: its actions run one at a time, in order.
-- **Inherit**: it uses the mode of the group it is in. At the top level of a button or trigger, that is Concurrent.
+- **Inherit**: it uses the mode of the group or list it is in.
 
 Groups can be put inside each other. The actions inside a **Logic: If statement** or **Logic: While loop** use the mode of the place the If statement or While loop is in.
 

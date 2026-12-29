@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, gotoApp, test } from '../support/fixtures.js'
-import { shoot, shootPanel, unionClip, withViewport } from './shoot.js'
+import { clickWithCursor, shoot, shootPanel, unionClip, withViewport } from './shoot.js'
 
 // docs/user-guide/3_config/program/buttons/creating/index.md, steps.md, actions.md and feedbacks.md
 test.use({ scenario: 'companion/test/docs-scenarios/Studio.ts' })
@@ -114,6 +114,15 @@ test('actions', async ({ page }) => {
 	// Off the button just clicked, so that it isn't shown hovered
 	await page.mouse.move(0, 0)
 	await shoot(page, group, `${IMAGES}/action-group-sequential`)
+})
+
+test('execution mode', async ({ page }) => {
+	await editButton(page, '1/2/6')
+	const heading = panel(page).locator('.entity-editor-heading', { hasText: 'Press actions' })
+	await clickWithCursor(heading.getByRole('button', { name: /^Execution mode/ }), 'left')
+	const menu = page.locator('.popover2-popup')
+	await expect(menu.getByText('Sequential')).toBeVisible()
+	await shoot(page, await unionClip(page, [heading, menu], 16), `${IMAGES}/action-execution-mode`)
 })
 
 test('generated image', async ({ page }) => {
