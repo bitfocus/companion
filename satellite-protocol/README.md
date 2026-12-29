@@ -16,8 +16,8 @@ bundle zod (the package is side-effect free, so bundlers drop it from the root i
   `isTruthy`/`isFalsey`, `parseSatelliteBitmapFormat`
 - **`/constants`**: `API_VERSION`, line and grid limits, `SATELLITE_BITMAP_FORMATS`
 - **`/versions`**: `SATELLITE_FEATURES`, `getSatelliteFeatures(apiVersion, caps)`, `isApiVersionAtLeast`,
-  `compareApiVersions`. An API version says whether a feature _exists_; a CAPS flag says whether it is
-  _enabled_ on this connection.
+  `compareApiVersions`, `isValidSatelliteAppVersion` (for `APP_VERSION` in `CLIENT-INFO`). An API version says whether
+  a feature _exists_; a CAPS flag says whether it is _enabled_ on this connection.
 - **`/encryption`**: everything for encrypting a session except the Noise implementation itself:
   `parseSatelliteEncryptionOptions` and `chooseSatelliteEncryption` (how the session continues, from `ENCRYPTION`
   in CAPS), `parseSatelliteMaxMessageSize`, `buildSatelliteNoisePrologue`, `encodeSatelliteTcpFrame` (or

@@ -285,6 +285,7 @@ describe('ServiceSatelliteApi', () => {
 		test.each([
 			['NAME\n', 'Missing value for NAME'],
 			[`APP_NAME="${'x'.repeat(101)}"\n`, 'APP_NAME is longer than 100 characters'],
+			['APP_VERSION="v1.2"\n', 'APP_VERSION must be a semantic version, or dev'],
 		])('rejects %s, keeping what was sent before', (args, message) => {
 			const { api, logger } = createService()
 			const { socket, processMessage } = createSocketAndInit(api, logger)

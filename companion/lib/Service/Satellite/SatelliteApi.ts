@@ -9,6 +9,7 @@ import {
 	formatSatelliteMessage,
 	isFalsey,
 	isTruthy,
+	isValidSatelliteAppVersion,
 	MAX_CLIENT_INFO_LENGTH,
 	MAX_KEYS_PER_ROW,
 	MAX_KEYS_TOTAL,
@@ -975,6 +976,14 @@ export class ServiceSatelliteApi {
 					messageName,
 					undefined,
 					`${key} is longer than ${MAX_CLIENT_INFO_LENGTH} characters`
+				)
+			}
+			if (key === 'APP_VERSION' && text && !isValidSatelliteAppVersion(text)) {
+				return this.#formatAndSendError(
+					socket,
+					messageName,
+					undefined,
+					'APP_VERSION must be a semantic version, or dev'
 				)
 			}
 			clientInfo[field] = text || null

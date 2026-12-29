@@ -116,7 +116,7 @@ export const SATELLITE_FEATURES = {
 		since: '1.18.0',
 		capsFlag: null,
 		description:
-			'CLIENT-INFO describes the client to the user: NAME (of this installation), APP_NAME and APP_VERSION, each optional. Each one sent replaces the last. Send it once encrypted, if encrypting',
+			'CLIENT-INFO describes the client to the user: NAME (of this installation), APP_NAME and APP_VERSION (a semantic version, or dev), each optional. Each one sent replaces the last. Send it once encrypted, if encrypting',
 	},
 } as const satisfies Record<string, SatelliteFeatureDefinition>
 
@@ -152,6 +152,15 @@ export function compareApiVersions(a: string, b: string): number {
  */
 export function isApiVersionAtLeast(version: string, minimum: string): boolean {
 	return parseApiVersion(version) !== null && compareApiVersions(version, minimum) >= 0
+}
+
+/** A semantic version, from https://semver.org */
+const SEMVER_PATTERN =
+	/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/
+
+/** Whether an APP_VERSION of CLIENT-INFO is valid: a semantic version, or `dev` for an unreleased build */
+export function isValidSatelliteAppVersion(version: string): boolean {
+	return version === 'dev' || SEMVER_PATTERN.test(version)
 }
 
 /**

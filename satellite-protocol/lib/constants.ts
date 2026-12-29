@@ -43,7 +43,8 @@
  * 1.18.0 - Add encryption: ENCRYPTION in CAPS lists the accepted Noise protocols and `plaintext`, ENCRYPT-START
  *          upgrades the connection, and the encrypted CAPS carries APPROVED.
  *          Lines are no longer sent with a space before the terminating newline.
- *          CLIENT-INFO lets the client describe itself (NAME, APP_NAME, APP_VERSION) for the user.
+ *          CLIENT-INFO lets the client describe itself (NAME, APP_NAME, APP_VERSION) for the user. APP_VERSION must
+ *          be a semantic version, or `dev`.
  */
 export const API_VERSION = '1.18.0'
 

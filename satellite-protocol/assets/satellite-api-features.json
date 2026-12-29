@@ -86,7 +86,7 @@
 		"clientInfo": {
 			"since": "1.18.0",
 			"capsFlag": null,
-			"description": "CLIENT-INFO describes the client to the user: NAME (of this installation), APP_NAME and APP_VERSION, each optional. Each one sent replaces the last. Send it once encrypted, if encrypting"
+			"description": "CLIENT-INFO describes the client to the user: NAME (of this installation), APP_NAME and APP_VERSION (a semantic version, or dev), each optional. Each one sent replaces the last. Send it once encrypted, if encrypting"
 		}
 	}
 }
