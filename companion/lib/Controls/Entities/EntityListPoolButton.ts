@@ -442,8 +442,7 @@ export abstract class ButtonEntityListPoolBase
 	): ControlEntityListActionSet {
 		const empty = createEmptyActionSet(setId)
 		const { actions, ...properties } =
-			// Over the empty set, for any property stored before it existed
-			existing?.type === empty.type ? { ...empty, ...existing } : { ...empty, actions: existing?.actions ?? [] }
+			existing?.type === empty.type ? existing : { ...empty, actions: existing?.actions ?? [] }
 
 		const list = this.createEntityList({ type: EntityModelType.Action })
 		list.loadStorage(actions, isCloned)

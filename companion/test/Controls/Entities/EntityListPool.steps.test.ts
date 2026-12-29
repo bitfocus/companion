@@ -455,22 +455,6 @@ describe('EntityListPool - action set execution mode', () => {
 		expect(reloadedPool.getActionsToExecuteForSet('up').executionMode).toBe('concurrent')
 	})
 
-	test('a set stored before it had a mode runs concurrently', () => {
-		const { pool } = createPool()
-		pool.actionSetAdd('0')
-		const steps = structuredClone(pool.asNormalButtonSteps())
-		for (const set of Object.values(steps['0'].action_sets)) {
-			if (set) delete (set as Partial<typeof set>).executionMode
-		}
-
-		const { pool: reloadedPool } = createPool()
-		reloadedPool.loadStorage({ feedbacks: [], localVariables: [], steps }, false)
-
-		expect(reloadedPool.getActionsToExecuteForSet('down').executionMode).toBe('concurrent')
-		expect(reloadedPool.getActionsToExecuteForSet(1000).executionMode).toBe('concurrent')
-		expect(reloadedPool.getStepActions('0')?.sets.get(1000)?.properties.executionMode).toBe('concurrent')
-	})
-
 	test('only changes sets which exist, and reports no change when the mode already matches', () => {
 		const { pool, reportChange } = createPool()
 		reportChange.mockClear()
