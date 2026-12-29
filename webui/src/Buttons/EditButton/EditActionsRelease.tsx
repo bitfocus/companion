@@ -133,6 +133,7 @@ export function EditActionsRelease({
 					entityType={EntityModelType.Action}
 					entityTypeLabel="action"
 					feedbackListType={null}
+					executionMode={actionSet.executionMode}
 					localVariablesStore={localVariablesStore}
 					localVariablePrefix={null}
 				/>
@@ -171,6 +172,7 @@ export function EditActionsRelease({
 					entityType={EntityModelType.Action}
 					entityTypeLabel="action"
 					feedbackListType={null}
+					executionMode={action_sets.up.executionMode}
 					localVariablesStore={localVariablesStore}
 					localVariablePrefix={null}
 				/>

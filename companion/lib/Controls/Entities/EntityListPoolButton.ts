@@ -1,12 +1,12 @@
 import { isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
 import { validateActionSetId } from '@companion-app/shared/ControlId.js'
 import { StepExpressionBlockedVariables } from '@companion-app/shared/ControlLocation.js'
+import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionExecutionMode.js'
 import {
 	ActionStepOptionsSchema,
 	createEmptyActionSet,
 	createEmptyActionSets,
 	setActionSet,
-	type ActionExecutionMode,
 	type ActionSetId,
 	type ActionSetsModel,
 	type ActionStepOptions,

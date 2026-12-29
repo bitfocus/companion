@@ -14,6 +14,7 @@ import {
 	type ValueValidationResult,
 } from '@companion-module/host/validate'
 import { ParseExpression } from './Expressions.js'
+import { ChildExecutionModeSchema } from './Model/ActionExecutionMode.js'
 import {
 	BonjourDeviceServiceValueSchema,
 	isExpressionOrValue,
@@ -279,6 +280,10 @@ export function validateInputValue(
 
 		case 'internal:keyboard-key':
 			if (typeof value !== 'string' || !value) return makeResult(value, 'A key is required')
+			return makeResult(value, undefined)
+
+		case 'internal:execution_mode':
+			if (!ChildExecutionModeSchema.safeParse(value).success) return makeResult(value, 'Value is not an execution mode')
 			return makeResult(value, undefined)
 
 		case 'internal:connection_id':

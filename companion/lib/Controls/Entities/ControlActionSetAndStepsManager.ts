@@ -1,8 +1,5 @@
-import type {
-	ActionExecutionMode,
-	ActionSetId,
-	ControlEventsActionSetId,
-} from '@companion-app/shared/Model/ActionModel.js'
+import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionExecutionMode.js'
+import type { ActionSetId, ControlEventsActionSetId } from '@companion-app/shared/Model/ActionModel.js'
 
 /**
  * The runtime step/action-set surface. These are runtime navigation/read operations that are safe on a

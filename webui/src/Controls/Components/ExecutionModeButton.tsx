@@ -1,32 +1,12 @@
-import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
-import { faArrowDownShortWide, faSitemap } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionModel.js'
+import {
+	ActionExecutionModeSchema,
+	EXECUTION_MODE_LABELS,
+	type ActionExecutionMode,
+} from '@companion-app/shared/Model/ActionExecutionMode.js'
 import { PopoverActionMenu } from '~/Components/ActionMenu.js'
 import { Popover } from '~/Components/Popover.js'
-
-interface ExecutionModeInfo {
-	label: string
-	description: string
-	icon: IconDefinition
-}
-
-/** How each execution mode is shown */
-const EXECUTION_MODES: Record<ActionExecutionMode, ExecutionModeInfo> = {
-	concurrent: {
-		label: 'Concurrent',
-		description: 'Start every action at once. A wait still holds back the actions after it',
-		icon: faSitemap,
-	},
-	sequential: {
-		label: 'Sequential',
-		description:
-			'Start each action once the one before it has finished. An action which does not say when it finishes is taken to finish at once',
-		icon: faArrowDownShortWide,
-	},
-}
-
-const EXECUTION_MODE_ORDER: ActionExecutionMode[] = ['concurrent', 'sequential']
+import { EXECUTION_MODES } from './ExecutionModes.js'
 
 interface ExecutionModeButtonProps {
 	value: ActionExecutionMode
@@ -37,19 +17,18 @@ interface ExecutionModeButtonProps {
  * Shows how a list of actions is run, as an icon in its heading, and opens a menu to change it
  */
 export function ExecutionModeButton({ value, setValue }: ExecutionModeButtonProps): React.JSX.Element {
-	const current = EXECUTION_MODES[value]
-	const title = `Execution mode: ${current.label}`
+	const title = `Execution mode: ${EXECUTION_MODE_LABELS[value]}`
 
 	return (
 		<Popover.Root>
 			<Popover.Trigger color={null} size="sm" caret title={title} aria-label={title}>
-				<FontAwesomeIcon icon={current.icon} />
+				<FontAwesomeIcon icon={EXECUTION_MODES[value].icon} />
 			</Popover.Trigger>
 			<Popover.Popup align="end">
 				<PopoverActionMenu
-					menuItems={EXECUTION_MODE_ORDER.map((mode) => ({
+					menuItems={ActionExecutionModeSchema.options.map((mode) => ({
 						id: mode,
-						label: EXECUTION_MODES[mode].label,
+						label: EXECUTION_MODE_LABELS[mode],
 						description: EXECUTION_MODES[mode].description,
 						icon: EXECUTION_MODES[mode].icon,
 						checked: mode === value,

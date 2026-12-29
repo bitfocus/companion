@@ -212,6 +212,18 @@ describe('REST API option fields', () => {
 			type: 'select',
 			choices: [{ value: 'top' }, { value: 'center' }, { value: 'bottom' }],
 		})
+		expect(convert({ ...BASE, type: 'internal:execution_mode', default: 'inherit' })).toEqual({
+			...PUBLIC_VALUE,
+			type: 'select',
+			default: 'inherit',
+			choices: [
+				{ value: 'inherit', label: 'Inherit', disabled: false },
+				{ value: 'concurrent', label: 'Concurrent', disabled: false },
+				{ value: 'sequential', label: 'Sequential', disabled: false },
+			],
+			allowCustomValues: false,
+			customValuePattern: null,
+		})
 		expect(convert({ ...BASE, type: 'internal:text-styles', default: ['italic'] })).toEqual({
 			...PUBLIC_VALUE,
 			...MULTI_SELECT_DEFAULTS,

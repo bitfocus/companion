@@ -158,6 +158,7 @@ function CustomFeedbackPanelContent({
 								entityType={EntityModelType.Feedback}
 								entityTypeLabel="feedback"
 								feedbackListType={FeedbackEntitySubType.Boolean}
+								executionMode={null}
 								localVariablesStore={localVariablesStore}
 								localVariablePrefix={null}
 							/>

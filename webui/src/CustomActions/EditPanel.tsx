@@ -193,6 +193,7 @@ function CustomActionPanelContent({
 								entityType={EntityModelType.Action}
 								entityTypeLabel="action"
 								feedbackListType={null}
+								executionMode={config.options.executionMode}
 								localVariablesStore={localVariablesStore}
 								localVariablePrefix={null}
 							/>

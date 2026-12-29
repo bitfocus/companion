@@ -1,5 +1,6 @@
 import type { JsonValue } from 'type-fest'
 import z from 'zod'
+import { ChildExecutionModeSchema, EXECUTION_MODE_LABELS } from '@companion-app/shared/Model/ActionExecutionMode.js'
 import type { DropdownChoice } from '@companion-app/shared/Model/Common.js'
 import {
 	JsonValueSchema,
@@ -588,6 +589,13 @@ function toOptionField(field: SomeCompanionInputField): OptionField {
 				allowCustomValues: !!field.allowCustom,
 				customValuePattern: field.regex ?? null,
 			}
+		case 'internal:execution_mode':
+			return fixedSelect(
+				base,
+				field.default,
+				supportsExpressions,
+				ChildExecutionModeSchema.options.map((mode) => [mode, EXECUTION_MODE_LABELS[mode]])
+			)
 		case 'multidropdown':
 			return {
 				...base,

@@ -1,6 +1,7 @@
 import z from 'zod'
 import { zodSomeControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
-import { ActionExecutionModeSchema, ControlEventsActionSetIdSchema } from '@companion-app/shared/Model/ActionModel.js'
+import { ActionExecutionModeSchema } from '@companion-app/shared/Model/ActionExecutionMode.js'
+import { ControlEventsActionSetIdSchema } from '@companion-app/shared/Model/ActionModel.js'
 import { zodActionSetId } from '@companion-app/shared/Model/EntityModel.js'
 import { publicProcedure, router } from '../UI/TRPC.js'
 import type { ControlActionSetAndStepsEditor } from './Entities/ControlActionSetAndStepsManager.js'

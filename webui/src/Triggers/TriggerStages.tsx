@@ -60,6 +60,7 @@ export function TriggerStages({ config, controlId, localVariablesStore }: Trigge
 					entityType={EntityModelType.Feedback}
 					entityTypeLabel="condition"
 					feedbackListType={FeedbackEntitySubType.Boolean}
+					executionMode={null}
 					location={undefined}
 					localVariablesStore={localVariablesStore}
 					localVariablePrefix={null}
@@ -91,6 +92,7 @@ export function TriggerStages({ config, controlId, localVariablesStore }: Trigge
 					entityType={EntityModelType.Action}
 					entityTypeLabel="action"
 					feedbackListType={null}
+					executionMode={config.options.executionMode}
 					localVariablesStore={localVariablesStore}
 					localVariablePrefix={null}
 				/>

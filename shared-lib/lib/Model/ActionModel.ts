@@ -1,5 +1,6 @@
 import z from 'zod'
 import { assertNever } from '../Util.js'
+import { actionListExecutionModeSchema } from './ActionExecutionMode.js'
 import { SomeEntityModelSchema } from './EntityModel.js'
 
 /**
@@ -11,17 +12,6 @@ export type ControlEventsActionSetId = z.infer<typeof ControlEventsActionSetIdSc
 export function isControlEventsActionSetId(setId: ActionSetId): setId is ControlEventsActionSetId {
 	return ControlEventsActionSetIdSchema.safeParse(setId).success
 }
-
-/**
- * How a list of actions is run:
- * - `concurrent`: every action is started at once, except that a wait delays those after it
- * - `sequential`: each action is started once the one before it has finished
- */
-export const ActionExecutionModeSchema = z.enum(['concurrent', 'sequential']).meta({ id: 'ActionExecutionMode' })
-export type ActionExecutionMode = z.infer<typeof ActionExecutionModeSchema>
-
-/** The mode of a list of actions, where it has none stored */
-export const actionListExecutionModeSchema = ActionExecutionModeSchema.default('concurrent')
 
 export const ActionStepOptionsSchema = z.object({
 	name: z.string().optional(),

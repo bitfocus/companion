@@ -1,7 +1,7 @@
 import z from 'zod'
 import type { TriggerControlId } from '../ControlId.js'
 import type { ObjectPatch } from '../Diff.js'
-import { actionListExecutionModeSchema } from './ActionModel.js'
+import { actionListExecutionModeSchema } from './ActionExecutionMode.js'
 import type { CollectionBase, EnabledCollectionData } from './Collections.js'
 import { SomeEntityModelSchema } from './EntityModel.js'
 import { EventInstanceSchema } from './EventModel.js'

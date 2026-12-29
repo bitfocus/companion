@@ -79,6 +79,7 @@ export function ControlActionStepTab({
 								entityType={EntityModelType.Action}
 								entityTypeLabel="action"
 								feedbackListType={null}
+								executionMode={selectedStepProps.action_sets.rotate_left?.executionMode ?? null}
 								localVariablesStore={localVariablesStore}
 								localVariablePrefix={null}
 							/>
@@ -110,6 +111,7 @@ export function ControlActionStepTab({
 								entityType={EntityModelType.Action}
 								entityTypeLabel="action"
 								feedbackListType={null}
+								executionMode={selectedStepProps.action_sets.rotate_right?.executionMode ?? null}
 								localVariablesStore={localVariablesStore}
 								localVariablePrefix={null}
 							/>
@@ -145,6 +147,7 @@ export function ControlActionStepTab({
 								entityType={EntityModelType.Action}
 								entityTypeLabel="action"
 								feedbackListType={null}
+								executionMode={selectedStepProps.action_sets.down.executionMode}
 								localVariablesStore={localVariablesStore}
 								localVariablePrefix={null}
 							/>

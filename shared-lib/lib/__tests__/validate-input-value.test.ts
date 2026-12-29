@@ -13,6 +13,7 @@ import type {
 	CompanionInputFieldStaticTextExtended,
 	CompanionInputFieldTextInputExtended,
 	CompanionInputFieldTlsTrustExtended,
+	InternalInputFieldExecutionMode,
 	InternalInputFieldKeyboardKey,
 	InternalInputFieldList,
 	InternalInputFieldTable,
@@ -302,6 +303,30 @@ describe('validateInputValue', () => {
 		it.each([null, undefined, '', 12])('rejects %s', (value) => {
 			expect(validateInputValue(definition, value)).toMatchObject({
 				validationError: 'A key is required',
+				validity: false,
+			})
+		})
+	})
+
+	describe('internal:execution_mode', () => {
+		const definition: InternalInputFieldExecutionMode = {
+			id: 'test',
+			type: 'internal:execution_mode',
+			label: 'Test',
+			default: 'inherit',
+		}
+
+		it.each(['inherit', 'concurrent', 'sequential'])('accepts %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				sanitisedValue: value,
+				validationError: undefined,
+				validity: true,
+			})
+		})
+
+		it.each([null, undefined, '', 'parallel', 1])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'Value is not an execution mode',
 				validity: false,
 			})
 		})

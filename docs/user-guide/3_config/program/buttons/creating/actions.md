@@ -56,7 +56,9 @@ To use a different mode for some of the actions in a list, put them inside an **
 
 - **Concurrent**: its actions start together, held back by any Wait actions.
 - **Sequential**: its actions run one at a time, in order.
-- **Inherit**: it uses the mode of the group or list it is in.
+- **Inherit** (the default): it uses the mode of the group or list it is in. The group shows which mode that is, for example **Inherit (Sequential)**.
+
+Its **Execution mode** uses the same icons as the heading of the list.
 
 Groups can be put inside each other. The actions inside a **Logic: If statement** or **Logic: While loop** use the mode of the place the If statement or While loop is in.
 

@@ -1,11 +1,8 @@
 import isEqual from 'fast-deep-equal'
 import type { JsonValue } from 'type-fest'
 import { isLabelValid } from '@companion-app/shared/Label.js'
-import type {
-	ActionExecutionMode,
-	ActionSetId,
-	ControlEventsActionSetId,
-} from '@companion-app/shared/Model/ActionModel.js'
+import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionExecutionMode.js'
+import type { ActionSetId, ControlEventsActionSetId } from '@companion-app/shared/Model/ActionModel.js'
 import {
 	type EntityOwner,
 	type FeedbackEntityStyleOverride,

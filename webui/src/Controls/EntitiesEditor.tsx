@@ -2,6 +2,7 @@ import classNames from 'classnames'
 import { observer } from 'mobx-react-lite'
 import { useMemo, useRef } from 'react'
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionExecutionMode.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import {
 	EntityModelType,
@@ -15,6 +16,7 @@ import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper.js'
 import { useControlEntitiesEditorService } from '~/Services/Controls/ControlEntitiesService.js'
 import { EntityEditorContextProvider, type LocalVariableOutputs } from './Components/EntityEditorContext.js'
 import { EditableEntityList } from './Components/EntityList.js'
+import { ExecutionModeContext } from './Components/ExecutionModes.js'
 import { useEntityListReorderMonitor } from './Components/useEntityListReorderMonitor.js'
 import { EntityListActionContext, type LocalVariablesStore } from './LocalVariablesStore.js'
 import { findAllEntityIdsDeep } from './Util.js'
@@ -27,6 +29,8 @@ interface ControlEntitiesEditorProps {
 	entityType: EntityModelType
 	entityTypeLabel: string
 	feedbackListType: FeedbackEntitySubType | null
+	/** The mode the list runs its actions in, or null when it isn't a list of actions */
+	executionMode: ActionExecutionMode | null
 	entities: SomeEntityModel[] | undefined
 	heading: React.JSX.Element | string | null
 	headingActions?: React.JSX.Element[]
@@ -45,6 +49,7 @@ export const ControlEntitiesEditor = observer(function ControlEntitiesEditor({
 	entityType,
 	entityTypeLabel,
 	feedbackListType,
+	executionMode,
 	entities,
 	heading,
 	headingActions,
@@ -90,16 +95,18 @@ export const ControlEntitiesEditor = observer(function ControlEntitiesEditor({
 				>
 					<GenericConfirmModal ref={confirmModal} />
 
-					<EditableEntityList
-						heading={heading}
-						headingActions={headingActions}
-						subheading={subheading}
-						entities={entities}
-						ownerId={null}
-						entityType={entityType}
-						entityTypeLabel={entityTypeLabel}
-						feedbackListType={feedbackListType}
-					/>
+					<ExecutionModeContext.Provider value={executionMode}>
+						<EditableEntityList
+							heading={heading}
+							headingActions={headingActions}
+							subheading={subheading}
+							entities={entities}
+							ownerId={null}
+							entityType={entityType}
+							entityTypeLabel={entityTypeLabel}
+							feedbackListType={feedbackListType}
+						/>
+					</ExecutionModeContext.Provider>
 				</PanelCollapseHelperProvider>
 			</EntityEditorContextProvider>
 		</div>

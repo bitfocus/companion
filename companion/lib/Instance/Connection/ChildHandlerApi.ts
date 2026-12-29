@@ -1,6 +1,6 @@
 import type express from 'express'
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
-import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionModel.js'
+import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionExecutionMode.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { ActionEntityModel, SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import type { InstanceConfig } from '@companion-app/shared/Model/Instance.js'

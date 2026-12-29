@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useArgs } from 'storybook/preview-api'
-import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionModel.js'
+import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionExecutionMode.js'
 import { ExecutionModeButton } from './ExecutionModeButton'
 
 const meta = {
