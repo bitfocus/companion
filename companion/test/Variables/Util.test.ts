@@ -739,7 +739,7 @@ describe('buildActionExecutionOverrides', () => {
 
 	test('has no inputs:* outside of a custom action', () => {
 		const overrides = buildActionExecutionOverrides(makeExtras({}))
-		expect(Object.keys(overrides).filter((key) => key.startsWith('options:'))).toEqual([])
+		expect(Object.keys(overrides).filter((key) => key.startsWith('inputs:'))).toEqual([])
 	})
 })
 
