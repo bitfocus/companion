@@ -20,6 +20,7 @@ class TestSocketWrapper extends SatelliteSocketWrapper {
 	readonly remoteAddress = '127.0.0.1'
 	readonly transport = 'tcp'
 	readonly writtenData: string[] = []
+	readonly destroyed = false
 
 	writeNoiseMessage(): void {
 		throw new Error('Not encrypted')

@@ -279,6 +279,17 @@ describe('satellite encryption', () => {
 
 			expect(client.socket.destroyed).toBe(true)
 		})
+
+		test('ignores what arrives once the connection is closing', () => {
+			const { api, logger } = createService()
+			const client = new TestClient(api, logger)
+			client.encrypt()
+
+			client.socket.destroy()
+			client.send('PING 1\n')
+
+			expect(client.receive()).toEqual([])
+		})
 	})
 
 	describe('ENCRYPT-START errors', () => {
@@ -339,6 +350,16 @@ describe('satellite encryption', () => {
 				'ADD-DEVICE ERROR MESSAGE="This Companion requires an encrypted connection. Please update your Satellite client."\n'
 			)
 			expect(client.socket.destroyed).toBe(true)
+		})
+
+		test('ignores the lines after one which closed the connection', () => {
+			const { api, logger } = createService({ encryptionRequired: true })
+			const client = new TestClient(api, logger)
+
+			client.connection.processMessage('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Panel"\nPING 1\n')
+
+			expect(client.socket.destroyed).toBe(true)
+			expect(client.socket.plaintext.at(-1)).toMatch(/^ADD-DEVICE ERROR/)
 		})
 
 		test('an encrypted client is unaffected', () => {

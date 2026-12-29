@@ -110,6 +110,9 @@ export abstract class SatelliteSocketWrapper {
 	}
 
 	abstract destroy(): void
+
+	/** True once the connection is closing. Nothing more it received is processed */
+	abstract readonly destroyed: boolean
 }
 
 export interface SatelliteInitSocketResult {
@@ -504,6 +507,7 @@ export class ServiceSatelliteApi {
 			const { lines, overflow } = lineBuffer.push(data)
 
 			for (const line of lines) {
+				if (socket.destroyed) return
 				try {
 					this.#handleCommand(socketLogger, socket, socketState, line)
 				} catch (e) {
@@ -527,6 +531,7 @@ export class ServiceSatelliteApi {
 
 		return {
 			processMessage: (data) => {
+				if (socket.destroyed) return
 				if (socketState.encryption.state !== 'plaintext') {
 					socketLogger.warn('Closing connection: plaintext received after ENCRYPT-START')
 					socket.destroy()
@@ -535,6 +540,7 @@ export class ServiceSatelliteApi {
 				processLines(data)
 			},
 			processNoiseMessage: (message) => {
+				if (socket.destroyed) return
 				const encryption = socketState.encryption
 				if (encryption.state === 'plaintext') {
 					socket.destroy()

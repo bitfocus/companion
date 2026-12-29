@@ -151,6 +151,10 @@ class SatelliteTcpSocket extends SatelliteSocketWrapper {
 		this.#socket = socket
 	}
 
+	get destroyed(): boolean {
+		return this.#socket.destroyed
+	}
+
 	destroy(): void {
 		this.#socket.destroy()
 	}

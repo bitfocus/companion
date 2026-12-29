@@ -1,4 +1,4 @@
-import { WebSocketServer, type RawData, type WebSocket } from 'ws'
+import { WebSocket, WebSocketServer, type RawData } from 'ws'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import LogController from '../Log/Controller.js'
@@ -139,6 +139,10 @@ class SatelliteWSSocket extends SatelliteSocketWrapper {
 
 		this.#socket = socket
 		this.remoteAddress = remoteAddress
+	}
+
+	get destroyed(): boolean {
+		return this.#socket.readyState !== WebSocket.OPEN
 	}
 
 	destroy(): void {
