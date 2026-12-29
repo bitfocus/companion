@@ -90,18 +90,22 @@ export function encodeSatelliteTcpFrame(message: Uint8Array): Uint8Array {
 }
 
 export interface SatelliteTcpFrameReaderResult {
-	/** The complete Noise messages received */
+	/** The complete Noise messages received. A message may be a view into the data pushed, so handle it before reusing that */
 	messages: Uint8Array[]
 	/** True when a frame was invalid. Nothing more is read, and the connection must be closed */
 	invalid: boolean
 }
 
 /**
- * Accumulates data received over TCP after `ENCRYPT-START OK`, and splits it into Noise messages
+ * Accumulates data received over TCP after `ENCRYPT-START OK`, and splits it into Noise messages.
+ * Only a message split across pushes is copied, into a buffer of its length
  */
 export class SatelliteTcpFrameReader {
 	readonly #maxMessageSize: number
-	#buffer: Uint8Array = new Uint8Array(0)
+	/** The first byte of a length split across pushes */
+	#lengthHighByte: number | null = null
+	/** A message split across pushes, and how much of it has been received */
+	#partial: { message: Uint8Array; received: number } | null = null
 	#invalid = false
 
 	/**
@@ -114,26 +118,49 @@ export class SatelliteTcpFrameReader {
 	push(data: Uint8Array): SatelliteTcpFrameReaderResult {
 		if (this.#invalid) return { messages: [], invalid: true }
 
-		const buffer = new Uint8Array(this.#buffer.length + data.length)
-		buffer.set(this.#buffer)
-		buffer.set(data, this.#buffer.length)
-
 		const messages: Uint8Array[] = []
 		let offset = 0
-		while (buffer.length - offset >= 2) {
-			const length = (buffer[offset] << 8) | buffer[offset + 1]
+		while (offset < data.length) {
+			if (this.#partial) {
+				const { message, received } = this.#partial
+				const count = Math.min(message.length - received, data.length - offset)
+				message.set(data.subarray(offset, offset + count), received)
+				offset += count
+				this.#partial.received += count
+				if (this.#partial.received < message.length) break
+
+				messages.push(message)
+				this.#partial = null
+				continue
+			}
+
+			let length: number
+			if (this.#lengthHighByte !== null) {
+				length = (this.#lengthHighByte << 8) | data[offset]
+				this.#lengthHighByte = null
+				offset += 1
+			} else if (data.length - offset >= 2) {
+				length = (data[offset] << 8) | data[offset + 1]
+				offset += 2
+			} else {
+				this.#lengthHighByte = data[offset]
+				break
+			}
+
 			if (length === 0 || length > this.#maxMessageSize) {
 				this.#invalid = true
-				this.#buffer = new Uint8Array(0)
+				this.#partial = null
 				return { messages, invalid: true }
 			}
-			if (buffer.length - offset - 2 < length) break
 
-			messages.push(buffer.slice(offset + 2, offset + 2 + length))
-			offset += 2 + length
+			if (data.length - offset >= length) {
+				messages.push(data.subarray(offset, offset + length))
+				offset += length
+			} else {
+				this.#partial = { message: new Uint8Array(length), received: 0 }
+			}
 		}
 
-		this.#buffer = buffer.slice(offset)
 		return { messages, invalid: false }
 	}
 }
