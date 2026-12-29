@@ -4,7 +4,7 @@ import type {
 	SatelliteKnownClient,
 	SatelliteStatus,
 } from '@companion-app/shared/Model/Satellite.js'
-import { buildSatelliteEntries, countPendingSatellites } from '../SatelliteEntries.js'
+import { buildSatelliteEntries, countPendingSatellites, satelliteEntryIdForConnection } from '../SatelliteEntries.js'
 import { satelliteEntryApp, satelliteEntryName } from '../SatelliteName.js'
 
 const KEY_A = `key:${'a'.repeat(64)}`
@@ -139,5 +139,16 @@ describe('satelliteEntryName and satelliteEntryApp', () => {
 		expect(satelliteEntryApp(unnamedEntry)).toBeNull()
 		expect(satelliteEntryName(namedEntry)).toBe('Studio desk')
 		expect(satelliteEntryApp(namedEntry)).toBe('Companion Satellite 1.12.0')
+	})
+})
+
+describe('satelliteEntryIdForConnection', () => {
+	test('is the id of the entry the connection is listed under', () => {
+		const connections = [connection('1', KEY_A, 1), connection('2', null, 2)]
+		const entries = buildSatelliteEntries(status(connections, []))
+
+		for (const c of connections) {
+			expect(entries.find((e) => e.id === satelliteEntryIdForConnection(c))?.connections).toEqual([c])
+		}
 	})
 })

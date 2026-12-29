@@ -18,6 +18,7 @@ import { useSatelliteStatus } from '~/Hooks/useSatelliteStatus.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { assertNever, useComputed } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { satelliteEntryIdForConnection } from '../Satellites/SatelliteEntries.js'
 import { SetupSatelliteModal, type SetupSatelliteModalRef } from './SetupSatelliteModal.js'
 import { useSurfaceDiscoveryContext } from './SurfaceDiscoveryContext.js'
 
@@ -156,7 +157,10 @@ function SatelliteRow({ surfaceInfo, connections, showSetupSatellite }: Satellit
 						variant="outline"
 						title="Show this connection"
 						onClick={() =>
-							void navigate({ to: '/surfaces/satellites/$satelliteId', params: { satelliteId: connection.id } })
+							void navigate({
+								to: '/surfaces/satellites/$satelliteId',
+								params: { satelliteId: satelliteEntryIdForConnection(connection) },
+							})
 						}
 					>
 						<FontAwesomeIcon icon={faCheck} className="me-1.5" /> Connected

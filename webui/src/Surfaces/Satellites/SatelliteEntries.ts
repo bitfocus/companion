@@ -28,7 +28,7 @@ export function buildSatelliteEntries(status: SatelliteStatus): SatelliteEntry[]
 	for (const connection of status.connections) {
 		if (!connection.clientId) {
 			unidentified.push({
-				id: `connection-${connection.id}`,
+				id: satelliteEntryIdForConnection(connection),
 				clientId: null,
 				type: null,
 				fingerprint: null,
@@ -93,6 +93,11 @@ function sortTime(entry: SatelliteEntry): number {
 export function countPendingSatellites(status: SatelliteStatus | null): number {
 	if (!status) return 0
 	return buildSatelliteEntries(status).filter((entry) => entry.approval === 'pending').length
+}
+
+/** The id of the entry a connection is listed under */
+export function satelliteEntryIdForConnection(connection: SatelliteConnectionInfo): string {
+	return connection.clientId ?? `connection-${connection.id}`
 }
 
 /** Where the client is, or was last seen */
