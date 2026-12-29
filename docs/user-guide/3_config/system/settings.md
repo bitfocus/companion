@@ -129,6 +129,11 @@ something which still needs them.
 - **Require encryption**  
   Refuses satellite clients which don't encrypt their connection.
 
+- **Fingerprint**  
+  The fingerprint encrypted satellite clients show when they first connect, to check they have found this Companion.
+  The button beside it regenerates Companion's key: encrypted clients are disconnected, and any which remember the old
+  fingerprint refuse to connect until they are reset to trust the new one.
+
 - **Enable Button Subscriptions API**  
   Allows satellite clients to subscribe to any button in Companion, rather than only showing the pages of a
   surface. This is needed for some integrations to work fully, such as the Elgato Stream Deck plugin, but it lets

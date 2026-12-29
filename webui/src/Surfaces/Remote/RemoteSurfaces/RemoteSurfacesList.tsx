@@ -1,6 +1,6 @@
 import { faLayerGroup, faPlug } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useRef } from 'react'
 import type { OutboundSurfaceCollection, OutboundSurfaceInfo } from '@companion-app/shared/Model/Surfaces.js'
@@ -64,7 +64,8 @@ export const RemoteSurfacesList = observer(function RemoteSurfacesList({
 						<h2 className="text-sm font-semibold mb-1">Remote Surfaces</h2>
 						<p className="text-xs text-muted mb-0">
 							Connect supported devices such as Stream Deck Studio and Network Dock, or find them in Discovered
-							Surfaces. Satellite connects to Companion instead and is not configured here.
+							Surfaces. Satellite clients connect to Companion instead, and are listed on the{' '}
+							<Link to="/surfaces/satellites">Satellites</Link> tab.
 						</p>
 					</div>
 					<div className="flex flex-wrap items-center gap-2">

@@ -100,3 +100,9 @@ For some of these, Companion needs to connect to the surface which can be setup 
 ![Remote Surfaces](images/surfaces-remote.png 'Remote Surfaces')
 
 On the left is the connections that have been setup, and on the right is discovered surfaces on your network that you can setup.
+
+## Satellites
+
+The **Satellites** tab lists the [satellite](../../5_remote-control/satellite.md) clients, such as Companion Satellite,
+which are connected to Companion, and whether each connection is encrypted. Select one to see its fingerprint and its
+surfaces. See [Encryption](../../5_remote-control/satellite.md#encryption).
