@@ -10,7 +10,7 @@ import {
 	PresetReferenceButtonModelSchema,
 } from '../ButtonModel.js'
 import { EmptyCollectionSchema, EnabledCollectionSchema } from '../Collections.js'
-import { CustomActionModelSchema, CustomActionOptionsSchema } from '../CustomActionModel.js'
+import { CustomActionModelSchema } from '../CustomActionModel.js'
 import { CustomFeedbackModelSchema } from '../CustomFeedbackModel.js'
 import { CustomVariableDefinitionSchema } from '../CustomVariableModel.js'
 import { SomeEntityModelSchema } from '../EntityModel.js'
@@ -24,7 +24,7 @@ import {
 	SurfaceGroupConfigSchema,
 	SurfacePanelConfigSchema,
 } from '../Surfaces.js'
-import { TriggerModelSchema, TriggerOptionsSchema } from '../TriggerModel.js'
+import { TriggerModelSchema } from '../TriggerModel.js'
 import { withoutDefaults } from './WithoutDefaults.js'
 
 // Version 17 of the export format. The first version described by a schema; older exports are upgraded to it by the
@@ -91,15 +91,27 @@ const ExportV17ControlSchema = z.discriminatedUnion('type', [
 	ButtonReferenceButtonModelSchema,
 	LinkButtonModelSchema,
 ])
-// Without the fields added since v17 was sealed
-const ExportV17TriggerOptionsSchema = TriggerOptionsSchema.omit({ executionMode: true })
+// A copy of the options as v17 was sealed, so that later changes to the trigger options don't change it
+const ExportV17TriggerOptionsSchema = z.object({
+	name: z.string().default('New Trigger'),
+	enabled: z.boolean().default(false),
+	sortOrder: z.number().default(0),
+	collectionId: z.string().optional(),
+	notes: z.string().default(''),
+})
 /** A trigger */
 export const ExportV17TriggerContentSchema = TriggerModelSchema.extend({
 	options: ExportV17TriggerOptionsSchema.default(() => ExportV17TriggerOptionsSchema.parse({})),
 }).meta({ id: 'ExportV17Trigger' })
 
-// Without the fields added since v17 was sealed
-const ExportV17CustomActionOptionsSchema = CustomActionOptionsSchema.omit({ executionMode: true })
+// A copy of the options as v17 was sealed, so that later changes to the custom action options don't change it
+const ExportV17CustomActionOptionsSchema = z.object({
+	name: z.string().default('New custom action'),
+	description: z.string().default(''),
+	sortOrder: z.number().default(0),
+	collectionId: z.string().optional(),
+	notes: z.string().default(''),
+})
 /** A custom action */
 export const ExportV17CustomActionSchema = CustomActionModelSchema.extend({
 	options: ExportV17CustomActionOptionsSchema.default(() => ExportV17CustomActionOptionsSchema.parse({})),
