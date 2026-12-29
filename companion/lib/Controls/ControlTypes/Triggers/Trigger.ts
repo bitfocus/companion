@@ -193,7 +193,7 @@ export class ControlTrigger
 		if (storage) {
 			if (storage.type !== 'trigger') throw new Error(`Invalid type given to ControlTriggerInterval: "${storage.type}"`)
 
-			this.options = storage.options || this.options
+			this.options = { ...this.options, ...storage.options }
 			this.entities.loadStorage(storage, isImport)
 			this.events = storage.events || this.events
 		}

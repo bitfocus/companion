@@ -138,6 +138,22 @@ describe('ControlTrigger', () => {
 			expect(runMultipleActions).toHaveBeenCalledWith([], expect.objectContaining({ executionMode: 'sequential' }))
 		})
 
+		test('a trigger stored before it had an execution mode runs concurrently', () => {
+			const { trigger, runMultipleActions } = createTrigger({
+				type: 'trigger',
+				options: { name: 'T', enabled: true, sortOrder: 0, notes: '' } as TriggerModel['options'],
+				actions: [],
+				condition: [],
+				events: [],
+				localVariables: [],
+			})
+
+			expect(trigger.options.executionMode).toBe('concurrent')
+			trigger.executeActions(12345, TriggerExecutionSource.Test)
+
+			expect(runMultipleActions).toHaveBeenCalledWith([], expect.objectContaining({ executionMode: 'concurrent' }))
+		})
+
 		test('does nothing when the trigger is disabled', () => {
 			const { trigger, runMultipleActions } = createTrigger()
 
