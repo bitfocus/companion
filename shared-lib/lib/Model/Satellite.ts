@@ -64,3 +64,13 @@ export interface SatelliteStatus {
 	connections: SatelliteConnectionInfo[]
 	knownClients: SatelliteKnownClient[]
 }
+
+/** The outcome of pointing a discovered satellite app at this Companion */
+export type SatelliteSetupResult =
+	| {
+			ok: true
+			encrypted: boolean
+			/** It connected without encryption, and must be approved by its address before it can add surfaces */
+			awaitingApproval: boolean
+	  }
+	| { ok: false; message: string }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import type { ClientDiscoveredSurfaceInfoSatellite } from '@companion-app/shared/Model/Surfaces.js'
+import { StaticAlert } from '~/Components/Alert.js'
 import { Button } from '~/Components/Button.js'
 import { DropdownInputField } from '~/Components/DropdownInputField.js'
 import { Form, FormLabel } from '~/Components/Form.js'
@@ -19,8 +20,10 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 
 	const buttonRef = useRef<HTMLButtonElement>(null)
 
-	const saveMutation = useMutation(trpc.surfaces.outbound.discovery.setupSatellite.mutationOptions())
-	const saveMutationAsync = saveMutation.mutateAsync
+	const saveMutation = useMutation(trpc.satellites.setup.mutationOptions())
+	const saveMutate = saveMutation.mutate
+	const resetSaveMutation = saveMutation.reset
+	const result = saveMutation.data ?? null
 
 	const doAction = useCallback(
 		(e: React.FormEvent) => {
@@ -29,20 +32,22 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 
 			if (!data || !selectedAddress) return
 
-			saveMutationAsync({
-				satelliteInfo: data,
+			saveMutate({
+				satelliteAddresses: data.addresses,
+				satellitePort: data.port,
+				announcedFingerprint: data.fingerprint,
 				companionAddress: selectedAddress,
-			}).then(
-				() => {
-					setShow(false)
-				},
-				(e) => {
-					console.error('Failed to setup satellite: ', e)
-				}
-			)
+			})
 		},
-		[saveMutationAsync, data, selectedAddress]
+		[saveMutate, data, selectedAddress]
 	)
+
+	// Show that it connected for a moment before closing
+	useEffect(() => {
+		if (!result?.ok || result.awaitingApproval) return
+		const timeout = setTimeout(() => setShow(false), 2000)
+		return () => clearTimeout(timeout)
+	}, [result])
 
 	const externalAddressesQuery = useQuery(
 		trpc.surfaces.outbound.discovery.externalAddresses.queryOptions(undefined, {
@@ -58,6 +63,7 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 		ref,
 		() => ({
 			show(surfaceInfo) {
+				resetSaveMutation()
 				setData(surfaceInfo)
 				setShow(true)
 				refetchExternalAddresses().catch((e) => {
@@ -65,7 +71,7 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 				})
 			},
 		}),
-		[refetchExternalAddresses]
+		[refetchExternalAddresses, resetSaveMutation]
 	)
 
 	const onOpenChangeComplete = useCallback((open: boolean) => {
@@ -104,15 +110,30 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 										<p>Select the address of Companion that satellite should connect to</p>
 									</>
 								)}
+
+								{saveMutation.isPending && (
+									<StaticAlert color="info">Waiting for the Satellite to connect…</StaticAlert>
+								)}
+								{saveMutation.error && <StaticAlert color="danger">{saveMutation.error.message}</StaticAlert>}
+								{result && !result.ok && <StaticAlert color="danger">{result.message}</StaticAlert>}
+								{result?.ok && (
+									<StaticAlert color={result.awaitingApproval ? 'warning' : 'success'}>
+										{result.awaitingApproval
+											? 'The Satellite connected without encryption. Approve it on the Satellites page before it can add surfaces.'
+											: result.encrypted
+												? 'The Satellite is connected, and encrypted.'
+												: 'The Satellite is connected. Update it to a newer version to encrypt its connection.'}
+									</StaticAlert>
+								)}
 							</Form>
 						</Modal.Body>
 						<Modal.Footer>
-							<Modal.Close>Cancel</Modal.Close>
+							<Modal.Close>{result?.ok ? 'Close' : 'Cancel'}</Modal.Close>
 							<Button
 								ref={buttonRef}
 								color="primary"
 								onClick={doAction}
-								disabled={!externalAddressesQuery.data || !selectedAddress || saveMutation.isPending}
+								disabled={!externalAddressesQuery.data || !selectedAddress || saveMutation.isPending || !!result?.ok}
 								aria-busy={saveMutation.isPending}
 							>
 								Setup

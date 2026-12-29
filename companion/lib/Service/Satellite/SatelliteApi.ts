@@ -54,7 +54,7 @@ import { assertNever } from '@companion-app/shared/Util.js'
 import type { DataUserConfig } from '../../Data/UserConfig.js'
 import type { ReleaseDisplayedLocation } from '../../Graphics/DisplayedLocations.js'
 import type { ImageResult } from '../../Graphics/ImageResult.js'
-import { type Logger } from '../../Log/Controller.js'
+import LogController, { type Logger } from '../../Log/Controller.js'
 import { LEGACY_BUTTONS_PER_ROW, LEGACY_MAX_BUTTONS } from '../../Resources/Constants.js'
 import { ImageWriteQueue } from '../../Resources/ImageWriteQueue.js'
 import type { SurfaceController } from '../../Surface/Controller.js'
@@ -66,6 +66,7 @@ import { SatelliteBitmapCache } from './SatelliteBitmapCache.js'
 import { translateSatelliteConfigFields } from './SatelliteConfigFields.js'
 import { SatelliteNoiseSession } from './SatelliteNoiseSession.js'
 import { sendBitmapEvictions, sendSatelliteStyleMessage } from './SatelliteRenderUtil.js'
+import { setupSatellite, type SatelliteSetupHost } from './SatelliteSetup.js'
 import {
 	formatSatelliteKeyFingerprintSync,
 	satelliteAddressClientId,
@@ -171,6 +172,7 @@ export class ServiceSatelliteApi {
 	readonly #surfaceController: SurfaceController
 	readonly #userconfig: DataUserConfig
 	readonly #trust: SatelliteTrustStore
+	readonly #setupLogger = LogController.createLogger('Service/SatelliteSetup')
 
 	readonly events = new EventEmitter<ServiceSatelliteApiEvents>()
 
@@ -1427,7 +1429,47 @@ export class ServiceSatelliteApi {
 				.mutation(({ input }) => self.forgetClient(input.clientId)),
 
 			regenerateServerKey: publicProcedure.mutation(() => self.regenerateServerKey()),
+
+			/** Point a discovered satellite app at this Companion, and wait for it to connect */
+			setup: publicProcedure
+				.input(
+					z.object({
+						satelliteAddresses: z.array(z.string().min(1)).min(1, 'Satellite address is required'),
+						satellitePort: z.number().int().min(1).max(65535),
+						announcedFingerprint: z.string().nullable(),
+						companionAddress: z.string().min(1, 'Companion address is required'),
+					})
+				)
+				.mutation(async ({ input }) =>
+					setupSatellite(self.#setupLogger, self.#setupHost(), {
+						// TODO - choose the address reachable from here
+						satelliteAddress: input.satelliteAddresses[0],
+						satellitePort: input.satellitePort,
+						satelliteAddresses: input.satelliteAddresses,
+						announcedFingerprint: input.announcedFingerprint,
+						companionAddress: input.companionAddress,
+					})
+				),
 		})
+	}
+
+	#setupHost(): SatelliteSetupHost {
+		return {
+			serverFingerprint: this.#trust.serverFingerprint,
+			encryptionRequired: !!this.#userconfig.getKey('satellite_encryption_required'),
+			getClientState: (clientId) => this.#trust.getClientState(clientId),
+			approveClient: (clientId) => this.setClientState(clientId, 'approved'),
+			findPlaintextConnection: (clientIds) => {
+				for (const [socket, socketState] of this.#socketStates) {
+					if (socketState.encryption.state !== 'plaintext') continue
+					const clientId = this.#connectionClientId(socket, socketState)
+					if (clientId && clientIds.includes(clientId)) {
+						return { approval: this.#connectionApproval(socket, socketState) }
+					}
+				}
+				return undefined
+			},
+		}
 	}
 
 	/** What the user is shown about satellite clients */
