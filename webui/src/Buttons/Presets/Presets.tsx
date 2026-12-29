@@ -37,8 +37,9 @@ export const ConnectionPresets = observer(function ConnectionPresets({ source, s
 	const { isReady, loadError, restartSub } = usePresetsDefinitions(presetsDefinitionsStore)
 
 	// A connection which has gone (or a stale link to one) leaves nothing to show, so go back to choosing.
-	// The custom presets are not a connection, so are never missing.
+	// The custom presets are not a connection, so are never missing, and nothing is missing from a list not yet known.
 	const missingConnection =
+		connections.isLoaded &&
 		source?.kind === 'connection' &&
 		!isVirtualConnectionId(source.connectionId) &&
 		!connections.getInfo(source.connectionId)

@@ -18,11 +18,14 @@ vi.mock('../LinkPresetsPages.js', () => ({ LinkPresetsPages: () => <div data-tes
 const { ConnectionPresets } = await import('../Presets.js')
 const { RootAppStoreContext } = await import('~/Stores/RootAppStore.js')
 
-function setup(source: PresetsSource | null) {
+function setup(source: PresetsSource | null, isLoaded = true) {
 	const setSource = vi.fn()
 	// Deep partial of the root store - only the connections are reached for
 	const rootStore: any = {
-		connections: { getInfo: (connectionId: string) => (connectionId === 'conn1' ? { label: 'One' } : undefined) },
+		connections: {
+			isLoaded,
+			getInfo: (connectionId: string) => (connectionId === 'conn1' ? { label: 'One' } : undefined),
+		},
 	}
 	const result = render(
 		<RootAppStoreContext.Provider value={rootStore}>
@@ -45,6 +48,13 @@ describe('which presets are shown', () => {
 
 		// A correction, rather than somewhere to come back from
 		expect(setSource).toHaveBeenCalledWith(null, 'replace')
+	})
+
+	it('keeps a connection while the connections are not known', () => {
+		// As when the connections were lost with the server, and so cleared
+		const { setSource } = setup({ kind: 'connection', connectionId: 'gone' }, false)
+
+		expect(setSource).not.toHaveBeenCalled()
 	})
 
 	it('shows the custom presets, which are not a connection', () => {

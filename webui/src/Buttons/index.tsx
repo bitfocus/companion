@@ -325,7 +325,12 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	const urlEditorLocationKey = urlEditor && editorLocation ? formatLocation(editorLocation) : null
 	useEffect(() => {
 		const { editorLocation } = latest.current
-		if (!urlEditorLocationKey || !editorLocation || editorLocation.pageNumber !== pageNumber) return
+		if (!urlEditorLocationKey || !editorLocation) return
+		if (editorLocation.pageNumber !== pageNumber) {
+			// Its button is not here to select, but a multiple selection would still hide it
+			if (gridStore.selectionCount > 1) gridStore.clearSelection()
+			return
+		}
 		// Including over a multiple selection, since the link asks for this one button
 		if (gridStore.isSelected(urlEditorLocationKey) && gridStore.selectionCount === 1) return
 		gridStore.setSelection([editorLocation])

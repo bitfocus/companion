@@ -439,6 +439,20 @@ describe('the panel beside the grid', () => {
 		expect(editButtonProps.location).toEqual(at(1, 3, 3))
 	})
 
+	it('comes back to the editor of a button on another page over several selected', () => {
+		currentSplat = '3/edit/2-1-1'
+		setup()
+		act(() => tab(/Presets/)?.click())
+		act(() => view.store.setSelection([at(1, 1, 3), at(1, 2, 3)]))
+
+		// As Back does
+		act(() => setUrl('3/edit/2-1-1'))
+
+		expect(currentSplat).toBe('3/edit/2-1-1')
+		expect(editButtonProps.location).toEqual(at(1, 1, 2))
+		expect(screen.queryByTestId('edit-button')).toBeInTheDocument()
+	})
+
 	it('follows a link to a button on another page, selecting it as a click would', () => {
 		setup()
 
