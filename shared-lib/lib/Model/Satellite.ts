@@ -1,4 +1,13 @@
-/** A surface a satellite client has added */
+/** Whether the user has approved a satellite client */
+export type SatelliteClientApproval = 'approved' | 'pending' | 'blocked'
+
+/**
+ * How a client is identified: by its key when encrypted, else only by its address, which anyone on the network can
+ * claim
+ */
+export type SatelliteClientIdType = 'key' | 'address'
+
+/** A surface a satellite client has added, or tried to add while waiting for approval */
 export interface SatelliteClientSurface {
 	/** The DEVICEID the client gave it. Unique within the client, where the serial may not be */
 	deviceId: string
@@ -22,14 +31,38 @@ export interface SatelliteConnectionInfo {
 	remoteAddress: string | null
 	connectedAt: number
 	encryption: 'plaintext' | 'handshake' | 'encrypted'
+	/** `key:<hex>` once the session is encrypted, or `address:<ip>` while it is plaintext. Null during the handshake */
+	clientId: string | null
 	/** The fingerprint of the client's key, once the session is encrypted */
 	fingerprint: string | null
+	/** Null when it doesn't need approving: during the handshake, or plaintext when approval isn't required */
+	approval: SatelliteClientApproval | null
 	surfaces: SatelliteClientSurface[]
 	clientInfo: SatelliteClientInfo
+	/** What it tried to add while waiting for approval, to help the user decide */
+	attemptedSurfaces: SatelliteClientSurface[]
+}
+
+/** A client the user has approved or blocked, whether or not it is connected */
+export interface SatelliteKnownClient {
+	/** `key:<hex>` or `address:<ip>` */
+	clientId: string
+	type: SatelliteClientIdType
+	/** The fingerprint of its key. Null when it is known by address */
+	fingerprint: string | null
+	state: 'approved' | 'blocked'
+	firstSeen: number
+	lastSeen: number
+	lastAddress: string | null
+	/** The serials of the surfaces which only this client may add. Always empty for an address */
+	surfaces: string[]
 }
 
 export interface SatelliteStatus {
 	/** The fingerprint of Companion's key, for clients to pin */
 	serverFingerprint: string
+	/** Whether new clients must be approved before they can add surfaces */
+	approvalRequired: boolean
 	connections: SatelliteConnectionInfo[]
+	knownClients: SatelliteKnownClient[]
 }

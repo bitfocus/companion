@@ -2,22 +2,22 @@ import { faSatelliteDish } from '@fortawesome/free-solid-svg-icons'
 import { useNavigate } from '@tanstack/react-router'
 import classNames from 'classnames'
 import { useCallback } from 'react'
-import type { SatelliteConnectionInfo } from '@companion-app/shared/Model/Satellite.js'
 import { NonIdealState } from '~/Components/NonIdealState.js'
 import { useActivateOnKey } from '~/Hooks/useActivateOnKey.js'
 import { SatelliteStatusBadge } from './SatelliteBadges.js'
-import { satelliteConnectionName } from './SatelliteName.js'
+import { satelliteEntryAddress, type SatelliteEntry } from './SatelliteEntries.js'
+import { satelliteEntryName } from './SatelliteName.js'
 
-/** The satellite clients that are connected */
+/** The satellite clients that are connected, or have been approved or blocked */
 export function SatellitesList({
-	connections,
+	entries,
 	selectedId,
 }: {
-	connections: SatelliteConnectionInfo[] | null
+	entries: SatelliteEntry[] | null
 	selectedId: string | null
 }): React.JSX.Element | null {
-	if (!connections) return null
-	if (connections.length === 0) {
+	if (!entries) return null
+	if (entries.length === 0) {
 		return (
 			<NonIdealState icon={faSatelliteDish}>
 				<p className="my-2 text-sm text-muted">
@@ -30,22 +30,22 @@ export function SatellitesList({
 
 	return (
 		<>
-			{connections.map((connection) => (
-				<SatelliteRow key={connection.id} connection={connection} isSelected={connection.id === selectedId} />
+			{entries.map((entry) => (
+				<SatelliteRow key={entry.id} entry={entry} isSelected={entry.id === selectedId} />
 			))}
 		</>
 	)
 }
 
-function SatelliteRow({ connection, isSelected }: { connection: SatelliteConnectionInfo; isSelected: boolean }) {
+function SatelliteRow({ entry, isSelected }: { entry: SatelliteEntry; isSelected: boolean }) {
 	const navigate = useNavigate()
 	const doSelect = useCallback(() => {
 		void navigate(
 			isSelected
 				? { to: '/surfaces/satellites' }
-				: { to: '/surfaces/satellites/$satelliteId', params: { satelliteId: connection.id } }
+				: { to: '/surfaces/satellites/$satelliteId', params: { satelliteId: entry.id } }
 		)
-	}, [navigate, isSelected, connection.id])
+	}, [navigate, isSelected, entry.id])
 	const doSelectKey = useActivateOnKey(doSelect)
 
 	return (
@@ -61,20 +61,32 @@ function SatelliteRow({ connection, isSelected }: { connection: SatelliteConnect
 			onKeyDown={doSelectKey}
 		>
 			<div className="flex flex-col grow min-w-0">
-				<b className="truncate">{satelliteConnectionName(connection)}</b>
-				<span className="truncate text-muted text-sm">{describeConnection(connection)}</span>
+				<b className="truncate">{satelliteEntryName(entry)}</b>
+				<span className="truncate text-muted text-sm">{describeEntry(entry)}</span>
 			</div>
 
-			<SatelliteStatusBadge connection={connection} />
+			<SatelliteStatusBadge entry={entry} />
 		</div>
 	)
 }
 
-/** Its address (when named), key and surfaces, in a few words */
-function describeConnection(connection: SatelliteConnectionInfo): string {
+/** The surfaces it has, or would add, in a few words */
+function describeEntry(entry: SatelliteEntry): string {
+	const surfaces = entry.connections.flatMap((c) => c.surfaces)
+	const attempted = entry.connections.flatMap((c) => c.attemptedSurfaces)
 	const parts: string[] = []
-	if (connection.clientInfo.name && connection.remoteAddress) parts.push(connection.remoteAddress)
-	if (connection.fingerprint) parts.push(connection.fingerprint.slice(0, 11))
-	parts.push(connection.surfaces.length > 0 ? connection.surfaces.map((s) => s.productName).join(', ') : 'No surfaces')
+	const address = satelliteEntryAddress(entry)
+	if (satelliteEntryName(entry) !== address) parts.push(address)
+	if (entry.fingerprint) parts.push(entry.fingerprint.slice(0, 11))
+	else if (entry.type === 'address') parts.push('Not encrypted')
+	if (surfaces.length > 0) {
+		parts.push(surfaces.map((s) => s.productName).join(', '))
+	} else if (attempted.length > 0) {
+		parts.push(`Wants to add ${attempted.map((s) => s.productName).join(', ')}`)
+	} else if (entry.connections.length === 0) {
+		parts.push(`Last seen ${new Date(entry.known?.lastSeen ?? 0).toLocaleString()}`)
+	} else {
+		parts.push('No surfaces')
+	}
 	return parts.join(' · ')
 }

@@ -1,5 +1,6 @@
 import { faRotate } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { Link } from '@tanstack/react-router'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useRef } from 'react'
 import { StaticAlert } from '~/Components/Alert.js'
@@ -22,6 +23,18 @@ export const SatelliteConfig = observer(function SatelliteConfig(props: UserConf
 				label="Require encryption"
 				field="satellite_encryption_required"
 				help="Refuse satellite clients which don't encrypt their connection."
+			/>
+			<ConfigSwitchField
+				userConfig={props}
+				label="Require approval"
+				field="satellite_approval_required"
+				help={
+					<>
+						New satellite clients must be approved on the <Link to="/surfaces/satellites">Satellites</Link> page before
+						they can add surfaces. An unencrypted client is approved by its address, which anyone on the network can
+						use. Clients already approved, including those let in while this was off, stay approved.
+					</>
+				}
 			/>
 			<SatelliteFingerprintField />
 			<ConfigSwitchField

@@ -77,6 +77,7 @@ export const UserConfigModelSchema = z.object({
 
 	satellite_subscriptions_enabled: z.boolean().default(false),
 	satellite_encryption_required: z.boolean().default(false),
+	satellite_approval_required: z.boolean().default(false),
 
 	pin_enable: z.boolean().default(false),
 	link_lockouts: z.boolean().default(false),
