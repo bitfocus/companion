@@ -101,11 +101,10 @@ function SatelliteStatusSection({ entry }: { entry: SatelliteEntry }) {
 function SatelliteSurfacesSection({ entry }: { entry: SatelliteEntry }) {
 	const surfaces = entry.connections.flatMap((c) => c.surfaces)
 	const attempted = entry.connections.flatMap((c) => c.attemptedSurfaces)
-	const owned = entry.known?.surfaces ?? []
 
 	return (
 		<EditSectionCard title="Surfaces">
-			{surfaces.length === 0 && attempted.length === 0 && owned.length === 0 && (
+			{surfaces.length === 0 && attempted.length === 0 && (
 				<p className="text-sm text-muted mb-0">It has no surfaces.</p>
 			)}
 			{surfaces.length > 0 && (
@@ -116,21 +115,6 @@ function SatelliteSurfacesSection({ entry }: { entry: SatelliteEntry }) {
 			{attempted.length > 0 && (
 				<ConfigFieldRow label="Waiting to add" htmlFor={null} help="It can add these once it is approved">
 					<SurfacesList surfaces={attempted} />
-				</ConfigFieldRow>
-			)}
-			{owned.length > 0 && (
-				<ConfigFieldRow
-					label="Belonging to it"
-					htmlFor={null}
-					help="No other satellite client may add these. Forget the surface to release it."
-				>
-					<div className="flex flex-col min-w-0">
-						{owned.map((serial) => (
-							<span key={serial} className="truncate font-mono text-xs">
-								{serial}
-							</span>
-						))}
-					</div>
 				</ConfigFieldRow>
 			)}
 		</EditSectionCard>
@@ -173,7 +157,7 @@ function SatelliteApprovalSection({
 	const doBlock = useCallback(() => {
 		confirmModalRef.current?.show(
 			'Block satellite',
-			'It is disconnected, and is refused each time it connects until it is unblocked. Its surfaces are released.',
+			'It is disconnected, and is refused each time it connects until it is unblocked.',
 			'Block',
 			() => {
 				setStateMutation.mutateAsync({ clientId, state: 'blocked' }).catch((e) => {
@@ -192,7 +176,7 @@ function SatelliteApprovalSection({
 	const doRevoke = useCallback(() => {
 		confirmModalRef.current?.show(
 			'Revoke approval',
-			'It is disconnected, and must be approved again before it can add surfaces. Its surfaces are released.',
+			'It is disconnected, and must be approved again before it can add surfaces.',
 			'Revoke',
 			doForget
 		)

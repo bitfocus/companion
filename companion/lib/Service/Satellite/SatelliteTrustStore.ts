@@ -22,7 +22,6 @@ const StoredSatelliteClientSchema = z.object({
 	firstSeen: z.number(),
 	lastSeen: z.number(),
 	lastAddress: z.string().nullable(),
-	surfaces: z.array(z.string()),
 })
 type StoredSatelliteClient = z.infer<typeof StoredSatelliteClientSchema>
 
@@ -58,10 +57,7 @@ export function formatSatelliteKeyFingerprintSync(publicKey: Uint8Array): string
 	return formatCertificateFingerprint(crypto.createHash('sha256').update(publicKey).digest('hex'))
 }
 
-/**
- * Companion's Satellite key pair, and the clients the user has approved or blocked, with the surfaces each approved
- * key has claimed
- */
+/** Companion's Satellite key pair, and the clients the user has approved or blocked */
 export class SatelliteTrustStore extends EventEmitter<SatelliteTrustStoreEvents> {
 	readonly #table: DataStoreKeyedSchemaTableView<typeof SatelliteTableSchemas>
 	readonly #clients: DataStoreSchemaTableView<typeof StoredSatelliteClientSchema, string>
@@ -127,13 +123,11 @@ export class SatelliteTrustStore extends EventEmitter<SatelliteTrustStoreEvents>
 			firstSeen: existing?.firstSeen ?? now,
 			lastSeen: now,
 			lastAddress: address ?? existing?.lastAddress ?? null,
-			// A blocked client keeps no surfaces, so that any client may add them again
-			surfaces: state === 'approved' ? (existing?.surfaces ?? []) : [],
 		})
 		this.emit('changed')
 	}
 
-	/** Forget a client, releasing its surfaces. It is new again the next time it connects */
+	/** Forget a client. It is new again the next time it connects */
 	forgetClient(clientId: string): void {
 		if (!this.#clients.get(clientId)) return
 		this.#clients.delete(clientId)
@@ -146,31 +140,5 @@ export class SatelliteTrustStore extends EventEmitter<SatelliteTrustStoreEvents>
 		if (!existing) return
 		this.#clients.set(clientId, { ...existing, lastSeen: Date.now(), lastAddress: address ?? existing.lastAddress })
 		this.emit('changed')
-	}
-
-	/** The approved client which a surface belongs to, if any */
-	findSurfaceOwner(serial: string): string | null {
-		for (const [clientId, client] of this.#clients.entries()) {
-			if (client.state === 'approved' && client.surfaces.includes(serial)) return clientId
-		}
-		return null
-	}
-
-	/** Make a surface belong to an approved key, so that only it may add it. An address is too weak to own one */
-	claimSurface(clientId: string, serial: string): void {
-		if (!clientIdPublicKey(clientId)) return
-		const existing = this.#clients.get(clientId)
-		if (!existing || existing.state !== 'approved' || existing.surfaces.includes(serial)) return
-		this.#clients.set(clientId, { ...existing, surfaces: [...existing.surfaces, serial] })
-		this.emit('changed')
-	}
-
-	/** Let any client add a surface again, eg once it has been removed from Companion */
-	releaseSurface(serial: string): void {
-		for (const [clientId, client] of this.#clients.entries()) {
-			if (!client.surfaces.includes(serial)) continue
-			this.#clients.set(clientId, { ...client, surfaces: client.surfaces.filter((s) => s !== serial) })
-			this.emit('changed')
-		}
 	}
 }

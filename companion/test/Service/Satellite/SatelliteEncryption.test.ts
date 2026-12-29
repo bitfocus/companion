@@ -25,7 +25,7 @@ import {
 	SatelliteTrustStore,
 } from '../../../lib/Service/Satellite/SatelliteTrustStore.js'
 import type { ServiceApi } from '../../../lib/Service/ServiceApi.js'
-import type { SurfaceController, SurfaceControllerEvents } from '../../../lib/Surface/Controller.js'
+import type { SurfaceController } from '../../../lib/Surface/Controller.js'
 import type { SurfaceIPSatellite } from '../../../lib/Surface/IP/Satellite.js'
 
 const PROTOCOL = 'Noise_XX_25519_ChaChaPoly_BLAKE2b'
@@ -72,11 +72,6 @@ function createService({
 	])
 	userconfig.getKey.mockImplementation((key) => config.get(key) as any)
 
-	const surfaceConfigListeners: Array<(...args: SurfaceControllerEvents['surface-config']) => void> = []
-	surfaceController.on.mockImplementation((event, listener) => {
-		if (event === 'surface-config') surfaceConfigListeners.push(listener as any)
-		return surfaceController
-	})
 	surfaceController.addSatelliteDevice.mockImplementation((info) => {
 		const device = mockDeep<SurfaceIPSatellite>(mockOptions)
 		Object.defineProperty(device, 'info', { value: { surfaceId: info.serial } })
@@ -94,7 +89,6 @@ function createService({
 		config,
 		logger,
 		surfaceController,
-		forgetSurface: (surfaceId: string) => surfaceConfigListeners.forEach((fn) => fn(surfaceId, null)),
 	}
 }
 
@@ -391,7 +385,7 @@ describe('satellite encryption', () => {
 			client.send('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
 			expect(client.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
 			expect(api.getStatus().knownClients).toMatchObject([
-				{ clientId: clientIdOf(client), type: 'key', state: 'approved', surfaces: ['ser1'] },
+				{ clientId: clientIdOf(client), type: 'key', state: 'approved' },
 			])
 		})
 
@@ -446,7 +440,7 @@ describe('satellite encryption', () => {
 			second.send('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Panel"\n')
 			expect(second.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
 			expect(api.getStatus().knownClients).toMatchObject([
-				{ clientId: clientIdOf(first), type: 'key', state: 'approved', lastAddress: '10.0.0.5', surfaces: ['dev1'] },
+				{ clientId: clientIdOf(first), type: 'key', state: 'approved', lastAddress: '10.0.0.5' },
 			])
 		})
 
@@ -508,7 +502,7 @@ describe('satellite encryption', () => {
 			])
 		})
 
-		test('approving an address closes its plaintext connections, then they may add surfaces without owning them', () => {
+		test('approving an address closes its plaintext connections, then they may add surfaces', () => {
 			const { api, logger } = createService({ approvalRequired: true })
 			const first = new TestClient(api, logger)
 
@@ -520,7 +514,7 @@ describe('satellite encryption', () => {
 			second.connection.processMessage('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
 			expect(second.socket.plaintext.at(-1)).toBe('ADD-DEVICE OK DEVICEID="dev1"\n')
 			expect(api.getStatus().knownClients).toMatchObject([
-				{ clientId: ADDRESS_CLIENT_ID, type: 'address', fingerprint: null, state: 'approved', surfaces: [] },
+				{ clientId: ADDRESS_CLIENT_ID, type: 'address', fingerprint: null, state: 'approved' },
 			])
 		})
 
@@ -560,51 +554,21 @@ describe('satellite encryption', () => {
 		})
 	})
 
-	describe('surface ownership', () => {
-		function setupOwnedSurface() {
-			const service = createService()
-			const owner = new TestClient(service.api, service.logger)
-			service.trust.setClientState(clientIdOf(owner), 'approved', null)
-			owner.encrypt()
-			owner.send('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
-			expect(owner.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
-			owner.send('REMOVE-DEVICE DEVICEID="dev1"\n')
-			owner.receive()
-			return { ...service, owner }
-		}
+	describe('surfaces', () => {
+		test('an approved client may add a surface which another client added before', () => {
+			const { api, logger } = createService()
+			const first = new TestClient(api, logger)
+			first.encrypt()
+			first.send('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
+			expect(first.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
+			first.send('REMOVE-DEVICE DEVICEID="dev1"\n')
+			first.receive()
 
-		test('a surface added by an approved client may not be added by a plaintext client', () => {
-			const { api, logger } = setupOwnedSurface()
-			const other = new TestClient(api, logger)
+			const second = new TestClient(api, logger)
+			second.encrypt()
+			second.send('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
 
-			other.connection.processMessage('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
-
-			expect(other.socket.plaintext.at(-1)).toBe(
-				'ADD-DEVICE ERROR DEVICEID="dev1" MESSAGE="Surface belongs to another satellite"\n'
-			)
-		})
-
-		test('nor by another approved client', () => {
-			const { api, logger, trust } = setupOwnedSurface()
-			const other = new TestClient(api, logger)
-			trust.setClientState(clientIdOf(other), 'approved', null)
-			other.encrypt()
-
-			other.send('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
-
-			expect(other.receive()).toEqual([
-				'ADD-DEVICE ERROR DEVICEID="dev1" MESSAGE="Surface belongs to another satellite"',
-			])
-		})
-
-		test('removing the surface from Companion releases it', () => {
-			const { api, logger, forgetSurface } = setupOwnedSurface()
-			forgetSurface('ser1')
-			const other = new TestClient(api, logger)
-
-			other.connection.processMessage('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
-
-			expect(other.socket.plaintext.at(-1)).toBe('ADD-DEVICE OK DEVICEID="dev1"\n')
+			expect(second.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
 		})
 	})
 

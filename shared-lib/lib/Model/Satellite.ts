@@ -54,8 +54,6 @@ export interface SatelliteKnownClient {
 	firstSeen: number
 	lastSeen: number
 	lastAddress: string | null
-	/** The serials of the surfaces which only this client may add. Always empty for an address */
-	surfaces: string[]
 }
 
 export interface SatelliteStatus {

@@ -197,11 +197,6 @@ export class ServiceSatelliteApi {
 
 		this.events.setMaxListeners(0)
 		trust.on('changed', () => this.events.emit('status'))
-
-		// A surface removed from Companion may be added by any client again
-		surfaceController.on('surface-config', (surfaceId, config) => {
-			if (config === null) trust.releaseSurface(surfaceId)
-		})
 	}
 
 	/**
@@ -236,13 +231,6 @@ export class ServiceSatelliteApi {
 			} else {
 				return this.#formatAndSendError(existing.socket, messageName, id, 'Device exists elsewhere')
 			}
-		}
-
-		// A surface added by an approved key may only be added by it, so another can't take over its config
-		const keyClientId = socketState.encryption.state === 'encrypted' ? socketState.encryption.clientId : null
-		const owner = this.#trust.findSurfaceOwner(serial)
-		if (owner !== null && owner !== keyClientId) {
-			return this.#formatAndSendError(socket, messageName, id, 'Surface belongs to another satellite')
 		}
 
 		let surfaceManifest: SatelliteSurfaceLayout
@@ -395,8 +383,6 @@ export class ServiceSatelliteApi {
 			serial,
 			productName: `${params.PRODUCT_NAME}`,
 		})
-
-		if (keyClientId !== null) this.#trust.claimSurface(keyClientId, serial)
 
 		socket.sendMessage(messageName, 'OK', id, {})
 		this.events.emit('status')
@@ -808,7 +794,7 @@ export class ServiceSatelliteApi {
 		if (state) {
 			this.#trust.touchClient(clientId, address)
 		} else if (!this.#approvalRequired()) {
-			// Remembered, so that it can be blocked, and so the surfaces it adds belong to it
+			// Remembered, so that it is listed while offline, and stays approved if approval is required later
 			this.#trust.setClientState(clientId, 'approved', address)
 		}
 

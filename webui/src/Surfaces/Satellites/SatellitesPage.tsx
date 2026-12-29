@@ -39,7 +39,7 @@ export function SatellitesPage(): React.JSX.Element {
 										<h2 className="text-sm font-semibold mb-1">Satellites</h2>
 										<p className="text-xs text-muted mb-0">
 											Satellite clients, such as the Companion Satellite app, connect to Companion to add their
-											surfaces. An encrypted client must be approved here before it can add any.
+											surfaces. When approval is required, a new client must be approved here before it can add any.
 										</p>
 									</div>
 								</PageToolbar>

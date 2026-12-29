@@ -31,9 +31,9 @@ Clients which don't encrypt their connection are still allowed, unless **Require
 
 ## Approval
 
-An encrypted client is let in when it first connects, and remembered. Once it has added a surface, no other client may
-add a surface with the same serial number, until that surface is forgotten. A client can be blocked from the
-[Satellites](../3_config/connect/surfaces.md#satellites) tab, which refuses it each time it connects.
+An encrypted client is let in when it first connects, and remembered. A client can be blocked from the
+[Satellites](../3_config/connect/surfaces.md#satellites) tab, which refuses it each time it connects. An approved
+client may add any surface.
 
 To choose which clients are let in, turn on **Require approval** in [Settings](../3_config/system/settings.md#satellite).
 A new client then has to be approved before it can add any surfaces:

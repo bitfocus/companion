@@ -40,7 +40,6 @@ function known(clientId: string, state: 'approved' | 'blocked', lastSeen: number
 		firstSeen: 0,
 		lastSeen,
 		lastAddress: null,
-		surfaces: [],
 	}
 }
 
