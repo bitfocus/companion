@@ -1,10 +1,10 @@
-import React from 'react'
-import { CFormCheck } from '@coreui/react'
 import type { UserConfigModel } from '@companion-app/shared/Model/UserConfigModel.js'
+import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
+import { CheckboxInputFieldWithLabel } from '~/Components/CheckboxInputField'
 
 interface DataCollectionStepProps {
 	config: Partial<UserConfigModel>
-	setValue: (key: keyof UserConfigModel, value: any) => void
+	setValue: (change: KeyValueChange<UserConfigModel>) => void
 }
 
 export function DataCollectionStep({ config, setValue }: DataCollectionStepProps): React.JSX.Element {
@@ -19,14 +19,14 @@ export function DataCollectionStep({ config, setValue }: DataCollectionStepProps
 				The collected data includes information about your Companion installation (version, platform, enabled modules)
 				but does NOT include any personal information, configuration details, or button content.
 			</p>
-			<div className="indent3">
-				<CFormCheck
+			<div className="ms-4">
+				<CheckboxInputFieldWithLabel
 					label="Send anonymous usage statistics"
-					checked={config.detailed_data_collection}
-					onChange={(e) => setValue('detailed_data_collection', e.currentTarget.checked)}
+					value={!!config.detailed_data_collection}
+					setValue={(value) => setValue({ key: 'detailed_data_collection', value })}
 				/>
 			</div>
-			<p className="text-muted mt-3" style={{ fontSize: '0.875rem' }}>
+			<p className="text-muted mt-4 text-sm">
 				You can change this setting at any time in Settings → Data Collection, where you can also view exactly what data
 				is being collected.
 			</p>

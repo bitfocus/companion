@@ -1,0 +1,688 @@
+@import '../breakpoints.css';
+
+/* Sidebar styles. The sidebar's dimensions and colours are inlined as fixed values below; the
+   `--sidebar-*` custom properties are our own layout knobs:
+     --sidebar-occupy-start   read by layout.css to pad the main content
+     --sidebar-narrow-width   read by the narrow-mode rules
+     --sidebar-nav-link-bg / -active-bg / -border-radius / -icon-color / -padding-x */
+
+.sidebar {
+	position: relative;
+	display: flex;
+	flex: 0 0 16rem;
+	flex-direction: column;
+	/* put the nav on the left */
+	order: -1;
+	width: 16rem;
+	color: var(--color-text);
+	background: var(--color-surface-muted);
+	border-right: 1px solid var(--color-border);
+	box-shadow: 1px 0 3px var(--color-shadow-6);
+	margin-inline-start: 0;
+	transition:
+		margin-left 0.22s ease,
+		margin-right 0.22s ease,
+		box-shadow 0.075s,
+		transform 0.22s ease,
+		width 0.22s ease,
+		z-index 0s ease 0.15s;
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
+
+	@media (--bp-lg-up) {
+		/* push sibling content across by our width (consumed by layout.css) */
+		&:not(.sidebar-narrow):not(.sidebar-narrow-unfoldable) ~ * {
+			--sidebar-occupy-start: 16rem;
+		}
+	}
+
+	@media (--bp-lg-down) {
+		position: fixed;
+		top: 0;
+		bottom: 0;
+		z-index: 1035;
+		inset-inline-start: 0;
+
+		&:not(.show) {
+			margin-inline-start: calc(-1 * 16rem);
+		}
+	}
+}
+
+/* Fixed positioning, shared by the standalone .sidebar-fixed and the unfoldable narrow sidebar. */
+.sidebar-fixed,
+.sidebar-narrow-unfoldable {
+	position: fixed;
+	top: 0;
+	bottom: 0;
+	z-index: 1035;
+	inset-inline-start: 0;
+}
+
+.sidebar-brand {
+	color: var(--color-text);
+	white-space: nowrap;
+
+	.sidebar-brand-narrow {
+		display: none;
+	}
+}
+
+.sidebar-logo-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.25rem;
+	height: 2.25rem;
+	flex-shrink: 0;
+
+	img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+}
+
+/* The expanded footer lays out at the full sidebar width and clips, so while the sidebar animates open from
+   narrow its rows slide into view instead of wrapping into the narrow width first. 16rem is the sidebar's
+   width, less the footer's padding (p-3) and the sidebar's right border. */
+.sidebar-footer-full {
+	overflow: hidden;
+	white-space: nowrap;
+
+	> * {
+		min-width: calc(16rem - 1.5rem - 1px);
+	}
+}
+
+.sidebar-logo-mark-narrow {
+	width: 2.75rem;
+	height: 2.75rem;
+}
+
+.sidebar-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 1rem 1rem;
+}
+
+/* Backdrop background (mobile overlay) */
+.sidebar-backdrop {
+	--sidebar-backdrop-zindex: 1034;
+	--sidebar-backdrop-bg: var(--color-backdrop);
+	--sidebar-backdrop-opacity: 0.5;
+
+	@media (--bp-lg-down) {
+		position: fixed;
+		top: 0;
+		left: 0;
+		z-index: var(--sidebar-backdrop-zindex);
+		width: 100vw;
+		height: 100vh;
+		background-color: var(--sidebar-backdrop-bg);
+
+		&.fade {
+			opacity: 0;
+		}
+
+		&.show {
+			opacity: var(--sidebar-backdrop-opacity);
+		}
+	}
+}
+
+.sidebar-nav {
+	/* Kept custom properties (set/overridden by our own rules below): */
+	--sidebar-nav-link-bg: transparent;
+	--sidebar-nav-link-active-bg: color-mix(in srgb, var(--color-accent-active) 9%, transparent);
+	--sidebar-nav-link-border-radius: var(--radius);
+	--sidebar-nav-link-icon-color: var(--color-text-faint);
+	--sidebar-nav-link-padding-x: 0.5rem;
+	--sidebar-nav-link-padding-y: 0.45rem;
+
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	padding: 0.375rem 0.5rem;
+	margin-bottom: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	list-style: none;
+
+	.nav-link {
+		position: relative;
+		display: flex;
+		flex: 1;
+		width: 100%; /* buttons (nav-group-toggle) don't stretch to fill like a block element otherwise */
+		align-items: center;
+		padding: var(--sidebar-nav-link-padding-y) var(--sidebar-nav-link-padding-x);
+		font: inherit;
+		color: var(--color-text);
+		text-align: start;
+		text-decoration: none;
+		white-space: nowrap;
+		background: var(--sidebar-nav-link-bg);
+		border: 0 solid transparent;
+		border-radius: var(--sidebar-nav-link-border-radius);
+		box-shadow: none;
+		transition:
+			background 0.15s ease,
+			color 0.15s ease,
+			gap 0.15s ease;
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+
+		&.active {
+			color: var(--color-text-strong);
+			background: var(--sidebar-nav-link-active-bg);
+
+			.nav-icon {
+				color: var(--color-text-strong);
+			}
+
+			&::before {
+				content: '';
+				position: absolute;
+				left: 4px;
+				top: 20%;
+				height: 60%;
+				width: 3px;
+				background-color: var(--color-accent-active);
+				border-radius: 9999px;
+			}
+		}
+
+		&.disabled {
+			color: var(--color-text-faint);
+			pointer-events: none;
+			cursor: not-allowed;
+			background: transparent;
+
+			.nav-icon {
+				color: var(--color-text-faint);
+			}
+
+			&:hover {
+				color: var(--color-text-faint);
+
+				.nav-icon {
+					color: var(--color-text-faint);
+				}
+
+				&.nav-dropdown-toggle::after {
+					background-color: var(--color-text-strong);
+					mask-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill-rule='evenodd' d='M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708'/%3e%3c/svg%3e");
+				}
+			}
+		}
+
+		@media (hover: hover), (-ms-high-contrast: none) {
+			&:hover {
+				color: var(--color-text-strong);
+				text-decoration: none;
+				background: var(--color-surface-subtle);
+
+				.nav-icon {
+					color: var(--color-text);
+				}
+
+				&.nav-group-toggle::after {
+					background-color: var(--color-text-strong);
+					mask-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill-rule='evenodd' d='M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708'/%3e%3c/svg%3e");
+				}
+			}
+		}
+	}
+
+	.nav-icon {
+		display: flex;
+		flex: 0 0 1.25rem;
+		align-items: center;
+		justify-content: center;
+		height: 1.25rem;
+		margin-inline-end: 0.875rem;
+		font-size: 1.25rem;
+		color: var(--sidebar-nav-link-icon-color);
+		text-align: center;
+		pointer-events: none;
+		fill: currentcolor;
+		transition: inherit;
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+	}
+
+	.nav-external-icon {
+		font-size: 0.75rem;
+		color: var(--sidebar-nav-link-icon-color);
+	}
+
+	.nav-icon-bullet {
+		display: inline-block;
+		width: 0.3125rem;
+		height: 0.3125rem;
+		background: transparent;
+		border: 1px solid var(--color-text-faint);
+		border-radius: 50rem; /* stylelint-disable-line property-disallowed-list */
+	}
+
+	/* stylelint-disable-next-line selector-no-qualifying-type */
+	svg.nav-icon {
+		overflow: hidden;
+		/* fix chrome 105+ width issue */
+	}
+
+	.nav-group-toggle {
+		cursor: pointer;
+
+		&::after {
+			display: block;
+			flex: 0 12px;
+			height: 12px;
+			margin-inline-start: auto;
+			content: '';
+			background-color: var(--color-text-faint);
+			mask-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill-rule='evenodd' d='M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708'/%3e%3c/svg%3e");
+			transition: transform 0.15s;
+
+			@media (prefers-reduced-motion: reduce) {
+				transition: none;
+			}
+		}
+	}
+}
+
+.sidebar-narrow,
+.sidebar-narrow-unfoldable:not(.sidebar-unfolded) {
+	--sidebar-narrow-width: 4rem;
+
+	@media (--bp-lg-up) {
+		flex: 0 0 var(--sidebar-narrow-width);
+		width: var(--sidebar-narrow-width);
+		padding-bottom: 0.5rem;
+		overflow: visible;
+
+		.sidebar-brand-full {
+			display: none;
+		}
+
+		.sidebar-brand-narrow {
+			display: block;
+		}
+
+		.sidebar-header {
+			justify-content: center;
+			padding-right: 0;
+			padding-left: 0;
+		}
+
+		.nav-link {
+			overflow: hidden;
+		}
+
+		.nav-icon {
+			flex: 0 0 calc(var(--sidebar-narrow-width) - (0.5rem * 2) - (var(--sidebar-nav-link-padding-x) * 2)); /* stylelint-disable-line function-disallowed-list */
+		}
+	}
+}
+
+.sidebar-narrow-unfoldable {
+	&.sidebar-unfolded {
+		box-shadow: 0 0.5rem 1rem var(--color-shadow-15);
+	}
+}
+
+.sidebar-narrow,
+.sidebar-narrow-unfoldable {
+	@media (--bp-lg-up) {
+		& ~ * {
+			--sidebar-occupy-start: 4rem;
+		}
+	}
+}
+
+/* ===================================================================== */
+/* Companion customisations */
+/* ===================================================================== */
+
+.sidebar {
+	will-change: contents;
+	user-select: none;
+
+	.sidebar-brand {
+		font-size: 1.3em;
+		text-decoration: none;
+
+		.sidebar-brand-full {
+			white-space: nowrap;
+		}
+
+		.sidebar-brand-narrow {
+			margin-top: -6px;
+			margin-bottom: -6px;
+		}
+	}
+
+	.sidebar-header {
+		min-height: calc(3.25rem + 1px); /* stylelint-disable-line function-disallowed-list */
+
+		background: transparent;
+		justify-content: left;
+		padding: 0 11px;
+		/* Align vertical height with main header */
+		flex-shrink: 0;
+	}
+
+	.nav-title {
+		padding: 0.75rem 1rem 0.25rem 1.25rem;
+		font-size: 0.65rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--color-muted);
+	}
+
+	.nav-link {
+		--sidebar-nav-link-bg: transparent;
+
+		/* note: .nav-group-toggle, below, overrides these three lines. */
+		margin-bottom: 0.075rem;
+		padding-top: var(--sidebar-nav-link-padding-y);
+		padding-bottom: var(--sidebar-nav-link-padding-y);
+
+		small {
+			color: var(--color-muted);
+			font-size: 0.75rem;
+		}
+
+		.nav-icon-wrapper {
+			width: 32px;
+			min-width: 32px;
+			min-height: calc(1.5 * 1em);
+			/* so nav-link height doesn't change when we hide the text */
+			margin: 0;
+			/* let .full-label handle the margin so the icon can be on its own in narrow sidebars */
+			text-align: center;
+			justify-content: center;
+
+			.nav-icon {
+				max-width: 20px;
+				margin: 0 auto;
+				align-self: center;
+			}
+		}
+
+		.full-label {
+			margin-left: 12px;
+		}
+	}
+
+	/* specific mobile-mode overrides for narrow mode. The .show is not necessary but makes the intent clearer. */
+	/* i.e., .sidebar.show indicates mobile-mode. In all other modes, CUI correctly handles these properties already. */
+	&.sidebar-narrow.show {
+		/* CoreUI CSS only allows narrow width for "non-mobile" mode (@media (min-width: 992px)), so make it universal here: */
+		width: var(--sidebar-narrow-width);
+
+		.sidebar-header {
+			justify-content: center;
+			padding-left: 0;
+			padding-right: 0;
+		}
+
+		.sidebar-brand-narrow {
+			display: flex;
+			justify-content: center;
+			align-items: center;
+		}
+
+		.sidebar-brand-full {
+			display: none;
+		}
+	}
+
+	/* note: in .sidebar, .show is present in mobile mode, during which we ignore sidebar-narrow-unfoldable but not sidebar-narrow */
+	&.sidebar-narrow-unfoldable:not(.show, .sidebar-unfolded),
+	&.sidebar-narrow {
+		.sidebar-header {
+			justify-content: center;
+			padding-left: 0;
+			padding-right: 0;
+		}
+
+		.sidebar-brand-full {
+			display: none;
+		}
+
+		.sidebar-brand-narrow {
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			width: 100%;
+			margin-left: 0;
+			margin-right: 0;
+		}
+
+		/* when sidebar is narrow hide things including the label and toggler */
+		.nav-group-toggle::after,
+		.full-label,
+		.nav-title {
+			display: none;
+		}
+
+		/* With only the icon showing, pin a notification to the corner of the link as a badge. Placing it in the
+		   flow with negative margins left wider counts past the link's clipped edge. */
+		.notification-count {
+			position: absolute;
+			top: 0.125rem;
+			inset-inline-end: 0.125rem;
+			margin: 0;
+		}
+	}
+
+	/* Folding is visual state only, so an accordion can still be open in React while the sidebar is
+	   narrow. Keep its contents and disclosure chevron out of the folded layout; they return with the
+	   same open state when the sidebar expands on hover. */
+	&.sidebar-narrow-unfoldable:not(.show, .sidebar-unfolded) {
+		.nav-sub-list,
+		.sidebar-group-chevron {
+			display: none;
+		}
+	}
+
+	/* In unfolding mode (but not narrow- or mobile-mode), hide the context menu when the sidebar folds */
+	&.sidebar-narrow-unfoldable:not(.show, .sidebar-unfolded, .sidebar-narrow) {
+		.context-menu {
+			display: none;
+		}
+	}
+
+	.nav-link:hover {
+		background-color: var(--color-surface-muted-hover);
+	}
+
+	.nav-group-toggle {
+		padding: var(--sidebar-nav-link-padding-y) var(--sidebar-nav-link-padding-x);
+
+		&::after {
+			display: none;
+		}
+
+		.nav-link {
+			margin-bottom: 0;
+		}
+	}
+
+	/* Collapsed, each item is just its icon: shrink the hover/active highlight to a square the size of the logo tile
+	   rather than the full-width row. After the group-item padding rules above so it wins the tie. */
+	&.sidebar-narrow-unfoldable:not(.show, .sidebar-unfolded) .sidebar-nav .nav-link,
+	&.sidebar-narrow .sidebar-nav .nav-link {
+		flex: none;
+		justify-content: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		padding: 0;
+		margin-inline: auto;
+	}
+
+	.sidebar-footer2 {
+		justify-content: left;
+		border-top: var(--border-width) solid var(--color-border);
+	}
+
+	/* the scrolling container in the sidebar: */
+	.nav-main-scroller {
+		padding-bottom: 20px;
+	}
+
+	/* when the sidebar is narrow, make more space for the contents and let centering create what margins there will be. */
+	&.sidebar-narrow-unfoldable:not(.show, .sidebar-unfolded) .nav-main-scroller,
+	&.sidebar-narrow .nav-main-scroller {
+		scrollbar-width: thin;
+		padding-left: 0;
+		padding-right: 0;
+		align-self: center;
+	}
+
+	.sidebar-bottom-shadow-container {
+		position: relative;
+
+		.sidebar-bottom-shadow {
+			position: absolute;
+			bottom: 0;
+			left: 0;
+			right: 0;
+			height: 20px;
+			background: linear-gradient(to bottom, transparent, var(--color-surface-muted));
+			pointer-events: none;
+			z-index: 1;
+		}
+	}
+}
+
+.notification-count {
+	background-color: var(--color-brand);
+	color: var(--color-on-dark);
+	font-weight: bold;
+
+	border-radius: 50%;
+	/* padding: 0.1rem; */
+	font-size: 0.7rem;
+	vertical-align: top;
+	text-align: center;
+
+	/* margin-right: -0.5rem; */
+	min-width: calc(1.5 * 1em);
+	display: inline-block;
+}
+
+/* Sidebar Submenus / Accordion Nested Lists */
+.nav-sub-list {
+	list-style: none;
+	padding: 0.125rem 0 0.25rem 0;
+	margin: 0;
+	position: relative;
+}
+
+/* Vertical indented line connecting sub-items */
+.nav-sub-list::before {
+	content: '';
+	position: absolute;
+	left: 1.5rem;
+	top: 0;
+	bottom: 0.75rem;
+	width: 1px;
+	background-color: var(--color-border);
+}
+
+/* Nested under `.sidebar-nav` so these match the specificity of the `.nav-link` rules above and
+   win on order, rather than needing `!important` on every declaration. */
+.sidebar-nav {
+	.nav-sub-link {
+		padding: 0.375rem 1rem 0.375rem 2.5rem;
+		font-size: 13px;
+		color: var(--color-muted);
+		display: flex;
+		align-items: center;
+		background: transparent;
+		border-radius: var(--sidebar-nav-link-border-radius);
+		transition:
+			color 0.15s ease,
+			background-color 0.15s ease;
+
+		&:hover {
+			color: var(--color-text-strong);
+			background-color: var(--color-surface-muted-hover);
+		}
+
+		&.active {
+			color: var(--color-text-strong);
+			background-color: var(--sidebar-nav-link-active-bg);
+
+			&::before {
+				content: '';
+				position: absolute;
+				left: 1.4rem; /* Aligns exactly with the vertical tree line */
+				top: 35%;
+				height: 30%;
+				width: 3px;
+				background-color: var(--color-accent-active);
+				border-radius: 9999px;
+			}
+		}
+	}
+}
+/* Floating "show sidebar" button, rendered by App.tsx in mobile mode. */
+
+/* Popover menu shown for a nav group when the sidebar is narrow. */
+.sidebar-popover-menu {
+	display: flex;
+	flex-direction: column;
+	padding: 0.375rem;
+	min-width: 140px;
+
+	.sidebar-popover-list,
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	li {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.nav-sub-link {
+		padding: 0.375rem 0.625rem;
+		font-size: 13px;
+		color: var(--color-muted);
+		border-radius: var(--radius);
+		display: flex;
+		align-items: center;
+		text-decoration: none;
+		transition:
+			color 0.15s ease,
+			background-color 0.15s ease;
+
+		&:hover {
+			color: var(--color-text-strong);
+			background-color: var(--color-surface-muted-hover);
+		}
+
+		&.active {
+			color: var(--color-text-strong);
+			background-color: color-mix(in srgb, var(--color-accent-active) 9%, transparent);
+			font-weight: 600;
+		}
+	}
+}

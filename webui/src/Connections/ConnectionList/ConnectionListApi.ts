@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
-import type { GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import type { NestingCollectionsApi } from '~/Components/CollectionsNestingTable/Types.js'
+import type { GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
 
 export type ConnectionCollectionsApi = NestingCollectionsApi
 
 export function useConnectionCollectionsApi(
-	confirmModalRef: React.RefObject<GenericConfirmModalRef>
+	confirmModalRef: React.RefObject<GenericConfirmModalRef | null>
 ): ConnectionCollectionsApi {
 	const renameMutation = useMutationExt(trpc.instances.connections.collections.setName.mutationOptions())
 	const deleteMutation = useMutationExt(trpc.instances.connections.collections.remove.mutationOptions())

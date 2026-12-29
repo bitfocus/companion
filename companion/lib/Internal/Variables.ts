@@ -9,29 +9,26 @@
  * this program.
  */
 
-import type {
-	ActionForVisitor,
-	FeedbackForVisitor,
-	InternalModuleFragment,
-	InternalVisitor,
-	InternalFeedbackDefinition,
-	InternalActionDefinition,
-	ExecuteFeedbackResultWithReferences,
-	InternalModuleFragmentEvents,
-	FeedbackForInternalExecution,
-	ActionForInternalExecution,
-} from './Types.js'
-import { FeedbackEntitySubType, type SomeSocketEntityLocation } from '@companion-app/shared/Model/EntityModel.js'
-import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
-import type { IPageStore } from '../Page/Store.js'
-import { isInternalUserValueFeedback, type ControlEntityInstance } from '../Controls/Entities/EntityInstance.js'
-import type { ControlEntityListPoolBase } from '../Controls/Entities/EntityListPoolBase.js'
-import { CHOICES_LOCATION, ParseLocationString } from './Util.js'
-import { EventEmitter } from 'events'
-import type { IControlStore } from '../Controls/IControlStore.js'
+import { EventEmitter } from 'node:events'
+import { LocalVariableLocationOption } from '@companion-app/shared/ControlLocation.js'
+import { LocalVariableNameOption, PageVariableNameOption } from '@companion-app/shared/LocalVariable.js'
+import { FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
 import type { CompanionInputFieldDropdownExtended } from '@companion-app/shared/Model/Options.js'
+import { stringifyVariableValue, type VariableValue } from '@companion-app/shared/Model/Variables.js'
+import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
+import LogController from '../Log/Controller.js'
+import type { LocalVariablesController } from '../Variables/LocalVariablesController.js'
 import type { VariablesAndExpressionParser } from '../Variables/VariablesAndExpressionParser.js'
-import { stringifyVariableValue } from '@companion-app/shared/Model/Variables.js'
+import type {
+	ActionForInternalExecution,
+	ExecuteFeedbackResultWithReferences,
+	FeedbackForInternalExecution,
+	InternalActionDefinition,
+	InternalActionResult,
+	InternalFeedbackDefinition,
+	InternalModuleFragment,
+	InternalModuleFragmentEvents,
+} from './Types.js'
 
 const COMPARISON_OPERATION: CompanionInputFieldDropdownExtended = {
 	type: 'dropdown',
@@ -45,6 +42,19 @@ const COMPARISON_OPERATION: CompanionInputFieldDropdownExtended = {
 		{ id: 'lt', label: '<' },
 	],
 	disableAutoExpression: true,
+}
+
+const PAGE_OPTION = {
+	type: 'internal:page',
+	label: 'Page',
+	id: 'page',
+	includeStartup: false,
+	includeDirection: false,
+	default: 0,
+} as const
+
+function describeLocalVariable(location: VariableValue, name: VariableValue): string {
+	return `"${stringifyVariableValue(name)}" at location "${stringifyVariableValue(location)}"`
 }
 
 function compareValues(op: any, value: any, value2: any): boolean {
@@ -61,18 +71,18 @@ function compareValues(op: any, value: any, value2: any): boolean {
 }
 
 export class InternalVariables extends EventEmitter<InternalModuleFragmentEvents> implements InternalModuleFragment {
-	readonly #controlsStore: IControlStore
-	readonly #pageStore: IPageStore
+	readonly #logger = LogController.createLogger('Internal/Variables')
 
-	constructor(controlsStore: IControlStore, pageStore: IPageStore) {
+	readonly #localVariables: LocalVariablesController
+
+	constructor(localVariables: LocalVariablesController) {
 		super()
 
-		this.#controlsStore = controlsStore
-		this.#pageStore = pageStore
+		this.#localVariables = localVariables
 	}
 
 	getFeedbackDefinitions(): Record<string, InternalFeedbackDefinition> {
-		return {
+		const feedbacks: Record<string, InternalFeedbackDefinition> = {
 			variable_value: {
 				feedbackType: FeedbackEntitySubType.Boolean,
 				label: 'Variable: Check value',
@@ -100,7 +110,6 @@ export class InternalVariables extends EventEmitter<InternalModuleFragmentEvents
 						disableAutoExpression: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 
 			variable_variable: {
@@ -131,7 +140,6 @@ export class InternalVariables extends EventEmitter<InternalModuleFragmentEvents
 						disableAutoExpression: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 
 			check_expression: {
@@ -153,7 +161,6 @@ export class InternalVariables extends EventEmitter<InternalModuleFragmentEvents
 						allowInvalidValues: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 
 			expression_value: {
@@ -172,7 +179,6 @@ export class InternalVariables extends EventEmitter<InternalModuleFragmentEvents
 						allowInvalidValues: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			user_value: {
 				feedbackType: FeedbackEntitySubType.Value,
@@ -180,6 +186,10 @@ export class InternalVariables extends EventEmitter<InternalModuleFragmentEvents
 				description: 'A value that can be used in other fields',
 				feedbackStyle: undefined,
 				showInvert: false,
+				// A user value is only meaningful as a local variable, not as a style override
+				feedbackStyleOverridesUnsupported: true,
+				// Nothing can change one in a custom feedback, as it has no actions
+				hiddenForControlTypes: ['custom-feedback'],
 				options: [
 					{
 						type: 'checkbox',
@@ -188,9 +198,12 @@ export class InternalVariables extends EventEmitter<InternalModuleFragmentEvents
 						id: 'persist_value',
 						default: false,
 						disableAutoExpression: true,
+						// The values of a custom action only last for a run of it, and those of a custom feedback for a use
+						// of it, so can't be persisted
+						disabledForControlTypes: ['custom-action', 'custom-feedback'],
 					},
 					{
-						type: 'textinput',
+						type: 'internal:variable_value',
 						label: 'Startup Value',
 						id: 'startup_value',
 						default: '1',
@@ -201,64 +214,82 @@ export class InternalVariables extends EventEmitter<InternalModuleFragmentEvents
 						disableAutoExpression: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 		}
+
+		return feedbacks
 	}
 
 	getActionDefinitions(): Record<string, InternalActionDefinition> {
-		return {
+		const actions: Record<string, InternalActionDefinition> = {
 			local_variable_set_value: {
 				label: 'Local Variable: Set value',
-				description: undefined,
+				description: null,
 				options: [
-					CHOICES_LOCATION,
-					{
-						type: 'textinput',
-						label: 'Local variable',
-						id: 'name',
-					},
+					LocalVariableLocationOption,
+					LocalVariableNameOption,
 					{
 						type: 'textinput',
 						label: 'Value',
 						id: 'value',
 						default: '',
-						description: 'The raw value will be written to the variable',
-						expressionDescription: 'The expression will be executed with the result written to the variable',
+						description:
+							'Supports $(this:current) for the current value, and $(target:name) for local variables at the target location.',
+						expressionDescription:
+							'Supports $(this:current) for the current value, and $(target:name) for local variables at the target location. The expression result is written to the variable.',
 						allowInvalidValues: true,
 						disableSanitisation: true,
+						deferParsing: true,
+						contextVariableResolution: { type: 'localVariable', locationFieldId: 'location', nameFieldId: 'name' },
 					},
 				],
-
-				optionsSupportExpressions: true,
 			},
 			local_variable_reset_to_default: {
 				label: 'Local Variable: Reset to startup value',
-				description: undefined,
-				options: [
-					CHOICES_LOCATION,
-					{
-						type: 'textinput',
-						label: 'Local variable',
-						id: 'name',
-					},
-				],
-				optionsSupportExpressions: true,
+				description: null,
+				options: [LocalVariableLocationOption, LocalVariableNameOption],
 			},
 			local_variable_sync_to_default: {
 				label: 'Local Variable: Write current value to startup value',
-				description: undefined,
+				description: null,
+				options: [LocalVariableLocationOption, LocalVariableNameOption],
+			},
+
+			page_variable_set_value: {
+				label: 'Page Variable: Set value',
+				description: null,
 				options: [
-					CHOICES_LOCATION,
+					PAGE_OPTION,
+					PageVariableNameOption,
 					{
 						type: 'textinput',
-						label: 'Local variable',
-						id: 'name',
+						label: 'Value',
+						id: 'value',
+						default: '',
+						description:
+							'Supports $(this:current) for the current value, and $(target:name) for page variables on the target page.',
+						expressionDescription:
+							'Supports $(this:current) for the current value, and $(target:name) for page variables on the target page. The expression result is written to the variable.',
+						allowInvalidValues: true,
+						disableSanitisation: true,
+						deferParsing: true,
+						contextVariableResolution: { type: 'pageVariable', pageFieldId: 'page', nameFieldId: 'name' },
 					},
 				],
-				optionsSupportExpressions: true,
+			},
+			page_variable_reset_to_default: {
+				label: 'Page Variable: Reset to startup value',
+				description: null,
+				options: [PAGE_OPTION, PageVariableNameOption],
+			},
+			page_variable_sync_to_default: {
+				label: 'Page Variable: Write current value to startup value',
+				description: null,
+				options: [PAGE_OPTION, PageVariableNameOption],
 			},
 		}
+
+		return actions
 	}
 
 	/**
@@ -300,88 +331,100 @@ export class InternalVariables extends EventEmitter<InternalModuleFragmentEvents
 		}
 	}
 
-	#updateLocalVariableValue(
+	executeAction(
 		action: ActionForInternalExecution,
 		extras: RunActionExtras,
-		updateValue: (
-			entityPool: ControlEntityListPoolBase,
-			listId: SomeSocketEntityLocation,
-			variableEntity: ControlEntityInstance
-		) => void
-	) {
-		if (!action.options.name) return
-
-		const locationStr = stringifyVariableValue(action.options.location)
-
-		let theControlId: string | null = null
-		if (locationStr?.trim().toLocaleLowerCase() === 'this') {
-			// This could be any type of control (button, trigger, etc)
-			theControlId = extras.controlId
-		} else {
-			// Parse the location of a button
-			const location = ParseLocationString(locationStr, extras.location)
-			theControlId = location ? this.#pageStore.getControlIdAt(location) : null
-		}
-		if (!theControlId) return
-
-		const control = this.#controlsStore.getControl(theControlId)
-		if (!control || !control.supportsEntities) return
-
-		const variableEntity = control.entities
-			.getAllEntities()
-			.find((ent) => ent.rawLocalVariableName === action.options.name)
-		if (!variableEntity) return
-
-		const localVariableName = variableEntity.localVariableName
-		if (!localVariableName) return
-
-		if (!isInternalUserValueFeedback(variableEntity)) return
-
-		updateValue(control.entities, 'local-variables', variableEntity) // TODO - dynamic listId
-	}
-
-	executeAction(action: ActionForInternalExecution, extras: RunActionExtras): boolean {
-		if (action.definitionId === 'local_variable_set_value') {
-			this.#updateLocalVariableValue(action, extras, (entityPool, listId, variableEntity) => {
-				entityPool.entitySetVariableValue(listId, variableEntity.id, action.options.value)
-			})
-
-			return true
-		} else if (action.definitionId === 'local_variable_reset_to_default') {
-			this.#updateLocalVariableValue(action, extras, (entityPool, listId, variableEntity) => {
-				// This isn't allowed to be an expression
-				const startupValue = variableEntity.rawOptions.startup_value?.value
-				entityPool.entitySetVariableValue(listId, variableEntity.id, startupValue)
-			})
-
-			return true
-		} else if (action.definitionId === 'local_variable_sync_to_default') {
-			this.#updateLocalVariableValue(action, extras, (entityPool, listId, variableEntity) => {
-				entityPool.entitySetOption(listId, variableEntity.id, 'startup_value', variableEntity.feedbackValue)
-			})
-
-			return true
-		}
-		return false
-	}
-
-	/**
-	 *
-	 */
-	visitReferences(visitor: InternalVisitor, _actions: ActionForVisitor[], feedbacks: FeedbackForVisitor[]): void {
-		for (const feedback of feedbacks) {
-			try {
-				// check_expression.expression handled by generic options visitor
-
-				if (feedback.type === 'variable_value') {
-					visitor.visitVariableName(feedback.options, 'variable', feedback.id)
-				} else if (feedback.type === 'variable_variable') {
-					visitor.visitVariableName(feedback.options, 'variable', feedback.id)
-					visitor.visitVariableName(feedback.options, 'variable2', feedback.id)
+		parser: VariablesAndExpressionParser
+	): InternalActionResult {
+		switch (action.definitionId) {
+			case 'local_variable_set_value': {
+				const { location, name } = action.options
+				const localVariable = this.#localVariables.localVariableFor(location, name, extras)
+				if (!localVariable) {
+					this.#logger.warn(`Local variable ${describeLocalVariable(location, name)} not found`)
+					break
 				}
-			} catch (_e) {
-				//Ignore
+
+				const context = this.#localVariables.getLocalVariableContextFor(localVariable) ?? {}
+				const childParser = parser.createChildParser(context)
+				const rawValue = action.rawEntity.rawOptions['value']
+				const parsed = childParser.parseEntityOption(rawValue, { allowExpression: true, parseVariables: true })
+				if (!parsed.ok)
+					throw new Error(
+						`Failed to evaluate value for local variable "${stringifyVariableValue(name)}": ${parsed.error}`
+					)
+
+				if (!this.#localVariables.setLocalVariable(localVariable, parsed.value))
+					this.#logger.warn(`Unable to set value of local variable ${describeLocalVariable(location, name)}`)
+
+				break
 			}
+			case 'local_variable_reset_to_default': {
+				const { location, name } = action.options
+				const localVariable = this.#localVariables.localVariableFor(location, name, extras)
+				if (!localVariable) {
+					this.#logger.warn(`Local variable ${describeLocalVariable(location, name)} not found`)
+					break
+				}
+
+				if (!this.#localVariables.resetLocalVariable(localVariable))
+					this.#logger.warn(`Unable to reset local variable ${describeLocalVariable(location, name)}`)
+
+				break
+			}
+			case 'local_variable_sync_to_default': {
+				const { location, name } = action.options
+				const localVariable = this.#localVariables.localVariableFor(location, name, extras)
+				if (!localVariable) {
+					this.#logger.warn(`Local variable ${describeLocalVariable(location, name)} not found`)
+					break
+				}
+
+				if (!this.#localVariables.writeLocalVariableStartupValue(localVariable))
+					this.#logger.warn(`Unable to write startup value of local variable ${describeLocalVariable(location, name)}`)
+
+				break
+			}
+			case 'page_variable_set_value': {
+				const { page, name } = action.options
+				const pageVariable = this.#localVariables.pageVariableFor(page, name, extras.location?.pageNumber ?? null)
+				if (!pageVariable) break
+
+				const context = this.#localVariables.getLocalVariableContextFor(pageVariable) ?? {}
+				const childParser = parser.createChildParser(context)
+				const rawValue = action.rawEntity.rawOptions['value']
+				const parsed = childParser.parseEntityOption(rawValue, { allowExpression: true, parseVariables: true })
+				if (!parsed.ok)
+					throw new Error(
+						`Failed to evaluate value for page variable "${stringifyVariableValue(name)}": ${parsed.error}`
+					)
+
+				this.#localVariables.setLocalVariable(pageVariable, parsed.value)
+
+				break
+			}
+			case 'page_variable_reset_to_default': {
+				const { page, name } = action.options
+				const pageVariable = this.#localVariables.pageVariableFor(page, name, extras.location?.pageNumber ?? null)
+				if (!pageVariable) break
+
+				this.#localVariables.resetLocalVariable(pageVariable)
+
+				break
+			}
+			case 'page_variable_sync_to_default': {
+				const { page, name } = action.options
+				const pageVariable = this.#localVariables.pageVariableFor(page, name, extras.location?.pageNumber ?? null)
+				if (!pageVariable) break
+
+				this.#localVariables.writeLocalVariableStartupValue(pageVariable)
+
+				break
+			}
+			default:
+				return null
 		}
+
+		return { result: undefined }
 	}
 }

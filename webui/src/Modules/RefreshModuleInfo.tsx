@@ -1,24 +1,21 @@
-import React, { useCallback, useContext } from 'react'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { CButton } from '@coreui/react'
 import { faSync } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { observer } from 'mobx-react-lite'
-import { trpc, useMutationExt } from '~/Resources/TRPC'
+import { useCallback, useContext } from 'react'
 import type { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
+import { Button } from '~/Components/Button'
+import { trpc, useMutationExt } from '~/Resources/TRPC'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 
-interface RefreshModulesListProps {
+interface RefreshModuleInfoProps {
 	moduleType: ModuleInstanceType
 	moduleId: string
 }
 
-export const RefreshModuleInfo = observer(function RefreshModuleInfo({
-	moduleType,
-	moduleId,
-}: RefreshModulesListProps) {
-	const { moduleStoreRefreshProgress } = useContext(RootAppStoreContext)
+export const RefreshModuleInfo = observer(function RefreshModuleInfo({ moduleType, moduleId }: RefreshModuleInfoProps) {
+	const { modules } = useContext(RootAppStoreContext)
 
-	const refreshProgress = moduleStoreRefreshProgress.get(moduleId) ?? 1
+	const { percent: refreshProgress } = modules.getStoreRefreshProgress(moduleType, moduleId)
 
 	const refreshInfoMutation = useMutationExt(trpc.instances.modulesStore.refreshModuleInfo.mutationOptions())
 
@@ -30,17 +27,16 @@ export const RefreshModuleInfo = observer(function RefreshModuleInfo({
 
 	if (refreshProgress === 1) {
 		return (
-			<CButton color="primary" onClick={doRefreshModules}>
-				<FontAwesomeIcon icon={faSync} />
-				&nbsp;Refresh module info
-			</CButton>
+			<Button variant="icon" size="sm" onClick={doRefreshModules} title="Refresh module info">
+				<FontAwesomeIcon icon={faSync} className="text-xs" />
+			</Button>
 		)
 	} else {
 		return (
-			<CButton color="primary" disabled>
-				<FontAwesomeIcon icon={faSync} spin={true} />
-				&nbsp;Refreshing module info {Math.round(refreshProgress * 100)}%
-			</CButton>
+			<Button variant="ghost" size="sm" disabled aria-busy title="Refreshing module info">
+				<FontAwesomeIcon icon={faSync} spin={true} className="me-1" />
+				{Math.round(refreshProgress * 100)}%
+			</Button>
 		)
 	}
 })

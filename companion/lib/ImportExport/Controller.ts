@@ -9,43 +9,67 @@
  * this program.
  */
 
-import { upgradeImport } from '../Data/Upgrade.js'
+import { EventEmitter } from 'node:events'
+import * as Sentry from '@sentry/node'
 import type express from 'express'
-import type { ExportFullv6, ExportPageContentv6 } from '@companion-app/shared/Model/ExportModel.js'
-import type { AppInfo } from '../Registry.js'
+import { nanoid } from 'nanoid'
+import workerPool from 'workerpool'
+import z from 'zod'
+import { isVirtualConnectionId } from '@companion-app/shared/ConnectionId.js'
 import {
-	type ImportOrResetType,
+	EXPORT_VERSION,
+	type ExportFull,
+	type ExportPageContent,
+	type SomeExport,
+} from '@companion-app/shared/Model/Export/Latest.js'
+import {
+	zodClientExportRequest,
 	zodClientImportOrResetSelection,
 	type ClientImportObject,
-	type ClientPageInfo,
 	type ClientImportOrResetSelection,
+	type ClientPageInfo,
+	type ImportExportTask,
+	type ImportExportTaskType,
+	type ImportOrResetType,
 } from '@companion-app/shared/Model/ImportExport.js'
-import type { InstanceController } from '../Instance/Controller.js'
-import type { DataUserConfig } from '../Data/UserConfig.js'
-import type { VariablesController } from '../Variables/Controller.js'
+import type { RendererButtonStyle } from '@companion-app/shared/Model/Render.js'
+import type {
+	ButtonGraphicsReferenceElement,
+	SomeButtonGraphicsElement,
+} from '@companion-app/shared/Model/StyleLayersModel.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import type { ControlsController } from '../Controls/Controller.js'
-import type { PageController } from '../Page/Controller.js'
-import type { SurfaceController } from '../Surface/Controller.js'
-import type { GraphicsController } from '../Graphics/Controller.js'
-import type { InternalController } from '../Internal/Controller.js'
-import { ExportController } from './Export.js'
-import { FILE_VERSION } from './Constants.js'
-import { MultipartUploader } from '../Resources/MultipartUploader.js'
-import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
-import { zodLocation } from '../Preview/Graphics.js'
-import z from 'zod'
-import { EventEmitter } from 'node:events'
-import { BackupController } from './Backups.js'
+import { CreateElementOfType } from '../Controls/ControlTypes/Button/LayerDefaults.js'
+import { makeLinkButtonPreviewElements } from '../Controls/ControlTypes/Button/LinkButtonDrawer.js'
+import { pageDownElements } from '../Controls/ControlTypes/PageDown.js'
+import { pageNumberElements } from '../Controls/ControlTypes/PageNumber.js'
+import { pageUpElements } from '../Controls/ControlTypes/PageUp.js'
 import type { DataDatabase } from '../Data/Database.js'
-import { ImportController } from './Import.js'
-import { find_smallest_grid_for_page } from './Util.js'
-import workerPool from 'workerpool'
-import { isPackaged } from '../Resources/Util.js'
+import type { DataUserConfig } from '../Data/UserConfig.js'
+import type { GraphicsController } from '../Graphics/Controller.js'
+import { ConvertSomeButtonGraphicsElementForDrawing } from '../Graphics/ConvertGraphicsElements.js'
+import { PREVIEW_RENDER_SIZE } from '../Graphics/ImageResult.js'
+import type { InstanceController } from '../Instance/Controller.js'
+import type { InternalController } from '../Internal/Controller.js'
 import LogController from '../Log/Controller.js'
-import type { ImportExportThreadMethods, ParseImportDataResult } from './ThreadMethods.js'
-import path from 'node:path'
-
-const MAX_IMPORT_FILE_SIZE = 1024 * 1024 * 500 // 500MB. This is small enough that it can be kept in memory
+import type { PageController } from '../Page/Controller.js'
+import { zodLocation } from '../Preview/Graphics.js'
+import type { AppInfo } from '../Registry.js'
+import { MultipartUploader } from '../Resources/MultipartUploader.js'
+import { UserError } from '../Resources/UserError.js'
+import { resolveThreadEntrypoint, yieldToEventLoop } from '../Resources/Util.js'
+import type { SurfaceController } from '../Surface/Controller.js'
+import { publicProcedure, router, toIterable, type TrpcContext } from '../UI/TRPC.js'
+import { upgradeImport } from '../Upgrades/UpgradeExport.js'
+import type { VariablesController } from '../Variables/Controller.js'
+import { BackupController } from './Backups.js'
+import { MAX_IMPORT_FILE_SIZE } from './Constants.js'
+import { ExportController } from './Export.js'
+import { ImportController } from './Import.js'
+import { parseImportBuffer, type ParseImportResult } from './ParseImport.js'
+import type { ImportExportThreadMethods } from './ThreadMethods.js'
+import { find_smallest_grid_for_page } from './Util.js'
 
 export class ImportExportController {
 	readonly #logger = LogController.createLogger('ImportExport/Controller')
@@ -62,8 +86,11 @@ export class ImportExportController {
 	readonly #exportController: ExportController
 	readonly #importController: ImportController
 
-	#pool = workerPool.pool(path.join(import.meta.dirname, isPackaged() ? './ImportExportThread.js' : './Thread.js'), {
-		minWorkers: 1,
+	// JSON is parsed on the main thread (streamed), so the worker is only used for YAML - which has
+	// no streaming parser and would otherwise block the event loop. Lazy (minWorkers: 0) so no idle
+	// thread lingers: it is spawned on demand for a YAML import and terminated when idle.
+	#pool = workerPool.pool(resolveThreadEntrypoint(import.meta.dirname, 'ImportExportThread.js'), {
+		minWorkers: 0,
 		maxWorkers: 1, // Only need one worker for import parsing
 		workerType: 'thread',
 		onCreateWorker: () => {
@@ -85,144 +112,153 @@ export class ImportExportController {
 		})
 	}
 
-	readonly #multipartUploader = new MultipartUploader<[string | null, ClientImportObject | null]>(
+	/** Parse YAML in the worker thread so a large synchronous parse never blocks the event loop. */
+	readonly #parseYamlInWorker = async (buffer: Buffer, gz: boolean): Promise<ParseImportResult> => {
+		// Transfer the bytes to the worker. When the Buffer owns its whole backing store - the usual
+		// case, since MultipartUploader uses Buffer.alloc - the ArrayBuffer is moved with no copy;
+		// otherwise fall back to copying the slice out. Either way `buffer` is not used again.
+		const ownsWholeBuffer = buffer.byteOffset === 0 && buffer.byteLength === buffer.buffer.byteLength
+		const arrayBuffer = ownsWholeBuffer
+			? (buffer.buffer as ArrayBuffer)
+			: (buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer)
+		return this.#poolExec('parseImportData', [arrayBuffer, gz], [arrayBuffer])
+	}
+
+	readonly #multipartUploader = new MultipartUploader<ClientImportObject, null>(
 		'ImportExport/Controller',
 		MAX_IMPORT_FILE_SIZE,
-		async (_name, data, _updateProgress, sessionCtx) => {
-			// Extract ArrayBuffer from the Buffer for zero-copy transfer
-			// The buffer becomes detached/unusable in this thread after transfer
-			const arrayBuffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer
+		async (_name, data, _userData, _updateProgress, sessionCtx) => {
+			// JSON (plain or gz) is stream-parsed on the main thread - never held as a single giant
+			// string, and no worker->main IPC copy. YAML is parsed in the worker (see #parseYamlInWorker).
+			this.#logger.info(`Import: Parsing ${data.byteLength} bytes`)
 
-			const mainThreadSendTime = performance.now()
-			this.#logger.info(`Import: Transferring ${arrayBuffer.byteLength} bytes to worker`)
+			const parseStartTime = performance.now()
+			const result = await parseImportBuffer(data, this.#parseYamlInWorker)
+			this.#logger.info(`Import: Parsing complete in ${(performance.now() - parseStartTime).toFixed(1)}ms`)
 
-			let result: ParseImportDataResult
-			try {
-				result = await this.#poolExec('parseImportData', [arrayBuffer], [arrayBuffer])
-			} catch (e) {
-				this.#logger.error(`Import: Worker error: ${e}`)
-				return ['Worker error during import parsing', null]
-			}
+			if (result.error) throw new UserError('bad_request', result.error)
 
-			const mainThreadReceiveTime = performance.now()
-
-			// Log detailed timing information
-			const { timing } = result
-			const totalMainThreadTime = mainThreadReceiveTime - mainThreadSendTime
-			const workerTotalTime = timing.workerEndTime - timing.workerStartTime
-			const gunzipTime = timing.gunzipEndTime - timing.gunzipStartTime
-			const parseTime = timing.parseEndTime - timing.parseStartTime
-			const ipcOverhead = totalMainThreadTime - workerTotalTime
-
-			this.#logger.info(
-				`Import: Parsing complete. ` +
-					`Total: ${totalMainThreadTime.toFixed(1)}ms, ` +
-					`Worker: ${workerTotalTime.toFixed(1)}ms (gunzip: ${gunzipTime.toFixed(1)}ms, parse: ${parseTime.toFixed(1)}ms), ` +
-					`IPC overhead: ${ipcOverhead.toFixed(1)}ms`
-			)
-
-			if (result.error) {
-				return [result.error, null]
-			}
-
-			const rawObject = result.data
-
-			let importObject = upgradeImport(rawObject)
-
-			// fix any db instances missing the upgradeIndex property
-			if (importObject.instances) {
-				for (const connectionConfig of Object.values(importObject.instances)) {
-					if (connectionConfig) {
-						connectionConfig.lastUpgradeIndex = connectionConfig.lastUpgradeIndex ?? -1
-					}
-				}
-			}
-
-			if (importObject.type === 'trigger_list') {
-				importObject = {
-					type: 'full',
-					version: FILE_VERSION,
-					companionBuild: importObject.companionBuild,
-					triggers: importObject.triggers,
-					triggerCollections: importObject.triggerCollections,
-					instances: importObject.instances,
-					connectionCollections: importObject.connectionCollections,
-				} satisfies ExportFullv6
-			}
-
-			// Store the object on the client
-			sessionCtx.pendingImport = {
-				object: importObject,
-				timeout: null, // TODO
-			}
-
-			const importContainsKey = (key: keyof (ExportFullv6 & ExportPageContentv6)): boolean =>
-				key in importObject && Object.keys(importObject[key as keyof typeof importObject] || {}).length > 0
-
-			// Build a minimal object to send back to the client
-			const clientObject: ClientImportObject = {
-				type: importObject.type,
-				connections: {},
-				buttons: 'pages' in importObject,
-				customVariables: importContainsKey('custom_variables'),
-				expressionVariables: importContainsKey('expressionVariables'),
-				surfacesKnown: importContainsKey('surfaces') || importContainsKey('surfaceGroups'),
-				surfacesInstances: importContainsKey('surfaceInstances'),
-				surfacesRemote: importContainsKey('surfacesRemote'),
-				triggers: null,
-			}
-
-			for (const [connectionId, connectionConfig] of Object.entries(importObject.instances || {})) {
-				if (!connectionConfig || connectionId === 'internal' || connectionId === 'bitfocus-companion') continue
-
-				clientObject.connections[connectionId] = {
-					moduleId: connectionConfig.moduleId,
-					moduleVersionId: connectionConfig.moduleVersionId ?? null,
-					label: connectionConfig.label,
-					sortOrder: connectionConfig.sortOrder,
-				}
-			}
-
-			function simplifyPageForClient(pageInfo: ExportPageContentv6): ClientPageInfo {
-				return {
-					name: pageInfo.name,
-					gridSize: find_smallest_grid_for_page(pageInfo),
-				}
-			}
-
-			if (importObject.type === 'page') {
-				clientObject.page = simplifyPageForClient(importObject.page)
-				clientObject.oldPageNumber = importObject.oldPageNumber || 1
-			} else {
-				if (importObject.pages) {
-					clientObject.pages = Object.fromEntries(
-						Object.entries(importObject.pages).map(([id, pageInfo]) => [id, simplifyPageForClient(pageInfo)])
-					)
-				}
-
-				// Simplify triggers
-				if (importObject.triggers && Object.keys(importObject.triggers).length > 0) {
-					clientObject.triggers = {}
-
-					for (const [id, trigger] of Object.entries(importObject.triggers)) {
-						clientObject.triggers[id] = {
-							name: trigger.options.name,
-						}
-					}
-				}
-			}
-
-			// rest is done from browser
-			return [null, clientObject]
-		}
+			return this.#buildClientImportObject(result.data, sessionCtx)
+		},
+		z.null()
 	)
 
 	/**
-	 * If there is a current import task that clients should be aware of, this will be set
+	 * Upgrade a freshly-parsed import object, store it on the session as the pending import, and build
+	 * the minimal summary object sent back to the client.
 	 */
-	#currentImportTask: 'reset' | 'import' | null = null
+	#buildClientImportObject(rawObject: unknown, sessionCtx: TrpcContext): ClientImportObject {
+		let importObject: SomeExport
+		try {
+			importObject = upgradeImport(rawObject, this.#userConfigController.getAll())
+		} catch (e) {
+			if (e instanceof UserError) throw e
 
-	readonly #taskEvents = new EventEmitter<{ taskChange: [status: 'reset' | 'import' | null] }>()
+			// The file is shown as invalid, but it may be an upgrade or schema bug, so report it
+			Sentry.captureException(e)
+			throw new UserError('bad_request', `Unable to load this file: ${stringifyError(e)}`)
+		}
+
+		// fix any db instances missing the upgradeIndex property
+		if (importObject.connections) {
+			for (const connectionConfig of Object.values(importObject.connections.items)) {
+				if (connectionConfig) {
+					connectionConfig.lastUpgradeIndex = connectionConfig.lastUpgradeIndex ?? -1
+				}
+			}
+		}
+
+		if (importObject.type === 'trigger_list') {
+			importObject = {
+				type: 'full',
+				version: EXPORT_VERSION,
+				companionBuild: importObject.companionBuild,
+				notes: importObject.notes,
+				triggers: importObject.triggers,
+				connections: importObject.connections,
+			} satisfies ExportFull
+		}
+
+		// Store the object on the client
+		sessionCtx.pendingImport = {
+			object: importObject,
+			timeout: null, // TODO
+		}
+
+		const hasEntries = (entries: object | undefined): boolean => !!entries && Object.keys(entries).length > 0
+		const full = importObject.type === 'full' ? importObject : undefined
+
+		// Build a minimal object to send back to the client
+		const clientObject: ClientImportObject = {
+			type: importObject.type,
+			notes: typeof importObject.notes === 'string' && importObject.notes.trim() ? importObject.notes : null,
+			connections: {},
+			buttons: 'pages' in importObject,
+			customVariables: hasEntries(full?.customVariables?.items),
+			expressionVariables: hasEntries(full?.expressionVariables?.items),
+			customActions: hasEntries(full?.customActions?.items),
+			customFeedbacks: hasEntries(full?.customFeedbacks?.items),
+			customElements: hasEntries(full?.customElements?.items),
+			customPresets: hasEntries(full?.customPresets?.items),
+			surfacesKnown: hasEntries(full?.surfaces) || hasEntries(full?.surfaceGroups),
+			surfacesInstances: hasEntries(full?.surfaceInstances?.items),
+			surfacesRemote: hasEntries(full?.remoteSurfaces),
+			triggers: null,
+			imageLibrary: hasEntries(importObject.imageLibrary?.items),
+		}
+
+		for (const [connectionId, connectionConfig] of Object.entries(importObject.connections?.items ?? {})) {
+			if (!connectionConfig || isVirtualConnectionId(connectionId) || connectionId === 'bitfocus-companion') continue
+
+			clientObject.connections[connectionId] = {
+				moduleId: connectionConfig.moduleId,
+				moduleVersionId: connectionConfig.moduleVersionId ?? null,
+				label: connectionConfig.label,
+				sortOrder: connectionConfig.sortOrder,
+			}
+		}
+
+		function simplifyPageForClient(pageInfo: ExportPageContent): ClientPageInfo {
+			return {
+				name: pageInfo.name,
+				gridSize: find_smallest_grid_for_page(pageInfo),
+			}
+		}
+
+		if (importObject.type === 'page') {
+			clientObject.page = simplifyPageForClient(importObject.page)
+			clientObject.oldPageNumber = importObject.oldPageNumber || 1
+		} else {
+			if (importObject.pages) {
+				clientObject.pages = Object.fromEntries(
+					Object.entries(importObject.pages).map(([id, pageInfo]) => [id, simplifyPageForClient(pageInfo)])
+				)
+			}
+
+			// Simplify triggers
+			if (hasEntries(importObject.triggers?.items)) {
+				clientObject.triggers = {}
+
+				for (const [id, trigger] of Object.entries(importObject.triggers?.items ?? {})) {
+					clientObject.triggers[id] = {
+						name: trigger.options.name,
+					}
+				}
+			}
+		}
+
+		// rest is done from browser
+		return clientObject
+	}
+
+	/**
+	 * The current or most-recently-completed import/reset task, published to clients on the subscription.
+	 * A completed task is retained (so a client can observe the outcome of the run it started) until the
+	 * next task begins.
+	 */
+	#currentImportTask: ImportExportTask | null = null
+
+	readonly #taskEvents = new EventEmitter<{ taskChange: [status: ImportExportTask | null] }>()
 
 	constructor(
 		appInfo: AppInfo,
@@ -251,6 +287,7 @@ export class ImportExportController {
 			appInfo,
 			apiRouter,
 			controls,
+			graphics,
 			instance,
 			page.store,
 			surfaces,
@@ -282,18 +319,62 @@ export class ImportExportController {
 		this.#backupController.initializeWithConfig(backupRules || [])
 	}
 
-	async #checkOrRunImportTask<T>(newTaskType: 'reset' | 'import', executeFn: () => Promise<T>): Promise<T> {
-		if (this.#currentImportTask) throw new Error('Another operation is in progress')
+	/**
+	 * Mark a task as started, publishing it (with its runId) on the task status subscription.
+	 * Returns the runId, which the triggering mutation hands to the client so it can track this run.
+	 */
+	#beginTask(newTaskType: ImportExportTaskType): string {
+		if (this.#currentImportTask?.status === 'running')
+			throw new UserError('conflict', 'Another operation is in progress')
 
-		this.#currentImportTask = newTaskType
+		const runId = nanoid()
+		this.#currentImportTask = { type: newTaskType, runId, status: 'running' }
 		this.#taskEvents.emit('taskChange', this.#currentImportTask)
 
+		return runId
+	}
+
+	/** Mark a task as finished, recording its outcome so a client can observe completion via the subscription. */
+	#endTask(task: ImportExportTaskType, runId: string, error: string | null): void {
+		this.#currentImportTask = { type: task, runId, status: 'completed', error }
+		this.#taskEvents.emit('taskChange', this.#currentImportTask)
+	}
+
+	async #checkOrRunImportTask<T>(newTaskType: ImportExportTaskType, executeFn: () => Promise<T>): Promise<T> {
+		const runId = this.#beginTask(newTaskType)
+
 		try {
-			return await executeFn()
-		} finally {
-			this.#currentImportTask = null
-			this.#taskEvents.emit('taskChange', this.#currentImportTask)
+			const result = await executeFn()
+			this.#endTask(newTaskType, runId, null)
+			return result
+		} catch (e) {
+			this.#endTask(newTaskType, runId, stringifyError(e))
+			throw e
 		}
+	}
+
+	/**
+	 * Start a task that runs in the background, rather than for the duration of the triggering RPC call.
+	 * The task status subscription reports the running task (with its runId) and its eventual outcome, so
+	 * a client tracks the run there: bounded wait for it to appear as running, then an unbounded wait for
+	 * completion. This avoids a long-running import holding the RPC socket open - if that socket drops
+	 * mid-import (which a large import can trigger) the client would otherwise see a spurious failure even
+	 * though the import committed successfully.
+	 */
+	#startDeferredTask(newTaskType: ImportExportTaskType, executeFn: () => Promise<void>): string {
+		const runId = this.#beginTask(newTaskType)
+
+		Promise.resolve()
+			.then(executeFn)
+			.then(
+				() => this.#endTask(newTaskType, runId, null),
+				(e) => {
+					this.#logger.error(`${newTaskType} task failed: ${stringifyError(e)}`)
+					this.#endTask(newTaskType, runId, stringifyError(e))
+				}
+			)
+
+		return runId
 	}
 
 	createTrpcRouter() {
@@ -310,6 +391,10 @@ export class ImportExportController {
 				for await (const [change] of changes) {
 					yield change
 				}
+			}),
+
+			prepareExport: publicProcedure.input(zodClientExportRequest).mutation(({ input, ctx }) => {
+				return this.#exportController.prepareDownload(input, ctx.clientIp)
 			}),
 
 			abort: publicProcedure.mutation(async ({ ctx }) => {
@@ -338,7 +423,7 @@ export class ImportExportController {
 					const importObject = ctx.pendingImport?.object
 					if (!importObject) return null
 
-					let importPage
+					let importPage: ExportPageContent | undefined
 					if (importObject.type === 'page') {
 						importPage = importObject.page
 					} else if (importObject.type === 'full') {
@@ -349,11 +434,65 @@ export class ImportExportController {
 					const controlObj = importPage.controls?.[input.location.row]?.[input.location.column]
 					if (!controlObj) return null
 
-					const res = await this.#graphicsController.drawPreview({
-						...controlObj.style,
-						style: controlObj.type,
-					})
-					return res?.style ? (res?.asDataUrl ?? null) : null
+					const controlObjLayered = controlObj
+
+					let drawType: RendererButtonStyle['drawType']
+					let rawElements: SomeButtonGraphicsElement[]
+					switch (controlObjLayered.type) {
+						case 'button-layered':
+						case 'preset-reference':
+							drawType = 'button'
+							rawElements = controlObjLayered.style.layers
+							break
+						case 'button-reference': {
+							// The mirror is drawn as a single reference element. Cross-page references can't be resolved
+							// in the import preview (no render cache), so this renders the "unresolved" placeholder.
+							drawType = 'button'
+							const referenceElement = CreateElementOfType('reference') as ButtonGraphicsReferenceElement
+							referenceElement.location = controlObjLayered.options.location
+							rawElements = [referenceElement]
+							break
+						}
+						case 'link-button':
+							// The remote button can't be shown in the import preview
+							drawType = 'button'
+							rawElements = makeLinkButtonPreviewElements()
+							break
+						case 'pagenum':
+							drawType = 'pagenum'
+							rawElements = structuredClone(pageNumberElements)
+							break
+						case 'pageup':
+							drawType = 'pageup'
+							rawElements = structuredClone(pageUpElements)
+							break
+						case 'pagedown':
+							drawType = 'pagedown'
+							rawElements = structuredClone(pageDownElements)
+							break
+						default:
+							assertNever(controlObjLayered)
+							return null
+					}
+
+					const parser = this.#variablesController.values.createVariablesAndExpressionParser(null, null, null, null)
+
+					// Compute the new drawing
+					const { elements } = await ConvertSomeButtonGraphicsElementForDrawing(
+						this.#instancesController.definitions,
+						parser,
+						this.#graphicsController.renderPixelBuffers.bind(this.#graphicsController),
+						rawElements,
+						new Map(),
+						true,
+						null, // Future: we should be able to resolve references within this import ui, but it needs some thought on how to cache and resolve cross-page references
+						null,
+						null
+					)
+
+					const res = this.#graphicsController.generatePreviewImage(drawType, elements)
+					if (!res?.style) return null
+					return await res.drawNativeEncoded(PREVIEW_RENDER_SIZE, PREVIEW_RENDER_SIZE, null, 'png')
 				}),
 
 			importSinglePage: publicProcedure
@@ -367,7 +506,7 @@ export class ImportExportController {
 				.mutation(async ({ input, ctx }) => {
 					return this.#checkOrRunImportTask('import', async () => {
 						const data = ctx.pendingImport?.object
-						if (!data) throw new Error('No in-progress import object')
+						if (!data) throw new UserError('precondition_failed', 'No in-progress import object')
 
 						let topage = input.targetPage
 						let frompage = input.sourcePage
@@ -379,10 +518,10 @@ export class ImportExportController {
 							this.#pagesController.insertPages(topage, ['Importing Page'])
 						} else {
 							const oldPageInfo = this.#pagesController.store.getPageInfo(topage, false)
-							if (!oldPageInfo) throw new Error('Invalid target page')
+							if (!oldPageInfo) throw new UserError('bad_request', 'Invalid target page')
 						}
 
-						let pageInfo: ExportPageContentv6
+						let pageInfo: ExportPageContent
 
 						if (data.type === 'full' && data.pages) {
 							pageInfo = data.pages[frompage]
@@ -398,10 +537,10 @@ export class ImportExportController {
 							throw new Error('Cannot import page ')
 						}
 
-						if (!pageInfo) throw new Error(`No matching page to import`)
+						if (!pageInfo) throw new UserError('bad_request', `No matching page to import`)
 
 						return this.#importController.importSinglePage(
-							data.instances,
+							data.connections?.items,
 							input.connectionIdRemapping,
 							pageInfo,
 							topage
@@ -420,14 +559,14 @@ export class ImportExportController {
 				.mutation(async ({ input, ctx }) => {
 					return this.#checkOrRunImportTask('import', async () => {
 						const data = ctx.pendingImport?.object
-						if (!data) throw new Error('No in-progress import object')
+						if (!data) throw new UserError('precondition_failed', 'No in-progress import object')
 
-						if (data.type === 'page' || !data.triggers) throw new Error('No triggers in import')
+						if (data.type === 'page' || !data.triggers) throw new UserError('bad_request', 'No triggers in import')
 
 						return this.#importController.importTriggers(
-							data.instances,
+							data.connections?.items,
 							input.connectionIdRemapping,
-							data.triggers,
+							data.triggers.items,
 							input.selectedTriggerIds,
 							input.replaceExisting
 						)
@@ -437,30 +576,35 @@ export class ImportExportController {
 			importFull: publicProcedure
 				.input(z.object({ config: zodClientImportOrResetSelection }))
 				.mutation(async ({ input: { config }, ctx }) => {
-					return this.#checkOrRunImportTask('import', async () => {
-						const isPartialReset =
-							Object.values(config).some((val) => val === 'unchanged') ||
-							Object.values(config.surfaces).some((val) => val === 'unchanged')
+					const isPartialReset =
+						Object.values(config).some((val) => val === 'unchanged') ||
+						Object.values(config.surfaces).some((val) => val === 'unchanged')
 
-						console.log(
-							`Performing full import: ${isPartialReset ? 'Partial Reset' : 'Full Reset'} Config: ${JSON.stringify(config)}`
-						)
-						const data = ctx.pendingImport?.object
-						if (!data) throw new Error('No in-progress import object')
+					this.#logger.info(
+						`Performing full import: ${isPartialReset ? 'Partial Reset' : 'Full Reset'} Config: ${JSON.stringify(config)}`
+					)
+					const data = ctx.pendingImport?.object
+					if (!data) throw new UserError('precondition_failed', 'No in-progress import object')
 
-						if (data.type !== 'full') throw new Error('Invalid import object')
+					if (data.type !== 'full') throw new UserError('bad_request', 'Invalid import object')
 
+					// A full import is potentially long-running, so run it as a deferred task rather than
+					// holding this RPC open for its whole duration. The client awaits completion via the
+					// task status subscription using the returned runId.
+					const runId = this.#startDeferredTask('import', async () => {
 						// Destroy old stuff
 						await this.#reset(config)
 
 						// Perform the import
-						this.#importController.importFull(data, config)
+						await this.#importController.importFull(data, config)
 
 						// trigger startup triggers to run
 						setImmediate(() => {
 							this.#controlsController.triggerEvents.emit('startup')
 						})
 					})
+
+					return { runId }
 				}),
 		})
 	}
@@ -474,14 +618,8 @@ export class ImportExportController {
 		const shouldReset = (value: ImportOrResetType): boolean => value !== 'unchanged'
 		const isImporting = (value: ImportOrResetType): boolean => value === 'reset-and-import'
 
-		const controls = this.#controlsController.getAllControls()
-
 		if (shouldReset(config.buttons)) {
-			for (const [controlId, control] of controls.entries()) {
-				if (control.type !== 'trigger') {
-					this.#controlsController.deleteControl(controlId)
-				}
-			}
+			await this.#controlsController.deleteAllControlsOfType('bank')
 
 			// Reset page 1
 			this.#pagesController.resetPage(1) // Note: controls were already deleted above
@@ -495,6 +633,9 @@ export class ImportExportController {
 			const pageCount = this.#pagesController.store.getPageCount()
 			for (let pageNumber = pageCount; pageNumber >= 2; pageNumber--) {
 				this.#pagesController.deletePage(pageNumber) // Note: controls were already deleted above
+
+				// Yield between pages so resetting many doesn't block the event loop for the whole time
+				await yieldToEventLoop()
 			}
 
 			// reset the size
@@ -522,11 +663,7 @@ export class ImportExportController {
 		}
 
 		if (shouldReset(config.triggers)) {
-			for (const [controlId, control] of controls.entries()) {
-				if (control.type === 'trigger') {
-					this.#controlsController.deleteControl(controlId)
-				}
-			}
+			await this.#controlsController.deleteAllControlsOfType('trigger')
 			this.#controlsController.replaceTriggerCollections([])
 		}
 
@@ -536,16 +673,36 @@ export class ImportExportController {
 
 		if (shouldReset(config.expressionVariables)) {
 			this.#controlsController.replaceExpressionVariableCollections([])
+			await this.#controlsController.deleteAllControlsOfType('expression-variable')
+		}
 
-			// Delete existing expression variables
-			const existingExpressionVariables = this.#controlsController.getAllExpressionVariables()
-			for (const control of existingExpressionVariables) {
-				this.#controlsController.deleteControl(control.controlId)
-			}
+		if (shouldReset(config.customActions)) {
+			this.#controlsController.replaceCustomActionCollections([])
+			await this.#controlsController.deleteAllControlsOfType('custom-action')
+		}
+
+		if (shouldReset(config.customFeedbacks)) {
+			this.#controlsController.replaceCustomFeedbackCollections([])
+			await this.#controlsController.deleteAllControlsOfType('custom-feedback')
+		}
+
+		if (shouldReset(config.customElements)) {
+			this.#controlsController.replaceCustomElementCollections([])
+			await this.#controlsController.deleteAllControlsOfType('custom-element')
+		}
+
+		if (shouldReset(config.customPresets)) {
+			this.#controlsController.replaceCustomPresetCollections([])
+			await this.#controlsController.deleteAllControlsOfType('custom-preset')
 		}
 
 		if (shouldReset(config.userconfig)) {
 			this.#userConfigController.reset()
+		}
+
+		if (shouldReset(config.imageLibrary)) {
+			// Reset image library
+			this.#graphicsController.imageLibrary.resetImageLibrary()
 		}
 
 		return 'ok'

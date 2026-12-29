@@ -1,6 +1,6 @@
-import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { VariablesBlinker } from '../../lib/Variables/VariablesBlinker.js'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { VariableValueEntry } from '../../lib/Variables/Values.js'
+import { VariablesBlinker } from '../../lib/Variables/VariablesBlinker.js'
 
 describe('VariablesBlinker', () => {
 	beforeEach(() => {
@@ -246,6 +246,7 @@ describe('VariablesBlinker', () => {
 
 			// No new calls after the interval was cleaned up
 			expect(emitChange.mock.calls.length).toBe(callCountAfterCleanup)
+			expect(emitChange.mock.calls.length).not.toBe(initialCallCount)
 		})
 	})
 

@@ -9,31 +9,40 @@
  * this program.
  */
 
+import { EventEmitter } from 'node:events'
 import debounceFn from 'debounce-fn'
-import type { InstanceController } from '../Instance/Controller.js'
-import type { InstanceStatusEntry } from '@companion-app/shared/Model/InstanceStatus.js'
-import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
-import type {
-	ActionForVisitor,
-	FeedbackForVisitor,
-	InternalModuleFragment,
-	InternalVisitor,
-	InternalActionDefinition,
-	InternalFeedbackDefinition,
-	InternalModuleFragmentEvents,
-	FeedbackForInternalExecution,
-	ActionForInternalExecution,
-} from './Types.js'
-import type { CompanionFeedbackButtonStyleResult } from '@companion-module/base'
-import { FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
-import { EventEmitter } from 'events'
-import LogController from '../Log/Controller.js'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import type { ConnectionCollection } from '@companion-app/shared/Model/Connections.js'
+import { FeedbackEntitySubType, type FeedbackEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
+import type { InstanceStatusEntry } from '@companion-app/shared/Model/InstanceStatus.js'
+import { exprVal, type SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import {
 	stringifyVariableValue,
 	type VariableDefinition,
 	type VariableValues,
 } from '@companion-app/shared/Model/Variables.js'
+import type { CompanionFeedbackButtonStyleResult, CompanionOptionValues } from '@companion-module/base'
+import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
+import type { InstanceController } from '../Instance/Controller.js'
+import LogController from '../Log/Controller.js'
+import { parseColorToNumber } from '../Resources/Util.js'
+import type {
+	ActionForInternalExecution,
+	FeedbackForInternalExecution,
+	InternalActionDefinition,
+	InternalActionResult,
+	InternalFeedbackDefinition,
+	InternalModuleFragment,
+	InternalModuleFragmentEvents,
+} from './Types.js'
+
+const CHOICES_SURFACE_INTEGRATION_ID: SomeCompanionInputField = {
+	type: 'internal:surface_integration_id',
+	label: 'Surface integration',
+	id: 'instance_id',
+	disableAutoExpression: true,
+}
 
 export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents> implements InternalModuleFragment {
 	readonly #logger = LogController.createLogger('InternalInstance')
@@ -89,10 +98,16 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 		this.#instanceController.on('connection_added', this.#debounceRegenerateVariables.bind(this))
 		this.#instanceController.on('connection_updated', this.#debounceRegenerateVariables.bind(this))
 		this.#instanceController.on('connection_deleted', this.#debounceRegenerateVariables.bind(this))
-		this.#instanceController.on(
-			'connection_collections_enabled',
-			this.#debounceCheckConnectionCollectionFeedbacks.bind(this)
-		)
+		this.#instanceController.on('surface_instance_updated', () => {
+			this.emit('checkFeedbacks', 'surface_integration_enabled')
+		})
+		this.#instanceController.on('surface_instance_deleted', () => {
+			this.emit('checkFeedbacks', 'surface_integration_enabled')
+		})
+		this.#instanceController.on('connection_collections_enabled', () => {
+			this.#debounceCheckConnectionCollectionFeedbacks()
+			this.#debounceRegenerateVariables()
+		})
 	}
 
 	getVariableDefinitions(): VariableDefinition[] {
@@ -130,20 +145,40 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 			}
 		}
 
+		for (const collection of this.#getAllConnectionCollections()) {
+			variables.push({
+				description: `Connection Collection Status: ${collection.label}`,
+				name: `connection_collection_${collection.id}_status`,
+			})
+		}
+
 		return variables
+	}
+
+	#getAllConnectionCollections(): ConnectionCollection[] {
+		const result: ConnectionCollection[] = []
+		const collect = (collections: ConnectionCollection[]) => {
+			for (const collection of collections) {
+				result.push(collection)
+				collect(collection.children)
+			}
+		}
+		collect(this.#instanceController.connectionCollections.collectionData)
+		return result
 	}
 
 	getActionDefinitions(): Record<string, InternalActionDefinition> {
 		return {
 			instance_control: {
 				label: 'Connection: Enable or disable connection',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'internal:connection_id',
 						label: 'Connection',
 						id: 'instance_id',
 						multiple: false,
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -155,19 +190,19 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'true', label: 'Yes' },
 							{ id: 'false', label: 'No' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
 			},
 			connection_collection_enabled: {
 				label: 'Connection: Enable or disable connection collection',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'internal:connection_collection',
 						label: 'Collection',
 						id: 'collection_id',
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -179,10 +214,28 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'true', label: 'Yes' },
 							{ id: 'false', label: 'No' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
+			},
+			surface_integration_set_enabled: {
+				label: 'Surface integration: Enable or disable surface integration',
+				description: null,
+				options: [
+					CHOICES_SURFACE_INTEGRATION_ID,
+					{
+						type: 'dropdown',
+						label: 'Enable',
+						id: 'enable',
+						default: 'toggle',
+						choices: [
+							{ id: 'toggle', label: 'Toggle' },
+							{ id: 'true', label: 'Yes' },
+							{ id: 'false', label: 'No' },
+						],
+						disableAutoExpression: true,
+					},
+				],
 			},
 		}
 	}
@@ -195,6 +248,7 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 				description:
 					'Change button color on Connection Status\nDisabled color is not used when "All" connections is selected',
 				feedbackStyle: undefined,
+				feedbackAffectedProperties: ['color', 'bgcolor'],
 				showInvert: false,
 				options: [
 					{
@@ -203,58 +257,97 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						id: 'instance_id',
 						includeAll: true,
 						multiple: false,
+						disableAutoExpression: true,
 					},
 					{
 						type: 'colorpicker',
 						label: 'OK foreground color',
 						id: 'ok_fg',
 						default: 0xffffff,
+						enableAlpha: false,
+						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
 						label: 'OK background color',
 						id: 'ok_bg',
 						default: 0x00c800,
+						enableAlpha: false,
+						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
 						label: 'Warning foreground color',
 						id: 'warning_fg',
 						default: 0x000000,
+						enableAlpha: false,
+						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
 						label: 'Warning background color',
 						id: 'warning_bg',
 						default: 0xffff00,
+						enableAlpha: false,
+						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
 						label: 'Error foreground color',
 						id: 'error_fg',
 						default: 0xffffff,
+						enableAlpha: false,
+						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
 						label: 'Error background color',
 						id: 'error_bg',
 						default: 0xc80000,
+						enableAlpha: false,
+						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
 						label: 'Disabled foreground color',
 						id: 'disabled_fg',
 						default: 0x999999,
+						enableAlpha: false,
+						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
 						label: 'Disabled background color',
 						id: 'disabled_bg',
 						default: 0x404040,
+						enableAlpha: false,
+						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
 			},
 			instance_custom_state: {
 				feedbackType: FeedbackEntitySubType.Boolean,
@@ -272,6 +365,7 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						id: 'instance_id',
 						includeAll: false,
 						multiple: false,
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -282,17 +376,16 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'good', label: 'OK' },
 							{ id: 'warning', label: 'Warning' },
 							{ id: 'error', label: 'Error' },
-							{ id: null as any, label: 'Disabled' },
+							{ id: 'null', label: 'Disabled' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
 			},
 			connection_collection_enabled: {
 				feedbackType: FeedbackEntitySubType.Boolean,
 				label: 'Connection: When collection enabled or disabled',
-				description: undefined,
+				description: null,
 				feedbackStyle: {
 					color: 0xffffff,
 					bgcolor: 0xff0000,
@@ -303,6 +396,7 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						type: 'internal:connection_collection',
 						label: 'Collection',
 						id: 'collection_id',
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -313,63 +407,90 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'true', label: 'Yes' },
 							{ id: 'false', label: 'No' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
+			},
+			surface_integration_enabled: {
+				feedbackType: FeedbackEntitySubType.Boolean,
+				label: 'Surface integration: When enabled',
+				description: 'Change style when a surface integration is enabled',
+				feedbackStyle: {
+					color: 0xffffff,
+					bgcolor: 0x00aa00,
+				},
+				showInvert: true,
+				options: [CHOICES_SURFACE_INTEGRATION_ID],
 			},
 		}
 	}
 
-	executeAction(action: ActionForInternalExecution, _extras: RunActionExtras): boolean {
-		if (action.definitionId === 'instance_control') {
-			const instanceId = stringifyVariableValue(action.options.instance_id)
-			if (!instanceId) return true
-
-			let newState = action.options.enable == 'true'
-			if (action.options.enable == 'toggle') {
-				const curState = this.#instanceController.getInstanceStatus(instanceId)
-
-				newState = !curState?.category
-			}
-
-			this.#instanceController.enableDisableConnection(instanceId, newState)
-			return true
-		} else if (action.definitionId === 'connection_collection_enabled') {
-			const collectionId = stringifyVariableValue(action.options.collection_id)
-			if (!collectionId) return true
-
-			let newState: boolean | 'toggle' = action.options.enable == 'true'
-			if (action.options.enable == 'toggle') newState = 'toggle'
-
-			this.#instanceController.connectionCollections.setCollectionEnabled(collectionId, newState)
-			return true
-		} else {
-			return false
+	feedbackUpgrade(feedback: FeedbackEntityModel, _controlId: SomeControlId): FeedbackEntityModel | void {
+		// The 'Disabled' choice of instance_custom_state used to be stored as `null`, which the
+		// dropdown in the UI cannot represent or select. Migrate it to the string 'null'.
+		if (feedback.definitionId === 'instance_custom_state' && feedback.options.state?.value === null) {
+			feedback.options.state = exprVal('null')
+			return feedback
 		}
+	}
+
+	executeAction(action: ActionForInternalExecution, _extras: RunActionExtras): InternalActionResult {
+		switch (action.definitionId) {
+			case 'instance_control': {
+				const instanceId = stringifyVariableValue(action.options.instance_id)
+				if (instanceId) {
+					let newState = action.options.enable == 'true'
+					if (action.options.enable == 'toggle') {
+						const curState = this.#instanceController.getInstanceStatus(instanceId)
+
+						newState = !curState?.category
+					}
+
+					this.#instanceController.enableDisableConnection(instanceId, newState)
+				}
+				break
+			}
+			case 'connection_collection_enabled': {
+				const collectionId = stringifyVariableValue(action.options.collection_id)
+				if (collectionId) {
+					let newState: boolean | 'toggle' = action.options.enable == 'true'
+					if (action.options.enable == 'toggle') newState = 'toggle'
+
+					this.#instanceController.connectionCollections.setCollectionEnabled(collectionId, newState)
+				}
+				break
+			}
+			case 'surface_integration_set_enabled': {
+				const instanceId = stringifyVariableValue(action.options.instance_id)
+				if (instanceId) {
+					const newState =
+						action.options.enable == 'toggle'
+							? !this.#instanceController.isSurfaceInstanceEnabled(instanceId)
+							: action.options.enable == 'true'
+
+					this.#instanceController.enableDisableSurfaceInstance(instanceId, newState)
+				}
+				break
+			}
+			default:
+				return null
+		}
+
+		return { result: undefined }
 	}
 
 	executeFeedback(feedback: FeedbackForInternalExecution): CompanionFeedbackButtonStyleResult | boolean | void {
 		if (feedback.definitionId === 'instance_status') {
 			if (feedback.options.instance_id == 'all') {
 				if (this.#instancesError > 0) {
-					return {
-						color: feedback.options.error_fg as any,
-						bgcolor: feedback.options.error_bg as any,
-					}
+					return statusColors(feedback.options, 'error')
 				}
 
 				if (this.#instancesWarning > 0) {
-					return {
-						color: feedback.options.warning_fg as any,
-						bgcolor: feedback.options.warning_bg as any,
-					}
+					return statusColors(feedback.options, 'warning')
 				}
 
-				return {
-					color: feedback.options.ok_fg as any,
-					bgcolor: feedback.options.ok_bg as any,
-				}
+				return statusColors(feedback.options, 'ok')
 			}
 
 			const instanceId = stringifyVariableValue(feedback.options.instance_id)
@@ -377,37 +498,22 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 			if (cur_instance !== undefined) {
 				switch (cur_instance.category) {
 					case 'error':
-						return {
-							color: feedback.options.error_fg as any,
-							bgcolor: feedback.options.error_bg as any,
-						}
+						return statusColors(feedback.options, 'error')
 					case 'warning':
-						return {
-							color: feedback.options.warning_fg as any,
-							bgcolor: feedback.options.warning_bg as any,
-						}
+						return statusColors(feedback.options, 'warning')
 					case 'good':
-						return {
-							color: feedback.options.ok_fg as any,
-							bgcolor: feedback.options.ok_bg as any,
-						}
+						return statusColors(feedback.options, 'ok')
 					default:
-						return {
-							color: feedback.options.disabled_fg as any,
-							bgcolor: feedback.options.disabled_bg as any,
-						}
+						return statusColors(feedback.options, 'disabled')
 				}
 			}
 			// disabled has no 'status' entry
-			return {
-				color: feedback.options.disabled_fg as any,
-				bgcolor: feedback.options.disabled_bg as any,
-			}
+			return statusColors(feedback.options, 'disabled')
 		} else if (feedback.definitionId === 'instance_custom_state') {
 			const instanceId = stringifyVariableValue(feedback.options.instance_id)
 			if (!instanceId) return false
 
-			const selected_status = this.#instanceStatuses[instanceId]?.category ?? null
+			const selected_status = this.#instanceStatuses[instanceId]?.category ?? 'null'
 
 			return selected_status == feedback.options.state
 		} else if (feedback.definitionId === 'connection_collection_enabled') {
@@ -417,6 +523,11 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 			const state = this.#instanceController.connectionCollections.isCollectionEnabled(collectionId)
 			const target = feedback.options.enable == 'true'
 			return state == target
+		} else if (feedback.definitionId === 'surface_integration_enabled') {
+			const instanceId = stringifyVariableValue(feedback.options.instance_id)
+			if (!instanceId) return false
+
+			return this.#instanceController.isSurfaceInstanceEnabled(instanceId)
 		}
 	}
 
@@ -436,10 +547,15 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 				const status = this.#instanceStatuses[connectionId]
 
 				let statusMessage = status?.category
-				if (!config.enabled) statusMessage = 'disabled'
+				if (!this.#instanceController.isInstanceEnabled(config)) statusMessage = 'disabled'
 
 				values[`connection_${config.label}_status`] = statusMessage ?? ''
 			}
+		}
+
+		const connectionCollections = this.#instanceController.connectionCollections
+		for (const collection of this.#getAllConnectionCollections()) {
+			values[`connection_collection_${collection.id}_status`] = connectionCollections.isCollectionEnabled(collection.id)
 		}
 
 		this.emit('setVariables', values)
@@ -462,7 +578,7 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 
 				numTotal++
 
-				if (!config.enabled || !status || status.category === null) {
+				if (!this.#instanceController.isInstanceEnabled(config) || !status || status.category === null) {
 					numDisabled++
 				} else if (status.category === 'good') {
 					numOk++
@@ -486,29 +602,20 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 			this.#logger.error('Error calculating instance counts', e)
 		}
 	}
+}
 
-	visitReferences(visitor: InternalVisitor, actions: ActionForVisitor[], feedbacks: FeedbackForVisitor[]): void {
-		for (const action of actions) {
-			try {
-				if (action.action === 'instance_control') {
-					visitor.visitConnectionId(action.options, 'instance_id')
-				}
-			} catch (_e) {
-				//Ignore
-			}
-		}
-		for (const feedback of feedbacks) {
-			try {
-				if (feedback.type === 'instance_status') {
-					if (feedback.options.instance_id?.value !== 'all') {
-						visitor.visitConnectionId(feedback.options, 'instance_id', feedback.id)
-					}
-				} else if (feedback.type === 'instance_custom_state') {
-					visitor.visitConnectionId(feedback.options, 'instance_id', feedback.id)
-				}
-			} catch (_e) {
-				//Ignore
-			}
-		}
+/** The colours the instance_status feedback is configured to show for a status */
+function statusColors(
+	options: CompanionOptionValues,
+	status: 'ok' | 'warning' | 'error' | 'disabled'
+): CompanionFeedbackButtonStyleResult {
+	return {
+		color: colorOption(options[`${status}_fg`]),
+		bgcolor: colorOption(options[`${status}_bg`]),
 	}
+}
+
+function colorOption(value: unknown): number | undefined {
+	const color = parseColorToNumber(value)
+	return color === false ? undefined : color
 }

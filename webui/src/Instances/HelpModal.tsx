@@ -1,14 +1,12 @@
-import React, { forwardRef, useCallback, useContext, useImperativeHandle, useMemo, useState } from 'react'
-import { CModalBody, CModalHeader, CModalFooter, CButton } from '@coreui/react'
-import sanitizeHtml from 'sanitize-html'
-import { Marked } from 'marked'
-import { baseUrl } from 'marked-base-url'
 import { observer } from 'mobx-react-lite'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { CModalExt } from '~/Components/CModalExt.js'
+import { forwardRef, useCallback, useContext, useImperativeHandle, useState } from 'react'
 import semver from 'semver'
-import { makeAbsolutePath } from '~/Resources/util.js'
 import type { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
+import { Modal } from '~/Components/Modal'
+import { ModuleDeprecationAlert, useModuleDeprecation } from '~/Modules/ModuleDeprecation.js'
+import { makeAbsolutePath } from '~/Resources/util.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { ModuleHelpContent } from './ModuleHelpContent.js'
 
 export interface HelpModalRef {
 	showFromUrl(moduleType: ModuleInstanceType, moduleId: string, versionDisplayName: string, url: string): void
@@ -17,10 +15,19 @@ export interface HelpModalRef {
 interface HelpDisplayInfo {
 	moduleType: ModuleInstanceType
 	moduleId: string
+	versionId: string
 	versionDisplayName: string
 	markdown: string
 	baseUrl: string
 }
+
+/** The deprecation notice for the module the help is being shown for, if it has one */
+const HelpDeprecationAlert = observer(function HelpDeprecationAlert({ content }: { content: HelpDisplayInfo }) {
+	const deprecation = useModuleDeprecation(content.moduleType, content.moduleId, content.versionId)
+	if (!deprecation) return null
+
+	return <ModuleDeprecationAlert deprecation={deprecation} />
+})
 
 export const HelpModal = observer(
 	forwardRef<HelpModalRef>(function HelpModal(_props, ref) {
@@ -28,9 +35,6 @@ export const HelpModal = observer(
 
 		const [show, setShow] = useState(false)
 		const [content, setContent] = useState<HelpDisplayInfo | null>(null)
-
-		const doClose = useCallback(() => setShow(false), [])
-		const onClosed = useCallback(() => setContent(null), [])
 
 		useImperativeHandle(
 			ref,
@@ -51,6 +55,7 @@ export const HelpModal = observer(
 							setContent({
 								moduleType,
 								moduleId,
+								versionId,
 								versionDisplayName: versionDisplayName,
 								markdown: text,
 								baseUrl: fixedUrl,
@@ -61,6 +66,7 @@ export const HelpModal = observer(
 							setContent({
 								moduleType,
 								moduleId,
+								versionId,
 								versionDisplayName: versionDisplayName,
 								markdown: `Failed to load help text: ${e}`,
 								baseUrl: '/null',
@@ -72,45 +78,33 @@ export const HelpModal = observer(
 			[]
 		)
 
-		const contentBaseUrl = content?.baseUrl
-		const marked = useMemo(() => {
-			const marked = new Marked()
-			if (contentBaseUrl) marked.use(baseUrl(contentBaseUrl))
-			return marked
-		}, [contentBaseUrl])
-
-		const html = content
-			? {
-					__html: sanitizeHtml(marked.parse(content.markdown) as string, {
-						allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img']),
-						disallowedTagsMode: 'escape',
-						transformTags: {
-							a: (tagName, attribs) => {
-								return { tagName, attribs: { ...attribs, target: '_blank', rel: 'noopener noreferrer' } }
-							},
-						},
-					}),
-				}
-			: undefined
+		const onOpenChangeComplete = useCallback((open: boolean) => {
+			if (!open) {
+				setContent(null)
+			}
+		}, [])
 
 		const moduleInfo = content && modules.getModuleInfo(content.moduleType, content.moduleId)
 
 		return (
-			<CModalExt visible={show} onClose={doClose} onClosed={onClosed} size="lg">
-				<CModalHeader closeButton>
-					<h5>
-						Help for {moduleInfo?.display?.name || content?.moduleId} {content?.versionDisplayName ?? ''}
-					</h5>
-				</CModalHeader>
-				<CModalBody>
-					<div dangerouslySetInnerHTML={html} />
-				</CModalBody>
-				<CModalFooter>
-					<CButton color="secondary" onClick={doClose}>
-						Close
-					</CButton>
-				</CModalFooter>
-			</CModalExt>
+			<Modal.Root open={show} onOpenChange={setShow} onOpenChangeComplete={onOpenChangeComplete}>
+				<Modal.Portal>
+					<Modal.Backdrop />
+					<Modal.Viewport>
+						<Modal.Popup size="lg" scrollable>
+							<Modal.Header closeButton>
+								<Modal.Title>
+									Help for {moduleInfo?.display?.name || content?.moduleId} {content?.versionDisplayName ?? ''}
+								</Modal.Title>
+							</Modal.Header>
+							<Modal.Body>
+								{content && <HelpDeprecationAlert content={content} />}
+								{content && <ModuleHelpContent markdown={content.markdown} helpUrl={content.baseUrl} />}
+							</Modal.Body>
+						</Modal.Popup>
+					</Modal.Viewport>
+				</Modal.Portal>
+			</Modal.Root>
 		)
 	})
 )

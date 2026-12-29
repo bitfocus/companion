@@ -1,24 +1,29 @@
-import { CButton, CFormInput, CModalBody, CModalFooter, CModalHeader } from '@coreui/react'
-import React, { forwardRef, useCallback, useContext, useImperativeHandle, useMemo, useState } from 'react'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { faFolderOpen, faPlus, faSearch } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { observer } from 'mobx-react-lite'
-import { capitalize } from 'lodash-es'
-import { CModalExt } from '~/Components/CModalExt.js'
-import { go as fuzzySearch } from 'fuzzysort'
-import type { EntityModelType, FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
-import { canAddEntityToFeedbackList } from '@companion-app/shared/Entity.js'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
+import type { ControlIdKind } from '@companion-app/shared/ControlId.js'
+import { EntityModelType, type FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
+import { capitalize } from '@companion-app/shared/Util.js'
+import { Button } from '~/Components/Button.js'
 import {
 	CollapsibleTree,
-	type CollapsibleTreeNode,
 	type CollapsibleTreeHeaderProps,
+	type CollapsibleTreeNode,
 } from '~/Components/CollapsibleTree/CollapsibleTree.js'
-import { usePanelCollapseHelper } from '~/Helpers/CollapseHelper.js'
-import { useConnectionTreeNodes, type ConnectionTreeNodeMeta } from '~/Controls/Components/useConnectionTreeNodes.js'
-import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faPlus, faSearch } from '@fortawesome/free-solid-svg-icons'
+import { countTreeLeaves } from '~/Components/CollapsibleTree/countTreeLeaves.js'
+import { Modal } from '~/Components/Modal'
 import { NonIdealState } from '~/Components/NonIdealState.js'
+import { SearchBox } from '~/Components/SearchBox'
+import { useConnectionTreeNodes, type ConnectionTreeNodeMeta } from '~/Controls/Components/useConnectionTreeNodes.js'
+import { usePanelCollapseHelper } from '~/Helpers/CollapseHelper.js'
 import { useComputed } from '~/Resources/util'
+import { type EntityLeafItem } from '~/Stores/EntityDefinitionsStore.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { fuzzySearchByKeys } from '~/util/fuzzy.js'
+import { useCustomEntitiesTreeNode } from './useCustomEntitiesTreeNode.js'
+import './AddEntitiesModal.css'
 
 const AddEntityGroupHeader = observer(function AddEntityGroupHeader({
 	node,
@@ -27,7 +32,8 @@ const AddEntityGroupHeader = observer(function AddEntityGroupHeader({
 
 	const meta = node.metadata
 	if (meta.type === 'connection') {
-		const itemCount = node.leaves.length
+		// Custom actions can be in collections, so count those inside them too
+		const itemCount = countTreeLeaves(node)
 		const itemLabel = itemCount === 1 ? entityTypeLabelContext : `${entityTypeLabelContext}s`
 		return (
 			<span className="collapsible-tree-connection-header">
@@ -49,29 +55,72 @@ const AddEntityGroupHeader = observer(function AddEntityGroupHeader({
 interface AddEntitiesModalProps {
 	addEntity: (connectionId: string, definitionId: string) => void
 	feedbackListType: FeedbackEntitySubType | null
+	/** The kind of control being edited, or null when the list isn't on a control */
+	controlKind: ControlIdKind | null
 	entityType: EntityModelType
 	entityTypeLabel: string
+	/** A definition which can't be added here, such as a custom action running itself */
+	excludedIds: ReadonlySet<string>
+	disabled: boolean
 }
-const EntityTypeLabelContext = React.createContext<string>('')
+const EntityTypeLabelContext = createContext<string>('')
 
-export interface AddEntitiesModalRef {
-	show(): void
+interface EntitySearchResult {
+	leaf: EntityLeafItem
+	connectionLabel: string
+	moduleDisplayName: string | undefined
+	searchText: string
 }
 
-interface EntityLeafItem {
-	key: string
-	fullId: string
-	label: string
-	searchLabel: string
-	sortKey: string
-	description: string | undefined
+function EntityResultRow({
+	result,
+	active,
+	id,
+	onActivate,
+	onSelect,
+}: {
+	result: EntitySearchResult
+	active: boolean
+	id: string
+	onActivate: () => void
+	onSelect: () => void
+}): React.JSX.Element {
+	return (
+		<div
+			id={id}
+			className={`add-entity-search-result${active ? ' active' : ''}`}
+			role="option"
+			aria-selected={active}
+			onMouseEnter={onActivate}
+			onMouseDown={(event) => event.preventDefault()}
+			onKeyDown={(event) => {
+				if (event.key === 'Enter' || event.key === ' ') {
+					event.preventDefault()
+					onSelect()
+				}
+			}}
+			onClick={onSelect}
+		>
+			<div className="add-entity-search-result-text">
+				<span className="font-semibold">{result.leaf.label}</span>
+				{result.leaf.description && <small>{result.leaf.description}</small>}
+			</div>
+			<div className="add-entity-search-result-meta">
+				<span className="add-entity-search-result-badge">{result.connectionLabel}</span>
+				{result.moduleDisplayName && (
+					<span className="add-entity-search-result-module">{result.moduleDisplayName}</span>
+				)}
+			</div>
+			<FontAwesomeIcon icon={faPlus} className="add-entity-search-result-add" />
+		</div>
+	)
 }
 
 const AddEntityLeaf = observer(function AddEntityLeaf({ leaf }: { leaf: EntityLeafItem }) {
 	return (
 		<>
 			<div className="collapsible-tree-leaf-text">
-				<span className="collapsible-tree-leaf-label">{leaf.label}</span>
+				<span className="collapsible-tree-leaf-label font-semibold">{leaf.label}</span>
 				{leaf.description && (
 					<>
 						<span className="collapsible-tree-leaf-description">{leaf.description}</span>
@@ -83,211 +132,232 @@ const AddEntityLeaf = observer(function AddEntityLeaf({ leaf }: { leaf: EntityLe
 	)
 })
 
-export const AddEntitiesModal = observer(
-	forwardRef<AddEntitiesModalRef, AddEntitiesModalProps>(function AddFeedbacksModal(
-		{ addEntity, feedbackListType, entityType, entityTypeLabel },
-		ref
-	) {
-		const { entityDefinitions } = useContext(RootAppStoreContext)
+export const AddEntitiesModal = observer(function AddEntitiesModal({
+	addEntity,
+	feedbackListType,
+	controlKind,
+	entityType,
+	entityTypeLabel,
+	excludedIds,
+	disabled,
+}: AddEntitiesModalProps) {
+	const { entityDefinitions, customActionsList, customFeedbacksList } = useContext(RootAppStoreContext)
 
-		const definitions = entityDefinitions.getEntityDefinitionsStore(entityType)
-		const recentlyUsed = entityDefinitions.getRecentlyUsedEntityDefinitionsStore(entityType)
+	const definitions = entityDefinitions.getEntityDefinitionsStore(entityType)
+	const recentlyUsed = entityDefinitions.getRecentlyUsedEntityDefinitionsStore(entityType)
 
-		const [show, setShow] = useState(false)
-		const [filter, setFilter] = useState('')
+	const [show, setShow] = useState(false)
+	const [filter, setFilter] = useState('')
+	const [activeResultIndex, setActiveResultIndex] = useState(0)
 
-		const doClose = useCallback(() => setShow(false), [])
-		const onClosed = useCallback(() => {
-			setFilter('')
-		}, [])
+	const onOpenChangeComplete = useCallback(() => {
+		setFilter('')
+	}, [])
 
-		useImperativeHandle(
-			ref,
-			() => ({
-				show() {
-					setShow(true)
-					setFilter('')
-				},
-			}),
-			[]
-		)
+	const addAndTrackRecentUsage = useCallback(
+		(leaf: EntityLeafItem) => {
+			recentlyUsed.trackId(leaf.fullId)
+			addEntity(leaf.connectionId, leaf.definitionId)
+		},
+		[recentlyUsed, addEntity]
+	)
 
-		const addAndTrackRecentUsage = useCallback(
-			(connectionAndDefinitionId: string) => {
-				recentlyUsed.trackId(connectionAndDefinitionId)
+	const getEntityLeaves = useCallback(
+		(connectionId: string): EntityLeafItem[] => {
+			const leaves = definitions.buildConnectionLeaves(connectionId, feedbackListType, controlKind)
+			return excludedIds.size === 0 ? leaves : leaves.filter((leaf) => !excludedIds.has(leaf.fullId))
+		},
+		[definitions, feedbackListType, controlKind, excludedIds]
+	)
 
-				const [connectionId, definitionId] = connectionAndDefinitionId.split(':', 2)
-				addEntity(connectionId, definitionId)
-			},
-			[recentlyUsed, addEntity]
-		)
+	const { nodes, ungroupedNodes } = useConnectionTreeNodes(getEntityLeaves)
+	// Custom actions and custom feedbacks share a connection, so which this offers depends on what is being added
+	const customNode = useCustomEntitiesTreeNode(
+		CUSTOM_CONNECTION_ID,
+		entityType === EntityModelType.Action ? 'Custom actions' : 'Custom feedbacks',
+		entityType === EntityModelType.Action ? customActionsList : customFeedbacksList,
+		getEntityLeaves
+	)
 
-		// Filter to only connections that have entity definitions matching our entity type + feedback filter
-		const getEntityLeaves = useCallback(
-			(connectionId: string, connectionInfo: ClientConnectionConfig): EntityLeafItem[] => {
-				const items = definitions.connections.get(connectionId)
-				if (!items || items.size === 0) return []
-
-				const leaves: EntityLeafItem[] = []
-				for (const [id, info] of items.entries()) {
-					if (!info || !info.label) continue
-					if (!canAddEntityToFeedbackList(feedbackListType, info)) continue
-
-					leaves.push({
-						key: `${connectionId}:${id}`,
-						fullId: `${connectionId}:${id}`,
-						label: info.label,
-						searchLabel: `${connectionInfo.label}: ${info.label}`,
-						sortKey: String(info.sortKey ?? info.label),
-						description: info.description,
-					})
-
-					leaves.sort((a, b) => a.sortKey.localeCompare(b.sortKey, undefined, { sensitivity: 'base' }))
-				}
-				return leaves
-			},
-			[definitions.connections, feedbackListType]
-		)
-
-		const { nodes, ungroupedNodes } = useConnectionTreeNodes(getEntityLeaves)
-
-		// Build internal connection node if it has matching entities
-		const internalNode = useMemo((): CollapsibleTreeNode<EntityLeafItem, ConnectionTreeNodeMeta> | null => {
-			const internalItems = definitions.connections.get('internal')
-			if (!internalItems || internalItems.size === 0) return null
-
-			const leaves: EntityLeafItem[] = []
-			for (const [id, info] of internalItems.entries()) {
-				if (!info || !info.label) continue
-				if (!canAddEntityToFeedbackList(feedbackListType, info)) continue
-				leaves.push({
-					key: `internal:${id}`,
-					fullId: `internal:${id}`,
-					label: info.label,
-					searchLabel: `internal: ${info.label}`,
-					sortKey: info.sortKey ?? info.label,
-					description: info.description,
-				})
-			}
-
-			if (leaves.length === 0) return null
-
-			return {
-				id: 'connection:internal',
-				children: [],
-				leaves,
-				metadata: {
-					type: 'connection',
-					connectionId: 'internal',
-					connectionLabel: 'Internal',
-					moduleDisplayName: undefined,
-				},
-			}
-		}, [definitions.connections, feedbackListType])
-
-		// Collections default expanded, connections default collapsed (no localStorage persistence for modals)
-		const defaultCollapsedFn = useCallback((panelId: string) => !panelId.startsWith('collection:'), [])
-		const collapseHelper = usePanelCollapseHelper(null, [], defaultCollapsedFn)
-
-		// When filtering, apply fuzzy search to leaf items in each node
-		const filteredNodes = useComputed(() => {
-			const rawNodes = internalNode ? [internalNode, ...nodes] : nodes
-
-			const res = !filter ? { nodes: rawNodes, ungroupedNodes } : filterTreeNodes(filter, rawNodes, ungroupedNodes)
-
-			// If there are no collections visible, merge ungrouped nodes into the main list
-			// This hides the "Ungrouped Connections" header
-			const hasCollections = res.nodes.some((n) => n.metadata.type === 'collection')
-			if (!hasCollections && res.ungroupedNodes.length > 0) {
-				return {
-					nodes: [...res.nodes, ...res.ungroupedNodes],
-					ungroupedNodes: [],
-				}
-			}
-
-			return res
-		}, [filter, nodes, ungroupedNodes, internalNode])
-
-		const noResultsContent = useMemo(
-			() => <NonIdealState icon={faSearch} text={`No ${entityTypeLabel}s match your search.`} />,
-			[entityTypeLabel]
-		)
-
-		return (
-			<EntityTypeLabelContext.Provider value={entityTypeLabel}>
-				<CModalExt visible={show} onClose={doClose} onClosed={onClosed} size="lg" scrollable={true}>
-					<CModalHeader closeButton>
-						<h5>Browse {capitalize(entityTypeLabel)}s</h5>
-					</CModalHeader>
-					<CModalHeader closeButton={false}>
-						<CFormInput
-							type="text"
-							placeholder="Search ..."
-							onChange={(e) => setFilter(e.currentTarget.value)}
-							value={filter}
-							style={{ fontSize: '1.2em' }}
-						/>
-					</CModalHeader>
-					<CModalBody>
-						<CollapsibleTree
-							nodes={filteredNodes.nodes}
-							ungroupedNodes={filteredNodes.ungroupedNodes}
-							ungroupedLabel="Ungrouped Connections"
-							collapseHelper={filter ? null : collapseHelper}
-							HeaderComponent={AddEntityGroupHeader}
-							LeafComponent={AddEntityLeaf}
-							onLeafClick={(leaf) => addAndTrackRecentUsage(leaf.fullId)}
-							noContent={filter ? noResultsContent : undefined}
-						/>
-					</CModalBody>
-					<CModalFooter>
-						<CButton color="secondary" onClick={doClose}>
-							Done
-						</CButton>
-					</CModalFooter>
-				</CModalExt>
-			</EntityTypeLabelContext.Provider>
-		)
-	})
-)
-
-/**
- * Filter tree nodes by applying fuzzy search to leaf items.
- * Removes nodes with no matching leaves (unless they have children with matches).
- * Preserves the tree structure.
- */
-function filterTreeNodes(
-	filter: string,
-	nodes: CollapsibleTreeNode<EntityLeafItem, ConnectionTreeNodeMeta>[],
-	ungroupedNodes: CollapsibleTreeNode<EntityLeafItem, ConnectionTreeNodeMeta>[]
-): {
-	nodes: CollapsibleTreeNode<EntityLeafItem, ConnectionTreeNodeMeta>[]
-	ungroupedNodes: CollapsibleTreeNode<EntityLeafItem, ConnectionTreeNodeMeta>[]
-} {
-	function filterNode(
-		node: CollapsibleTreeNode<EntityLeafItem, ConnectionTreeNodeMeta>
-	): CollapsibleTreeNode<EntityLeafItem, ConnectionTreeNodeMeta> | null {
-		const filteredChildren = node.children.map(filterNode).filter((n) => n !== null)
-
-		const filteredLeaves =
-			node.leaves.length > 0
-				? fuzzySearch(filter, node.leaves, {
-						keys: ['searchLabel'],
-						threshold: 0.5, // relatively strict.
-					}).map((x) => x.obj)
-				: []
-
-		if (filteredChildren.length === 0 && filteredLeaves.length === 0) return null
-
+	const internalLeaves = definitions.buildConnectionLeaves('internal', feedbackListType, controlKind)
+	const internalNode = useMemo((): CollapsibleTreeNode<EntityLeafItem, ConnectionTreeNodeMeta> | null => {
+		if (internalLeaves.length === 0) return null
 		return {
-			...node,
-			children: filteredChildren,
-			leaves: filteredLeaves,
+			id: 'connection:internal',
+			children: [],
+			leaves: internalLeaves,
+			metadata: {
+				type: 'connection',
+				connectionId: 'internal',
+				connectionLabel: 'Internal',
+				moduleDisplayName: undefined,
+			},
 		}
-	}
+	}, [internalLeaves])
 
-	return {
-		nodes: nodes.map(filterNode).filter((n) => n !== null),
-		ungroupedNodes: ungroupedNodes.map(filterNode).filter((n) => n !== null),
-	}
-}
+	// Collections default expanded, connections default collapsed. Persisted per entity type so the
+	// user's expand/collapse choices survive switching between controls. `null` known-ids = never prune,
+	// since the visible collections/connections are only ever a subset of what may be stored.
+	const defaultCollapsedFn = useCallback((panelId: string) => !panelId.startsWith('collection:'), [])
+	const collapseHelper = usePanelCollapseHelper(`add_entities_${entityType}`, null, defaultCollapsedFn)
+
+	const browseNodes = useComputed(() => {
+		const rawNodes = [internalNode, customNode, ...nodes].filter((node) => !!node)
+
+		// If there are no collections visible, merge ungrouped nodes into the main list
+		// This hides the "Ungrouped Connections" header
+		const hasCollections = rawNodes.some((n) => n.metadata.type === 'collection')
+		if (!hasCollections && ungroupedNodes.length > 0) {
+			return {
+				nodes: [...rawNodes, ...ungroupedNodes],
+				ungroupedNodes: [],
+			}
+		}
+
+		return { nodes: rawNodes, ungroupedNodes }
+	}, [nodes, ungroupedNodes, internalNode, customNode])
+
+	const allEntityResults = useComputed(() => {
+		const results: EntitySearchResult[] = []
+		const collectResults = (node: CollapsibleTreeNode<EntityLeafItem, ConnectionTreeNodeMeta>) => {
+			if (node.metadata.type === 'connection') {
+				for (const leaf of node.leaves) {
+					results.push({
+						leaf,
+						connectionLabel: node.metadata.connectionLabel,
+						moduleDisplayName: node.metadata.moduleDisplayName,
+						searchText: `${node.metadata.connectionLabel} ${node.metadata.moduleDisplayName ?? ''} ${leaf.searchLabel} ${leaf.description ?? ''}`,
+					})
+				}
+			}
+			for (const child of node.children) collectResults(child)
+		}
+
+		for (const node of [...browseNodes.nodes, ...browseNodes.ungroupedNodes]) collectResults(node)
+		return results
+	}, [browseNodes])
+
+	const searchResults = useComputed(() => {
+		if (!filter) return []
+
+		return fuzzySearchByKeys(allEntityResults, filter, ['searchText'], 0.5, 0)
+	}, [filter, allEntityResults])
+
+	useEffect(() => {
+		setActiveResultIndex(0)
+	}, [filter])
+
+	useEffect(() => {
+		if (!filter) return
+		document.getElementById(`add-entity-search-result-${activeResultIndex}`)?.scrollIntoView({ block: 'nearest' })
+	}, [filter, activeResultIndex])
+
+	const handleSearchKeyDown = useCallback(
+		(event: React.KeyboardEvent<HTMLInputElement>) => {
+			if (!filter || searchResults.length === 0) return
+
+			if (event.key === 'ArrowDown') {
+				event.preventDefault()
+				setActiveResultIndex((index) => Math.min(index + 1, searchResults.length - 1))
+			} else if (event.key === 'ArrowUp') {
+				event.preventDefault()
+				setActiveResultIndex((index) => Math.max(index - 1, 0))
+			} else if (event.key === 'Enter') {
+				event.preventDefault()
+				const result = searchResults[activeResultIndex]
+				if (result) addAndTrackRecentUsage(result.leaf)
+			}
+		},
+		[filter, searchResults, activeResultIndex, addAndTrackRecentUsage]
+	)
+
+	const noResultsContent = useMemo(
+		() => (
+			<NonIdealState icon={faSearch} text={`No ${entityTypeLabel}s match your search.`}>
+				<Button color="primary" variant="outline" size="sm" onClick={() => setFilter('')}>
+					Clear search
+				</Button>
+			</NonIdealState>
+		),
+		[entityTypeLabel]
+	)
+
+	return (
+		<Modal.Root open={show} onOpenChange={setShow} onOpenChangeComplete={onOpenChangeComplete}>
+			<Modal.Trigger
+				color="secondary"
+				className="rounded-s-none"
+				disabled={disabled}
+				aria-label={`Browse ${capitalize(entityTypeLabel)}s`}
+				title={`Browse ${capitalize(entityTypeLabel)}s`}
+			>
+				<FontAwesomeIcon icon={faFolderOpen} />
+			</Modal.Trigger>
+
+			<Modal.Portal>
+				<Modal.Backdrop />
+				<Modal.Viewport>
+					<Modal.Popup size="lg" scrollable className="add-entities-modal">
+						<Modal.Header closeButton className="add-entities-modal-header">
+							<div className="add-entities-modal-header-content">
+								<div className="add-entities-modal-title-row">
+									<Modal.Title>Browse {capitalize(entityTypeLabel)}s</Modal.Title>
+									{filter && (
+										<span className="add-entities-modal-result-count" aria-live="polite">
+											{searchResults.length} {searchResults.length === 1 ? 'result' : 'results'}
+										</span>
+									)}
+								</div>
+								<SearchBox
+									filter={filter}
+									setFilter={setFilter}
+									className="w-full"
+									placeholder={`Search ${entityTypeLabel}s...`}
+									autoFocus
+									onKeyDown={handleSearchKeyDown}
+									ariaControls={filter ? 'add-entity-search-results' : undefined}
+									ariaActiveDescendant={filter ? `add-entity-search-result-${activeResultIndex}` : undefined}
+								/>
+							</div>
+						</Modal.Header>
+						<Modal.Body>
+							<EntityTypeLabelContext.Provider value={entityTypeLabel}>
+								{filter ? (
+									searchResults.length > 0 ? (
+										<div id="add-entity-search-results" className="add-entity-search-results" role="listbox">
+											{searchResults.map((result, index) => (
+												<EntityResultRow
+													key={result.leaf.fullId}
+													id={`add-entity-search-result-${index}`}
+													result={result}
+													active={index === activeResultIndex}
+													onActivate={() => setActiveResultIndex(index)}
+													onSelect={() => addAndTrackRecentUsage(result.leaf)}
+												/>
+											))}
+										</div>
+									) : (
+										noResultsContent
+									)
+								) : (
+									<>
+										<CollapsibleTree
+											nodes={browseNodes.nodes}
+											ungroupedNodes={browseNodes.ungroupedNodes}
+											ungroupedLabel="Ungrouped Connections"
+											collapseHelper={collapseHelper}
+											selectedLeafKey={null}
+											HeaderComponent={AddEntityGroupHeader}
+											LeafComponent={AddEntityLeaf}
+											onLeafClick={addAndTrackRecentUsage}
+										/>
+									</>
+								)}
+							</EntityTypeLabelContext.Provider>
+						</Modal.Body>
+					</Modal.Popup>
+				</Modal.Viewport>
+			</Modal.Portal>
+		</Modal.Root>
+	)
+})

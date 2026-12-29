@@ -1,6 +1,7 @@
 [default]
 extend-ignore-re = [
   ".*// typos:disable-line[^\\n]*\\n[^\\n]*\\n",
+  ";ba\\b", # sed branch to label `a`
 ]
 
 [default.extend-words]
@@ -14,12 +15,19 @@ latch_compatability = "latch_compatability" # Bad spelling for an internal actio
 UE150 = "UE150" # Unit tests
 sACN = "sACN"
 PNGs = "PNGs"
+XPression = "XPression"
 
 [files]
 extend-exclude = [
+  'package.json',
   "assets/Fonts/*",
-  "companion/test/Upgrade/*/*.json",
+  "companion/test/Upgrades/**/*.json",
   "**/*.companionconfig",
   "assets/linux/*.rules",
   "shared-lib/lib/OpenApi/",
+  "shared-lib/openapi/",
+  "launcher/assets/installer.nsh",
+  # Generated module fixtures (minified bundles of @companion-module/base at pinned versions)
+  "companion/test/integration/modules/fixtures/",
+  "companion/test/integration/modules/fixtures-invalid/",
 ]

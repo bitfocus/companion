@@ -9,52 +9,72 @@
  * this program.
  */
 
-import os from 'os'
-import { getTimestamp } from '../Resources/Util.js'
-import { ParseControlId } from '@companion-app/shared/ControlId.js'
-import yazl from 'yazl'
-import path from 'path'
-import fs from 'fs-extra'
+import os from 'node:os'
+import path from 'node:path'
 import { stringify as csvStringify } from 'csv-stringify/sync'
-import LogController, { type Logger } from '../Log/Controller.js'
 import type express from 'express'
+import type { RequestHandler } from 'express'
+import fs from 'fs-extra'
+import { nanoid } from 'nanoid'
 import type { ParsedQs } from 'qs'
-import { unflattenQueryParams } from '@companion-app/shared/Util/QueryParamUtil.js'
-import { ZodError } from 'zod'
-import type {
-	ExportFullv6,
-	ExportInstancesv6,
-	ExportPageContentv6,
-	ExportPageModelv6,
-	ExportTriggerContentv6,
-	ExportTriggersListv6,
-	SomeExportv6,
-} from '@companion-app/shared/Model/ExportModel.js'
-import type { AppInfo } from '../Registry.js'
-import type { PageModel } from '@companion-app/shared/Model/PageModel.js'
-import { zodClientExportSelection, type ClientExportSelection } from '@companion-app/shared/Model/ImportExport.js'
-import type { ControlTrigger } from '../Controls/ControlTypes/Triggers/Trigger.js'
+import yazl from 'yazl'
+import { CreatePageControlId, ParseControlId } from '@companion-app/shared/ControlId.js'
+import type { CollectionBase } from '@companion-app/shared/Model/Collections.js'
+import { isControlModelForId } from '@companion-app/shared/Model/Controls.js'
+import {
+	EXPORT_VERSION,
+	type ExportFull,
+	type ExportInstances,
+	type ExportPageContent,
+	type ExportPageModel,
+	type ExportSurfaceGroupConfig,
+	type ExportTriggerContent,
+	type ExportTriggersList,
+	type SomeExport,
+} from '@companion-app/shared/Model/Export/Latest.js'
 import type { ExportFormat } from '@companion-app/shared/Model/ExportFormat.js'
-import type { InstanceController } from '../Instance/Controller.js'
-import type { DataUserConfig } from '../Data/UserConfig.js'
-import type { VariablesController } from '../Variables/Controller.js'
+import type { ImageLibraryExportData } from '@companion-app/shared/Model/ImageLibraryModel.js'
+import type { ClientExportRequest, ClientExportSelection } from '@companion-app/shared/Model/ImportExport.js'
+import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
+import type { PageModel } from '@companion-app/shared/Model/PageModel.js'
+import type { SurfaceGroupConfigStored } from '@companion-app/shared/Model/Surfaces.js'
+import type { TriggerCollection } from '@companion-app/shared/Model/TriggerModel.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import type { ControlsController } from '../Controls/Controller.js'
+import type { ControlTrigger } from '../Controls/ControlTypes/Triggers/Trigger.js'
+import type { DataUserConfig } from '../Data/UserConfig.js'
+import type { GraphicsController } from '../Graphics/Controller.js'
+import type { InstanceController } from '../Instance/Controller.js'
+import LogController, { type Logger } from '../Log/Controller.js'
 import type { IPageStore } from '../Page/Store.js'
+import type { AppInfo } from '../Registry.js'
+import { getTimestamp } from '../Resources/Util.js'
 import type { SurfaceController } from '../Surface/Controller.js'
 import { compileUpdatePayload } from '../UI/UpdatePayload.js'
-import type { RequestHandler } from 'express'
-import { FILE_VERSION } from './Constants.js'
-import type { TriggerCollection } from '@companion-app/shared/Model/TriggerModel.js'
-import type { CollectionBase } from '@companion-app/shared/Model/Collections.js'
-import type { SurfaceGroupConfig } from '@companion-app/shared/Model/Surfaces.js'
-import { formatAttachmentFilename, stringifyExport, type StringifiedExportData } from './Util.js'
-import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
+import type { VariablesController } from '../Variables/Controller.js'
+import { formatAttachmentFilename, prepareExport, streamExport, type PreparedExport } from './Util.js'
+
+/** How long a prepared export can wait to be downloaded */
+const PENDING_DOWNLOAD_TIMEOUT = 60_000
+
+interface PendingDownload {
+	request: ClientExportRequest
+	clientKey: string
+	timeout: NodeJS.Timeout
+}
 
 export class ExportController {
 	readonly #logger = LogController.createLogger('ImportExport/Export')
 
+	/** Prepared exports waiting to be downloaded, by token */
+	readonly #pendingDownloads = new Map<string, PendingDownload>()
+	/** The token of each client's pending download, by client ip */
+	readonly #pendingDownloadTokens = new Map<string, string>()
+
 	readonly #appInfo: AppInfo
 	readonly #controlsController: ControlsController
+	readonly #graphicsController: GraphicsController
 	readonly #instancesController: InstanceController
 	readonly #pagesStore: IPageStore
 	readonly #surfacesController: SurfaceController
@@ -65,6 +85,7 @@ export class ExportController {
 		appInfo: AppInfo,
 		apiRouter: express.Router,
 		controls: ControlsController,
+		graphics: GraphicsController,
 		instance: InstanceController,
 		pageStore: IPageStore,
 		surfaces: SurfaceController,
@@ -73,6 +94,7 @@ export class ExportController {
 	) {
 		this.#appInfo = appInfo
 		this.#controlsController = controls
+		this.#graphicsController = graphics
 		this.#instancesController = instance
 		this.#pagesStore = pageStore
 		this.#surfacesController = surfaces
@@ -80,128 +102,160 @@ export class ExportController {
 		this.#variablesController = variablesController
 
 		// Setup the API routes
-		apiRouter.get('/export/triggers/all', this.#exportTriggerListHandler)
-		apiRouter.get('/export/triggers/single/:id', this.#exportTriggerSingleHandler)
-		apiRouter.get('/export/page/:page', this.#exportPageSingleHandler)
-		apiRouter.get('/export/custom', this.#exportCustomHandler)
+		apiRouter.get('/export/download/:token', this.#exportDownloadHandler)
 		apiRouter.get('/export/full', this.#exportFullHandler)
 		apiRouter.get('/export/log', this.#exportLogHandler)
 		apiRouter.get('/export/support', this.#exportSupportBundleHandler)
 	}
 
-	#exportTriggerListHandler: RequestHandler = (req, res, next) => {
-		const triggerControls = this.#controlsController.getAllTriggers()
-		const includeSecrets = req.query.includeSecrets !== 'false'
-		const exp = this.#generateTriggersExport(triggerControls, {
-			includeCollections: true,
-			includeSecrets: includeSecrets,
-		})
-
-		const filename = this.#generateFilename(String(req.query.filename as any), 'trigger_list', 'companionconfig')
-
-		downloadBlob(this.#logger, res, next, exp, filename, String(req.query.format as any))
-	}
-
-	#exportTriggerSingleHandler: RequestHandler = (req, res, next) => {
-		const control = this.#controlsController.getTrigger(req.params.id)
-		if (control) {
-			const exp = this.#generateTriggersExport([control], {
-				includeCollections: false,
-				includeSecrets: false,
-			})
-
-			const triggerName = control.options.name.toLowerCase().replace(/\W/, '')
-			const filename = this.#generateFilename(
-				String(req.query.filename as any),
-				`trigger_${triggerName}`,
-				'companionconfig'
-			)
-
-			downloadBlob(this.#logger, res, next, exp, filename, String(req.query.format as any))
-		} else {
-			next()
+	/**
+	 * Store an export request from the UI, returning a one-time token for downloading it from
+	 * `/export/download/:token`. Each client may only have one pending download, replacing any earlier one.
+	 */
+	prepareDownload(request: ClientExportRequest, clientIp: string | undefined): string {
+		// Check the target exists now, so the UI can report it rather than the download failing
+		if (request.target.type === 'page' && !this.#pagesStore.getPageInfo(request.target.pageNumber, true)) {
+			throw new Error(`Page "${request.target.pageNumber}" not found`)
+		} else if (request.target.type === 'trigger' && !this.#controlsController.getTrigger(request.target.triggerId)) {
+			throw new Error(`Trigger "${request.target.triggerId}" not found`)
 		}
+
+		const clientKey = clientIp ?? 'unknown'
+		const previousToken = this.#pendingDownloadTokens.get(clientKey)
+		if (previousToken) this.#takePendingDownload(previousToken)
+
+		const token = nanoid()
+		const timeout = setTimeout(() => this.#takePendingDownload(token), PENDING_DOWNLOAD_TIMEOUT)
+		timeout.unref()
+
+		this.#pendingDownloads.set(token, { request, clientKey, timeout })
+		this.#pendingDownloadTokens.set(clientKey, token)
+
+		return token
 	}
 
-	#exportPageSingleHandler: RequestHandler = (req, res, next) => {
-		const page = Number(req.params.page)
-		if (isNaN(page)) {
-			next()
-		} else {
-			const pageInfo = this.#pagesStore.getPageInfo(page, true)
-			if (!pageInfo) throw new Error(`Page "${page}" not found!`)
+	#takePendingDownload(token: string): ClientExportRequest | undefined {
+		const pending = this.#pendingDownloads.get(token)
+		if (!pending) return undefined
 
-			const referencedConnectionIds = new Set<string>()
-			const referencedConnectionLabels = new Set<string>()
-			const referencedVariables = new Set<string>()
+		clearTimeout(pending.timeout)
+		this.#pendingDownloads.delete(token)
+		if (this.#pendingDownloadTokens.get(pending.clientKey) === token)
+			this.#pendingDownloadTokens.delete(pending.clientKey)
 
-			const pageExport = this.#generatePageExportInfo(
-				pageInfo,
-				referencedConnectionIds,
-				referencedConnectionLabels,
-				referencedVariables
-			)
+		return pending.request
+	}
 
-			// Collect referenced connections and  collections
-			const includeSecrets = req.query.includeSecrets !== 'false'
-			const connectionsExport = this.#generateReferencedConnectionConfigs(
-				referencedConnectionIds,
-				referencedConnectionLabels,
-				{
-					minimalExport: false,
-					includeSecrets: includeSecrets,
-				}
-			)
-			const referencedConnectionCollectionIds = this.#collectReferencedCollectionIds(Object.values(connectionsExport))
-			const filteredConnectionCollections = this.#filterReferencedCollections(
-				this.#instancesController.connectionCollections.collectionData,
-				referencedConnectionCollectionIds
-			)
-
-			// Export file protocol version
-			const exp: ExportPageModelv6 = {
-				version: FILE_VERSION,
-				type: 'page',
-				companionBuild: this.#appInfo.appBuild,
-				page: pageExport,
-				instances: connectionsExport,
-				connectionCollections: filteredConnectionCollections,
-				oldPageNumber: page,
-			}
-
-			const filename = this.#generateFilename(String(req.query.filename as any), `page${page}`, 'companionconfig')
-
-			downloadBlob(this.#logger, res, next, exp, filename, String(req.query.format as any))
+	#exportDownloadHandler: RequestHandler = async (req, res, next) => {
+		const request = this.#takePendingDownload(String(req.params.token))
+		if (!request) {
+			res.status(404).send('This export has expired, please try again')
+			return
 		}
-	}
 
-	#exportCustomHandler: RequestHandler = (req, res, next) => {
-		try {
-			// Convert flat dot-notation query params back to nested object
-			const unflattened = unflattenQueryParams(req.query)
+		const { target, output } = request
+		const notes = output.notes.trim() || undefined
 
-			// Validate with Zod schema - it handles type coercion!
-			const config = zodClientExportSelection.parse(unflattened)
-
-			const exp = this.generateCustomExport(config)
-
-			const filename = this.#generateFilename(config.filename ?? '', 'custom_config', 'companionconfig')
-
-			downloadBlob(this.#logger, res, next, exp, filename, config.format)
-		} catch (error) {
-			if (error instanceof ZodError) {
-				res.status(400).json({
-					error: 'Invalid query parameters',
-					details: error.issues,
+		let exp: SomeExport
+		let exportType: string
+		switch (target.type) {
+			case 'custom':
+				exp = this.generateCustomExport(target.selection, notes)
+				exportType = 'custom_config'
+				break
+			case 'page':
+				exp = this.#generatePageExport(target.pageNumber, target.includeSecrets, notes)
+				exportType = `page${target.pageNumber}`
+				break
+			case 'triggers':
+				exp = this.#generateTriggersExport(this.#controlsController.getAllTriggers(), {
+					includeCollections: true,
+					includeSecrets: target.includeSecrets,
+					notes,
 				})
-			} else {
-				next(error)
+				exportType = 'trigger_list'
+				break
+			case 'trigger': {
+				const control = this.#controlsController.getTrigger(target.triggerId)
+				if (!control) {
+					res.status(404).send(`Trigger "${target.triggerId}" not found`)
+					return
+				}
+
+				exp = this.#generateTriggersExport([control], {
+					includeCollections: false,
+					includeSecrets: target.includeSecrets,
+					notes,
+				})
+				exportType = `trigger_${control.options.name.toLowerCase().replace(/\W/g, '')}`
+				break
 			}
+			default:
+				assertNever(target)
+				next()
+				return
+		}
+
+		const filename = this.#generateFilename(output.filename, exportType, 'companionconfig')
+
+		await downloadBlob(this.#logger, res, next, exp, filename, output.format)
+	}
+
+	#generatePageExport(pageNumber: number, includeSecrets: boolean, notes: string | undefined): ExportPageModel {
+		const pageInfo = this.#pagesStore.getPageInfo(pageNumber, true)
+		if (!pageInfo) throw new Error(`Page "${pageNumber}" not found!`)
+
+		const referencedConnectionIds = new Set<string>()
+		const referencedConnectionLabels = new Set<string>()
+		const referencedVariables = new Set<string>()
+
+		const pageExport = this.#generatePageExportInfo(
+			pageInfo,
+			referencedConnectionIds,
+			referencedConnectionLabels,
+			referencedVariables
+		)
+
+		// Collect referenced connections and  collections
+		const connectionsExport = this.#generateReferencedConnectionConfigs(
+			referencedConnectionIds,
+			referencedConnectionLabels,
+			{
+				minimalExport: false,
+				includeSecrets: includeSecrets,
+			}
+		)
+		const referencedConnectionCollectionIds = this.#collectReferencedCollectionIds(Object.values(connectionsExport))
+		const filteredConnectionCollections = this.#filterReferencedCollections(
+			this.#instancesController.connectionCollections.collectionData,
+			referencedConnectionCollectionIds
+		)
+
+		// Collect referenced image library items and collections
+		const referencedImages = this.#collectReferencedImages(referencedVariables)
+		const referencedImageLibraryCollectionIds = this.#collectReferencedCollectionIds(
+			referencedImages.map((img) => img.info)
+		)
+		const filteredImageLibraryCollections = this.#filterReferencedCollections(
+			this.#graphicsController.imageLibrary.exportCollections(),
+			referencedImageLibraryCollectionIds
+		)
+
+		// Export file protocol version
+		return {
+			version: EXPORT_VERSION,
+			type: 'page',
+			companionBuild: this.#appInfo.appBuild,
+			notes,
+			page: pageExport,
+			connections: { items: connectionsExport, collections: filteredConnectionCollections },
+			oldPageNumber: pageNumber,
+			imageLibrary: { items: referencedImages, collections: filteredImageLibraryCollections },
 		}
 	}
 
-	#exportFullHandler: RequestHandler = (req, res, next) => {
-		const exp = this.generateCustomExport(null)
+	#exportFullHandler: RequestHandler = async (req, res, next) => {
+		const exp = this.generateCustomExport(null, undefined)
 
 		const filename = this.#generateFilename(
 			String(this.#userConfigController.getKey('default_export_filename')),
@@ -209,7 +263,7 @@ export class ExportController {
 			'companionconfig'
 		)
 
-		downloadBlob(this.#logger, res, next, exp, filename, String(req.query.format as any))
+		await downloadBlob(this.#logger, res, next, exp, filename, String(req.query.format as any))
 	}
 
 	#exportLogHandler: RequestHandler = (_req, res, _next) => {
@@ -226,10 +280,8 @@ export class ExportController {
 			...logs.map((line) => [new Date(line.time).toISOString(), line.source, line.level, line.message]),
 		])
 
-		sendExportData(res, {
-			data: csvOut,
-			...formatAttachmentFilename(filename),
-		})
+		setExportHeaders(res, filename)
+		res.end(csvOut)
 	}
 
 	#exportSupportBundleHandler: RequestHandler = async (_req, res, next) => {
@@ -245,7 +297,7 @@ export class ExportController {
 			zipfile.outputStream.pipe(res)
 
 			zipfile.outputStream.on('error', (err) => {
-				this.#logger.error(`Support bundle zip stream error: ${err}`)
+				this.#logger.error(`Support bundle zip stream error: ${stringifyError(err)}`)
 				next(err)
 			})
 
@@ -296,12 +348,12 @@ export class ExportController {
 				const out = JSON.stringify(payload)
 				zipfile.addBuffer(Buffer.from(out), 'user.json')
 			} catch (e) {
-				this.#logger.debug(`Support bundle append user: ${e}`)
+				this.#logger.debug(`Support bundle append user: ${stringifyError(e)}`)
 			}
 
 			zipfile.end()
 		} catch (err) {
-			this.#logger.error(`Support bundle creation error: ${err}`)
+			this.#logger.error(`Support bundle creation error: ${stringifyError(err)}`)
 			next(err)
 		}
 	}
@@ -310,7 +362,7 @@ export class ExportController {
 	#generateFilename(filename: string, exportType: string, fileExt: string): string {
 		//If the user isn't using their default file name, don't append any extra info in file name since it was a manual choice
 		const useDefault = filename == this.#userConfigController.getKey('default_export_filename')
-		const parser = this.#variablesController.values.createVariablesAndExpressionParser(null, null, null)
+		const parser = this.#variablesController.values.createVariablesAndExpressionParser(null, null, null, null)
 		const parsedName = parser.parseVariables(filename).text
 
 		return parsedName && parsedName !== 'undefined'
@@ -323,9 +375,10 @@ export class ExportController {
 		options: {
 			includeCollections: boolean
 			includeSecrets: boolean
+			notes: string | undefined
 		}
-	): ExportTriggersListv6 {
-		const triggersExport: ExportTriggerContentv6 = {}
+	): ExportTriggersList {
+		const triggersExport: Record<string, ExportTriggerContent> = {}
 		const referencedConnectionIds = new Set<string>()
 		const referencedConnectionLabels = new Set<string>()
 		const referencedVariables = new Set<string>()
@@ -334,7 +387,7 @@ export class ExportController {
 		for (const control of triggerControls) {
 			const parsedId = ParseControlId(control.controlId)
 			if (parsedId?.type === 'trigger') {
-				triggersExport[parsedId.trigger] = control.toJSON(false)
+				triggersExport[parsedId.trigger] = control.toJSON()
 
 				control.collectReferencedConnectionsAndVariables(
 					referencedConnectionIds,
@@ -372,15 +425,27 @@ export class ExportController {
 			referencedConnectionCollectionIds
 		)
 
-		return {
+		// Collect referenced image library items and collections
+		const referencedImages = this.#collectReferencedImages(referencedVariables)
+		const referencedImageLibraryCollectionIds = this.#collectReferencedCollectionIds(
+			referencedImages.map((img) => img.info)
+		)
+		const filteredImageLibraryCollections = this.#filterReferencedCollections(
+			this.#graphicsController.imageLibrary.exportCollections(),
+			referencedImageLibraryCollectionIds
+		)
+
+		const result: ExportTriggersList = {
 			type: 'trigger_list',
-			version: FILE_VERSION,
+			version: EXPORT_VERSION,
 			companionBuild: this.#appInfo.appBuild,
-			triggers: triggersExport,
-			triggerCollections: triggerCollections,
-			instances: connectionsExport,
-			connectionCollections: filteredConnectionCollections,
+			notes: options.notes,
+			triggers: { items: triggersExport, collections: triggerCollections },
+			connections: { items: connectionsExport, collections: filteredConnectionCollections },
+			imageLibrary: { items: referencedImages, collections: filteredImageLibraryCollections },
 		}
+
+		return result
 	}
 
 	/**
@@ -429,29 +494,31 @@ export class ExportController {
 			minimalExport: boolean
 			includeSecrets: boolean
 		}
-	): ExportInstancesv6 {
-		const instancesExport: ExportInstancesv6 = {}
+	): ExportInstances {
+		const instancesExport: ExportInstances = {}
 
 		referencedConnectionIds.delete('internal') // Ignore the internal module
 		for (const connectionId of referencedConnectionIds) {
-			instancesExport[connectionId] = this.#instancesController.exportConnection(
+			const exported = this.#instancesController.exportConnection(
 				connectionId,
 				options.minimalExport,
 				true,
 				options.includeSecrets
 			)
+			if (exported) instancesExport[connectionId] = exported
 		}
 
 		referencedConnectionLabels.delete('internal') // Ignore the internal module
 		for (const label of referencedConnectionLabels) {
 			const connectionId = this.#instancesController.getIdForLabel(ModuleInstanceType.Connection, label)
 			if (connectionId) {
-				instancesExport[connectionId] = this.#instancesController.exportConnection(
+				const exported = this.#instancesController.exportConnection(
 					connectionId,
 					options.minimalExport,
 					true,
 					options.includeSecrets
 				)
+				if (exported) instancesExport[connectionId] = exported
 			}
 		}
 
@@ -463,8 +530,8 @@ export class ExportController {
 		referencedConnectionIds: Set<string>,
 		referencedConnectionLabels: Set<string>,
 		referencedVariables: Set<string>
-	): ExportPageContentv6 {
-		const pageExport: ExportPageContentv6 = {
+	): ExportPageContent {
+		const pageExport: ExportPageContent = {
 			id: pageInfo.id,
 			name: pageInfo.name,
 			controls: {},
@@ -474,9 +541,10 @@ export class ExportController {
 		for (const [row, rowObj] of Object.entries(pageInfo.controls)) {
 			for (const [column, controlId] of Object.entries(rowObj)) {
 				const control = this.#controlsController.getControl(controlId)
-				if (controlId && control && control.type !== 'trigger') {
+				const config = control?.toJSON()
+				if (control && config && config.type !== 'preset:button' && isControlModelForId(controlId, config)) {
 					if (!pageExport.controls[Number(row)]) pageExport.controls[Number(row)] = {}
-					pageExport.controls[Number(row)][Number(column)] = control.toJSON(false)
+					pageExport.controls[Number(row)][Number(column)] = config
 
 					control.collectReferencedConnectionsAndVariables(
 						referencedConnectionIds,
@@ -487,15 +555,31 @@ export class ExportController {
 			}
 		}
 
+		// Include the page's local variables (from the page:<id> control, which is not on the grid).
+		if (pageInfo.id) {
+			const pageControl = this.#controlsController.getControl(CreatePageControlId(pageInfo.id))
+			const pageConfig = pageControl?.toJSON()
+			if (pageControl && pageConfig?.type === 'page') {
+				pageExport.pageVariables = pageConfig.localVariables
+
+				pageControl.collectReferencedConnectionsAndVariables(
+					referencedConnectionIds,
+					referencedConnectionLabels,
+					referencedVariables
+				)
+			}
+		}
+
 		return pageExport
 	}
 
-	generateCustomExport(config: ClientExportSelection | null): ExportFullv6 {
+	generateCustomExport(config: ClientExportSelection | null, notes: string | undefined): ExportFull {
 		// Export file protocol version
-		const exp: ExportFullv6 = {
-			version: FILE_VERSION,
+		const exp: ExportFull = {
+			version: EXPORT_VERSION,
 			type: 'full',
 			companionBuild: this.#appInfo.appBuild,
+			notes,
 		}
 
 		const referencedConnectionIds = new Set<string>()
@@ -517,12 +601,12 @@ export class ExportController {
 		}
 
 		if (!config || config.triggers) {
-			const triggersExport: ExportTriggerContentv6 = {}
+			const triggersExport: Record<string, ExportTriggerContent> = {}
 			const triggerControls = this.#controlsController.getAllTriggers()
 			for (const control of triggerControls) {
 				const parsedId = ParseControlId(control.controlId)
 				if (parsedId?.type === 'trigger') {
-					triggersExport[parsedId.trigger] = control.toJSON(false)
+					triggersExport[parsedId.trigger] = control.toJSON()
 
 					control.collectReferencedConnectionsAndVariables(
 						referencedConnectionIds,
@@ -533,25 +617,27 @@ export class ExportController {
 					this.#logger.warn(`Control ${control.controlId} is not a valid trigger control!`)
 				}
 			}
-			exp.triggers = triggersExport
-
-			exp.triggerCollections = this.#controlsController.exportTriggerCollections()
+			exp.triggers = { items: triggersExport, collections: this.#controlsController.exportTriggerCollections() }
 		}
 
 		if (!config || config.customVariables) {
-			exp.custom_variables = this.#variablesController.custom.getDefinitions()
-			exp.customVariablesCollections = this.#variablesController.custom.exportCollections()
+			exp.customVariables = {
+				items: this.#variablesController.custom.getDefinitions(),
+				collections: this.#variablesController.custom.exportCollections(),
+			}
 		}
 
 		if (!config || config.expressionVariables) {
-			exp.expressionVariables = {}
-			exp.expressionVariablesCollections = this.#controlsController.exportExpressionVariableCollections()
+			exp.expressionVariables = {
+				items: {},
+				collections: this.#controlsController.exportExpressionVariableCollections(),
+			}
 
 			const expressionVariableControls = this.#controlsController.getAllExpressionVariables()
 			for (const control of expressionVariableControls) {
 				const parsedId = ParseControlId(control.controlId)
 				if (parsedId?.type === 'expression-variable') {
-					exp.expressionVariables[parsedId.variableId] = control.toJSON(false)
+					exp.expressionVariables.items[parsedId.variableId] = control.toJSON()
 
 					control.collectReferencedConnectionsAndVariables(
 						referencedConnectionIds,
@@ -564,57 +650,177 @@ export class ExportController {
 			}
 		}
 
-		if (!config || config.connections) {
-			exp.instances = this.#instancesController.exportAllConnections(!config || config.includeSecrets)
-			exp.connectionCollections = this.#instancesController.connectionCollections.collectionData
-		} else {
-			exp.instances = this.#generateReferencedConnectionConfigs(referencedConnectionIds, referencedConnectionLabels, {
-				minimalExport: true,
-				includeSecrets: false,
-			})
+		if (!config || config.customActions) {
+			exp.customActions = { items: {}, collections: this.#controlsController.exportCustomActionCollections() }
 
-			const referencedConnectionCollectionIds = this.#collectReferencedCollectionIds(Object.values(exp.instances))
-			exp.connectionCollections = this.#filterReferencedCollections(
-				this.#instancesController.connectionCollections.collectionData,
-				referencedConnectionCollectionIds
+			for (const control of this.#controlsController.getAllCustomActions()) {
+				const parsedId = ParseControlId(control.controlId)
+				if (parsedId?.type === 'custom-action') {
+					exp.customActions.items[parsedId.customActionId] = control.toJSON()
+
+					control.collectReferencedConnectionsAndVariables(
+						referencedConnectionIds,
+						referencedConnectionLabels,
+						referencedVariables
+					)
+				} else {
+					this.#logger.warn(`Control ${control.controlId} is not a valid custom action control!`)
+				}
+			}
+		}
+
+		if (!config || config.customFeedbacks) {
+			exp.customFeedbacks = { items: {}, collections: this.#controlsController.exportCustomFeedbackCollections() }
+
+			for (const control of this.#controlsController.getAllCustomFeedbacks()) {
+				const parsedId = ParseControlId(control.controlId)
+				if (parsedId?.type === 'custom-feedback') {
+					exp.customFeedbacks.items[parsedId.customFeedbackId] = control.toJSON()
+
+					control.collectReferencedConnectionsAndVariables(
+						referencedConnectionIds,
+						referencedConnectionLabels,
+						referencedVariables
+					)
+				} else {
+					this.#logger.warn(`Control ${control.controlId} is not a valid custom feedback control!`)
+				}
+			}
+		}
+
+		if (!config || config.customElements) {
+			exp.customElements = { items: {}, collections: this.#controlsController.exportCustomElementCollections() }
+
+			for (const control of this.#controlsController.getAllCustomElements()) {
+				const parsedId = ParseControlId(control.controlId)
+				if (parsedId?.type === 'custom-element') {
+					exp.customElements.items[parsedId.customElementId] = control.toJSON()
+
+					control.collectReferencedConnectionsAndVariables(
+						referencedConnectionIds,
+						referencedConnectionLabels,
+						referencedVariables
+					)
+				} else {
+					this.#logger.warn(`Control ${control.controlId} is not a valid custom element control!`)
+				}
+			}
+		}
+
+		if (!config || config.customPresets) {
+			exp.customPresets = { items: {}, collections: this.#controlsController.exportCustomPresetCollections() }
+
+			for (const control of this.#controlsController.getAllCustomPresets()) {
+				const parsedId = ParseControlId(control.controlId)
+				if (parsedId?.type === 'custom-preset') {
+					exp.customPresets.items[parsedId.customPresetId] = control.toJSON()
+
+					control.collectReferencedConnectionsAndVariables(
+						referencedConnectionIds,
+						referencedConnectionLabels,
+						referencedVariables
+					)
+				} else {
+					this.#logger.warn(`Control ${control.controlId} is not a valid custom preset control!`)
+				}
+			}
+		}
+
+		if (!config || config.connections) {
+			exp.connections = {
+				items: this.#instancesController.exportAllConnections(!config || config.includeSecrets),
+				collections: this.#instancesController.connectionCollections.collectionData,
+			}
+		} else {
+			const connections = this.#generateReferencedConnectionConfigs(
+				referencedConnectionIds,
+				referencedConnectionLabels,
+				{
+					minimalExport: true,
+					includeSecrets: false,
+				}
 			)
+
+			const referencedConnectionCollectionIds = this.#collectReferencedCollectionIds(Object.values(connections))
+			exp.connections = {
+				items: connections,
+				collections: this.#filterReferencedCollections(
+					this.#instancesController.connectionCollections.collectionData,
+					referencedConnectionCollectionIds
+				),
+			}
 		}
 
 		if (!config || config.surfaces?.known) {
 			const surfaces = this.#surfacesController.exportAll()
 			const surfaceGroups = this.#surfacesController.exportAllGroups()
 			const findPage = (id: string) => this.#pagesStore.getPageNumber(id)
-			// Convert internal page refs to page numbers.
-			// Note that `page`, which is a holdover from previous times, is already recorded as a number...
-			const setExportPageId = (groupConfig: SurfaceGroupConfig) => {
-				if (!groupConfig) return // Shouldn't happen but does
+			// The pages are exported by number too, which the import matches to its pages
+			const withPageNumbers = (groupConfig: SurfaceGroupConfigStored): ExportSurfaceGroupConfig => ({
+				...groupConfig,
+				last_page: findPage(groupConfig.last_page_id) ?? 1,
+				startup_page: findPage(groupConfig.startup_page_id) ?? 1,
+				allowed_pages: groupConfig.allowed_page_ids?.map((id) => findPage(id) ?? 1),
+			})
 
-				groupConfig.last_page = findPage(groupConfig.last_page_id) ?? 1
-				groupConfig.startup_page = findPage(groupConfig.startup_page_id) ?? 1
-				if (groupConfig.allowed_page_ids !== undefined) {
-					groupConfig.allowed_pages = groupConfig.allowed_page_ids.map((id) => findPage(id) ?? 1)
-				}
-			}
-
-			for (const surface of Object.values(surfaces)) {
-				setExportPageId(surface.groupConfig)
-			}
-			for (const groupConfig of Object.values(surfaceGroups)) {
-				setExportPageId(groupConfig)
-			}
-
-			exp.surfaces = surfaces
-			exp.surfaceGroups = surfaceGroups
+			exp.surfaces = Object.fromEntries(
+				Object.entries(surfaces).map(([id, surface]) => [
+					id,
+					{ ...surface, groupConfig: withPageNumbers(surface.groupConfig) },
+				])
+			)
+			exp.surfaceGroups = Object.fromEntries(
+				Object.entries(surfaceGroups).map(([id, groupConfig]) => [id, withPageNumbers(groupConfig)])
+			)
 		}
 		if (!config || config.surfaces?.remote) {
-			exp.surfacesRemote = this.#surfacesController.exportAllRemote()
+			exp.remoteSurfaces = this.#surfacesController.exportAllRemote()
 		}
 		if (!config || config.surfaces?.instances) {
-			exp.surfaceInstances = this.#instancesController.exportAllSurfaceInstances()
-			exp.surfaceInstanceCollections = this.#instancesController.surfaceInstanceCollections.collectionData
+			exp.surfaceInstances = {
+				items: this.#instancesController.exportAllSurfaceInstances(),
+				collections: this.#instancesController.surfaceInstanceCollections.collectionData,
+			}
+		}
+
+		// Handle image library export
+		if (!config || config.imageLibrary) {
+			exp.imageLibrary = {
+				items: this.#graphicsController.imageLibrary.exportImageLibraryData(),
+				collections: this.#graphicsController.imageLibrary.exportCollections(),
+			}
 		}
 
 		return exp
+	}
+
+	/**
+	 * Collect referenced images from variable references
+	 */
+	#collectReferencedImages(referencedVariables: Set<string>): ImageLibraryExportData[] {
+		const referencedImages: ImageLibraryExportData[] = []
+
+		// Get all images and create a map for efficient lookup
+		const allImages = this.#graphicsController.imageLibrary.exportImageLibraryData()
+		const imageMap = new Map<string, ImageLibraryExportData>()
+		for (const imageData of allImages) {
+			imageMap.set(imageData.info.name, imageData)
+		}
+
+		// Look for image variables in the format "image:imageId"
+		for (const variable of referencedVariables) {
+			// Variable names that start with 'image:' are image references
+			if (variable.startsWith('image:')) {
+				const imageName = variable.substring(6) // Remove 'image:' prefix
+
+				const imageData = imageMap.get(imageName)
+				if (imageData) {
+					referencedImages.push(imageData)
+				}
+			}
+		}
+
+		return referencedImages
 	}
 
 	#collectReferencedCollectionIds<TItem extends { collectionId?: string }>(items: TItem[]): Set<string> {
@@ -633,33 +839,49 @@ function parseDownloadFormat(raw: ParsedQs[0]): ExportFormat | undefined {
 	return undefined
 }
 
-function sendExportData(res: express.Response, data: StringifiedExportData) {
+function setExportHeaders(res: express.Response, filename: string): void {
+	const { asciiFilename, utf8Filename } = formatAttachmentFilename(filename)
 	res.status(200)
 	res.set({
 		'Content-Type': 'application/octet-stream', // Force it to have a 'download' mime, to avoid safari changing the extension
-		'Content-Disposition': `attachment; filename=${data.asciiFilename}; filename*=UTF-8''${data.utf8Filename}`,
+		'Content-Disposition': `attachment; filename=${asciiFilename}; filename*=UTF-8''${utf8Filename}`,
 	})
-	res.end(data.data)
 }
 
-function downloadBlob(
+async function downloadBlob(
 	logger: Logger,
 	res: express.Response,
 	next: express.NextFunction,
-	data: SomeExportv6,
+	data: SomeExport,
 	filename: string,
 	formatStr: string
-): void {
-	stringifyExport(logger, data, filename, parseDownloadFormat(formatStr))
-		.then((data) => {
-			if (data) {
-				sendExportData(res, data)
-			} else {
-				next(new Error(`Unknown format: ${formatStr}`))
-			}
-		})
-		.catch((err) => {
-			logger.error(`Failed to stringify export data: ${err}`)
-			next(err)
-		})
+): Promise<void> {
+	// An undefined/unrecognised format defaults to json-gz (matching the historic behaviour).
+	const format = parseDownloadFormat(formatStr)
+
+	let prepared: PreparedExport
+	try {
+		prepared = prepareExport(data, format)
+	} catch (err) {
+		// e.g. oversized YAML - nothing has been written to res yet, so this is a clean 500.
+		next(err)
+		return
+	}
+
+	// Headers must be set before any bytes are written. After this point a failure can only be a
+	// mid-stream error, which can no longer change the status code.
+	setExportHeaders(res, filename)
+
+	if (prepared.kind === 'buffer') {
+		res.end(prepared.data)
+		return
+	}
+
+	try {
+		await streamExport(data, prepared.format, res)
+	} catch (err) {
+		// Headers are already sent, so we cannot switch to a 500 - abort the socket and log.
+		logger.error(`Failed to stream export data: ${stringifyError(err)}`)
+		res.destroy()
+	}
 }

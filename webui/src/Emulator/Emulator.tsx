@@ -1,18 +1,22 @@
-import React, { useCallback, useState } from 'react'
-import { useMountEffect, PreventDefaultHandler } from '~/Resources/util.js'
-import { LoadingRetryOrError } from '~/Resources/Loading.js'
-import { CButton, CCol, CForm, CRow } from '@coreui/react'
+import { faCancel, faExpand, faGamepad } from '@fortawesome/free-solid-svg-icons'
+import './Emulator.css'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faCancel, faGamepad, faExpand } from '@fortawesome/free-solid-svg-icons'
-import type { EmulatorConfig } from '@companion-app/shared/Model/Common.js'
-import { observer } from 'mobx-react-lite'
-import { useParams, useNavigate } from '@tanstack/react-router'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { useSubscription } from '@trpc/tanstack-react-query'
-import { trpc } from '~/Resources/TRPC.js'
-import { useWakeLock } from '~/Hooks/useScreenWakeLock.js'
+import { observer } from 'mobx-react-lite'
+import { useCallback, useMemo, useState } from 'react'
+import type { EmulatorConfig } from '@companion-app/shared/Model/Common.js'
+import { Button } from '~/Components/Button.js'
+import { Form } from '~/Components/Form.js'
+import { Grid } from '~/Components/Grid'
 import { NonIdealState } from '~/Components/NonIdealState.js'
-import { useEmulatorImageCache } from './ImageCache.js'
+import { StandalonePageError } from '~/Components/StandalonePageError.js'
+import { useWakeLock } from '~/Hooks/useScreenWakeLock.js'
+import { trpc } from '~/Resources/TRPC.js'
+import { PreventDefaultHandler, useMountEffect } from '~/Resources/util.js'
 import { EmulatorButtons } from './Buttons.js'
+import { useEmulatorImageCache } from './ImageCache.js'
+import { buildEmulatorKeymap } from './Keymaps.js'
 import { EmulatorLockedPage } from './LockedState.js'
 
 export const Emulator = observer(function Emulator() {
@@ -24,6 +28,8 @@ export const Emulator = observer(function Emulator() {
 	const doRetryLoad = useCallback(() => config.reset(), [config])
 
 	const { imagesSub, getImage } = useEmulatorImageCache(emulatorId, !!config.data)
+
+	const keymap = useMemo(() => (config.data ? buildEmulatorKeymap(config.data) : new Map()), [config.data])
 
 	useWakeLock()
 
@@ -41,23 +47,20 @@ export const Emulator = observer(function Emulator() {
 							getImage={getImage}
 							columns={config.data.emulator_columns}
 							rows={config.data.emulator_rows}
-							enableExtendedKeymap={!!config.data.emulator_control_enable}
+							keymap={keymap}
 						/>
 					)}
 				</>
 			) : config.data === null ? (
-				<CRow className={'loading'}>
+				<Grid.Row className={'loading'}>
 					<EmulatorNotFound emulatorId={emulatorId} />
-				</CRow>
+				</Grid.Row>
 			) : (
-				<CRow className={'loading'}>
-					<LoadingRetryOrError
-						dataReady={false}
-						error={config.error || imagesSub.error || lockedState.error}
-						doRetry={doRetryLoad}
-						design="pulse-xl"
-					/>
-				</CRow>
+				<StandalonePageError
+					dataReady={false}
+					error={config.error || imagesSub.error || lockedState.error}
+					doRetry={doRetryLoad}
+				/>
 			)}
 		</div>
 	)
@@ -67,7 +70,7 @@ interface ConfigurePanelProps {
 	config: EmulatorConfig
 }
 
-function ConfigurePanel({ config }: ConfigurePanelProps): JSX.Element | null {
+function ConfigurePanel({ config }: ConfigurePanelProps): React.JSX.Element | null {
 	const [show, setShow] = useState(true)
 	const [fullscreen, setFullscreen] = useState(document.fullscreenElement !== null)
 
@@ -93,26 +96,26 @@ function ConfigurePanel({ config }: ConfigurePanelProps): JSX.Element | null {
 	}, [])
 
 	return show && config.emulator_prompt_fullscreen && !fullscreen ? (
-		<CRow className="configure">
-			<CCol sm={12}>
-				<CForm onSubmit={PreventDefaultHandler}>
-					<CRow>
-						<CCol xs={12}>
-							<CButton
+		<Grid.Row className="configure">
+			<Grid.Col sm={12}>
+				<Form onSubmit={PreventDefaultHandler}>
+					<Grid.Row>
+						<Grid.Col xs={12}>
+							<Button
 								onClick={doRequestFullscreen}
 								title="Fullscreen"
 								disabled={!document.documentElement.requestFullscreen}
 							>
 								<FontAwesomeIcon icon={faExpand} /> Fullscreen
-							</CButton>
-							<CButton onClick={doDismiss} title="Dismiss">
+							</Button>
+							<Button onClick={doDismiss} title="Dismiss">
 								<FontAwesomeIcon icon={faCancel} /> Dismiss
-							</CButton>
-						</CCol>
-					</CRow>
-				</CForm>
-			</CCol>
-		</CRow>
+							</Button>
+						</Grid.Col>
+					</Grid.Row>
+				</Form>
+			</Grid.Col>
+		</Grid.Row>
 	) : null
 }
 
@@ -121,19 +124,19 @@ function EmulatorNotFound({ emulatorId }: { emulatorId: string }) {
 
 	return (
 		<div className="emulator-not-found">
-			<NonIdealState icon={faGamepad} className="emulator-nonideal" style={{ color: '#f7f7f7' }}>
+			<NonIdealState icon={faGamepad} className="emulator-nonideal">
 				<div>
 					The emulator with ID <code>{emulatorId}</code> was not found.
 				</div>
 				<div>
-					<CButton
-						color="warning"
+					<Button
+						color="secondary"
 						className="emulator-back-button"
 						onClick={() => void navigate({ to: '/emulators' })}
 						title="Back to emulator list"
 					>
 						Back
-					</CButton>
+					</Button>
 				</div>
 			</NonIdealState>
 		</div>

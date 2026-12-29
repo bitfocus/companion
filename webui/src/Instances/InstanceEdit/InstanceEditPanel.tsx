@@ -1,27 +1,53 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { LoadingRetryOrError } from '~/Resources/Loading.js'
-import { CCol, CButton, CFormSelect, CAlert, CForm, CFormLabel, CFormSwitch } from '@coreui/react'
+import { EditPanelSaveFooter } from '~/Components/EditPanelSaveFooter.js'
+import { getErrorMessage, logUnexpectedError } from '~/Resources/TRPCErrors.js'
+import './InstanceEditPanel.css'
+import {
+	faArrowsRotate,
+	faCircleCheck,
+	faCircleExclamation,
+	faFlask,
+	faLock,
+	faPowerOff,
+} from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faCheck, faCircleExclamation, faGear, faQuestionCircle } from '@fortawesome/free-solid-svg-icons'
-import type { ClientInstanceConfigBase, InstanceVersionUpdatePolicy } from '@companion-app/shared/Model/Instance.js'
-import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { observer } from 'mobx-react-lite'
-import { InstanceEditField } from '~/Instances/InstanceEdit/InstanceEditField.js'
-import type { ClientModuleInfo } from '@companion-app/shared/Model/ModuleInfo.js'
-import { InstanceVersionChangeButton } from '../../Instances/InstanceEdit/InstanceVersionChangeButton.js'
-import { doesInstanceVersionExist } from '~/Instances/VersionUtil.js'
-import { NonIdealState } from '~/Components/NonIdealState.js'
-import { InstanceSecretField } from '~/Instances/InstanceEdit/InstanceSecretField.js'
-import { InstanceEditPanelStore, isConfigFieldSecret } from '~/Instances/InstanceEdit/InstanceEditPanelStore.js'
-import { observable } from 'mobx'
-import { TextInputField } from '~/Components/TextInputField.js'
+import { useSubscription } from '@trpc/tanstack-react-query'
 import classNames from 'classnames'
-import { InlineHelp } from '~/Components/InlineHelp.js'
-import { getModuleVersionInfo } from '~/Instances/Util.js'
-import type { InstanceEditPanelService } from '~/Instances/InstanceEdit/InstanceEditPanelService.js'
-import { capitalize } from 'lodash-es'
+import { observable } from 'mobx'
+import { observer } from 'mobx-react-lite'
+import React, { useCallback, useContext, useId, useMemo, useState } from 'react'
+import {
+	InstanceVersionUpdatePolicy,
+	ModuleInstanceType,
+	type ClientInstanceConfigBase,
+} from '@companion-app/shared/Model/Instance.js'
+import type { ClientModuleInfo } from '@companion-app/shared/Model/ModuleInfo.js'
+import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
+import { capitalize } from '@companion-app/shared/Util.js'
+import { DismissableAlert, StaticAlert } from '~/Components/Alert.js'
+import { Button } from '~/Components/Button.js'
+import { EditSectionCard } from '~/Components/EditSectionCard.js'
+import { Form, FormLabel } from '~/Components/Form.js'
+import { Grid } from '~/Components/Grid'
+import { InlineHelpIcon } from '~/Components/InlineHelp.js'
+import { NonIdealState } from '~/Components/NonIdealState.js'
+import { Note } from '~/Components/Note.js'
+import { StatusBadge } from '~/Components/StatusBadge.js'
+import { SwitchInputField } from '~/Components/SwitchInputField.js'
+import { TextInputFieldSimple } from '~/Components/TextInputField.js'
 import { StaticTextFieldText } from '~/Controls/StaticTextField.js'
+import { useSaveShortcut } from '~/Hooks/useSaveShortcut.js'
+import { InstanceConfigButtonField } from '~/Instances/InstanceEdit/InstanceConfigButtonField.js'
+import { InstanceEditField } from '~/Instances/InstanceEdit/InstanceEditField.js'
+import type { InstanceEditPanelService } from '~/Instances/InstanceEdit/InstanceEditPanelService.js'
+import { InstanceEditPanelStore, isConfigFieldSecret } from '~/Instances/InstanceEdit/InstanceEditPanelStore.js'
+import { InstanceSecretField } from '~/Instances/InstanceEdit/InstanceSecretField.js'
+import { InstanceTlsTrustField } from '~/Instances/InstanceEdit/InstanceTlsTrustField.js'
+import { UpdateInstanceToLatestBadge } from '~/Instances/UpdateInstanceToLatestBadge.js'
+import { getModuleVersionInfo } from '~/Instances/Util.js'
+import { ModuleDeprecationAlert, useModuleDeprecation } from '~/Modules/ModuleDeprecation.js'
+import { LoadingRetryOrError } from '~/Resources/Loading.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { InstanceVersionChangeButton } from '../../Instances/InstanceEdit/InstanceVersionChangeButton.js'
 
 interface InstanceGenericEditPanelProps<TConfig extends ClientInstanceConfigBase> {
 	instanceInfo: TConfig
@@ -33,27 +59,26 @@ interface InstanceGenericEditPanelProps<TConfig extends ClientInstanceConfigBase
 export const InstanceGenericEditPanel = observer(function InstanceGenericEditPanel<
 	TConfig extends ClientInstanceConfigBase,
 >({ instanceInfo, service, changeModuleDangerMessage, cannotEnableReason }: InstanceGenericEditPanelProps<TConfig>) {
-	const { modules, instanceStatuses } = useContext(RootAppStoreContext)
-
-	const isInstanceRunning = instanceStatuses.getStatus(instanceInfo.id)?.level ?? false
+	const { modules } = useContext(RootAppStoreContext)
 
 	const panelStore = useMemo(() => new InstanceEditPanelStore(service, instanceInfo), [service, instanceInfo])
 
-	// Ensure a reload happens each time the version changes
-	useEffect(() => {
-		panelStore.triggerReload()
-	}, [panelStore, instanceInfo.moduleId, instanceInfo.moduleVersionId])
+	// A single subscription drives the config-fields editor: the backend reports the current state
+	// (loading / running-with-config / not-running / error) whenever anything relevant changes.
+	useSubscription(
+		service.watchConfig({
+			onStarted: () => panelStore.applyState(null),
+			onData: (state) => panelStore.applyState(state),
+			onError: (error) => {
+				console.error('Error in instance config subscription', error)
+				panelStore.applyState({ type: 'error', message: 'Lost connection to the configuration' })
+			},
+		})
+	)
 
 	const moduleInfo = modules.getModuleInfo(panelStore.instanceInfo.moduleType, panelStore.instanceInfo.moduleId)
 
-	const instanceVersionExists = doesInstanceVersionExist(moduleInfo, panelStore.instanceInfo.moduleVersionId)
-	const instanceShouldBeRunning =
-		panelStore.instanceInfo.enabled &&
-		instanceVersionExists &&
-		service.isCollectionEnabled(panelStore.instanceInfo.collectionId)
-	const instanceIsCrashed = instanceShouldBeRunning && isInstanceRunning === 'Crashed'
-
-	const isSaving = observable.box(false)
+	const isSaving = useMemo(() => observable.box(false), [])
 	const [saveError, setSaveError] = useState<string | null>(null)
 	const performSave = useCallback(() => {
 		if (isSaving.get()) return
@@ -62,115 +87,106 @@ export const InstanceGenericEditPanel = observer(function InstanceGenericEditPan
 		// Bail early if the form is not dirty
 		if (!panelStore.isDirty()) return
 
+		if (panelStore.isLoading) {
+			setSaveError(`${capitalize(service.moduleTypeDisplayName)} is still loading, cannot save changes`)
+			return
+		}
+
 		isSaving.set(true)
 
-		Promise.resolve()
-			.then(async () => {
-				const error = await service.saveConfig(instanceShouldBeRunning, panelStore)
-
-				setSaveError(error)
-				isSaving.set(false)
-			})
+		service
+			.saveConfig(panelStore)
 			.catch((error) => {
-				isSaving.set(false)
-				setSaveError(`Failed to save ${capitalize(service.moduleTypeDisplayName)}: ${error.message || error}`)
-				console.error('Failed to save instance:', error)
+				logUnexpectedError('Failed to save instance:', error)
+				setSaveError(getErrorMessage(error))
 			})
-	}, [service, panelStore, isSaving, instanceShouldBeRunning])
+			.finally(() => {
+				isSaving.set(false)
+			})
+	}, [service, panelStore, isSaving])
 
-	// Trigger a reload/unload of the instance config when the instance transitions to be running
-	useEffect(() => {
-		if (instanceShouldBeRunning) {
-			panelStore.triggerReload()
-		} else {
-			panelStore.unloadConfigAndSecrets()
-		}
-	}, [panelStore, instanceShouldBeRunning])
+	useSaveShortcut(performSave)
+
+	const discardChanges = useCallback(() => {
+		setSaveError(null)
+		panelStore.discardChanges()
+	}, [panelStore])
 
 	return (
 		<>
-			<CForm
-				className="secondary-panel-simple-body d-flex flex-column pb-0"
+			<Form
+				className="edit-panel instance-edit-panel flex flex-col flex-1 min-h-0 overflow-hidden relative"
 				onSubmit={(e) => {
 					e.preventDefault()
 					e.stopPropagation()
 					performSave()
 				}}
 			>
-				<div className="flex-fill">
-					<div className="row edit-connection">
-						{saveError && (
-							<CCol className="fieldtype-textinput" sm={12}>
-								<CAlert color="danger">{saveError}</CAlert>
-							</CCol>
-						)}
+				<div className="page-scroll edit-panel-scroll">
+					{saveError && (
+						<StaticAlert color="danger" className="mb-4">
+							{saveError}
+						</StaticAlert>
+					)}
 
+					<InstanceDeprecationAlert panelStore={panelStore} />
+
+					{getModuleVersionInfo(moduleInfo, panelStore.instanceInfo.moduleVersionId)?.isRuntimeOverridden && (
+						<StaticAlert color="warning" className="mb-4">
+							This module version was built for a version of Node.js that is no longer supported, so Companion is
+							running it on a newer one. It may not work correctly; check for a newer version of the module.
+						</StaticAlert>
+					)}
+
+					{/* General Settings */}
+					<EditSectionCard title="General Settings">
 						<InstanceLabelInputField panelStore={panelStore} />
-						<InstanceEnabledInputField panelStore={panelStore} cannotEnableReason={cannotEnableReason} />
-
 						<InstanceModuleVersionInputField
 							panelStore={panelStore}
 							moduleInfo={moduleInfo}
 							changeModuleDangerMessage={changeModuleDangerMessage}
 						/>
+						<InstanceEnabledInputField panelStore={panelStore} cannotEnableReason={cannotEnableReason} />
+					</EditSectionCard>
 
-						<InstanceVersionUpdatePolicyInputField panelStore={panelStore} />
+					{/* Dynamic Device Config */}
+					<InstanceConfigArea panelStore={panelStore} />
 
-						{!instanceShouldBeRunning && (
-							<CCol xs={12}>
-								<NonIdealState icon={faGear}>
-									<p>
-										{capitalize(service.moduleTypeDisplayName)} configuration cannot be edited while it is disabled. The
-										fields above can be edited.
-									</p>
-								</NonIdealState>
-							</CCol>
-						)}
-
-						{instanceShouldBeRunning && !instanceIsCrashed && (panelStore.isLoading || panelStore.loadError) && (
-							<CCol xs={12}>
-								<LoadingRetryOrError
-									error={panelStore.loadError}
-									dataReady={!panelStore.isLoading}
-									doRetry={panelStore.triggerReload}
-									design="pulse"
-								/>
-							</CCol>
-						)}
-
-						{instanceShouldBeRunning && !panelStore.isLoading && !instanceIsCrashed && (
-							<InstanceConfigFields panelStore={panelStore} />
-						)}
-
-						{instanceShouldBeRunning && instanceIsCrashed && (
-							<NonIdealState icon={faCircleExclamation}>
-								{capitalize(panelStore.service.moduleTypeDisplayName)} is not running.
-								<br />
-								Please check the logs for more information.
-							</NonIdealState>
-						)}
-					</div>
+					{/* Danger Zone */}
+					<DangerZoneSection panelStore={panelStore} isSaving={isSaving.get()} />
 				</div>
 
-				<InstanceFormButtons
-					panelStore={panelStore}
-					instanceShouldBeRunning={instanceShouldBeRunning}
-					isSaving={isSaving.get()}
-				/>
-			</CForm>
+				<InstanceFormButtons panelStore={panelStore} isSaving={isSaving.get()} onDiscard={discardChanges} />
+			</Form>
 		</>
 	)
 })
 
+/**
+ * Why the module behind this instance should no longer be used, spelled out at the top of the panel.
+ * Renders nothing when the module and the version in use are both current.
+ */
+const InstanceDeprecationAlert = observer(function InstanceDeprecationAlert<TConfig extends ClientInstanceConfigBase>({
+	panelStore,
+}: {
+	panelStore: InstanceEditPanelStore<TConfig>
+}): React.JSX.Element | null {
+	const { moduleType, moduleId, moduleVersionId } = panelStore.instanceInfo
+
+	const deprecation = useModuleDeprecation(moduleType, moduleId, moduleVersionId)
+	if (!deprecation) return null
+
+	return <ModuleDeprecationAlert deprecation={deprecation} className="mb-4" />
+})
+
 function InstanceFieldLabel({ fieldInfo }: { fieldInfo: SomeCompanionInputField }) {
+	// The button shows its own label
+	if (fieldInfo.type === 'button') return null
+
 	return (
 		<>
 			{fieldInfo.label}
-			{fieldInfo.tooltip && (
-				<InlineHelp help={fieldInfo.tooltip}>
-					<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-				</InlineHelp>
-			)}
+			{fieldInfo.tooltip && <InlineHelpIcon className="ms-1">{fieldInfo.tooltip}</InlineHelpIcon>}
 		</>
 	)
 }
@@ -180,17 +196,19 @@ const InstanceLabelInputField = observer(function InstanceLabelInputField<TConfi
 }: {
 	panelStore: InstanceEditPanelStore<TConfig>
 }): React.JSX.Element {
+	const labelId = useId()
+
 	return (
-		<>
-			<CFormLabel className="col-sm-4 col-form-label col-form-label-sm">Label</CFormLabel>
-			<CCol className={`fieldtype-textinput`} sm={8}>
-				<TextInputField
-					setValue={panelStore.setLabelValue}
-					checkValid={panelStore.checkLabelIsValid}
-					value={panelStore.labelValue}
-				/>
-			</CCol>
-		</>
+		<div className="edit-field-row">
+			<FormLabel htmlFor={labelId}>Label</FormLabel>
+			<TextInputFieldSimple
+				id={labelId}
+				setValue={panelStore.setLabelValue}
+				checkValid={panelStore.checkLabelIsValid}
+				value={panelStore.labelValue}
+				immediateValue
+			/>
+		</div>
 	)
 })
 
@@ -205,26 +223,55 @@ const InstanceModuleVersionInputField = observer(function InstanceModuleVersionI
 	moduleInfo: ClientModuleInfo | undefined
 	changeModuleDangerMessage: React.ReactNode
 }): React.JSX.Element {
+	const moduleVersionId = useId()
+
 	const moduleVersion = getModuleVersionInfo(moduleInfo, panelStore.instanceInfo.moduleVersionId)
 
 	return (
-		<>
-			<CFormLabel className="col-sm-4 col-form-label col-form-label-sm">Module Version</CFormLabel>
-			<CCol className={`fieldtype-textinput`} sm={8}>
-				<div className="d-flex align-items-center gap-2">
-					<span className="fw-medium">{moduleVersion?.displayName ?? panelStore.instanceInfo.moduleVersionId}</span>
-
-					<InstanceVersionChangeButton
-						service={panelStore.service}
-						currentModuleId={panelStore.instanceInfo.moduleId}
-						currentVersionId={panelStore.instanceInfo.moduleVersionId}
-						changeModuleDangerMessage={changeModuleDangerMessage}
-					/>
+		<div className="edit-field-row">
+			<FormLabel htmlFor={moduleVersionId}>Module Version</FormLabel>
+			<div className="instance-module-version-row">
+				<div className="instance-module-version-details">
+					<span className="instance-module-version-value text-xs font-mono font-medium text-body">
+						{moduleVersion?.displayName ?? panelStore.instanceInfo.moduleVersionId}
+					</span>
+					{panelStore.instanceInfo.moduleType === ModuleInstanceType.Connection && (
+						<UpdateInstanceToLatestBadge instance={panelStore.instanceInfo} variant="label" />
+					)}
+					<UpdatePolicyLabel policy={panelStore.updatePolicy} />
 				</div>
-			</CCol>
-		</>
+
+				<InstanceVersionChangeButton
+					id={moduleVersionId}
+					service={panelStore.service}
+					currentModuleId={panelStore.instanceInfo.moduleId}
+					currentVersionId={panelStore.instanceInfo.moduleVersionId}
+					currentUpdatePolicy={panelStore.updatePolicy}
+					changeModuleDangerMessage={changeModuleDangerMessage}
+				/>
+			</div>
+		</div>
 	)
 })
+
+function UpdatePolicyLabel({ policy }: { policy: InstanceVersionUpdatePolicy }): React.JSX.Element {
+	const [icon, label] =
+		policy === InstanceVersionUpdatePolicy.Manual
+			? [faLock, 'Manual updates']
+			: policy === InstanceVersionUpdatePolicy.Stable
+				? [faArrowsRotate, 'Stable updates']
+				: [faFlask, 'Stable + Beta']
+
+	return (
+		<StatusBadge
+			tone="neutral"
+			className="instance-update-policy"
+			indicator={<FontAwesomeIcon icon={icon} className="text-3xs shrink-0" aria-hidden="true" />}
+		>
+			{label}
+		</StatusBadge>
+	)
+}
 
 const InstanceEnabledInputField = observer(function InstanceEnabledInputField<
 	TConfig extends ClientInstanceConfigBase,
@@ -235,55 +282,124 @@ const InstanceEnabledInputField = observer(function InstanceEnabledInputField<
 	panelStore: InstanceEditPanelStore<TConfig>
 	cannotEnableReason?: string | null
 }): React.JSX.Element {
+	const enabledId = useId()
+
 	const isEnabled = panelStore.enabled
 	const canToggle = !cannotEnableReason || isEnabled
 
 	return (
-		<>
-			<CFormLabel className="col-sm-4 col-form-label col-form-label-sm">Enabled</CFormLabel>
-			<CCol className={`fieldtype-textinput`} sm={8}>
-				<CFormSwitch
-					checked={isEnabled}
-					onChange={(e) => panelStore.setEnabled(e.target.checked)}
-					size="xl"
+		<div className="edit-field-row">
+			<FormLabel htmlFor={enabledId}>Enabled</FormLabel>
+			<div className="shrink-0">
+				<SwitchInputField
+					id={enabledId}
+					value={isEnabled}
+					setValue={panelStore.setEnabled}
 					disabled={!canToggle}
-					title={cannotEnableReason || undefined}
+					tooltip={cannotEnableReason || undefined}
 				/>
-				{cannotEnableReason && !isEnabled && (
-					<div className="text-danger mt-1" style={{ fontSize: '0.875em' }}>
-						{cannotEnableReason}
-					</div>
-				)}
-			</CCol>
-		</>
+			</div>
+			{cannotEnableReason && !isEnabled && (
+				<div className="edit-field-help text-danger text-xs">{cannotEnableReason}</div>
+			)}
+		</div>
 	)
 })
 
-const InstanceVersionUpdatePolicyInputField = observer(function InstanceVersionUpdatePolicyInputField<
-	TConfig extends ClientInstanceConfigBase,
->({ panelStore }: { panelStore: InstanceEditPanelStore<TConfig> }): React.JSX.Element {
+const DangerZoneSection = observer(function DangerZoneSection<TConfig extends ClientInstanceConfigBase>({
+	panelStore,
+	isSaving,
+}: {
+	panelStore: InstanceEditPanelStore<TConfig>
+	isSaving: boolean
+}): React.JSX.Element {
+	const doDelete = useCallback(() => panelStore.service.deleteInstance(panelStore.labelValue), [panelStore])
+
 	return (
-		<>
-			<CFormLabel className="col-sm-4 col-form-label col-form-label-sm">
-				Update Policy
-				<InlineHelp
-					help={`How to check whether there are updates available for this ${panelStore.service.moduleTypeDisplayName}`}
-				>
-					<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-				</InlineHelp>
-			</CFormLabel>
-			<CCol className={`fieldtype-textinput`} sm={8}>
-				<CFormSelect
-					name="colFormUpdatePolicy"
-					value={panelStore.updatePolicy}
-					onChange={(e) => panelStore.setUpdatePolicy(e.currentTarget.value as InstanceVersionUpdatePolicy)}
-				>
-					<option value="manual">Disabled</option>
-					<option value="stable">Stable</option>
-					<option value="beta">Stable and Beta</option>
-				</CFormSelect>
-			</CCol>
-		</>
+		<EditSectionCard title={`Delete ${panelStore.service.moduleTypeDisplayName}`} danger>
+			<div className="flex items-center justify-between gap-3">
+				<div>
+					<p className="text-xs text-muted mb-0">
+						{panelStore.service.moduleType === ModuleInstanceType.Surface
+							? 'Delete this surface integration. Its surfaces will disconnect, and any remote surfaces added through it will be removed.'
+							: `Delete this ${panelStore.service.moduleTypeDisplayName} and remove its associated actions and feedbacks.`}
+					</p>
+				</div>
+				<Button color="danger" size="sm" onClick={doDelete} disabled={isSaving || panelStore.isLoading}>
+					Delete
+				</Button>
+			</div>
+		</EditSectionCard>
+	)
+})
+
+/**
+ * Renders the config-fields area for an instance, driven entirely by the state reported by the config
+ * subscription (disabled / loading / running-with-config / crashed / error).
+ */
+const InstanceConfigArea = observer(function InstanceConfigArea<TConfig extends ClientInstanceConfigBase>({
+	panelStore,
+}: {
+	panelStore: InstanceEditPanelStore<TConfig>
+}): React.JSX.Element {
+	const displayName = capitalize(panelStore.service.moduleTypeDisplayName)
+
+	// A terminal failure (e.g. incompatible module version) - show the reported reason
+	if (panelStore.loadError) {
+		return (
+			<EditSectionCard title="Configuration">
+				<NonIdealState icon={faCircleExclamation}>
+					{panelStore.loadError}
+					<br />
+					Please check the logs for more information.
+				</NonIdealState>
+			</EditSectionCard>
+		)
+	}
+
+	// Crashed and not running
+	if (panelStore.notRunningReason === 'crashed') {
+		return (
+			<EditSectionCard title="Configuration">
+				<NonIdealState icon={faCircleExclamation}>
+					{displayName} is not running.
+					<br />
+					Please check the logs for more information.
+				</NonIdealState>
+			</EditSectionCard>
+		)
+	}
+
+	// Disabled (directly or via its collection), so there is nothing running to configure
+	if (panelStore.notRunningReason === 'disabled' || panelStore.notRunningReason === 'missing') {
+		return (
+			<EditSectionCard title="Configuration">
+				<Note tone="neutral" icon={faPowerOff} actions={null}>
+					Enable this {panelStore.service.moduleTypeDisplayName} to edit its configuration
+				</Note>
+			</EditSectionCard>
+		)
+	}
+
+	// Still starting up / waiting for the config fields
+	if (panelStore.isLoading || panelStore.configAndSecrets === null) {
+		return (
+			<EditSectionCard title="Configuration">
+				<LoadingRetryOrError error={null} dataReady={false} design="pulse" />
+			</EditSectionCard>
+		)
+	}
+
+	return (
+		<EditSectionCard title="Configuration">
+			{panelStore.externalChangeWarning && (
+				<DismissableAlert color="warning" onClose={panelStore.dismissExternalChangeWarning} className="mb-3">
+					This {panelStore.service.moduleTypeDisplayName}'s configuration was changed elsewhere. Your unsaved changes
+					have been kept.
+				</DismissableAlert>
+			)}
+			<InstanceConfigFields panelStore={panelStore} />
+		</EditSectionCard>
 	)
 })
 
@@ -292,6 +408,8 @@ const InstanceConfigFields = observer(function InstanceConfigFields<TConfig exte
 }: {
 	panelStore: InstanceEditPanelStore<TConfig>
 }): React.JSX.Element {
+	const idPrefix = useId()
+
 	const configData = panelStore.configAndSecrets
 
 	if (!configData) {
@@ -300,35 +418,58 @@ const InstanceConfigFields = observer(function InstanceConfigFields<TConfig exte
 
 	if (configData.fields.length === 0) {
 		return (
-			<NonIdealState icon={faCheck}>
-				{capitalize(panelStore.service.moduleTypeDisplayName)} has no configuration
-			</NonIdealState>
+			<Note tone="good" icon={faCircleCheck} actions={null}>
+				This {panelStore.service.moduleTypeDisplayName} requires no configuration
+			</Note>
 		)
 	}
 
 	return (
-		<>
-			<hr className="my-3" />
+		<Grid.Row className={classNames('edit-connection', configData.useNewLayout && 'instance-edit-horizontal-fields')}>
 			{configData.fields.map((fieldInfo) => {
 				const isVisible = panelStore.isVisible(fieldInfo)
 				if (!isVisible) return null
 
+				const inputId = `${idPrefix}_${fieldInfo.id}`
+
 				const isSecret = isConfigFieldSecret(fieldInfo)
+				const pressConfigButton = panelStore.service.pressConfigButton
 				return (
 					<InstanceFormRow
 						key={fieldInfo.id}
+						inputId={inputId}
 						fieldInfo={fieldInfo}
 						isVisible={isVisible}
 						useNewLayout={configData.useNewLayout}
 					>
-						{isSecret ? (
+						{fieldInfo.type === 'button' ? (
+							pressConfigButton ? (
+								<InstanceConfigButtonField
+									inputId={inputId}
+									definition={fieldInfo}
+									isDirty={panelStore.isDirty()}
+									press={pressConfigButton}
+								/>
+							) : (
+								<p>Buttons are not supported here</p>
+							)
+						) : fieldInfo.type === 'tls-trust' ? (
+							<InstanceTlsTrustField
+								inputId={inputId}
+								definition={fieldInfo}
+								value={configData.config[fieldInfo.id]}
+								setValue={(value) => panelStore.setConfigValue(fieldInfo.id, value)}
+							/>
+						) : isSecret ? (
 							<InstanceSecretField
+								inputId={inputId}
 								definition={fieldInfo}
 								value={configData.secrets[fieldInfo.id]}
 								setValue={(value) => panelStore.setConfigValue(fieldInfo.id, value)}
 							/>
 						) : (
 							<InstanceEditField
+								inputId={inputId}
 								definition={fieldInfo}
 								value={configData.config[fieldInfo.id]}
 								setValue={(value) => panelStore.setConfigValue(fieldInfo.id, value)}
@@ -336,72 +477,56 @@ const InstanceConfigFields = observer(function InstanceConfigFields<TConfig exte
 								instanceId={panelStore.service.instanceId}
 							/>
 						)}
-						{fieldInfo.description && <div className="form-text">{fieldInfo.description}</div>}
 					</InstanceFormRow>
 				)
 			})}
-		</>
+		</Grid.Row>
 	)
 })
 
 const InstanceFormButtons = observer(function InstanceFormButtons<TConfig extends ClientInstanceConfigBase>({
 	panelStore,
 	isSaving,
-	instanceShouldBeRunning,
+	onDiscard,
 }: {
 	panelStore: InstanceEditPanelStore<TConfig>
 	isSaving: boolean
-	instanceShouldBeRunning: boolean
+	onDiscard: () => void
 }): React.JSX.Element {
-	const isValid = panelStore.isValid()
-
-	const isLoading = instanceShouldBeRunning && panelStore.isLoading
-
-	const doDelete = useCallback(() => panelStore.service.deleteInstance(panelStore.labelValue), [panelStore])
-
 	return (
-		<div className="row connection-form-buttons border-top">
-			<CCol sm={12}>
-				<div className="flex flex-row">
-					<div className="grow">
-						<CButton
-							color="success"
-							className="me-md-1"
-							disabled={isLoading || isSaving || !isValid || !panelStore.isDirty()}
-							type="submit"
-							title={!isValid ? 'Please fix the errors before saving' : undefined}
-						>
-							Save {isSaving ? '...' : ''}
-						</CButton>
-
-						<CButton color="secondary" onClick={panelStore.service.closePanel} disabled={isSaving || isLoading}>
-							{panelStore.isDirty() ? 'Cancel' : 'Done'}
-						</CButton>
-					</div>
-
-					<div>
-						<CButton color="danger" onClick={doDelete} disabled={isSaving || isLoading}>
-							Delete
-						</CButton>
-					</div>
-				</div>
-			</CCol>
-		</div>
+		<EditPanelSaveFooter
+			isDirty={panelStore.isDirty()}
+			isValid={panelStore.isValid()}
+			isSaving={isSaving}
+			isBusy={panelStore.isLoading}
+			onDiscard={onDiscard}
+		/>
 	)
 })
 
 interface InstanceFormRowProps {
+	inputId: string
 	fieldInfo: SomeCompanionInputField
 	isVisible: boolean
 	useNewLayout: boolean
 }
 
 const InstanceFormRow = observer(function InstanceFormRow({
+	inputId,
 	fieldInfo,
 	isVisible,
 	useNewLayout,
 	children,
 }: React.PropsWithChildren<InstanceFormRowProps>): React.JSX.Element | null {
+	const description = fieldInfo.description?.trim() ? (
+		<div
+			className="form-text instance-config-description"
+			style={{ display: !isVisible && useNewLayout ? 'none' : undefined }}
+		>
+			{fieldInfo.description}
+		</div>
+	) : null
+
 	if (useNewLayout) {
 		if (fieldInfo.type === 'static-text') {
 			if (!fieldInfo.label && !fieldInfo.value) return null // Skip rendering the fields used to force alignment
@@ -411,25 +536,24 @@ const InstanceFormRow = observer(function InstanceFormRow({
 
 			if (isLong && (!fieldInfo.width || fieldInfo.width > 6)) {
 				return (
-					<CCol sm={12}>
-						{fieldInfo.label ? <CFormLabel>{fieldInfo.label}</CFormLabel> : ''}
-						<StaticTextFieldText {...fieldInfo} allowImages />
-					</CCol>
+					<div className="instance-edit-static-text">
+						{fieldInfo.label ? <FormLabel htmlFor={inputId}>{fieldInfo.label}</FormLabel> : ''}
+						<StaticTextFieldText {...fieldInfo} id={inputId} allowImages />
+					</div>
 				)
 			}
 		}
 
 		return (
 			<React.Fragment>
-				<CFormLabel
-					className="col-sm-4 col-form-label col-form-label-sm"
-					style={{ display: !isVisible ? 'none' : undefined }}
-				>
+				<FormLabel htmlFor={inputId} style={{ display: !isVisible ? 'none' : undefined }}>
 					<InstanceFieldLabel fieldInfo={fieldInfo} />
-				</CFormLabel>
-				<CCol sm={8} style={{ display: !isVisible ? 'none' : undefined }}>
+				</FormLabel>
+				<div style={{ display: !isVisible ? 'none' : undefined }} className="self-center">
 					{children}
-				</CCol>
+				</div>
+				{/* Its own grid row under the control, so the label centres on the control alone */}
+				{description}
 			</React.Fragment>
 		)
 	} else {
@@ -437,17 +561,18 @@ const InstanceFormRow = observer(function InstanceFormRow({
 		const hideInXs = fieldInfo.type === 'static-text' && !fieldInfo.label && !fieldInfo.value
 
 		return (
-			<CCol
-				className={classNames(`fieldtype-${fieldInfo.type}`, { 'd-none': hideInXs, 'd-sm-block': hideInXs })}
+			<Grid.Col
+				className={classNames(`fieldtype-${fieldInfo.type}`, { hidden: hideInXs, 'sm:block': hideInXs })}
 				sm={fieldInfo.width}
 				style={{ display: !isVisible ? 'none' : undefined }}
 			>
-				<CFormLabel>
+				<FormLabel htmlFor={inputId}>
 					<InstanceFieldLabel fieldInfo={fieldInfo} />
-				</CFormLabel>
+				</FormLabel>
 
 				{children}
-			</CCol>
+				{description}
+			</Grid.Col>
 		)
 	}
 })

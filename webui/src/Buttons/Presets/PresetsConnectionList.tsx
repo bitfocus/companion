@@ -1,22 +1,24 @@
-import React, { useCallback, useContext } from 'react'
-import { CCallout } from '@coreui/react'
+import { faArrowRight, faLifeRing } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { observer } from 'mobx-react-lite'
-import { faLifeRing, faArrowRight } from '@fortawesome/free-solid-svg-icons'
-import { NonIdealState } from '~/Components/NonIdealState.js'
-import type { PresetDefinitionsStore } from './PresetDefinitionsStore'
+import { createContext, memo, useCallback, useContext } from 'react'
+import { CUSTOM_CONNECTION_ID, getVirtualConnectionLabel } from '@companion-app/shared/ConnectionId.js'
+import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
+import { assertNever } from '@companion-app/shared/Util.js'
+import { ButtonsSidebarSection } from '~/Buttons/ButtonsSidebarSection.js'
 import { CollapsibleTree, type CollapsibleTreeHeaderProps } from '~/Components/CollapsibleTree/CollapsibleTree.js'
-import { usePanelCollapseHelper } from '~/Helpers/CollapseHelper.js'
 import {
 	useConnectionLeafTree,
-	type ConnectionLeafItem,
 	type CollectionGroupMeta,
+	type ConnectionLeafItem,
 } from '~/Components/CollapsibleTree/useConnectionLeafTree.js'
-import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { NonIdealState } from '~/Components/NonIdealState.js'
+import { usePanelCollapseHelper } from '~/Helpers/CollapseHelper.js'
 import { useComputed } from '~/Resources/util'
-import { assertNever } from '@companion-app/shared/Util.js'
+import { LinkPresetsInstallationList } from './LinkPresetsInstallationList.js'
+import type { PresetDefinitionsStore } from './PresetDefinitionsStore'
 
-const PresetsStoreContext = React.createContext<PresetDefinitionsStore | null>(null)
+const PresetsStoreContext = createContext<PresetDefinitionsStore | null>(null)
 
 const PresetLeaf = observer(function PresetLeaf({ leaf }: { leaf: ConnectionLeafItem }) {
 	const presetsDefinitionsStore = useContext(PresetsStoreContext)
@@ -27,7 +29,7 @@ const PresetLeaf = observer(function PresetLeaf({ leaf }: { leaf: ConnectionLeaf
 
 		let count = 0
 
-		for (const section of Object.values(connectionPresets)) {
+		for (const section of Object.values(connectionPresets.sections)) {
 			for (const group of Object.values(section?.definitions ?? {})) {
 				switch (group.type) {
 					case 'simple':
@@ -48,28 +50,19 @@ const PresetLeaf = observer(function PresetLeaf({ leaf }: { leaf: ConnectionLeaf
 
 	return (
 		<>
-			<div className="collapsible-tree-leaf-text">
-				<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-					<div>
-						<span className="collapsible-tree-connection-label">{leaf.connectionLabel}</span>
-						{leaf.moduleDisplayName && (
-							<>
-								<br />
-								<small style={{ opacity: 0.7 }}>{leaf.moduleDisplayName}</small>
-							</>
-						)}
-					</div>
-					<small style={{ opacity: 0.7, marginLeft: '1em' }}>
-						{presetCount} {presetCount === 1 ? 'preset' : 'presets'}
-					</small>
+			<div className="collapsible-tree-leaf-text presets-connection-leaf">
+				<div className="presets-connection-name">
+					<span className="collapsible-tree-connection-label">{leaf.connectionLabel}</span>
+					{leaf.moduleDisplayName && <small>{leaf.moduleDisplayName}</small>}
 				</div>
+				<span className="presets-connection-count">{presetCount}</span>
 			</div>
 			<FontAwesomeIcon icon={faArrowRight} className="collapsible-tree-leaf-arrow-icon" />
 		</>
 	)
 })
 
-const PresetGroupHeader = React.memo(function PresetGroupHeader({
+const PresetGroupHeader = memo(function PresetGroupHeader({
 	node,
 }: CollapsibleTreeHeaderProps<ConnectionLeafItem, CollectionGroupMeta>) {
 	return <span>{node.metadata.label}</span>
@@ -78,15 +71,17 @@ const PresetGroupHeader = React.memo(function PresetGroupHeader({
 interface PresetsConnectionListProps {
 	presetsDefinitionsStore: PresetDefinitionsStore
 	setConnectionId: (connectionId: string) => void
+	setPeerId: (peerId: string) => void
 }
 export const PresetsConnectionList = observer(function PresetsConnectionList({
 	presetsDefinitionsStore,
 	setConnectionId,
+	setPeerId,
 }: PresetsConnectionListProps) {
 	const filterConnection = useCallback(
 		(connectionId: string, _connectionInfo: ClientConnectionConfig) => {
 			const presets = presetsDefinitionsStore.presets.get(connectionId)
-			return !!presets && Object.keys(presets).length > 0
+			return !!presets && Object.keys(presets.sections).length > 0
 		},
 		[presetsDefinitionsStore.presets]
 	)
@@ -94,38 +89,52 @@ export const PresetsConnectionList = observer(function PresetsConnectionList({
 	const { nodes, ungroupedLeaves, allNodeIds } = useConnectionLeafTree(filterConnection)
 	const collapseHelper = usePanelCollapseHelper('presets-connections', allNodeIds)
 
-	const hasAnyConnections = nodes.length > 0 || ungroupedLeaves.length > 0
+	// The custom presets are listed above the connections, when there are any
+	const staticLeaves = useComputed((): ConnectionLeafItem[] => {
+		const customPresets = presetsDefinitionsStore.presets.get(CUSTOM_CONNECTION_ID)
+		if (!customPresets || Object.keys(customPresets.sections).length === 0) return []
+
+		return [
+			{
+				key: CUSTOM_CONNECTION_ID,
+				connectionId: CUSTOM_CONNECTION_ID,
+				connectionLabel: getVirtualConnectionLabel(CUSTOM_CONNECTION_ID) ?? CUSTOM_CONNECTION_ID,
+				moduleDisplayName: undefined,
+			},
+		]
+	}, [presetsDefinitionsStore.presets])
+
+	const hasAnyConnections = nodes.length > 0 || ungroupedLeaves.length > 0 || staticLeaves.length > 0
 
 	return (
 		<PresetsStoreContext.Provider value={presetsDefinitionsStore}>
-			<div>
-				<h5>Presets</h5>
-				<p>
-					Ready made buttons with text, actions and feedback which you can drop onto a button to help you get started
-					quickly.
-				</p>
+			<ButtonsSidebarSection className="presets-panel" title="Presets" actions={null}>
+				<p className="presets-intro">Choose a connection, then drag a ready-made button onto the grid.</p>
+				<div className="presets-list-heading">Available connections</div>
 
 				{!hasAnyConnections ? (
-					<div style={{ border: '1px solid #e9e9e9', borderRadius: 5 }}>
+					<div className="presets-empty-state">
 						<NonIdealState icon={faLifeRing} text="You have no connections that support presets at the moment." />
 					</div>
 				) : (
 					<CollapsibleTree
+						className="presets-connection-tree"
 						nodes={nodes}
+						staticLeaves={staticLeaves}
 						ungroupedLeaves={ungroupedLeaves}
 						ungroupedLabel="Ungrouped Connections"
 						collapseHelper={collapseHelper}
+						selectedLeafKey={null}
 						HeaderComponent={PresetGroupHeader}
 						LeafComponent={PresetLeaf}
 						onLeafClick={(leaf) => setConnectionId(leaf.connectionId)}
 					/>
 				)}
 
-				<CCallout color="warning">
-					Not every module provides presets, and you can do a lot more by editing the actions and feedbacks on a button
-					manually.
-				</CCallout>
-			</div>
+				<p className="presets-footnote">Not every module provides presets. You can also build buttons manually.</p>
+
+				<LinkPresetsInstallationList setPeerId={setPeerId} />
+			</ButtonsSidebarSection>
 		</PresetsStoreContext.Provider>
 	)
 })

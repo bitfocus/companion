@@ -1,12 +1,12 @@
 {
 	"elgato-stream-deck": {
-		"version": "v1.2.3",
-		"tarUrl": "https://s4.bitfocus.io/developer-module-builds/surface/elgato-stream-deck/v1.2.3-6727b3ae934a9f4aaa426a275fb2e76a16a7d227/elgato-stream-deck-v1.2.3.tgz",
-		"tarSha": "547e192b30c435dc524076066ce1ee37ece287a5dd2f2f668bbe594ff6226faa"
+		"version": "v1.5.3",
+		"tarUrl": "https://developer-module-builds.s4.bitfocus.io/surface/elgato-stream-deck/v1.5.3-b7816a7b0c12-cd2da536da8d/elgato-stream-deck-v1.5.3.tgz",
+		"tarSha": "cd2da536da8d2b9bbd851366187e0d888162371db1c706b96ca7f0000675d111"
 	},
 	"xkeys": {
 		"version": "v1.0.2",
-		"tarUrl": "https://s4.bitfocus.io/developer-module-builds/surface/xkeys/v1.0.2-876f00ee194faa57ec14468b7019bbaa516a9e6d/xkeys-v1.0.2.tgz",
+		"tarUrl": "https://developer-module-builds.s4.bitfocus.io/surface/xkeys/v1.0.2-876f00ee194faa57ec14468b7019bbaa516a9e6d/xkeys-v1.0.2.tgz",
 		"tarSha": "2d8243d166fdd21208b3c008899a2a2f1c4ab4c5a4a3daebc8f49db3d65809a7"
 	}
 }

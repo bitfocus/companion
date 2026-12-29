@@ -9,67 +9,95 @@
  * this program.
  */
 
-import { InternalBuildingBlocks } from './BuildingBlocks.js'
-import type {
-	ActionForVisitor,
-	FeedbackForVisitor,
-	InternalModuleFragment,
-	InternalVisitor,
-	FeedbackForInternalExecution,
-	ActionForInternalExecution,
-} from './Types.js'
-import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
-import type { VariableValue, VariableValues } from '@companion-app/shared/Model/Variables.js'
-import type { ControlsController } from '../Controls/Controller.js'
-import type { IControlStore } from '../Controls/IControlStore.js'
-import type { VariablesController } from '../Variables/Controller.js'
-import type { InstanceDefinitions } from '../Instance/Definitions.js'
-import type { IPageStore } from '../Page/Store.js'
-import LogController from '../Log/Controller.js'
+import type EventEmitter from 'node:events'
+import { INTERNAL_CONNECTION_ID, isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import {
 	EntityModelType,
-	type FeedbackValue,
 	type ActionEntityModel,
 	type FeedbackEntityModel,
+	type FeedbackValue,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
-import type { ControlEntityInstance } from '../Controls/Entities/EntityInstance.js'
+import { type ExpressionableOptionsObject } from '@companion-app/shared/Model/Options.js'
+import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { assertNever } from '@companion-app/shared/Util.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
-import type { CompanionOptionValues, Complete } from '@companion-module/base'
-import { InternalSystem } from './System.js'
-import type { VariableValueEntry } from '../Variables/Values.js'
-import type { InstanceController } from '../Instance/Controller.js'
-import type { SurfaceController } from '../Surface/Controller.js'
+import type { Complete } from '@companion-module/base'
+import type { JsonValue } from '@companion-module/host'
+import type { ActionRunner } from '../Controls/ActionRunner.js'
+import type { ControlCommonEvents } from '../Controls/ControlDependencies.js'
+import type { ControlsController } from '../Controls/Controller.js'
+import type { ControlEntityInstance } from '../Controls/Entities/EntityInstance.js'
+import type { NewFeedbackValue } from '../Controls/Entities/Types.js'
+import type { IControlStore } from '../Controls/IControlStore.js'
+import type { RenderClock } from '../Controls/RenderClock.js'
+import type { DataUserConfig } from '../Data/UserConfig.js'
 import type { GraphicsController } from '../Graphics/Controller.js'
+import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
+import type { InstanceController } from '../Instance/Controller.js'
+import type { ActionDefinition, FeedbackDefinition, InstanceDefinitions } from '../Instance/Definitions.js'
+import LogController from '../Log/Controller.js'
+import type { IPageStore } from '../Page/Store.js'
+import type { AppInfo } from '../Registry.js'
+import { visitInputFieldReferences } from '../Resources/Visitors/InputFieldVisitor.js'
+import type { SurfaceController } from '../Surface/Controller.js'
+import type { VariablesController } from '../Variables/Controller.js'
+import type {
+	VariableDependency,
+	VariableDependencyListener,
+	VariableDependencyRegistry,
+} from '../Variables/DependencyRegistry.js'
+import type { LocalVariablesController } from '../Variables/LocalVariablesController.js'
+import { buildExecutionThisVariables } from '../Variables/Util.js'
+import type { VariableValueEntry } from '../Variables/Values.js'
+import type { VariablesAndExpressionParser } from '../Variables/VariablesAndExpressionParser.js'
 import { InternalActionRecorder } from './ActionRecorder.js'
-import { InternalInstance } from './Instance.js'
-import { InternalTime } from './Time.js'
+import { InternalBuildingBlocks } from './BuildingBlocks.js'
 import { InternalControls } from './Controls.js'
 import { InternalCustomVariables } from './CustomVariables.js'
+import { InternalDebug } from './Debug.js'
+import { InternalInstance } from './Instance.js'
+import { InternalInvalidEntity } from './InvalidEntity.js'
 import { InternalPage } from './Page.js'
 import { InternalSurface } from './Surface.js'
+import { InternalSystem } from './System.js'
+import { InternalTime } from './Time.js'
 import { InternalTriggers } from './Triggers.js'
+import type {
+	ActionForInternalExecution,
+	FeedbackExecutionContext,
+	FeedbackForInternalExecution,
+	InternalModuleFragment,
+	InternalVisitor,
+} from './Types.js'
 import { InternalVariables } from './Variables.js'
-import type { DataUserConfig } from '../Data/UserConfig.js'
-import type { ControlCommonEvents } from '../Controls/ControlDependencies.js'
-import type EventEmitter from 'node:events'
-import type { AppInfo } from '../Registry.js'
-import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
-import { convertExpressionOptionsWithoutParsing } from '@companion-app/shared/Model/Options.js'
-import type { NewFeedbackValue } from '../Controls/Entities/Types.js'
-import type { ActionRunner } from '../Controls/ActionRunner.js'
 
-interface FeedbackEntityState {
-	controlId: string
-	location: ControlLocation | undefined
+/**
+ * The mutable dependency-tracking fields written back during a feedback evaluation, so it can be
+ * re-evaluated when its inputs change. {@link FeedbackEntityState} satisfies this shape.
+ */
+interface FeedbackDependencyTracking {
 	referencedVariables: Set<string> | null
 
-	entityModel: FeedbackEntityModel
+	/** Whether the last computed value depends on the render clock (e.g. oscillate() was called) */
+	clockSensitive: boolean
 }
 
-export class InternalController {
+interface FeedbackEntityState extends FeedbackDependencyTracking {
+	controlId: SomeControlId
+	location: ControlLocation | undefined
+	/** Create a parser for the options of the feedback, in the scope of the feedback */
+	createParser: () => VariablesAndExpressionParser
+
+	entityModel: FeedbackEntityModel
+
+	/** The variables referenced by the last evaluation, created when it first references any */
+	variables: VariableDependency<FeedbackEntityState> | null
+}
+
+export class InternalController implements VariableDependencyListener<FeedbackEntityState> {
 	readonly #logger = LogController.createLogger('Internal/Controller')
 
 	readonly #controlsStore: IControlStore
@@ -78,6 +106,9 @@ export class InternalController {
 	readonly #variablesController: VariablesController
 
 	readonly #feedbacks = new Map<string, FeedbackEntityState>()
+	readonly #variableDependencies: VariableDependencyRegistry
+
+	readonly #unsubscribeRenderClock: () => void
 
 	#buildingBlocksFragment: InternalBuildingBlocks | undefined
 	readonly #fragments: InternalModuleFragment[]
@@ -88,16 +119,29 @@ export class InternalController {
 		controlStore: IControlStore,
 		pageStore: IPageStore,
 		instanceController: InstanceController,
-		variablesController: VariablesController
+		variablesController: VariablesController,
+		renderClock: RenderClock
 	) {
 		this.#controlsStore = controlStore
 		this.#pageStore = pageStore
 		this.#instanceDefinitions = instanceController.definitions
 		this.#variablesController = variablesController
+		this.#variableDependencies = variablesController.dependencies
+
+		this.#unsubscribeRenderClock = renderClock.subscribe(() => this.#onRenderClockTick())
 
 		this.#fragments = [
 			// These are pushed during init
 		]
+	}
+
+	destroy(): void {
+		this.#unsubscribeRenderClock()
+
+		for (const feedback of this.#feedbacks.values()) {
+			feedback.variables?.dispose()
+		}
+		this.#feedbacks.clear()
 	}
 
 	init(
@@ -107,6 +151,7 @@ export class InternalController {
 		surfaceController: SurfaceController,
 		graphicsController: GraphicsController,
 		userConfigController: DataUserConfig,
+		localVariablesController: LocalVariablesController,
 		controlEvents: EventEmitter<ControlCommonEvents>,
 		actionRunner: ActionRunner,
 		requestExit: (fromInternal: boolean, restart: boolean) => void
@@ -120,14 +165,16 @@ export class InternalController {
 			this.#buildingBlocksFragment,
 			new InternalActionRecorder(instanceController.actionRecorder, this.#pageStore),
 			new InternalInstance(instanceController),
-			new InternalTime(),
+			new InternalTime(userConfigController),
 			new InternalControls(graphicsController, this.#controlsStore, this.#pageStore, controlEvents),
 			new InternalCustomVariables(this.#variablesController),
 			new InternalPage(this.#pageStore),
 			new InternalSurface(surfaceController, this.#controlsStore, this.#pageStore),
 			new InternalSystem(appInfo, userConfigController, this.#variablesController, requestExit),
 			new InternalTriggers(controls),
-			new InternalVariables(this.#controlsStore, this.#pageStore)
+			new InternalVariables(localVariablesController),
+			new InternalInvalidEntity(),
+			new InternalDebug()
 		)
 
 		// Listen for events from the fragments
@@ -145,18 +192,10 @@ export class InternalController {
 	}
 
 	/**
-	 * Trigger the first update after launch of each action and feedback
+	 * Compute the initial values of the internal variables after launch
 	 */
-	firstUpdate(): void {
+	initVariables(): void {
 		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
-
-		// Find all the feedbacks on controls
-		const allControls = this.#controlsStore.getAllControls()
-		for (const control of allControls.values()) {
-			if (!control.supportsEntities) continue
-
-			control.entities.resubscribeEntities(undefined, 'internal')
-		}
 
 		// Make all variables values
 		for (const fragment of this.#fragments) {
@@ -172,7 +211,7 @@ export class InternalController {
 	 * @param controlId
 	 * @returns Updated entity if any changes were made
 	 */
-	entityUpgrade(entity: SomeEntityModel, controlId: string): SomeEntityModel | undefined {
+	entityUpgrade(entity: SomeEntityModel, controlId: SomeControlId): SomeEntityModel | undefined {
 		switch (entity.type) {
 			case EntityModelType.Feedback: {
 				return this.#feedbackUpgrade(entity, controlId)
@@ -192,7 +231,7 @@ export class InternalController {
 	 * @param controlId
 	 * @returns Updated action if any changes were made
 	 */
-	#actionUpgrade(action: ActionEntityModel, controlId: string): ActionEntityModel | undefined {
+	#actionUpgrade(action: ActionEntityModel, controlId: SomeControlId): ActionEntityModel | undefined {
 		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
 
 		for (const fragment of this.#fragments) {
@@ -217,7 +256,7 @@ export class InternalController {
 	 * @param controlId
 	 * @returns Updated feedback if any changes were made
 	 */
-	#feedbackUpgrade(feedback: FeedbackEntityModel, controlId: string): FeedbackEntityModel | undefined {
+	#feedbackUpgrade(feedback: FeedbackEntityModel, controlId: SomeControlId): FeedbackEntityModel | undefined {
 		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
 
 		for (const fragment of this.#fragments) {
@@ -239,33 +278,56 @@ export class InternalController {
 		return undefined
 	}
 
-	entityUpdate(entity: SomeEntityModel, controlId: string): void {
+	/**
+	 * An entity has changed, and state should be updated
+	 * @param entity The entity
+	 * @param controlId The control the entity belongs to
+	 * @param createParser Create a parser for the options of the entity, in the scope of the entity
+	 */
+	entityUpdate(
+		entity: SomeEntityModel,
+		controlId: SomeControlId,
+		createParser: () => VariablesAndExpressionParser
+	): void {
 		if (entity.type === EntityModelType.Feedback) {
-			this.#feedbackUpdate(entity, controlId)
+			this.#feedbackUpdate(entity, controlId, createParser)
 		}
 	}
 
 	/**
 	 * A feedback has changed, and state should be updated
 	 */
-	#feedbackUpdate(feedback: FeedbackEntityModel, controlId: string): void {
+	#feedbackUpdate(
+		feedback: FeedbackEntityModel,
+		controlId: SomeControlId,
+		createParser: () => VariablesAndExpressionParser
+	): void {
 		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
 
-		if (feedback.connectionId !== 'internal') throw new Error(`Feedback is not for internal instance`)
-		if (feedback.disabled) return
+		if (!isInternalConnectionId(feedback.connectionId)) throw new Error(`Feedback is not for internal instance`)
+		if (feedback.disabled) {
+			// Drop any state from when it was enabled, rather than relying on the caller to have deleted it first
+			this.entityDelete(feedback)
+			return
+		}
 
 		const location = this.#pageStore.getLocationOfControlId(controlId)
 
 		const feedbackState: FeedbackEntityState = {
 			controlId,
 			location,
+			createParser,
 			referencedVariables: null,
+			clockSensitive: false,
 
 			entityModel: structuredClone(feedback),
+
+			variables: null,
 		}
+		this.#feedbacks.get(feedback.id)?.variables?.dispose()
 		this.#feedbacks.set(feedback.id, feedbackState)
 
-		this.#controlsStore.updateFeedbackValues('internal', [
+		this.#controlsStore.updateFeedbackValues(INTERNAL_CONNECTION_ID, [
 			{
 				entityId: feedback.id,
 				controlId: controlId,
@@ -273,16 +335,38 @@ export class InternalController {
 			},
 		])
 	}
+
+	/**
+	 * Evaluate an internal feedback live, using an externally supplied parser.
+	 *
+	 * This is the lazy entry point used when an internal feedback is a child of an action: the caller
+	 * builds a parser carrying the action's execution-context `$(this:*)` overrides and passes it here.
+	 * Unlike the eager path, this does NOT read or write the `#feedbacks` cache map, and does not track
+	 * variable dependencies (the value is recomputed on each execution).
+	 */
+	evaluateFeedbackValue(
+		entityModel: FeedbackEntityModel,
+		controlId: SomeControlId,
+		parser: VariablesAndExpressionParser
+	): FeedbackValue {
+		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
+		if (!isInternalConnectionId(entityModel.connectionId)) throw new Error(`Feedback is not for internal instance`)
+
+		const location = this.#pageStore.getLocationOfControlId(controlId)
+
+		return this.#computeFeedbackValue(entityModel, controlId, location, parser, null)
+	}
 	/**
 	 * A feedback has been deleted
 	 */
 	entityDelete(entity: SomeEntityModel): void {
 		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
 
-		if (entity.connectionId !== 'internal') throw new Error(`Feedback is not for internal instance`)
+		if (!isInternalConnectionId(entity.connectionId)) throw new Error(`Feedback is not for internal instance`)
 
 		if (entity.type !== EntityModelType.Feedback) return
 
+		this.#feedbacks.get(entity.id)?.variables?.dispose()
 		this.#feedbacks.delete(entity.id)
 
 		for (const fragment of this.#fragments) {
@@ -296,52 +380,88 @@ export class InternalController {
 		}
 	}
 	/**
-	 * Get an updated value for a feedback
+	 * Get an updated value for a tracked (eagerly-cached) feedback.
+	 * Builds a parser in the scope of the feedback (with no execution-context overrides) and records the dependency
+	 * tracking onto the {@link FeedbackEntityState} so it can be re-evaluated when its inputs change.
 	 */
 	#feedbackGetValue(feedbackState: FeedbackEntityState): FeedbackValue {
+		const parser = feedbackState.createParser()
+
+		const value = this.#computeFeedbackValue(
+			feedbackState.entityModel,
+			feedbackState.controlId,
+			feedbackState.location,
+			parser,
+			feedbackState
+		)
+
+		// Register what was read, now that the evaluation has finished adding to the set
+		if (!feedbackState.variables && feedbackState.referencedVariables) {
+			feedbackState.variables = this.#variableDependencies.create(this, feedbackState.controlId, feedbackState)
+		}
+		feedbackState.variables?.set(feedbackState.referencedVariables)
+
+		return value
+	}
+
+	/**
+	 * The single feedback evaluation routine shared by the eager (cached) and lazy (execution-context)
+	 * paths. It looks up the definition, parses the options with the supplied parser, then asks each
+	 * fragment to execute the feedback.
+	 *
+	 * @param tracking When non-null, the referenced-variable/clock-sensitivity dependencies discovered
+	 * during evaluation are written back here for accurate re-evaluation (the eager path). When null, no
+	 * dependency tracking is performed (the lazy path re-evaluates on every execution).
+	 */
+	#computeFeedbackValue(
+		entityModel: FeedbackEntityModel,
+		controlId: SomeControlId,
+		location: ControlLocation | undefined,
+		parser: VariablesAndExpressionParser,
+		tracking: FeedbackDependencyTracking | null
+	): FeedbackValue {
 		try {
 			const entityDefinition = this.#instanceDefinitions.getEntityDefinition(
 				EntityModelType.Feedback,
-				'internal', // This is the internal instance code
-				feedbackState.entityModel.definitionId
+				INTERNAL_CONNECTION_ID,
+				entityModel.definitionId
 			)
 			if (!entityDefinition) {
 				// No definition found, so cannot evaluate
-				feedbackState.referencedVariables = null
+				if (tracking) {
+					tracking.referencedVariables = null
+					tracking.clockSensitive = false
+				}
 
 				return undefined
 			}
 
-			const parser = this.#controlsStore.createVariablesAndExpressionParser(feedbackState.controlId, null)
+			const parseRes = parser.parseEntityOptions(entityDefinition, entityModel.options, controlId)
 
-			// Parse the options if enabled
-			let parsedOptions: CompanionOptionValues
-			if (entityDefinition.optionsSupportExpressions) {
-				const parseRes = parser.parseEntityOptions(entityDefinition, feedbackState.entityModel.options)
-				if (!parseRes.ok) {
-					this.#logger.warn(
-						`Failed to parse options for feedback ${feedbackState.entityModel.definitionId} in control ${feedbackState.controlId}: ${JSON.stringify(parseRes.optionErrors)}`
-					)
-					throw new Error(
-						`Failed to parse options for feedback ${feedbackState.entityModel.definitionId}. One or more options were invalid`
-					)
-				} else {
-					parsedOptions = parseRes.parsedOptions
-					feedbackState.referencedVariables = parseRes.referencedVariableIds
-				}
-			} else {
-				parsedOptions = convertExpressionOptionsWithoutParsing(feedbackState.entityModel.options)
-				feedbackState.referencedVariables = new Set<string>()
+			// Always track the dependencies, for accurate re-evaluation when something changes
+			if (tracking) {
+				tracking.referencedVariables = parseRes.referencedVariableIds
+				tracking.clockSensitive = parseRes.clockSensitive
 			}
 
+			if (!parseRes.ok) {
+				this.#logger.warn(
+					`Failed to parse options for feedback ${entityModel.definitionId} in control ${controlId}: ${JSON.stringify(parseRes.optionErrors)}`
+				)
+				throw new Error(
+					`Failed to parse options for feedback ${entityModel.definitionId}. One or more options were invalid`
+				)
+			}
+			const parsedOptions = parseRes.parsedOptions
+
 			const executionFeedback: Complete<FeedbackForInternalExecution> = {
-				controlId: feedbackState.controlId,
-				location: feedbackState.location,
+				controlId: controlId,
+				location: location,
 
 				options: parsedOptions,
 
-				id: feedbackState.entityModel.id,
-				definitionId: feedbackState.entityModel.definitionId,
+				id: entityModel.id,
+				definitionId: entityModel.definitionId,
 			}
 
 			for (const fragment of this.#fragments) {
@@ -354,8 +474,10 @@ export class InternalController {
 					}
 
 					if (value && typeof value === 'object' && 'referencedVariables' in value) {
-						for (const variable of value.referencedVariables) {
-							feedbackState.referencedVariables.add(variable)
+						if (tracking?.referencedVariables) {
+							for (const variable of value.referencedVariables) {
+								tracking.referencedVariables.add(variable)
+							}
 						}
 
 						return value.value
@@ -365,14 +487,12 @@ export class InternalController {
 				}
 			}
 		} catch (e) {
-			this.#logger.warn(
-				`Feedback get value failed: ${JSON.stringify(feedbackState.entityModel)} - ${stringifyError(e)}`
-			)
+			this.#logger.warn(`Feedback get value failed: ${JSON.stringify(entityModel)} - ${stringifyError(e)}`)
 			return undefined
 		} finally {
 			// If there are no referenced variables, set to null
-			if (feedbackState.referencedVariables && feedbackState.referencedVariables.size === 0) {
-				feedbackState.referencedVariables = null
+			if (tracking?.referencedVariables && tracking.referencedVariables.size === 0) {
+				tracking.referencedVariables = null
 			}
 		}
 
@@ -380,72 +500,28 @@ export class InternalController {
 	}
 
 	/**
-	 * Visit any references in some inactive internal actions and feedbacks
+	 * Visit the references in the options of an internal action or feedback, as described by its definition
 	 */
-	visitReferences(visitor: InternalVisitor, rawEntities: SomeEntityModel[], entities: ControlEntityInstance[]): void {
+	visitEntityReferences(
+		visitor: InternalVisitor,
+		entityType: EntityModelType,
+		definitionId: string,
+		entityId: string,
+		options: ExpressionableOptionsObject
+	): void {
 		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
 
-		const simpleInternalFeedbacks: FeedbackForVisitor[] = []
-		const simpleInternalActions: ActionForVisitor[] = []
+		const definition = this.#instanceDefinitions.getEntityDefinition(entityType, INTERNAL_CONNECTION_ID, definitionId)
+		if (!definition) return
 
-		for (const entity of rawEntities) {
-			if (entity.connectionId !== 'internal') continue
-
-			switch (entity.type) {
-				case EntityModelType.Feedback:
-					simpleInternalFeedbacks.push({
-						id: entity.id,
-						type: entity.definitionId,
-						options: entity.options,
-					})
-					break
-				case EntityModelType.Action:
-					simpleInternalActions.push({
-						id: entity.id,
-						action: entity.definitionId,
-						options: entity.options,
-					})
-					break
-				default:
-					assertNever(entity)
-					break
-			}
-		}
-		for (const entity of entities) {
-			if (entity.connectionId !== 'internal') continue
-
-			switch (entity.type) {
-				case EntityModelType.Feedback:
-					simpleInternalFeedbacks.push({
-						id: entity.id,
-						type: entity.definitionId,
-						options: entity.rawOptions, // Ensure the options is not a copy/clone
-					})
-					break
-				case EntityModelType.Action:
-					simpleInternalActions.push({
-						id: entity.id,
-						action: entity.definitionId,
-						options: entity.rawOptions, // Ensure the options is not a copy/clone
-					})
-					break
-				default:
-					assertNever(entity.type)
-					break
-			}
-		}
-
-		for (const fragment of this.#fragments) {
-			if ('visitReferences' in fragment && typeof fragment.visitReferences === 'function') {
-				fragment.visitReferences(visitor, simpleInternalActions, simpleInternalFeedbacks)
-			}
-		}
+		const feedbackId = entityType === EntityModelType.Feedback ? entityId : undefined
+		visitInputFieldReferences(visitor, definition.options, options, feedbackId)
 	}
 
 	/**
 	 * Run a single internal action
 	 */
-	async executeAction(action: ControlEntityInstance, extras: RunActionExtras): Promise<void> {
+	async executeAction(action: ControlEntityInstance, extras: RunActionExtras): Promise<JsonValue | undefined> {
 		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
 
 		if (action.type !== EntityModelType.Action)
@@ -454,30 +530,31 @@ export class InternalController {
 		try {
 			const entityDefinition = this.#instanceDefinitions.getEntityDefinition(
 				EntityModelType.Action,
-				'internal',
+				INTERNAL_CONNECTION_ID,
 				action.definitionId
 			)
 			if (!entityDefinition) return
 
-			const overrideVariableValues: VariableValues = {
-				'$(this:surface_id)': extras.surfaceId,
-			}
-			const parser = this.#controlsStore.createVariablesAndExpressionParser(extras.controlId, overrideVariableValues)
+			const parser = this.#controlsStore.createActionExecutionParser(extras)
 
-			let parsedOptions: CompanionOptionValues
-			if (entityDefinition.optionsSupportExpressions) {
-				const parseRes = parser.parseEntityOptions(entityDefinition, action.rawOptions)
-				if (!parseRes.ok) {
-					this.#logger.warn(
-						`Failed to parse options for action ${action.definitionId} in control ${extras.controlId}: ${JSON.stringify(parseRes.optionErrors)}`
-					)
-					throw new Error(`Failed to parse options for action ${action.definitionId}. One or more options were invalid`)
-				} else {
-					parsedOptions = parseRes.parsedOptions
-				}
-			} else {
-				parsedOptions = convertExpressionOptionsWithoutParsing(action.rawOptions)
+			// Context for lazily evaluating this action's child feedbacks. A parser snapshots local/page
+			// variable values at construction, so we build a fresh one per call rather than reusing the
+			// action's `parser`: logic_while re-checks its condition each iteration and must see values that
+			// its own body changed mid-loop.
+			const createFeedbackContext = (): FeedbackExecutionContext => ({
+				parser: this.#controlsStore.createActionExecutionParser(extras),
+				executionVariables: buildExecutionThisVariables(extras),
+				parserOptions: { allowClockSensitive: false },
+			})
+
+			const parseRes = parser.parseEntityOptions(entityDefinition, action.rawOptions, extras.controlId)
+			if (!parseRes.ok) {
+				this.#logger.warn(
+					`Failed to parse options for action ${action.definitionId} in control ${extras.controlId}: ${JSON.stringify(parseRes.optionErrors)}`
+				)
+				throw new Error(`Failed to parse options for action ${action.definitionId}. One or more options were invalid`)
 			}
+			const parsedOptions = parseRes.parsedOptions
 
 			const executionAction: Complete<ActionForInternalExecution> = {
 				options: parsedOptions,
@@ -490,13 +567,13 @@ export class InternalController {
 
 			for (const fragment of this.#fragments) {
 				if ('executeAction' in fragment && typeof fragment.executeAction === 'function') {
-					let value = fragment.executeAction(executionAction, extras, parser)
+					let result = fragment.executeAction(executionAction, extras, parser, createFeedbackContext)
 					// Only await if it is a promise, to avoid unnecessary async pauses
-					value = value instanceof Promise ? await value : value
+					result = result instanceof Promise ? await result : result
 
-					if (value) {
+					if (result) {
 						// It was handled, so break
-						return
+						return result.result
 					}
 				}
 			}
@@ -507,6 +584,8 @@ export class InternalController {
 				)}`
 			)
 		}
+
+		return undefined
 	}
 
 	/**
@@ -552,7 +631,7 @@ export class InternalController {
 			}
 		}
 
-		this.#controlsStore.updateFeedbackValues('internal', newValues)
+		this.#controlsStore.updateFeedbackValues(INTERNAL_CONNECTION_ID, newValues)
 	}
 	/**
 	 * Recheck all feedbacks of specified id
@@ -573,12 +652,12 @@ export class InternalController {
 			}
 		}
 
-		this.#controlsStore.updateFeedbackValues('internal', newValues)
+		this.#controlsStore.updateFeedbackValues(INTERNAL_CONNECTION_ID, newValues)
 	}
 	#regenerateActions(): void {
 		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
 
-		const actions: Record<string, ClientEntityDefinition> = {}
+		const actions: Record<string, ActionDefinition> = {}
 
 		for (const fragment of this.#fragments) {
 			if ('getActionDefinitions' in fragment && typeof fragment.getActionDefinitions === 'function') {
@@ -590,28 +669,31 @@ export class InternalController {
 						hasLearn: action.hasLearn ?? false,
 						learnTimeout: action.learnTimeout,
 
+						actionHasResult: !!action.actionHasResult,
+						actionExecutionTimeout: undefined, // Not applicable for internal actions
+						actionOutputs: null,
+						warning: null,
+
 						showButtonPreview: action.showButtonPreview ?? false,
 						supportsChildGroups: action.supportsChildGroups ?? [],
 
 						entityType: EntityModelType.Action,
-						showInvert: false,
-						feedbackType: null,
-						feedbackStyle: undefined,
-
-						optionsSupportExpressions: action.optionsSupportExpressions ?? false,
+						hiddenFromPicker: action.hiddenFromPicker ?? false,
+						hiddenForControlTypes: action.hiddenForControlTypes,
 
 						optionsToMonitorForInvalidations: action.optionsToMonitorForInvalidations || null,
-					} satisfies Complete<ClientEntityDefinition>
+						legacyOptions: false,
+					} satisfies Complete<ActionDefinition>
 				}
 			}
 		}
 
-		this.#instanceDefinitions.setActionDefinitions('internal', actions)
+		this.#instanceDefinitions.setActionDefinitions(INTERNAL_CONNECTION_ID, actions)
 	}
 	#regenerateFeedbacks(): void {
 		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
 
-		const feedbacks: Record<string, ClientEntityDefinition> = {}
+		const feedbacks: Record<string, FeedbackDefinition> = {}
 
 		for (const fragment of this.#fragments) {
 			if ('getFeedbackDefinitions' in fragment && typeof fragment.getFeedbackDefinitions === 'function') {
@@ -619,25 +701,28 @@ export class InternalController {
 					feedbacks[id] = {
 						...feedback,
 						sortKey: feedback.sortKey ?? null,
-						hasLifecycleFunctions: false,
 						showInvert: feedback.showInvert ?? false,
 						hasLearn: feedback.hasLearn ?? false,
 						learnTimeout: feedback.learnTimeout,
 
+						warning: null,
+
 						entityType: EntityModelType.Feedback,
 						showButtonPreview: feedback.showButtonPreview ?? false,
 						supportsChildGroups: feedback.supportsChildGroups ?? [],
-
-						optionsSupportExpressions: feedback.optionsSupportExpressions ?? false,
-
-						// Always monitor everything
-						optionsToMonitorForInvalidations: null,
-					} satisfies Complete<ClientEntityDefinition>
+						feedbackAffectedProperties: feedback.feedbackAffectedProperties ?? undefined,
+						feedbackDisableStyleOverrides: feedback.feedbackDisableStyleOverrides ?? false,
+						feedbackStyleOverridesUnsupported: feedback.feedbackStyleOverridesUnsupported ?? false,
+						hiddenFromPicker: feedback.hiddenFromPicker ?? false,
+						hiddenForControlTypes: feedback.hiddenForControlTypes,
+						legacyOptions: false,
+						invertDisableAutoExpression: false,
+					} satisfies Complete<FeedbackDefinition>
 				}
 			}
 		}
 
-		this.#instanceDefinitions.setFeedbackDefinitions('internal', feedbacks)
+		this.#instanceDefinitions.setFeedbackDefinitions(INTERNAL_CONNECTION_ID, feedbacks)
 	}
 	#regenerateVariables(): void {
 		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
@@ -653,20 +738,16 @@ export class InternalController {
 		this.#variablesController.definitions.setVariableDefinitions('internal', variables)
 	}
 
-	onVariablesChanged(changedVariablesSet: ReadonlySet<string>, fromControlId: string | null): void {
-		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
+	/**
+	 * The render clock has ticked, recompute any clock-sensitive feedbacks (e.g. those using oscillate())
+	 */
+	#onRenderClockTick(): void {
+		if (!this.#initialized) return
 
 		const newValues: NewFeedbackValue[] = []
 
-		// Lookup feedbacks
 		for (const [id, feedback] of this.#feedbacks) {
-			if (!feedback.referencedVariables || !feedback.referencedVariables.size) continue
-
-			// If a specific control is specified, only update feedbacks for that control
-			if (fromControlId && feedback.controlId !== fromControlId) continue
-
-			// Check a referenced variable was changed
-			if (feedback.referencedVariables.isDisjointFrom(changedVariablesSet)) continue
+			if (!feedback.clockSensitive) continue
 
 			newValues.push({
 				entityId: id,
@@ -675,7 +756,43 @@ export class InternalController {
 			})
 		}
 
-		this.#controlsStore.updateFeedbackValues('internal', newValues)
+		if (newValues.length > 0) this.#controlsStore.updateFeedbackValues(INTERNAL_CONNECTION_ID, newValues)
+	}
+
+	/**
+	 * Re-evaluate the feedbacks referencing some changed variables, immediately and without notifying anything
+	 * else. The normal variable change dispatch reaches these feedbacks itself; this is for changes which
+	 * conditions must see before that happens (eg local variables, during an action run).
+	 * @param changedVariablesSet The variables that changed
+	 * @param controlIdFilter null for a global change, or the controls the change is scoped to
+	 */
+	onVariablesChanged(
+		changedVariablesSet: ReadonlySet<string>,
+		controlIdFilter: ReadonlySet<SomeControlId> | null
+	): void {
+		if (!this.#initialized) throw new Error(`InternalController is not initialized`)
+
+		this.#variableDependencies.dispatchTo(this, changedVariablesSet, controlIdFilter)
+	}
+
+	onVariableDependenciesChanged(
+		hits: ReadonlyArray<VariableDependency<FeedbackEntityState>>,
+		changed: ReadonlySet<string>
+	): void {
+		const newValues: NewFeedbackValue[] = []
+
+		for (const { data: feedback } of hits) {
+			// Check a referenced variable was changed
+			if (!feedback.referencedVariables || feedback.referencedVariables.isDisjointFrom(changed)) continue
+
+			newValues.push({
+				entityId: feedback.entityModel.id,
+				controlId: feedback.controlId,
+				value: this.#feedbackGetValue(feedback),
+			})
+		}
+
+		if (newValues.length > 0) this.#controlsStore.updateFeedbackValues(INTERNAL_CONNECTION_ID, newValues)
 	}
 
 	/**

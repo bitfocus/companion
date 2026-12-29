@@ -1,10 +1,13 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useMemo, type RefObject } from 'react'
+import { createContext, useContext, useMemo, type RefObject } from 'react'
+import type { ConfirmExportModalRef } from '~/Components/ConfirmExportModal.js'
 import type { GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 
 export interface TriggersTableContextType {
-	deleteModalRef: RefObject<GenericConfirmModalRef>
+	deleteModalRef: RefObject<GenericConfirmModalRef | null>
+	exportModalRef: RefObject<ConfirmExportModalRef | null>
 	selectTrigger: (triggerId: string | null) => void
+	selectedTriggerId: string | null
 }
 
 const TriggersTableContext = createContext<TriggersTableContextType | null>(null)
@@ -19,15 +22,19 @@ type TriggersTableContextProviderProps = TriggersTableContextType
 
 export function TriggersTableContextProvider({
 	deleteModalRef,
+	exportModalRef,
 	selectTrigger,
+	selectedTriggerId,
 	children,
 }: React.PropsWithChildren<TriggersTableContextProviderProps>): React.JSX.Element {
 	const value = useMemo<TriggersTableContextType>(() => {
 		return {
 			deleteModalRef,
+			exportModalRef,
 			selectTrigger,
+			selectedTriggerId,
 		}
-	}, [deleteModalRef, selectTrigger])
+	}, [deleteModalRef, exportModalRef, selectTrigger, selectedTriggerId])
 
 	return <TriggersTableContext.Provider value={value}>{children}</TriggersTableContext.Provider>
 }

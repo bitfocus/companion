@@ -1,38 +1,54 @@
-import React, { useCallback, useContext, useMemo, useRef, useState } from 'react'
-import { CButton, CButtonGroup, CCol, CFormSwitch, CRow, CInputGroup, CFormInput } from '@coreui/react'
-import { makeAbsolutePath, useComputed } from '~/Resources/util.js'
-import { single as fuzzySingle } from 'fuzzysort'
-import dayjs from 'dayjs'
-import sanitizeHtml from 'sanitize-html'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
 	faAdd,
-	faClone,
+	faBook,
+	faClock,
 	faDownload,
 	faFileExport,
 	faLayerGroup,
 	faList,
-	faTimes,
+	faPlay,
 	faTrash,
+	faTriangleExclamation,
 } from '@fortawesome/free-solid-svg-icons'
-import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
-import { CreateTriggerControlId, ParseControlId } from '@companion-app/shared/ControlId.js'
-import { ConfirmExportModal, type ConfirmExportModalRef } from '~/Components/ConfirmExportModal.js'
-import type { ClientTriggerData, TriggerCollection } from '@companion-app/shared/Model/TriggerModel.js'
-import { observer } from 'mobx-react-lite'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { NonIdealState } from '~/Components/NonIdealState.js'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
-import { useTriggerCollectionsApi } from './TriggerCollectionsApi'
-import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper'
-import { CollectionsNestingTable } from '~/Components/CollectionsNestingTable/CollectionsNestingTable'
-import { TriggersTableContextProvider, useTriggersTableContext } from './TriggersTableContext'
-import { trpc, useMutationExt } from '~/Resources/TRPC'
+import classnames from 'classnames'
+import dayjs from 'dayjs'
+import { single as fuzzySingle } from 'fuzzysort'
+import { observer } from 'mobx-react-lite'
+import { useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { CreateTriggerControlId, ParseControlId } from '@companion-app/shared/ControlId.js'
+import type { ClientTriggerData, TriggerCollection } from '@companion-app/shared/Model/TriggerModel.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
-import classNames from 'classnames'
+import { Button, LinkButtonExternal } from '~/Components/Button'
+import { CollectionsNestingTable } from '~/Components/CollectionsNestingTable/CollectionsNestingTable'
+import { ConfirmExportModal, type ConfirmExportModalRef } from '~/Components/ConfirmExportModal.js'
+import { DuplicateIcon } from '~/Components/DuplicateIcon.js'
+import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
+import { NonIdealState } from '~/Components/NonIdealState.js'
+import { SearchBox } from '~/Components/SearchBox'
+import { StatusBadge } from '~/Components/StatusBadge.js'
+import { SwitchInputField } from '~/Components/SwitchInputField'
+import { useControlOptionsSetter } from '~/Controls/useControlOptionsSetter.js'
+import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper'
+import { useActivateOnKey } from '~/Hooks/useActivateOnKey.js'
+import { useTwoPanelMode } from '~/Hooks/useLayoutMode'
+import type { PageEmptyStateProps } from '~/Layout/PageEmptyState.js'
+import { PageHeader } from '~/Layout/PageHeader'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
+import { PanelHeader } from '~/Layout/PanelHeader.js'
+import { CloseButton, ContextHelpButton } from '~/Layout/PanelIcons'
+import { SplitPanels } from '~/Layout/SplitPanels.js'
+import { sanitizeHtmlString } from '~/Resources/SanitizeHtml.js'
+import { trpc, useMutationExt } from '~/Resources/TRPC'
+import { makeAbsolutePath, useComputed } from '~/Resources/util.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { useTriggerCollectionsApi } from './TriggerCollectionsApi'
+import { TriggersTableContextProvider, useTriggersTableContext } from './TriggersTableContext'
 
 export const TriggersPage = observer(function Triggers() {
 	const { triggersList } = useContext(RootAppStoreContext)
+	const twoPanelMode = useTwoPanelMode()
 
 	const navigate = useNavigate({ from: '/triggers' })
 
@@ -56,7 +72,7 @@ export const TriggersPage = observer(function Triggers() {
 
 	const exportModalRef = useRef<ConfirmExportModalRef>(null)
 	const showExportModal = useCallback(() => {
-		exportModalRef.current?.show(makeAbsolutePath(`/int/export/triggers/all`))
+		exportModalRef.current?.show({ type: 'triggers' })
 	}, [])
 
 	const confirmModalRef = useRef<GenericConfirmModalRef>(null)
@@ -75,8 +91,6 @@ export const TriggersPage = observer(function Triggers() {
 	}, [triggersList.triggers])
 
 	const [filter, setFilter] = useState('')
-	const clearFilter = useCallback(() => setFilter(''), [])
-	const updateFilter = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setFilter(e.currentTarget.value), [])
 
 	const TriggerItemRow = (item: TriggerDataWithId) => {
 		// Perform a fuzzy filter to hide irrelevant items
@@ -111,82 +125,109 @@ export const TriggersPage = observer(function Triggers() {
 		void navigate({ to: '/triggers' })
 	}, [navigate])
 
-	const showPrimaryPanel = !selectedTriggerId
-	const showSecondaryPanel = !!selectedTriggerId
+	const empty: PageEmptyStateProps | null =
+		triggersList.triggers.size === 0 && triggersList.collections.size === 0 && !selectedTriggerId
+			? {
+					icon: faClock,
+					title: 'No triggers yet',
+					description: (
+						<>
+							<p>
+								Triggers run actions automatically, without anyone pressing a button: on a schedule, when Companion
+								starts up, when a variable changes, or when a condition becomes true.
+							</p>
+							<p>Use them to automate routine tasks, keep devices in sync, or react to events as they happen.</p>
+						</>
+					),
+					actions: (
+						<>
+							<Button color="primary" onClick={doAddNew}>
+								<FontAwesomeIcon icon={faAdd} className="me-1.5" /> Add your first trigger
+							</Button>
+							<LinkButtonExternal color="secondary" href={makeAbsolutePath(triggersHelpPage)}>
+								<FontAwesomeIcon icon={faBook} className="me-1.5" /> Read the guide
+							</LinkButtonExternal>
+						</>
+					),
+				}
+			: null
 
 	return (
-		<CRow className="triggers-page split-panels">
+		<div className="page-shell">
+			<PageHeader icon={faClock} title="Triggers" helpAction={triggersHelpPage} />
+
 			<GenericConfirmModal ref={confirmModalRef} />
-			<ConfirmExportModal ref={exportModalRef} title="Export Triggers" />
+			<ConfirmExportModal ref={exportModalRef} />
 
-			<CCol xs={12} xl={6} className={`primary-panel ${showPrimaryPanel ? '' : 'd-xl-block d-none'}`}>
-				<div className="flex-column-layout">
-					<div className="fixed-header">
-						<h4>Triggers</h4>
-						<p style={{ marginBottom: '0.5rem' }}>
-							Triggers allow you to automate Companion by running actions when certain events occur, such as feedback or
-							variable updates.
-						</p>
+			<SplitPanels.Root
+				showing={selectedTriggerId ? 'secondary' : 'primary'}
+				resize={{ storageKey: 'triggers' }}
+				empty={empty}
+			>
+				<SplitPanels.Primary>
+					<div className="flex flex-col h-full min-h-0 gap-2">
+						<PageToolbar>
+							<div className="flex items-center justify-between gap-2 flex-wrap">
+								<div className="flex flex-wrap items-center gap-2">
+									<Button color="primary" onClick={doAddNew} size="sm">
+										<FontAwesomeIcon icon={faAdd} className="me-1.5" /> Add Trigger
+									</Button>
+									<CreateCollectionButton />
+								</div>
 
-						<div className="mb-2">
-							<CButtonGroup>
-								<CButton color="primary" onClick={doAddNew} size="sm">
-									<FontAwesomeIcon icon={faAdd} /> Add Trigger
-								</CButton>
-								<CreateCollectionButton />
-							</CButtonGroup>
+								<Button color="secondary" size="sm" onClick={showExportModal}>
+									<FontAwesomeIcon icon={faFileExport} className="me-1.5" /> Export All
+								</Button>
+							</div>
 
-							<CButton color="secondary" className="right" size="sm" onClick={showExportModal}>
-								<FontAwesomeIcon icon={faFileExport} /> Export all
-							</CButton>
-						</div>
-
-						<CInputGroup className="variables-table-filter mt-2">
-							<CFormInput
-								type="text"
-								placeholder="Filter ..."
-								onChange={updateFilter}
-								value={filter}
-								style={{ fontSize: '1.2em' }}
+							<SearchBox
+								placeholder="Search triggers (e.g. Schedule, Variable, Button)..."
+								filter={filter}
+								setFilter={setFilter}
+								className="w-full h-9"
 							/>
-							<CButton color="danger" onClick={clearFilter}>
-								<FontAwesomeIcon icon={faTimes} />
-							</CButton>
-						</CInputGroup>
-					</div>
+						</PageToolbar>
 
-					<div className="scrollable-content">
-						<PanelCollapseHelperProvider
-							storageId="trigger-groups"
-							knownPanelIds={triggersList.allCollectionIds}
-							defaultCollapsed
-						>
-							<TriggersTableContextProvider deleteModalRef={confirmModalRef} selectTrigger={selectTrigger}>
-								<CollectionsNestingTable<TriggerCollection, TriggerDataWithId>
-									// Heading={TriggerListTableHeading}
-									NoContent={TriggerListNoContent}
-									ItemRow={TriggerItemRow}
-									GroupHeaderContent={TriggerGroupHeaderContent}
-									itemName="trigger"
-									dragId="trigger"
-									collectionsApi={triggerGroupsApi}
-									collections={triggersList.rootCollections()}
-									items={allTriggers}
-									selectedItemId={selectedTriggerId}
-								/>
-							</TriggersTableContextProvider>
-						</PanelCollapseHelperProvider>
+						{/* Triggers Table Container */}
+						<div className="flex-1 min-h-0 scrollable-content list-card">
+							<PanelCollapseHelperProvider
+								storageId="trigger-groups"
+								knownPanelIds={triggersList.allCollectionIds}
+								defaultCollapsed
+							>
+								<TriggersTableContextProvider
+									deleteModalRef={confirmModalRef}
+									exportModalRef={exportModalRef}
+									selectTrigger={selectTrigger}
+									selectedTriggerId={selectedTriggerId}
+								>
+									<CollectionsNestingTable<TriggerCollection, TriggerDataWithId>
+										NoContent={TriggerListNoContent}
+										ItemRow={TriggerItemRow}
+										GroupHeaderContent={TriggerGroupHeaderContent}
+										itemName="trigger"
+										dragId="trigger"
+										collectionsApi={triggerGroupsApi}
+										collections={triggersList.rootCollections()}
+										items={allTriggers}
+										selectedItemId={selectedTriggerId}
+									/>
+								</TriggersTableContextProvider>
+							</PanelCollapseHelperProvider>
+						</div>
 					</div>
-				</div>
-			</CCol>
+				</SplitPanels.Primary>
 
-			<CCol xs={12} xl={6} className={`secondary-panel ${showSecondaryPanel ? '' : 'd-xl-block d-none'}`}>
-				<div className="secondary-panel-simple">
-					{!!selectedTriggerId && <TriggerEditPanelHeading doCloseTrigger={doCloseTrigger} />}
-					<Outlet />
-				</div>
-			</CCol>
-		</CRow>
+				<SplitPanels.Secondary>
+					<div className="secondary-panel-simple">
+						{!!selectedTriggerId && (
+							<TriggerEditPanelHeading doCloseTrigger={doCloseTrigger} twoPanelMode={twoPanelMode} />
+						)}
+						<Outlet />
+					</div>
+				</SplitPanels.Secondary>
+			</SplitPanels.Root>
+		</div>
 	)
 })
 
@@ -197,8 +238,10 @@ export interface TriggerDataWithId extends Omit<ClientTriggerData, 'collectionId
 
 const tableDateFormat = 'MM/DD HH:mm:ss'
 
+const triggersHelpPage = '/user-guide/config/triggers'
+
 function TriggerListNoContent() {
-	return <NonIdealState icon={faList} text="There are currently no triggers or scheduled tasks." />
+	return <NonIdealState icon={faList} text="No triggers yet" />
 }
 
 // Item row rendering is provided inline in the component to allow filtering
@@ -207,9 +250,7 @@ function TriggerGroupHeaderContent({ collection }: { collection: TriggerCollecti
 	const setEnabledMutation = useMutationExt(trpc.controls.triggers.collections.setEnabled.mutationOptions())
 
 	const setEnabled = useCallback(
-		(e: React.ChangeEvent<HTMLInputElement>) => {
-			const enabled = e.target.checked
-
+		(enabled: boolean) => {
 			setEnabledMutation.mutateAsync({ collectionId: collection.id, enabled }).catch((e) => {
 				console.error('Failed to reorder collection', stringifyError(e))
 			})
@@ -218,14 +259,14 @@ function TriggerGroupHeaderContent({ collection }: { collection: TriggerCollecti
 	)
 
 	return (
-		<CFormSwitch
-			className="ms-1"
-			color="success"
-			checked={collection.metaData.enabled}
-			onChange={setEnabled}
-			title={collection.metaData.enabled ? 'Disable collection' : 'Enable collection'}
-			size="xl"
-		/>
+		<div className="ms-1">
+			<SwitchInputField
+				id={undefined}
+				value={collection.metaData.enabled}
+				setValue={setEnabled}
+				tooltip={collection.metaData.enabled ? 'Disable collection' : 'Enable collection'}
+			/>
+		</div>
 	)
 }
 
@@ -235,23 +276,40 @@ interface TriggersTableRowProps {
 
 const TriggersTableRow = observer(function TriggersTableRow2({ item }: TriggersTableRowProps) {
 	const tableContext = useTriggersTableContext()
+	const isSelected = tableContext.selectedTriggerId === item.id
 
 	const deleteMutation = useMutationExt(trpc.controls.triggers.delete.mutationOptions())
 	const cloneMutation = useMutationExt(trpc.controls.triggers.clone.mutationOptions())
 
-	const setOptionsFieldMutation = useMutationExt(trpc.controls.setOptionsField.mutationOptions())
+	const setOption = useControlOptionsSetter(CreateTriggerControlId(item.id), 'trigger')
 
-	const doEnableDisable = useCallback(() => {
-		setOptionsFieldMutation
-			.mutateAsync({
-				controlId: CreateTriggerControlId(item.id),
-				key: 'enabled',
-				value: !item.enabled,
-			})
-			.catch((e) => {
+	const { notifier } = useContext(RootAppStoreContext)
+	const testActionsMutation = useMutationExt(trpc.controls.triggers.testActions.mutationOptions())
+
+	const doTestRun = useCallback(
+		(e: React.MouseEvent) => {
+			e.stopPropagation()
+			const controlId = CreateTriggerControlId(item.id)
+			testActionsMutation
+				.mutateAsync({ controlId })
+				.then(() => {
+					notifier.show('Trigger Tested', `Fired trigger "${item.name}"`, 3000)
+				})
+				.catch((err) => {
+					notifier.show('Test Failed', String(err), 4000)
+				})
+		},
+		[testActionsMutation, item.id, item.name, notifier]
+	)
+
+	const doEnableDisable = useCallback(
+		(enabled: boolean) => {
+			setOption('enabled', enabled).catch((e) => {
 				console.error('failed to toggle trigger state', e)
 			})
-	}, [setOptionsFieldMutation, item.id, item.enabled])
+		},
+		[setOption]
+	)
 
 	const doDelete = useCallback(() => {
 		tableContext.deleteModalRef.current?.show(
@@ -268,6 +326,7 @@ const TriggersTableRow = observer(function TriggersTableRow2({ item }: TriggersT
 	const doEdit = useCallback(() => {
 		tableContext.selectTrigger(item.id)
 	}, [tableContext, item.id])
+	const doEditKey = useActivateOnKey(doEdit)
 	const doClone = useCallback(() => {
 		cloneMutation
 			.mutateAsync({ controlId: CreateTriggerControlId(item.id) })
@@ -278,55 +337,96 @@ const TriggersTableRow = observer(function TriggersTableRow2({ item }: TriggersT
 				console.error('Failed to clone', e)
 			})
 	}, [cloneMutation, item.id])
+	const doExport = useCallback(() => {
+		tableContext.exportModalRef.current?.show({ type: 'trigger', triggerId: item.id })
+	}, [tableContext.exportModalRef, item.id])
 
 	const descriptionHtml = useMemo(
 		() => ({
-			__html: sanitizeHtml(item.description || 'No events', {
-				allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img']),
-				disallowedTagsMode: 'escape',
-			}),
+			__html: sanitizeHtmlString(item.description || 'No events'),
 		}),
 		[item.description]
 	)
 
 	const collectionDisabled = !(item.collectionEnabled ?? true)
+	const triggerOrCollectionDisabled = !item.enabled || collectionDisabled
 
 	return (
-		<div className={classNames('flex flex-row align-items-center gap-2 hand', { disabled: collectionDisabled })}>
-			<div className="flex flex-column grow" style={{ minWidth: 0 }} onClick={doEdit}>
-				<b>{item.name}</b>
-				<span className="auto-ellipsis" dangerouslySetInnerHTML={descriptionHtml} />
-				{item.lastExecuted ? <small>Last run: {dayjs(item.lastExecuted).format(tableDateFormat)}</small> : ''}
+		<div
+			className={classnames(
+				'list-row list-row-crowded group flex flex-row items-center gap-3 py-2 pe-3',
+				isSelected ? 'list-row-selected' : 'hover:bg-surface-muted/60'
+			)}
+		>
+			<div
+				role="button"
+				tabIndex={0}
+				className={classnames('flex flex-col grow min-w-0', { 'opacity-60': triggerOrCollectionDisabled })}
+				onClick={doEdit}
+				onKeyDown={doEditKey}
+			>
+				<div className="text-sm font-semibold text-body flex items-center gap-2 min-w-0">
+					<span className="truncate">{item.name}</span>
+					{item.isRateLimited && (
+						<span
+							className="text-tone-warning-text font-normal text-xs flex items-center gap-1 shrink-0"
+							title="This trigger is firing very rapidly and is being rate-limited."
+						>
+							<FontAwesomeIcon icon={faTriangleExclamation} /> Rate limited
+						</span>
+					)}
+				</div>
+				<span className="truncate text-xs text-muted/80 font-normal mt-0.5" dangerouslySetInnerHTML={descriptionHtml} />
+				{item.lastExecuted && (
+					<small className="text-3xs tabular-nums text-muted/70 mt-0.5">
+						Last run: {dayjs(item.lastExecuted).format(tableDateFormat)}
+					</small>
+				)}
 			</div>
-			<div className="action-buttons w-auto">
-				<CButtonGroup>
-					<CFormSwitch
-						className="ms-1"
-						color="success"
-						checked={item.enabled}
-						onChange={doEnableDisable}
-						title={
-							(item.enabled ? 'Disable trigger' : 'Enable trigger') +
-							(collectionDisabled ? ' when collection is enabled.' : '')
-						}
-						size="xl"
-					/>
 
-					<CButton
-						color="white"
-						href={makeAbsolutePath(`/int/export/triggers/single/${item.id}`)}
-						target="_blank"
-						title="Export"
+			<div onClick={doEdit} className="shrink-0 flex items-center justify-center">
+				{triggerOrCollectionDisabled ? (
+					<StatusBadge tone="disabled" title={collectionDisabled ? 'Disabled by its collection' : 'Disabled'}>
+						Disabled
+					</StatusBadge>
+				) : (
+					<StatusBadge tone="good" title="Active">
+						Active
+					</StatusBadge>
+				)}
+			</div>
+
+			<div className="shrink-0 flex items-center gap-2">
+				<SwitchInputField
+					id={undefined}
+					value={item.enabled}
+					setValue={doEnableDisable}
+					tooltip={
+						(item.enabled ? 'Disable trigger' : 'Enable trigger') +
+						(collectionDisabled ? ' when collection is enabled.' : '')
+					}
+				/>
+
+				<div className="flex items-center gap-1">
+					<Button
+						variant="ghost"
+						size="sm"
+						onClick={doTestRun}
+						title="Test Run Trigger (Fire actions now)"
+						className="hover:text-action-text p-1.5"
 					>
-						<FontAwesomeIcon icon={faDownload} />
-					</CButton>
-					<CButton color="white" onClick={doClone} title="Clone">
-						<FontAwesomeIcon icon={faClone} />
-					</CButton>
-					<CButton color="gray" onClick={doDelete} title="Delete">
-						<FontAwesomeIcon icon={faTrash} />
-					</CButton>
-				</CButtonGroup>
+						<FontAwesomeIcon icon={faPlay} className="text-xs" />
+					</Button>
+					<Button variant="ghost" size="sm" onClick={doClone} title="Clone Trigger" className="p-1.5">
+						<DuplicateIcon />
+					</Button>
+					<Button variant="ghost" size="sm" onClick={doExport} title="Export Trigger" className="p-1.5">
+						<FontAwesomeIcon icon={faDownload} className="text-xs" />
+					</Button>
+					<Button variant="ghost" size="sm" onClick={doDelete} title="Delete Trigger" className="p-1.5" color="danger">
+						<FontAwesomeIcon icon={faTrash} className="text-xs" />
+					</Button>
+				</div>
 			</div>
 		</div>
 	)
@@ -342,25 +442,22 @@ function CreateCollectionButton() {
 	}, [createMutation])
 
 	return (
-		<CButton color="info" size="sm" onClick={doCreateCollection}>
-			<FontAwesomeIcon icon={faLayerGroup} /> Create Collection
-		</CButton>
+		<Button color="secondary" size="sm" onClick={doCreateCollection}>
+			<FontAwesomeIcon icon={faLayerGroup} className="me-1.5" /> Create Collection
+		</Button>
 	)
 }
 
 interface TriggerEditPanelHeadingProps {
 	doCloseTrigger: () => void
+	twoPanelMode: boolean
 }
 
-function TriggerEditPanelHeading({ doCloseTrigger }: TriggerEditPanelHeadingProps) {
+function TriggerEditPanelHeading({ doCloseTrigger, twoPanelMode }: TriggerEditPanelHeadingProps) {
 	return (
-		<div className="secondary-panel-simple-header">
-			<h4 className="panel-title">Edit Trigger</h4>
-			<div className="header-buttons">
-				<div className="float_right ms-1" onClick={doCloseTrigger} title="Close">
-					<FontAwesomeIcon icon={faTimes} size="lg" />
-				</div>
-			</div>
-		</div>
+		<PanelHeader icon={faClock} title="Edit Trigger">
+			<ContextHelpButton action="/user-guide/config/triggers#configuring">Define your trigger here.</ContextHelpButton>
+			{!twoPanelMode && <CloseButton closeFn={doCloseTrigger} />}
+		</PanelHeader>
 	)
 }

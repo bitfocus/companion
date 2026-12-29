@@ -1,27 +1,28 @@
-import React, { Suspense, useCallback, useContext, useEffect, useState } from 'react'
-import { CContainer, CRow, CCol, CProgress, CFormInput, CForm, CButton } from '@coreui/react'
-import { useMountEffect } from '~/Resources/util.js'
-import { MyErrorBoundary } from './Resources/Error.js'
-import { DndProvider } from 'react-dnd'
-import { HTML5Backend } from 'react-dnd-html5-backend'
-import { TouchBackend } from 'react-dnd-touch-backend'
-import { MySidebar, SidebarStateProvider } from './Layout/Sidebar.js'
-import { MyHeader } from './Layout/Header.js'
-import { ContextData } from './ContextData.js'
-import { WizardModal } from './Wizard/index.js'
-import { WIZARD_CURRENT_VERSION } from './Wizard/Constants.js'
-import { useIdleTimer } from 'react-idle-timer'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { observer } from 'mobx-react-lite'
+import { DragDropProvider } from '@dnd-kit/react'
 import { Outlet } from '@tanstack/react-router'
-import { useSubscription } from '@trpc/tanstack-react-query'
-import { trpc } from './Resources/TRPC.js'
+import { observer } from 'mobx-react-lite'
+import { Suspense, useCallback, useContext, useEffect, useState } from 'react'
+import { useIdleTimer } from 'react-idle-timer'
+import { Grid } from '~/Components/Grid'
+import { useEvictDeadCollapseState } from '~/Helpers/useEvictDeadCollapseState.js'
+import { useMountEffect } from '~/Resources/util.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { ContextData } from './ContextData.js'
+import { EntityDragLayer } from './Controls/Components/EntityDragLayer.js'
 import { TRPCConnectionStatus, useTRPCConnectionStatus } from './Hooks/useTRPCConnectionStatus.js'
+import { AdminLockContext } from './Layout/AdminLockContext.js'
+import { AppAuthWrapper, AppLoading } from './Layout/AppSplash.js'
+import { CommandPalette } from './Layout/CommandPalette.js'
+import { ConfigImportingOverlay, ConnectionLostOverlay } from './Layout/ConnectionLostOverlay.js'
+import { RenderStallBanner } from './Layout/RenderStallBanner.js'
+import { MySidebar, SidebarStateProvider } from './Layout/Sidebar.js'
+import { TopBar } from './Layout/TopBar.js'
+import { TopBarPageContext, type TopBarPage } from './Layout/TopBarContext.js'
+import { MyErrorBoundary } from './Resources/Error.js'
 import { MonacoLoader } from './Resources/MonacoLoader.js'
-import { PuffLoader } from 'react-spinners'
-import { PRIMARY_COLOR } from './Resources/Constants.js'
-
-const useTouchBackend = window.localStorage.getItem('test_touch_backend') === '1'
+import { SortableHysteresis } from './Resources/SortableHysteresis.js'
+import { shouldAutoOpenWizard } from './Wizard/Constants.js'
+import { WizardModal } from './Wizard/index.js'
 
 export default function App(): React.JSX.Element {
 	const trpcStatus = useTRPCConnectionStatus()
@@ -38,76 +39,48 @@ export default function App(): React.JSX.Element {
 		}
 	}, [shouldReload])
 
-	const [currentImportTask, setCurrentImportTask] = useState<'reset' | 'import' | null>(null)
-	useSubscription(
-		trpc.importExport.importExportTaskStatus.subscriptionOptions(undefined, {
-			onStarted: () => {
-				setCurrentImportTask(null)
-			},
-			onData: (data) => {
-				setCurrentImportTask(data)
-			},
-			onError: (error) => {
-				console.error('Error in importExportTaskStatus subscription:', error)
-				setCurrentImportTask(null)
-			},
-		})
-	)
-
 	return (
 		<ContextData>
 			{(loadingProgress, loadingComplete) => (
 				<>
-					<div id="error-container" className={wasConnected ? 'show-error' : ''}>
-						<div className="row justify-content-center">
-							<div className="col-md-6">
-								<div className="clearfix">
-									<h4 className="pt-3">Houston, we have a problem!</h4>
-									<p className="text-muted">It seems that we have lost connection to the companion app.</p>
-									<p className="text-muted">
-										<li className="text-muted">Check that the application is still running</li>
-										<li className="text-muted">If you're using the Admin GUI over a network - check your connection</li>
-									</p>
-								</div>
-							</div>
-						</div>
-					</div>
-					<div id="current-import-container" className={!wasConnected && currentImportTask ? 'show-error' : ''}>
-						<div className="row justify-content-center">
-							<div className="col-md-6">
-								<div className="clearfix">
-									<h4 className="pt-3">Stand by, the config is being updated!</h4>
-									{/* <p className="text-muted">It seems that we have lost connection to the companion app.</p> */}
-								</div>
-							</div>
-						</div>
-					</div>
-					<Suspense
-						fallback={
-							<CRow className={'loading'}>
-								<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px' }}>
-									<PuffLoader loading={true} size={80} color={PRIMARY_COLOR} />
-								</div>
-							</CRow>
-						}
-					>
+					{wasConnected && <ConnectionLostOverlay />}
+					<ImportTaskOverlay wasConnected={wasConnected} />
+					<Suspense fallback={<AppLoading progress={loadingProgress} connected={connected} />}>
 						<MonacoLoader />
-						<DndProvider
-							backend={useTouchBackend ? TouchBackend : HTML5Backend}
-							options={useTouchBackend ? { enableMouseEvents: true } : {}}
-						>
+						{/*
+						 * Single global dnd-kit provider for all drag and drop. Each feature subscribes to its
+						 * own drags via useDragDropMonitor() and filters by drag `type`, so handlers stay scoped
+						 * while dragging between different parts of the UI remains possible (one shared manager).
+						 * Feedback mode is configured per-draggable where needed (e.g. presets drag a clone with
+						 * no drop animation - see PresetIconPreview); everything else uses the defaults.
+						 */}
+						<DragDropProvider>
+							<SortableHysteresis />
+							<EntityDragLayer />
 							<AppMain
 								connected={connected && !shouldReload}
 								loadingComplete={loadingComplete}
 								loadingProgress={loadingProgress}
 							/>
-						</DndProvider>
+						</DragDropProvider>
 					</Suspense>
 				</>
 			)}
 		</ContextData>
 	)
 }
+
+// Reads the shared import/reset task status (driven by useImportTaskStatusSubscription) and shows the
+// blocking overlay on still-connected clients while a task runs. A dropped client sees the
+// disconnect screen instead, and reloads on reconnect.
+const ImportTaskOverlay = observer(function ImportTaskOverlay({ wasConnected }: { wasConnected: boolean }) {
+	const { importTaskStatus } = useContext(RootAppStoreContext)
+	const taskRunning = importTaskStatus.get()?.status === 'running'
+
+	if (wasConnected || !taskRunning) return null
+
+	return <ConfigImportingOverlay />
+})
 
 interface AppMainProps {
 	connected: boolean
@@ -116,11 +89,15 @@ interface AppMainProps {
 }
 
 const AppMain = observer(function AppMain({ connected, loadingComplete, loadingProgress }: AppMainProps) {
-	const { userConfig, showWizard } = useContext(RootAppStoreContext)
+	const { userConfig, wizardOpen } = useContext(RootAppStoreContext)
+
+	// Once everything has loaded, prune collapse-state keys for controls/connections that no longer exist
+	useEvictDeadCollapseState(loadingComplete)
 
 	const [unlocked, setUnlocked] = useState(false)
 
 	const canLock = !!userConfig.properties?.admin_lockout
+	const locked = canLock && !unlocked
 	const setLocked = useCallback(() => {
 		if (canLock) {
 			setUnlocked(false)
@@ -138,49 +115,81 @@ const AppMain = observer(function AppMain({ connected, loadingComplete, loadingP
 	const setup_wizard = userConfig.properties?.setup_wizard
 	const setUnlockedInner = useCallback(() => {
 		setUnlocked(true)
-		if (setup_wizard !== undefined && setup_wizard < WIZARD_CURRENT_VERSION) {
-			showWizard()
+		if (shouldAutoOpenWizard(setup_wizard)) {
+			wizardOpen.set(true)
 		}
-	}, [setup_wizard, showWizard])
+	}, [setup_wizard, wizardOpen])
 
 	// If lockout is disabled, then we are logged in
 	const admin_lockout = userConfig.properties && !userConfig.properties?.admin_lockout
 	useEffect(() => {
 		if (admin_lockout) {
 			setUnlocked(true)
-			if (setup_wizard !== undefined && setup_wizard < WIZARD_CURRENT_VERSION) {
-				showWizard()
+			if (shouldAutoOpenWizard(setup_wizard)) {
+				wizardOpen.set(true)
 			}
 		}
-	}, [admin_lockout, setup_wizard, showWizard])
+	}, [admin_lockout, setup_wizard, wizardOpen])
 
 	return (
 		<div className="c-app">
-			<SidebarStateProvider>
-				{canLock && unlocked && (userConfig.properties?.admin_timeout ?? 0) > 0 ? (
-					<IdleTimerWrapper setLocked={setLocked} timeoutMinutes={userConfig.properties?.admin_timeout} />
-				) : (
-					''
-				)}
-				<MySidebar />
-				<div className="wrapper d-flex flex-column min-vh-100 bg-body-tertiary">
-					<MyHeader setLocked={setLocked} canLock={canLock && unlocked} />
-					<div className="body flex-grow-1">
-						{connected && loadingComplete ? (
-							!canLock || unlocked ? (
-								<AppContent />
-							) : (
-								<AppAuthWrapper setUnlocked={setUnlockedInner} />
-							)
-						) : (
-							<AppLoading progress={loadingProgress} connected={connected} />
-						)}
-					</div>
-				</div>
-			</SidebarStateProvider>
+			<AdminLockContext.Provider value={{ canLock: canLock && unlocked, setLocked }}>
+				<SidebarStateProvider>
+					{canLock && unlocked && (userConfig.properties?.admin_timeout ?? 0) > 0 ? (
+						<IdleTimerWrapper setLocked={setLocked} timeoutMinutes={userConfig.properties?.admin_timeout} />
+					) : (
+						''
+					)}
+					{!locked && (
+						<>
+							<MySidebar />
+							<CommandPalette />
+						</>
+					)}
+					<AppWrapper
+						connected={connected}
+						loadingComplete={loadingComplete}
+						loadingProgress={loadingProgress}
+						locked={locked}
+						setUnlockedInner={setUnlockedInner}
+					/>
+				</SidebarStateProvider>
+			</AdminLockContext.Provider>
 		</div>
 	)
 })
+
+interface AppWrapperProps {
+	connected: boolean
+	loadingComplete: boolean
+	loadingProgress: number
+	locked: boolean
+	setUnlockedInner: () => void
+}
+
+function AppWrapper({ connected, loadingComplete, loadingProgress, locked, setUnlockedInner }: AppWrapperProps) {
+	const [topBarPage, setTopBarPage] = useState<TopBarPage | null>(null)
+
+	return (
+		<div className="wrapper flex flex-col min-h-dvh bg-app-frame-bg relative">
+			{connected && loadingComplete && !locked && <TopBar page={topBarPage} />}
+			{connected && loadingComplete && !locked && <RenderStallBanner />}
+			<div className="body grow">
+				{connected && loadingComplete ? (
+					locked ? (
+						<AppAuthWrapper setUnlocked={setUnlockedInner} />
+					) : (
+						<TopBarPageContext.Provider value={setTopBarPage}>
+							<AppContent />
+						</TopBarPageContext.Provider>
+					)
+				) : (
+					<AppLoading progress={loadingProgress} connected={connected} />
+				)}
+			</div>
+		</div>
+	)
+}
 
 interface IdleTimerWrapperProps {
 	setLocked: () => void
@@ -262,131 +271,8 @@ function IdleTimerWrapper({ setLocked, timeoutMinutes }: IdleTimerWrapperProps) 
 	return null
 }
 
-interface AppLoadingProps {
-	progress: number
-	connected: boolean
-}
-
-function AppLoading({ progress, connected }: AppLoadingProps) {
-	const message = connected ? 'Syncing' : 'Connecting'
-	return (
-		<CContainer fluid className="fadeIn loading">
-			<CRow>
-				<CCol xxl={4} md={3} sm={2} xs={1}></CCol>
-				<CCol xxl={4} md={6} sm={8} xs={10}>
-					<h3>{message}</h3>
-					{connected ? (
-						<CProgress className="mt-4" value={connected ? progress : 0} />
-					) : (
-						<div className="mt-4" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-							<PuffLoader loading={true} size={80} color={PRIMARY_COLOR} />
-						</div>
-					)}
-				</CCol>
-			</CRow>
-		</CContainer>
-	)
-}
-
-interface AppAuthWrapperProps {
-	setUnlocked: () => void
-}
-
-const AppAuthWrapper = observer(function AppAuthWrapper({ setUnlocked }: AppAuthWrapperProps) {
-	const { userConfig } = useContext(RootAppStoreContext)
-
-	const [password, setPassword] = useState('')
-	const [showError, setShowError] = useState(false)
-
-	const passwordChanged = useCallback((newValue: string) => {
-		setPassword(newValue)
-		setShowError(false)
-	}, [])
-
-	const tryLogin = useCallback(
-		(e: React.FormEvent<HTMLFormElement>) => {
-			e.preventDefault()
-
-			setPassword((currentPassword) => {
-				if (currentPassword === userConfig.properties?.admin_password) {
-					setShowError(false)
-					setUnlocked()
-					return ''
-				} else {
-					setShowError(true)
-					// preserve current entered value
-					return currentPassword
-				}
-			})
-
-			return false
-		},
-		[userConfig, setUnlocked]
-	)
-
-	return (
-		<CContainer fluid className="fadeIn loading">
-			<CRow>
-				<CCol xxl={4} md={3} sm={2} xs={1}></CCol>
-				<CCol xxl={4} md={6} sm={8} xs={10}>
-					<h3>Companion is locked</h3>
-					<CForm onSubmit={tryLogin}>
-						<div className="login-form">
-							<CFormInput
-								type="password"
-								value={password}
-								onChange={(e) => passwordChanged(e.currentTarget.value)}
-								invalid={showError}
-								readOnly={!userConfig.properties}
-							/>
-							<CButton type="submit" color="primary">
-								Unlock
-							</CButton>
-						</div>
-					</CForm>
-				</CCol>
-			</CRow>
-		</CContainer>
-	)
-})
-
 const AppContent = observer(function AppContent() {
-	const { userConfig, viewControl } = useContext(RootAppStoreContext)
-
-	const handleWindowBlur = useCallback(() => {
-		viewControl.setButtonGridHotPress(false)
-	}, [viewControl])
-
-	const handleKeyDown = useCallback(
-		(e: KeyboardEvent) => {
-			if (e.key === 'Shift') {
-				viewControl.setButtonGridHotPress(true)
-			}
-		},
-		[viewControl]
-	)
-	const handleKeyUp = useCallback(
-		(e: KeyboardEvent) => {
-			if (e.key === 'Shift') {
-				viewControl.setButtonGridHotPress(false)
-			}
-		},
-		[viewControl]
-	)
-
-	useMountEffect(() => {
-		document.addEventListener('keydown', handleKeyDown)
-		document.addEventListener('keyup', handleKeyUp)
-
-		window.addEventListener('blur', handleWindowBlur)
-
-		return () => {
-			document.removeEventListener('keydown', handleKeyDown)
-			document.removeEventListener('keyup', handleKeyUp)
-
-			window.removeEventListener('blur', handleWindowBlur)
-		}
-	})
+	const { userConfig } = useContext(RootAppStoreContext)
 
 	useEffect(() => {
 		document.title =
@@ -396,12 +282,12 @@ const AppContent = observer(function AppContent() {
 	}, [userConfig.properties?.installName])
 
 	return (
-		<CContainer fluid className="fadeIn">
+		<Grid.Container className="fadeIn">
 			<WizardModal />
 
 			<MyErrorBoundary>
 				<Outlet />
 			</MyErrorBoundary>
-		</CContainer>
+		</Grid.Container>
 	)
 })

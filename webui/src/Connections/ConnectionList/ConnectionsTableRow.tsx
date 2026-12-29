@@ -1,14 +1,14 @@
-import { CButton } from '@coreui/react'
 import { faDollarSign } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { useNavigate } from '@tanstack/react-router'
 import { observer } from 'mobx-react-lite'
-import React, { useContext, useCallback } from 'react'
-import { Tuck } from '~/Components/Tuck.js'
+import { useCallback, useContext } from 'react'
+import { Popover } from '~/Components/Popover.js'
+import { InstancesListTableRow } from '~/Instances/List/InstancesListTableRow.js'
+import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import type { ClientConnectionConfigWithId } from './ConnectionList.js'
 import { useConnectionListContext } from './ConnectionListContext.js'
-import { trpc, useMutationExt } from '~/Resources/TRPC.js'
-import { InstancesListTableRow } from '~/Instances/List/InstancesListTableRow.js'
 
 interface ConnectionsTableRowProps {
 	connection: ClientConnectionConfigWithId
@@ -22,6 +22,13 @@ export const ConnectionsTableRow = observer(function ConnectionsTableRow({
 	const { showVariables, deleteModalRef, configureConnection } = useConnectionListContext()
 
 	const id = connection.id
+	const navigate = useNavigate()
+	const showDocs = useCallback(() => {
+		void navigate({
+			to: '/connections/$connectionId/docs',
+			params: { connectionId: id },
+		})
+	}, [navigate, id])
 
 	const deleteMutation = useMutationExt(trpc.instances.connections.delete.mutationOptions())
 	const setEnabledMutation = useMutationExt(trpc.instances.connections.setEnabled.mutationOptions())
@@ -62,23 +69,21 @@ export const ConnectionsTableRow = observer(function ConnectionsTableRow({
 			collectionsStore={connections}
 			instance={connection}
 			instanceStatus={connection.status}
+			isSelected={isSelected}
 			extraMenuItems={
-				<CButton
-					onMouseDown={doShowVariables}
+				<Popover.Item
+					onClick={doShowVariables}
 					title="Variables"
-					color="secondary"
 					disabled={!isEnabled || !(connectionVariables && connectionVariables.size > 0)}
-					style={{ textAlign: 'left' }}
 				>
-					<Tuck>
-						<FontAwesomeIcon icon={faDollarSign} />
-					</Tuck>
+					<FontAwesomeIcon icon={faDollarSign} className="me-2" />
 					Variables
-				</CButton>
+				</Popover.Item>
 			}
 			labelStr="connection"
 			doDelete={doDelete}
 			doEdit={doEdit}
+			onShowDocs={showDocs}
 			doToggleEnabled={doToggleEnabled}
 			debugLogUrl={`/connection-debug/${id}`}
 		/>

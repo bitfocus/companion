@@ -1,8 +1,9 @@
+import z from 'zod'
+import { EnabledCollectionSchema } from '@companion-app/shared/Model/Collections.js'
 import type { OutboundSurfaceCollection, OutboundSurfaceCollectionData } from '@companion-app/shared/Model/Surfaces.js'
 import type { DataDatabase } from '../Data/Database.js'
 import { EnabledCollectionsBaseController } from '../Resources/EnabledCollectionsBase.js'
 import { publicProcedure, router } from '../UI/TRPC.js'
-import z from 'zod'
 
 export class OutboundSurfaceCollections extends EnabledCollectionsBaseController<OutboundSurfaceCollectionData> {
 	readonly #cleanUnknownCollectionIds: (validCollectionIds: Set<string>) => void
@@ -13,7 +14,7 @@ export class OutboundSurfaceCollections extends EnabledCollectionsBaseController
 		cleanUnknownCollectionIds: (validCollectionIds: Set<string>) => void,
 		emitUpdated: () => void
 	) {
-		super(db.getTableView<Record<string, OutboundSurfaceCollection>>('surfaces_remote_collections'))
+		super(db.getSchemaTableView('surfaces_remote_collections', EnabledCollectionSchema))
 
 		this.#emitUpdated = emitUpdated
 		this.#cleanUnknownCollectionIds = cleanUnknownCollectionIds

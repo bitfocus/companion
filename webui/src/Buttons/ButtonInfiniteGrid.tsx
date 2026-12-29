@@ -1,30 +1,68 @@
-import { formatLocation } from '@companion-app/shared/ControlId.js'
-import { ButtonPreview } from '~/Components/ButtonPreview.js'
-import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { useDrop } from 'react-dnd'
+import { useDragOperation } from '@dnd-kit/react'
 import classNames from 'classnames'
-import useScrollPosition from '~/Hooks/useScrollPosition.js'
-import useElementInnerSize from '~/Hooks/useElementInnerSize.js'
-import { useButtonImageForLocation } from '~/Hooks/useButtonImageForLocation.js'
-import { CButton, CFormInput } from '@coreui/react'
+import type React from 'react'
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import { DEFAULT_PREVIEW_RENDER_SIZE } from '@companion-app/shared/Model/Preview.js'
 import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
-import type { PresetDragItem } from './Presets/PresetDragItem.js'
-import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import useElementInnerSize from '~/Hooks/useElementClientSize.js'
+import useScrollPosition from '~/Hooks/useScrollPosition.js'
+import { GridButtonCell } from './GridButtonCell.js'
+import type { GridButtonModifiers } from './GridButtonPreview.js'
+import {
+	locationAtCanvasPoint as cellAtCanvasPoint,
+	drawnCellRange,
+	gridTileGeometry,
+	MARQUEE_START_THRESHOLD,
+	revealScrollOffset,
+} from './GridCanvasGeometry.js'
+import { hoverModifiers } from './gridModifiers.js'
 
 export interface ButtonInfiniteGridRef {
 	resetPosition(): void
+	/** Scroll the smallest amount that brings this cell fully into view */
+	revealLocation(location: ControlLocation): void
 }
 
+export interface GridMarqueeHandling {
+	/**
+	 * Whether a box drawn with these modifiers held means anything right now.
+	 *
+	 * Asked as the drag begins, because what a box is worth depends on which tool is active and
+	 * where it has got to - so one that would mean nothing is never drawn in the first place.
+	 */
+	canStart: (additive: boolean) => boolean
+	onSelect: (from: ControlLocation, to: ControlLocation, additive: boolean) => void
+}
+
+/** Nothing is being held down - the pointer has simply gone */
+const NO_MODIFIERS: GridButtonModifiers = { range: false, toggle: false }
+
+/** A rectangle being dragged out, in canvas pixels */
+interface MarqueeState {
+	pointerId: number
+	startX: number
+	startY: number
+	currentX: number
+	currentY: number
+	active: boolean
+	additive: boolean
+}
+
+/** The props `ButtonInfiniteGrid` gives to whichever component is rendering each cell */
 export interface ButtonInfiniteGridButtonProps {
 	pageNumber: number
 	column: number
 	row: number
 
-	image: string | null
 	left: number
 	top: number
-	style: React.CSSProperties
+	fixedSize: boolean
+	onClick: ((location: ControlLocation, pressed: boolean) => void) | undefined
+	onContextMenu: ((location: ControlLocation, x: number, y: number) => void) | undefined
+	selected: boolean
+	copySource: boolean
+	contextMenuOpen: boolean
 }
 
 interface ButtonInfiniteGridProps {
@@ -32,12 +70,24 @@ interface ButtonInfiniteGridProps {
 	pageNumber: number
 	buttonClick?: (location: ControlLocation, pressed: boolean) => void
 	selectedButton?: ControlLocation | null
+	copySourceButton?: ControlLocation | null
+	contextMenuButton?: ControlLocation | null
+	onButtonContextMenu?: (location: ControlLocation, x: number, y: number) => void
 	gridSize: UserConfigGridSize
-	doGrow?: (direction: 'left' | 'right' | 'top' | 'bottom', amount: number) => void
-	buttonIconFactory: React.ClassType<ButtonInfiniteGridButtonProps, any, any>
+	ButtonIconFactory: React.ClassType<ButtonInfiniteGridButtonProps, any, any> // TODO - this type is flawed
+	/** How a rectangle dragged out across the grid is handled. Null for grids that are only picked from. */
+	marquee: GridMarqueeHandling | null
+	/**
+	 * Called with the cell the pointer is over, or null once it leaves the grid. Null for grids that
+	 * have nothing to show under the cursor.
+	 */
+	onHoverLocation: ((location: ControlLocation | null, modifiers: GridButtonModifiers) => void) | null
 	drawScale: number
 	maxHeightToMatchCanvas?: boolean
 	setViewportMinHeight?: React.Dispatch<React.SetStateAction<number>>
+	setViewportPreferredHeight?: React.Dispatch<React.SetStateAction<number>>
+	/** Fill the containing viewport even when the button canvas itself is narrower. */
+	fillViewportWidth?: boolean
 }
 
 export const ButtonInfiniteGrid = forwardRef<ButtonInfiniteGridRef, ButtonInfiniteGridProps>(
@@ -47,12 +97,18 @@ export const ButtonInfiniteGrid = forwardRef<ButtonInfiniteGridRef, ButtonInfini
 			pageNumber,
 			buttonClick,
 			selectedButton,
+			copySourceButton,
+			contextMenuButton,
+			onButtonContextMenu,
 			gridSize,
-			doGrow,
-			buttonIconFactory,
+			ButtonIconFactory,
+			marquee: marqueeHandling,
+			onHoverLocation,
 			drawScale,
 			maxHeightToMatchCanvas,
 			setViewportMinHeight,
+			setViewportPreferredHeight,
+			fillViewportWidth,
 		},
 		ref
 	) {
@@ -60,11 +116,7 @@ export const ButtonInfiniteGrid = forwardRef<ButtonInfiniteGridRef, ButtonInfini
 		const countColumns = maxColumn - minColumn + 1
 		const countRows = maxRow - minRow + 1
 
-		const tileInnerSize = 72 * (drawScale ?? 1)
-		const tilePadding = Math.min(6, tileInnerSize * 0.05)
-		const tileSize = tileInnerSize + tilePadding * 2
-		const growWidth = doGrow ? 90 : 0
-		const growHeight = doGrow ? 60 : 0
+		const { inner: tileInnerSize, size: tileSize } = gridTileGeometry(drawScale ?? 1)
 		const SCROLLBAR_PADDING = 15
 
 		const [setSizeElement, windowSizeRaw] = useElementInnerSize()
@@ -77,9 +129,13 @@ export const ButtonInfiniteGrid = forwardRef<ButtonInfiniteGridRef, ButtonInfini
 
 		useEffect(() => {
 			if (setViewportMinHeight) {
-				setViewportMinHeight(2 * tileSize + growHeight + SCROLLBAR_PADDING)
+				setViewportMinHeight(2 * tileSize + SCROLLBAR_PADDING)
 			}
-		}, [growHeight, setViewportMinHeight, tileSize])
+		}, [setViewportMinHeight, tileSize])
+
+		useEffect(() => {
+			setViewportPreferredHeight?.(countRows * tileSize + 2 * SCROLLBAR_PADDING)
+		}, [setViewportPreferredHeight, countRows, tileSize])
 
 		// Update last valid values only when we have non-trivial sizes (grid is actually visible)
 		useEffect(() => {
@@ -108,13 +164,13 @@ export const ButtonInfiniteGrid = forwardRef<ButtonInfiniteGridRef, ButtonInfini
 		const [scrollerRef, setScrollerRef] = useState<HTMLDivElement | null>(null)
 		const resetScrollPosition = useCallback(() => {
 			if (scrollerRef) {
-				scrollerRef.scrollTop = -minRow * tileSize + growHeight
-				scrollerRef.scrollLeft = -minColumn * tileSize + growWidth
+				scrollerRef.scrollTop = -minRow * tileSize
+				scrollerRef.scrollLeft = -minColumn * tileSize
 			}
-		}, [scrollerRef, minColumn, minRow, tileSize, growWidth, growHeight])
+		}, [scrollerRef, minColumn, minRow, tileSize])
 
 		// Make the scroll position sticky when zooming
-		const tmpScrollerPosition = useRef<{ left: number; top: number }>()
+		const tmpScrollerPosition = useRef<{ left: number; top: number }>({ left: 0, top: 0 })
 		useEffect(() => {
 			if (!scrollerRef) return
 			const scrollerRef2 = scrollerRef
@@ -156,91 +212,223 @@ export const ButtonInfiniteGrid = forwardRef<ButtonInfiniteGridRef, ButtonInfini
 				resetPosition() {
 					resetScrollPosition()
 				},
+				revealLocation(location) {
+					if (!scrollerRef) return
+
+					scrollerRef.scrollLeft = revealScrollOffset(
+						scrollerRef.scrollLeft,
+						scrollerRef.clientWidth,
+						(location.column - minColumn) * tileSize,
+						tileSize
+					)
+					scrollerRef.scrollTop = revealScrollOffset(
+						scrollerRef.scrollTop,
+						scrollerRef.clientHeight,
+						(location.row - minRow) * tileSize,
+						tileSize
+					)
+				},
 			}),
-			[resetScrollPosition]
+			[resetScrollPosition, scrollerRef, minColumn, minRow, tileSize]
 		)
 
-		const visibleColumns = windowSize.width / tileSize
-		const visibleRows = windowSize.height / tileSize
+		// ---- dragging out a selection ----
 
-		// Calculate the extents of what is visible
-		const scrollColumn = scrollX / tileSize
-		const scrollRow = scrollY / tileSize
-		const visibleMinX = minColumn + scrollColumn
-		const visibleMaxX = visibleMinX + visibleColumns
-		const visibleMinY = minRow + scrollRow
-		const visibleMaxY = visibleMinY + visibleRows
+		const canvasRef = useRef<HTMLDivElement | null>(null)
+		const [marquee, setMarquee] = useState<MarqueeState | null>(null)
 
-		// Calculate the bounds of what to draw in the DOM
-		// Include some spill to make scrolling smoother, but not too much to avoid being a performance drain
-		const drawMinColumn = Math.max(Math.floor(visibleMinX - visibleColumns / 2), minColumn)
-		const drawMaxColumn = Math.min(Math.ceil(visibleMaxX + visibleColumns / 2), maxColumn)
-		const drawMinRow = Math.max(Math.floor(visibleMinY - visibleRows / 2), minRow)
-		const drawMaxRow = Math.min(Math.ceil(visibleMaxY + visibleRows / 2), maxRow)
+		// A drag of a button starts from the same pointerdown as a marquee would, so without this both
+		// happen at once: the button moves and a region gets selected behind it
+		const { source: dragSource } = useDragOperation()
+		useEffect(() => {
+			if (dragSource) setMarquee(null)
+		}, [dragSource])
 
-		const visibleButtons: JSX.Element[] = []
+		const canvasPoint = useCallback((clientX: number, clientY: number) => {
+			const rect = canvasRef.current?.getBoundingClientRect()
+			if (!rect) return null
+			return { x: clientX - rect.left, y: clientY - rect.top }
+		}, [])
+
+		const locationAtCanvasPoint = useCallback(
+			(x: number, y: number): ControlLocation => cellAtCanvasPoint({ x, y }, gridSize, tileSize, pageNumber),
+			[pageNumber, gridSize, tileSize]
+		)
+
+		// ---- panning with the middle button ----
+
+		const panRef = useRef<{ pointerId: number; clientX: number; clientY: number } | null>(null)
+		// Mirrors whether panRef is set, for the `grabbing` cursor: a ref mutation does not re-render, so
+		// the class would otherwise only follow the ref on some later unrelated render
+		const [isPanning, setIsPanning] = useState(false)
+
+		const handlePanDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+			if (e.button !== 1) return false
+
+			// Otherwise the browser starts its own autoscroll widget
+			e.preventDefault()
+			panRef.current = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }
+			setIsPanning(true)
+			e.currentTarget.setPointerCapture?.(e.pointerId)
+			return true
+		}, [])
+
+		const handlePanMove = useCallback(
+			(e: React.PointerEvent<HTMLDivElement>) => {
+				const pan = panRef.current
+				if (!pan || pan.pointerId !== e.pointerId || !scrollerRef) return false
+
+				scrollerRef.scrollLeft -= e.clientX - pan.clientX
+				scrollerRef.scrollTop -= e.clientY - pan.clientY
+				panRef.current = { ...pan, clientX: e.clientX, clientY: e.clientY }
+				return true
+			},
+			[scrollerRef]
+		)
+
+		const handlePanUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+			if (panRef.current?.pointerId !== e.pointerId) return false
+
+			panRef.current = null
+			setIsPanning(false)
+			return true
+		}, [])
+
+		const handleMarqueeDown = useCallback(
+			(e: React.PointerEvent<HTMLDivElement>) => {
+				// Touch belongs to the browser here - a drag scrolls the grid, which matters far more than
+				// being able to rubber-band with a finger
+				if (!marqueeHandling || e.pointerType === 'touch' || e.button !== 0) return
+
+				const additive = e.shiftKey || e.ctrlKey || e.metaKey
+				if (!marqueeHandling.canStart(additive)) return
+
+				const point = canvasPoint(e.clientX, e.clientY)
+				if (!point) return
+
+				setMarquee({
+					pointerId: e.pointerId,
+					startX: point.x,
+					startY: point.y,
+					currentX: point.x,
+					currentY: point.y,
+					active: false,
+					additive,
+				})
+			},
+			[marqueeHandling, canvasPoint]
+		)
+
+		const handleMarqueeMove = useCallback(
+			(e: React.PointerEvent<HTMLDivElement>) => {
+				if (!marquee || marquee.pointerId !== e.pointerId || dragSource) return
+
+				// The release can happen somewhere this element never sees it: outside the grid before the
+				// box was dragged far enough to capture the pointer, or outside the window entirely, where
+				// no pointerup is delivered at all. A move from the same pointer with nothing held is proof
+				// it has already happened - and a mouse keeps its pointer id between gestures, so without
+				// this the box would wake up on the next hover and rubber-band with no button pressed.
+				if (e.buttons === 0) {
+					setMarquee(null)
+					return
+				}
+
+				const point = canvasPoint(e.clientX, e.clientY)
+				if (!point) return
+
+				const travelled = Math.hypot(point.x - marquee.startX, point.y - marquee.startY)
+				const active = marquee.active || travelled > MARQUEE_START_THRESHOLD
+				if (!active) return
+
+				// Capture only once a box is actually being dragged, so a box dragged out past the edge of the
+				// grid still delivers its move and up here - capturing on pointerdown instead would swallow the
+				// pointerup a plain click on a button needs
+				if (!marquee.active) e.currentTarget.setPointerCapture?.(e.pointerId)
+
+				setMarquee({ ...marquee, currentX: point.x, currentY: point.y, active })
+			},
+			[marquee, canvasPoint, dragSource]
+		)
+
+		const handleMarqueeUp = useCallback(
+			(e: React.PointerEvent<HTMLDivElement>) => {
+				if (!marquee || marquee.pointerId !== e.pointerId) {
+					setMarquee(null)
+					return
+				}
+				setMarquee(null)
+
+				// A pointer that never travelled was a click on a button, which the cell has already handled
+				if (!marquee.active || !marqueeHandling) return
+
+				marqueeHandling.onSelect(
+					locationAtCanvasPoint(marquee.startX, marquee.startY),
+					locationAtCanvasPoint(marquee.currentX, marquee.currentY),
+					marquee.additive
+				)
+			},
+			[marquee, marqueeHandling, locationAtCanvasPoint]
+		)
+
+		// Only what is on screen, plus enough spill to make scrolling smooth
+		const drawColumns = drawnCellRange(minColumn, maxColumn, scrollX, windowSize.width, tileSize)
+		const drawRows = drawnCellRange(minRow, maxRow, scrollY, windowSize.height, tileSize)
+		const { first: drawMinColumn, last: drawMaxColumn } = drawColumns
+		const { first: drawMinRow, last: drawMaxRow } = drawRows
+
+		const visibleButtons: React.JSX.Element[] = []
 		for (let row = drawMinRow; row <= drawMaxRow; row++) {
 			for (let column = drawMinColumn; column <= drawMaxColumn; column++) {
 				visibleButtons.push(
-					React.createElement(buttonIconFactory, {
-						key: `${column}_${row}`,
-
-						fixedSize: true,
-						row,
-						column,
-						pageNumber,
-						onClick: buttonClick,
-						selected:
+					<ButtonIconFactory
+						key={`${column}_${row}`}
+						fixedSize={true}
+						row={row}
+						column={column}
+						pageNumber={pageNumber}
+						onClick={buttonClick}
+						onContextMenu={onButtonContextMenu}
+						selected={
 							selectedButton?.pageNumber === pageNumber &&
 							selectedButton?.column === column &&
-							selectedButton?.row === row,
-						left: (column - minColumn) * tileSize + growWidth,
-						top: (row - minRow) * tileSize + growHeight,
-					})
+							selectedButton?.row === row
+						}
+						copySource={
+							copySourceButton?.pageNumber === pageNumber &&
+							copySourceButton?.column === column &&
+							copySourceButton?.row === row
+						}
+						contextMenuOpen={
+							contextMenuButton?.pageNumber === pageNumber &&
+							contextMenuButton?.column === column &&
+							contextMenuButton?.row === row
+						}
+						left={(column - minColumn) * tileSize}
+						top={(row - minRow) * tileSize}
+					/>
 				)
 			}
 		}
 
-		const growTopRef = useRef<HTMLInputElement>(null)
-		const growBottomRef = useRef<HTMLInputElement>(null)
-		const growLeftRef = useRef<HTMLInputElement>(null)
-		const growRightRef = useRef<HTMLInputElement>(null)
+		const canvasWidth = countColumns * tileSize
+		const canvasHeight = countRows * tileSize
 
-		const doGrowLeft = useCallback(() => {
-			if (!doGrow || !growLeftRef.current) return
+		// A tool that is about to place something ghosts it under the cursor, so hovering has to be
+		// reported. Touch has no hover, and the padding around the canvas is not a cell, so both report
+		// nothing rather than the nearest edge.
+		const handleHoverMove = useCallback(
+			(e: React.PointerEvent<HTMLDivElement>) => {
+				// A drag in flight draws its own preview from where it is being dropped, which is the same
+				// state the hover ghost uses
+				if (!onHoverLocation || e.pointerType === 'touch' || dragSource) return
 
-			const amount = Number(growLeftRef.current.value)
-			if (isNaN(amount)) return
+				const point = canvasPoint(e.clientX, e.clientY)
+				const inside = !!point && point.x >= 0 && point.y >= 0 && point.x < canvasWidth && point.y < canvasHeight
 
-			doGrow('left', amount)
-		}, [doGrow])
-		const doGrowRight = useCallback(() => {
-			if (!doGrow || !growRightRef.current) return
-
-			const amount = Number(growRightRef.current.value)
-			if (isNaN(amount)) return
-
-			doGrow('right', amount)
-		}, [doGrow])
-		const doGrowTop = useCallback(() => {
-			if (!doGrow || !growTopRef.current) return
-
-			const amount = Number(growTopRef.current.value)
-			if (isNaN(amount)) return
-
-			doGrow('top', amount)
-		}, [doGrow])
-		const doGrowBottom = useCallback(() => {
-			if (!doGrow || !growBottomRef.current) return
-
-			const amount = Number(growBottomRef.current.value)
-			if (isNaN(amount)) return
-
-			doGrow('bottom', amount)
-		}, [doGrow])
-
-		const canvasWidth = countColumns * tileSize + growWidth * 2
-		const canvasHeight = countRows * tileSize + growHeight * 2
+				onHoverLocation(inside ? locationAtCanvasPoint(point.x, point.y) : null, hoverModifiers(e))
+			},
+			[onHoverLocation, canvasPoint, canvasWidth, canvasHeight, locationAtCanvasPoint, dragSource]
+		)
 
 		const gridCanvasStyle = useMemo(
 			() => ({
@@ -254,143 +442,74 @@ export const ButtonInfiniteGrid = forwardRef<ButtonInfiniteGridRef, ButtonInfini
 		const gridWrapperStyle = useMemo(
 			() => ({
 				maxHeight: maxHeightToMatchCanvas ? countRows * tileSize + 2 * SCROLLBAR_PADDING : 'none', // Pad for possible scrollbar
-				maxWidth: canvasWidth + SCROLLBAR_PADDING,
+				maxWidth: fillViewportWidth ? 'none' : canvasWidth + SCROLLBAR_PADDING,
+				width: fillViewportWidth ? '100%' : undefined,
 			}),
-			[maxHeightToMatchCanvas, countRows, tileSize, canvasWidth]
+			[maxHeightToMatchCanvas, countRows, tileSize, canvasWidth, fillViewportWidth]
 		)
-
 		return (
 			<div
 				ref={setRef}
-				className={classNames('button-infinite-grid', {
+				className={classNames('button-grid-scroller', 'button-infinite-grid', {
 					'button-armed': isHot,
+					'button-grid-panning': isPanning,
 				})}
 				style={gridWrapperStyle}
+				onPointerDown={(e) => {
+					if (!handlePanDown(e)) handleMarqueeDown(e)
+				}}
+				onPointerMove={(e) => {
+					handleHoverMove(e)
+					if (!handlePanMove(e)) handleMarqueeMove(e)
+				}}
+				onPointerLeave={() => onHoverLocation?.(null, NO_MODIFIERS)}
+				onPointerUp={(e) => {
+					if (!handlePanUp(e)) handleMarqueeUp(e)
+				}}
+				onPointerCancel={(e) => {
+					if (!handlePanUp(e)) handleMarqueeUp(e)
+				}}
 			>
-				<div className="button-grid-canvas" style={gridCanvasStyle}>
-					{doGrow && (
-						<>
-							<div className="expand left">
-								<div className="sticky-center">
-									<CButton onClick={doGrowLeft}>Add</CButton>
-									<CFormInput ref={growLeftRef} type="number" min={1} defaultValue={2} />
-									&nbsp;&nbsp;columns
-								</div>
-							</div>
-							<div className="expand right">
-								<div className="sticky-center">
-									<CButton onClick={doGrowRight}>Add</CButton>
-									<CFormInput ref={growRightRef} type="number" min={1} defaultValue={2} />
-									&nbsp;&nbsp;columns
-								</div>
-							</div>
-							<div className="expand top">
-								<div className="sticky-center">
-									<CButton onClick={doGrowTop}>Add</CButton>
-									<CFormInput ref={growTopRef} type="number" min={1} defaultValue={2} />
-									&nbsp;&nbsp;rows
-								</div>
-							</div>
-							<div className="expand bottom">
-								<div className="sticky-center">
-									<CButton onClick={doGrowBottom}>Add</CButton>
-									<CFormInput ref={growBottomRef} type="number" min={1} defaultValue={2} />
-									&nbsp;&nbsp;rows
-								</div>
-							</div>
-						</>
-					)}
-
+				<div className="button-grid-canvas" style={gridCanvasStyle} ref={canvasRef}>
 					{visibleButtons}
+					{marquee?.active && (
+						<div
+							className="button-grid-marquee"
+							style={{
+								left: Math.min(marquee.startX, marquee.currentX),
+								top: Math.min(marquee.startY, marquee.currentY),
+								width: Math.abs(marquee.currentX - marquee.startX),
+								height: Math.abs(marquee.currentY - marquee.startY),
+							}}
+						/>
+					)}
 				</div>
 			</div>
 		)
 	}
 )
 
-interface PresetDragState {
-	isOver: boolean
-	canDrop: boolean
-}
-
-export const PrimaryButtonGridIcon = memo(function PrimaryButtonGridIcon({ ...props }: ButtonInfiniteGridButtonProps) {
-	const importPresetMutation = useMutationExt(trpc.controls.importPreset.mutationOptions())
-
-	const [{ isOver, canDrop }, drop] = useDrop<PresetDragItem, unknown, PresetDragState>({
-		accept: 'preset',
-		drop: (dropData) => {
-			console.log('preset drop', dropData)
-			importPresetMutation
-				.mutateAsync({
-					connectionId: dropData.connectionId,
-					presetId: dropData.presetId,
-					location: { pageNumber: props.pageNumber, column: props.column, row: props.row },
-					variableValues: dropData.variableValues,
-				})
-				.catch(() => {
-					console.error('Preset import failed')
-				})
-		},
-		collect: (monitor) => ({
-			isOver: !!monitor.isOver(),
-			canDrop: !!monitor.canDrop(),
-		}),
-	})
-
-	return <ButtonGridIcon {...props} dropRef={drop} dropHover={isOver} canDrop={canDrop} />
-})
-
-type ButtonGridIconProps = ButtonGridIconBaseProps
-
-export const ButtonGridIcon = memo(function ButtonGridIcon({ ...props }: ButtonGridIconProps) {
-	const { image, isUsed } = useButtonImageForLocation({
-		pageNumber: Number(props.pageNumber),
-		column: props.column,
-		row: props.row,
-	})
-
-	return <ButtonGridIconBase {...props} image={isUsed ? image : null} />
-})
-
-interface ButtonGridIconBaseProps {
-	pageNumber: number
-	column: number
-	row: number
-	image: string | null
-	left: number
-	top: number
-	style: React.CSSProperties
-
-	dropRef?: React.RefCallback<HTMLDivElement>
-	dropHover?: boolean
-	canDrop?: boolean
-}
-
-export const ButtonGridIconBase = memo(function ButtonGridIcon({
+/** The cells of the infinite grid: one square of the lattice each, all drawn at the same size */
+export const PrimaryButtonGridIcon = memo(function PrimaryButtonGridIcon({
 	pageNumber,
 	column,
 	row,
-	image,
 	left,
 	top,
-	style,
-	...props
-}: ButtonGridIconBaseProps) {
+	contextMenuOpen,
+}: ButtonInfiniteGridButtonProps) {
 	const location: ControlLocation = useMemo(() => ({ pageNumber, column, row }), [pageNumber, column, row])
+	const style = useMemo(() => ({ left, top }), [left, top])
 
-	const title = formatLocation(location)
 	return (
-		<ButtonPreview
-			{...props}
-			style={{
-				...style,
-				left,
-				top,
-			}}
+		<GridButtonCell
 			location={location}
-			title={title}
-			placeholder={`${location.row}/${location.column}`}
-			preview={image}
+			renderSize={DEFAULT_PREVIEW_RENDER_SIZE}
+			kind="button"
+			feedback="bitmap"
+			leds={null}
+			style={style}
+			contextMenuOpen={contextMenuOpen}
 		/>
 	)
 })

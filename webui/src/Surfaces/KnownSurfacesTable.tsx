@@ -1,17 +1,29 @@
-import React, { useCallback, useContext, useRef } from 'react'
-import { CButton, CButtonGroup } from '@coreui/react'
+import {
+	faArrowUpRightFromSquare,
+	faBars,
+	faCircleUp,
+	faCopy,
+	faLayerGroup,
+	faSearch,
+	faTrash,
+} from '@fortawesome/free-solid-svg-icons'
+import './surfaces.css'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faCircleUp, faCopy, faFolderOpen, faPowerOff, faSearch, faTrash } from '@fortawesome/free-solid-svg-icons'
-import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import classNames from 'classnames'
-import type { ClientDevicesListItem, ClientSurfaceItem } from '@companion-app/shared/Model/Surfaces.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import copy from 'copy-to-clipboard'
 import { observer } from 'mobx-react-lite'
+import { useCallback, useContext, useRef } from 'react'
+import type { ClientDevicesListItem, ClientSurfaceItem } from '@companion-app/shared/Model/Surfaces.js'
+import { LinkButtonExternal } from '~/Components/Button'
+import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { NonIdealState } from '~/Components/NonIdealState.js'
+import { Popover } from '~/Components/Popover'
+import { RelativeTime } from '~/Components/RelativeTime.js'
+import { StatusBadge } from '~/Components/StatusBadge.js'
 import { WindowLinkOpen } from '~/Helpers/Window.js'
-import CopyToClipboard from 'react-copy-to-clipboard'
-import { makeAbsolutePath } from '~/Resources/util'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
+import { makeAbsolutePath } from '~/Resources/util'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 
 interface KnownSurfacesTableProps {
 	selectedItemId: string | null
@@ -93,10 +105,7 @@ export const KnownSurfacesTable = observer(function KnownSurfacesTable({
 		<>
 			<GenericConfirmModal ref={confirmRef} />
 
-			<div className="scrollable-content surfaces-grid-container">
-				<div className="grid-header-cell">NO</div>
-				<div className="grid-header-cell">Info</div>
-				<div className="grid-header-cell"></div>
+			<div className="surfaces-list">
 				{surfacesList.map((group) => {
 					if (group.isAutoGroup && (group.surfaces || []).length === 1) {
 						return (
@@ -104,10 +113,8 @@ export const KnownSurfacesTable = observer(function KnownSurfacesTable({
 								key={group.id}
 								surface={group.surfaces[0]}
 								index={group.index}
-								isInGroup={false}
 								deleteEmulator={deleteEmulator}
 								forgetSurface={forgetSurface}
-								noBorder={false}
 								isSelected={selectedItemId === group.surfaces[0].id}
 								selectItem={selectItem}
 							/>
@@ -128,11 +135,7 @@ export const KnownSurfacesTable = observer(function KnownSurfacesTable({
 					}
 				})}
 
-				{surfacesList.length === 0 && (
-					<div className="grid-no-results">
-						<NonIdealState icon={faSearch} text="No surfaces found" />
-					</div>
-				)}
+				{surfacesList.length === 0 && <NonIdealState icon={faSearch} text="No surfaces found" />}
 			</div>
 		</>
 	)
@@ -156,14 +159,12 @@ const ManualGroupRow = observer(function ManualGroupRow({
 	selectedItemId,
 	selectItem,
 }: ManualGroupRowProps) {
-	const { notifier } = useContext(RootAppStoreContext)
-
 	const deleteGroup2 = useCallback(() => deleteGroup(group.id), [deleteGroup, group.id])
 
 	const handleGroupClick = useCallback(
 		(e: React.MouseEvent) => {
 			// Don't trigger row click if clicking on input field or buttons
-			if ((e.target as HTMLElement).closest('input, button')) {
+			if ((e.target as HTMLElement).closest('input, button, a, [role="button"]')) {
 				return
 			}
 			selectItem(group.id)
@@ -172,82 +173,89 @@ const ManualGroupRow = observer(function ManualGroupRow({
 	)
 
 	const groupName = group.displayName || 'Surface Group'
+	const surfaceCount = (group.surfaces || []).length
 	return (
-		<>
+		<div className="surface-group">
 			<div
-				className={classNames('grid-row', { 'grid-row-selected': isGroupSelected })}
+				className={classNames('surface-row surface-group-row', { 'list-row-selected': isGroupSelected })}
 				onClick={handleGroupClick}
 				title={`${groupName}${/group/i.test(groupName) ? '' : ' group'}: click to edit settings.`}
 			>
-				<div className="grid-cell">#{group.index}</div>
-				<div className="grid-cell">
-					<b>{groupName}</b>
-					<div className="surface-id-row">
-						<span className="surface-id" title={group.id}>
-							{group.id}
-						</span>
-						<CopyToClipboard text={group.id} onCopy={() => notifier.show(`Copied`, 'Copied to clipboard', 5000)}>
-							<CButton size="sm" title="Copy group id" className="p-0 px-1">
-								<FontAwesomeIcon icon={faCopy} color="#000" />
-							</CButton>
-						</CopyToClipboard>
-					</div>
+				<SurfaceIndex index={group.index} />
+				<div className="surface-row-text">
+					<span className="surface-row-name">
+						<FontAwesomeIcon icon={faLayerGroup} className="surface-group-icon" />
+						{groupName}
+					</span>
+					<span className="surface-row-subtitle">
+						{surfaceCount} {surfaceCount === 1 ? 'surface' : 'surfaces'} · {group.id}
+					</span>
 				</div>
-				<div className="grid-cell">
-					<CButtonGroup>
-						<CButton onClick={deleteGroup2} title="Delete group">
-							<FontAwesomeIcon icon={faTrash} />
-						</CButton>
-					</CButtonGroup>
-				</div>
+				<SurfaceRowMenu copyId={group.id} copyLabel="Copy group ID">
+					<Popover.Item onClick={deleteGroup2} title="Delete group" className="surface-row-menu-danger">
+						<FontAwesomeIcon icon={faTrash} className="me-2" />
+						Delete group
+					</Popover.Item>
+				</SurfaceRowMenu>
 			</div>
-			{(group.surfaces || []).map((surface, i, arr) => (
-				<SurfaceRow
-					key={surface.id}
-					surface={surface}
-					index={null}
-					isInGroup={true}
-					deleteEmulator={deleteEmulator}
-					forgetSurface={forgetSurface}
-					noBorder={i !== arr.length - 1} // No border on the last item
-					isSelected={selectedItemId === surface.id}
-					selectItem={selectItem}
-				/>
-			))}
-		</>
+			{surfaceCount > 0 && (
+				<div className="surface-group-members">
+					{(group.surfaces || []).map((surface) => (
+						<SurfaceRow
+							key={surface.id}
+							surface={surface}
+							index={null}
+							deleteEmulator={deleteEmulator}
+							forgetSurface={forgetSurface}
+							isSelected={selectedItemId === surface.id}
+							selectItem={selectItem}
+						/>
+					))}
+				</div>
+			)}
+		</div>
 	)
 })
+
+function SurfaceIndex({ index }: { index: number | null }): React.JSX.Element {
+	return (
+		<span
+			className="surface-row-index"
+			title={
+				index !== null
+					? `Surface index ${index}: used to refer to this by number in the "Surface: Set by index to page" action. It can change when surfaces are added or removed.`
+					: undefined
+			}
+		>
+			{index !== null ? `#${index}` : ''}
+		</span>
+	)
+}
 
 interface SurfaceRowProps {
 	surface: ClientSurfaceItem
 	index: number | null
-	isInGroup: boolean
-	deleteEmulator: (surfaceId: string) => void
-	forgetSurface: (surfaceId: string) => void
-	noBorder: boolean
+	deleteEmulator: (id: string) => void
+	forgetSurface: (id: string) => void
 	isSelected: boolean
-	selectItem: (itemId: string | null) => void
+	selectItem: (id: string) => void
 }
 
 const SurfaceRow = observer(function SurfaceRow({
 	surface,
 	index,
-	isInGroup,
 	deleteEmulator,
 	forgetSurface,
-	noBorder,
 	isSelected,
 	selectItem,
 }: SurfaceRowProps) {
-	const { notifier } = useContext(RootAppStoreContext)
-
 	const deleteEmulator2 = useCallback(() => deleteEmulator(surface.id), [deleteEmulator, surface.id])
 	const forgetSurface2 = useCallback(() => forgetSurface(surface.id), [forgetSurface, surface.id])
 
 	const handleSurfaceClick = useCallback(
 		(e: React.MouseEvent) => {
 			// Don't trigger row click if clicking on input field or buttons
-			if ((e.target as HTMLElement).closest('input, button')) {
+			if ((e.target as HTMLElement).closest('input, button, a, [role="button"]')) {
 				return
 			}
 			selectItem(surface.id)
@@ -262,73 +270,124 @@ const SurfaceRow = observer(function SurfaceRow({
 		surface.integrationType !== 'elgato-plugin' &&
 		surface.integrationType !== 'satellite'
 
+	const subtitle = [
+		surface.name ? surface.type : null,
+		surface.isConnected && !surfaceDisabled ? surface.location || 'Local' : null,
+		surface.id,
+	]
+		.filter((part) => !!part)
+		.join(' · ')
+
 	return (
 		<div
-			className={classNames('grid-row', {
-				'grid-row-no-border': noBorder,
-				'grid-row-selected': isSelected,
-				'surface-disabled': surfaceDisabled,
+			className={classNames('surface-row', {
+				'list-row-selected': isSelected,
+				'surface-row-disabled': surfaceDisabled,
 			})}
 			onClick={handleSurfaceClick}
 			title={`${surface.id}: click to edit surface settings.`}
 		>
-			<div className="grid-cell">
-				{index !== null ? `#${index}` : ''}
-				{/* Show disabled icon for surfaces that respect the enabled setting and are disabled */}
-				{surfaceDisabled && (
-					<span title="Disabled">
-						<FontAwesomeIcon icon={faPowerOff} color="gray" aria-label="Disabled" />
-					</span>
-				)}
+			<SurfaceIndex index={index} />
+			<div className="surface-row-text">
+				<span className="surface-row-name">{surface.name || surface.type}</span>
+				<span className="surface-row-subtitle" title={subtitle}>
+					{subtitle}
+				</span>
 			</div>
-			<div className={classNames('grid-cell', { 'ps-4': isInGroup })}>
-				<div>
-					<b>{surface.name ? `${surface.name} - (${surface.type})` : surface.type}</b>
-					{!!surface.hasFirmwareUpdates && (
-						<>
-							{' '}
-							<WindowLinkOpen href={surface.hasFirmwareUpdates.updaterDownloadUrl} title="Firmware update is available">
-								<FontAwesomeIcon icon={faCircleUp} />
-							</WindowLinkOpen>
-						</>
-					)}
-				</div>
-				<div className="surface-id-row">
-					<span className="surface-id">{surface.id}</span>
-					<CopyToClipboard text={surface.id} onCopy={() => notifier.show(`Copied`, 'Copied to clipboard', 5000)}>
-						<CButton size="sm" title="Copy surface id" className="p-0 px-1">
-							<FontAwesomeIcon icon={faCopy} color="#000" />
-						</CButton>
-					</CopyToClipboard>
-					<span className={classNames('surface-status', { 'surface-disabled': surfaceDisabled })}>
-						{surfaceDisabled ? 'Disabled' : surface.isConnected ? surface.location || 'Local' : 'Offline'}
-					</span>
-				</div>
-			</div>
-			<div className="grid-cell">
+
+			{!!surface.hasFirmwareUpdates && (
+				<WindowLinkOpen
+					href={surface.hasFirmwareUpdates.updaterDownloadUrl}
+					title="Firmware update is available"
+					className="surface-row-firmware"
+				>
+					<FontAwesomeIcon icon={faCircleUp} />
+				</WindowLinkOpen>
+			)}
+
+			{surface.isConnected && surface.integrationType === 'emulator' && (
+				<LinkButtonExternal
+					href={makeAbsolutePath(`/emulator/${surface.id.substring(9)}`)}
+					title="Open Emulator"
+					size="sm"
+					variant="ghost"
+				>
+					<FontAwesomeIcon icon={faArrowUpRightFromSquare} />
+				</LinkButtonExternal>
+			)}
+
+			{!surface.isConnected && surface.lastSeen !== null && (
+				<RelativeTime
+					timestamp={surface.lastSeen}
+					titlePrefix="Last seen"
+					titleFormat="YYYY-MM-DD HH:mm"
+					className="surface-row-last-seen"
+				/>
+			)}
+
+			<SurfaceStatusBadge isConnected={surface.isConnected} isDisabled={surfaceDisabled} />
+
+			<SurfaceRowMenu copyId={surface.id} copyLabel="Copy surface ID">
 				{surface.isConnected ? (
-					<CButtonGroup className="no-break">
-						{surface.integrationType === 'emulator' && (
-							<>
-								<CButton
-									href={makeAbsolutePath(`/emulator/${surface.id.substring(9)}`)}
-									target="_blank"
-									title="Open Emulator"
-								>
-									<FontAwesomeIcon icon={faFolderOpen} />
-								</CButton>
-								<CButton onClick={deleteEmulator2} title="Delete Emulator">
-									<FontAwesomeIcon icon={faTrash} />
-								</CButton>
-							</>
-						)}
-					</CButtonGroup>
+					surface.integrationType === 'emulator' && (
+						<Popover.Item onClick={deleteEmulator2} title="Delete emulator" className="surface-row-menu-danger">
+							<FontAwesomeIcon icon={faTrash} className="me-2" />
+							Delete emulator
+						</Popover.Item>
+					)
 				) : (
-					<CButton onClick={forgetSurface2} title="Forget">
-						<FontAwesomeIcon icon={faTrash} />
-					</CButton>
+					<Popover.Item onClick={forgetSurface2} title="Forget surface" className="surface-row-menu-danger">
+						<FontAwesomeIcon icon={faTrash} className="me-2" />
+						Forget surface
+					</Popover.Item>
 				)}
-			</div>
+			</SurfaceRowMenu>
 		</div>
 	)
 })
+
+interface SurfaceStatusBadgeProps {
+	isConnected: boolean
+	isDisabled: boolean
+}
+
+function SurfaceStatusBadge({ isConnected, isDisabled }: SurfaceStatusBadgeProps) {
+	if (isDisabled) return <StatusBadge tone="disabled">Disabled</StatusBadge>
+	if (!isConnected) return <StatusBadge tone="neutral">Offline</StatusBadge>
+	return <StatusBadge tone="good">Connected</StatusBadge>
+}
+
+interface SurfaceRowMenuProps {
+	copyId: string
+	copyLabel: string
+	children: React.ReactNode
+}
+
+/** The row's `⋯` menu, matching the connection/integration rows: copy the id, then any destructive actions. */
+function SurfaceRowMenu({ copyId, copyLabel, children }: SurfaceRowMenuProps) {
+	const doCopy = useCallback(() => {
+		copy(copyId).catch(() => {
+			console.error('Failed to copy text:', copyId)
+		})
+	}, [copyId])
+
+	return (
+		<Popover.Root>
+			<Popover.Trigger
+				color={null}
+				className="surface-row-menu-trigger"
+				title="Click for additional options."
+				aria-label="Click for additional options."
+			>
+				<FontAwesomeIcon icon={faBars} />
+			</Popover.Trigger>
+			<Popover.Popup arrow side="right" align="center">
+				<Popover.Item onClick={doCopy} title={copyLabel}>
+					<FontAwesomeIcon icon={faCopy} className="me-2 opacity-70" />
+					{copyLabel}
+				</Popover.Item>
+				{children}
+			</Popover.Popup>
+		</Popover.Root>
+	)
+}

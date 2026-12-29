@@ -1,58 +1,79 @@
-import LogController, { type Logger } from '../../Log/Controller.js'
-import { IpcWrapper, type IpcEventHandlers } from '../Common/IpcWrapper.js'
-import semver from 'semver'
 import type express from 'express'
-import type {
-	LogMessageMessage,
-	SetStatusMessage,
-	SetActionDefinitionsMessage,
-	SetFeedbackDefinitionsMessage,
-	UpdateFeedbackValuesMessage,
-	SetVariableValuesMessage,
-	SetVariableDefinitionsMessage,
-	SetPresetDefinitionsMessage,
-	SaveConfigMessage,
-	SendOscMessage,
-	RecordActionMessage,
-	SetCustomVariableMessage,
-	UpdateActionInstancesMessage,
-	UpdateFeedbackInstancesMessage,
-	ModuleIpcWrapper,
-	ModuleToHostEventsNew,
-	SharedUdpSocketMessageSend,
-} from './IpcTypesNew.js'
-import type { InstanceConfig } from '@companion-app/shared/Model/Instance.js'
-import { assertNever, type OSCMetaArgument, type CompanionHTTPRequest, type LogLevel } from '@companion-module/base'
+import semver from 'semver'
+import { IpcWrapper, type IpcEventHandlers, type IpcMessagePacket } from 'thread-tools'
+import { isControlIdOfKind, type SomeControlId } from '@companion-app/shared/ControlId.js'
 import {
 	EntityModelType,
+	type ActionEntityModel,
+	type FeedbackEntityModel,
 	type ReplaceableActionEntityModel,
 	type ReplaceableFeedbackEntityModel,
-	type ActionEntityModel,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
-import type { RespawnMonitor } from '@companion-app/shared/Respawn.js'
-import {
-	ConnectionEntityManager,
-	type EntityManagerActionEntity,
-	type EntityManagerAdapter,
-	type EntityManagerFeedbackEntity,
-} from './EntityManager.js'
-import type { ControlEntityInstance } from '../../Controls/Entities/EntityInstance.js'
-import type { ChildProcessHandlerBase } from '../ProcessManager.js'
-import type {
-	ConnectionChildHandlerApi,
-	ConnectionChildHandlerDependencies,
-	RunActionExtras,
-} from './ChildHandlerApi.js'
-import type { SharedUdpSocketMessageJoin, SharedUdpSocketMessageLeave } from '@companion-module/base/host-api'
+import type { InstanceConfig } from '@companion-app/shared/Model/Instance.js'
 import {
 	exprVal,
 	isExpressionOrValue,
 	optionsObjectToExpressionOptions,
 	type ExpressionableOptionsObject,
 	type SomeCompanionInputField,
+	type UntrustedCertificate,
 } from '@companion-app/shared/Model/Options.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
+import {
+	describeUntrustedCertificateReason,
+	formatCertificateFingerprint,
+	untrustedCertificateStatus,
+} from '@companion-app/shared/TlsTrust.js'
+import { assertNever, type CompanionHTTPRequest, type LogLevel, type OSCMetaArgument } from '@companion-module/base'
+import type { SharedUdpSocketMessageJoin, SharedUdpSocketMessageLeave } from '@companion-module/base/host-api'
+import type { JsonValue } from '@companion-module/host'
+import type { ControlEntityInstance } from '../../Controls/Entities/EntityInstance.js'
+import type { IControlStore } from '../../Controls/IControlStore.js'
+import LogController, { stringifyLogValue, type Logger } from '../../Log/Controller.js'
+import type { DataChannelServer } from '../Common/DataChannelServer.js'
+import { HostFramedTransport } from '../Common/FramedMessageChannel.js'
+import type { ChildProcessHandlerBase } from '../ProcessManager.js'
+import { ActionEntityManager } from './ActionEntityManager.js'
+import { getActionExecutionTimeout } from './ActionExecutionTimeout.js'
+import type {
+	ConnectionChildHandlerApi,
+	ConnectionChildHandlerDependencies,
+	RunActionExtras,
+} from './ChildHandlerApi.js'
+import { ConfigPanelSessionState, type ConfigPanelOverlay } from './ConfigPanelOverlay.js'
+import type { EntityManagerAdapter, EntityManagerEntity, EntityManagerUpgradeEntity } from './EntityManagerBase.js'
+import { FeedbackEntityManager } from './FeedbackEntityManager.js'
+import { getFeedbackImageSizeForControl } from './FeedbackImageSize.js'
+import type {
+	LogMessageMessage,
+	ModuleIpcWrapper,
+	ModuleToHostEventsNew,
+	RecordActionMessage,
+	ReportUntrustedCertificateMessage,
+	SaveConfigMessage,
+	SendOscMessage,
+	SetActionDefinitionsMessage,
+	SetCompositeElementDefinitionsMessage,
+	SetCustomVariableMessage,
+	SetFeedbackDefinitionsMessage,
+	SetPresetDefinitionsMessage,
+	SetStatusMessage,
+	SetVariableDefinitionsMessage,
+	SetVariableValuesMessage,
+	SharedUdpSocketMessageSend,
+	UpdateActionInstancesMessage,
+	UpdateConfigPanelMessage,
+	UpdateFeedbackInstancesMessage,
+	UpdateFeedbackValuesMessage,
+} from './IpcTypesNew.js'
+import { UntrustedCertificateReports } from './UntrustedCertificates.js'
+
+/**
+ * How long a press of a config panel button may run, such as a scan of the network. It also ends when the session or
+ * the process does
+ */
+const CONFIG_PANEL_BUTTON_PRESS_TIMEOUT = 5 * 60 * 1000
 
 export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, ConnectionChildHandlerApi {
 	logger: Logger
@@ -63,12 +84,29 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 	readonly connectionId: string
 
+	/** The key to store the module's static config fields under, or null when they must not be stored */
+	readonly #configFieldsCacheKey: string | null
+
 	#hasHttpHandler = false
 
 	hasRecordActionsHandler: boolean = false
 	usesNewConfigLayout: boolean = true
 
-	readonly #entityManager: ConnectionEntityManager
+	/** The fields from the module's `ConfigFields` export, or null when they must be requested from the module */
+	#staticConfigFields: SomeCompanionInputField[] | null = null
+
+	/** The config panel session, when the module supports them */
+	#configPanel: ConfigPanelSessionState | null = null
+
+	readonly #untrustedCertificates = new UntrustedCertificateReports()
+	/**
+	 * The latest report of each field which arrived while the module was initialising, before its config fields were
+	 * known. Null once they are
+	 */
+	#pendingCertificateReports: Map<string, ReportUntrustedCertificateMessage> | null = new Map()
+
+	readonly #actionManager: ActionEntityManager
+	readonly #feedbackManager: FeedbackEntityManager
 
 	/**
 	 * Current label of the connection
@@ -82,9 +120,10 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 	constructor(
 		deps: ConnectionChildHandlerDependencies,
-		monitor: RespawnMonitor,
+		dataChannel: DataChannelServer,
 		connectionId: string,
 		apiVersion0: string,
+		configFieldsCacheKey: string | null,
 		onRegister: (verificationToken: string) => Promise<void>
 	) {
 		this.logger = LogController.createLogger(`Instance/Connection/${connectionId}`)
@@ -95,6 +134,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.#deps = deps
 
 		this.connectionId = connectionId
+		this.#configFieldsCacheKey = configFieldsCacheKey
 		this.#label = connectionId // Give a default label until init is called
 
 		const funcs: IpcEventHandlers<ModuleToHostEventsNew> = {
@@ -104,6 +144,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 				return {
 					connectionId: this.connectionId,
+					moduleApiVersion: apiVersion0,
 				}
 			},
 			'log-message': this.#handleLogMessage.bind(this),
@@ -112,42 +153,69 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 			setFeedbackDefinitions: this.#handleSetFeedbackDefinitions.bind(this),
 			setVariableDefinitions: this.#handleSetVariableDefinitions.bind(this),
 			setPresetDefinitions: this.#handleSetPresetDefinitions.bind(this),
+			setCompositeElementDefinitions: this.#handleSetCompositeElementDefinitions.bind(this),
 			setVariableValues: this.#handleSetVariableValues.bind(this),
 			updateFeedbackValues: this.#handleUpdateFeedbackValues.bind(this),
 			saveConfig: this.#handleSaveConfig.bind(this),
 			'send-osc': this.#handleSendOsc.bind(this),
 			recordAction: this.#handleRecordAction.bind(this),
 			setCustomVariable: this.#handleSetCustomVariable.bind(this),
+			updateConfigPanel: this.#handleUpdateConfigPanel.bind(this),
+			reportUntrustedCertificate: this.#handleReportUntrustedCertificate.bind(this),
 			sharedUdpSocketJoin: this.#handleSharedUdpSocketJoin.bind(this),
 			sharedUdpSocketLeave: this.#handleSharedUdpSocketLeave.bind(this),
 			sharedUdpSocketSend: this.#handleSharedUdpSocketSend.bind(this),
 		}
 
+		// Framed message transport over the child's data channel socket. Owning the serialization means one
+		// JSON.stringify per message and an exact wire byte count for metrics - no object-mode double-encode.
+		// Created before the IpcWrapper: its onMessage uses #ipcWrapper lazily (no message arrives until the
+		// child connects, after this constructor), so it only arms its listeners now.
+		const transport = new HostFramedTransport(
+			dataChannel,
+			(msg, bytes) => {
+				this.#deps.trackIpcMessage(this.connectionId, 'received', bytes)
+				this.#ipcWrapper.receivedMessage(msg as IpcMessagePacket)
+			},
+			() => this.#rejectPendingIpc()
+		)
+
 		this.#ipcWrapper = new IpcWrapper(
 			funcs,
 			(msg) => {
-				if (monitor.child) {
-					monitor.child.send(msg)
-				} else {
-					this.logger.debug(`Child is not running, unable to send message: ${JSON.stringify(msg)}`)
-				}
+				const bytes = transport.send(msg)
+				if (bytes > 0) this.#deps.trackIpcMessage(this.connectionId, 'sent', bytes)
 			},
 			5000
 		)
 
-		this.#entityManager = new ConnectionEntityManager(
-			new ConnectionNewEntityManagerAdapter(this.#ipcWrapper),
+		this.#actionManager = new ActionEntityManager(
+			new ConnectionNewActionManagerAdapter(this.#ipcWrapper),
 			this.#deps.controls,
-			this.connectionId
+			this.connectionId,
+			this.#deps.variables.dependencies
+		)
+		this.#feedbackManager = new FeedbackEntityManager(
+			new ConnectionNewFeedbackManagerAdapter(this.#ipcWrapper, this.#deps.controls),
+			this.#deps.controls,
+			this.connectionId,
+			this.#deps.variables.dependencies,
+			this.#deps.renderClock
 		)
 
-		const messageHandler = (msg: any) => {
-			this.#ipcWrapper.receivedMessage(msg)
-		}
-		monitor.on('message', messageHandler)
+		this.#unsubListeners = () => transport.destroy()
+	}
 
-		this.#unsubListeners = () => {
-			monitor.off('message', messageHandler)
+	/** The manager of the entities of a type */
+	#getEntityManager(entityType: EntityModelType): ActionEntityManager | FeedbackEntityManager {
+		switch (entityType) {
+			case EntityModelType.Action:
+				return this.#actionManager
+			case EntityModelType.Feedback:
+				return this.#feedbackManager
+			default:
+				assertNever(entityType)
+				throw new Error(`Unknown entity type ${entityType}`)
 		}
 	}
 
@@ -157,20 +225,21 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	async init(config: InstanceConfig): Promise<void> {
 		this.logger = LogController.createLogger(`Instance/Connection/${config.label}`)
 		this.#label = config.label
+		this.#untrustedCertificates.configChanged(config.config)
 
 		// Ensure each entity knows its upgradeIndex
 		const allControls = this.#deps.controls.getAllControls()
 		for (const [controlId, control] of allControls.entries()) {
 			if (!control.supportsEntities) continue
 
-			for (const entity of control.entities.getAllEntities()) {
+			for (const entity of control.entities.getAllEntitiesWithTransient()) {
 				if (entity.connectionId !== this.connectionId) continue
 
 				if (entity.upgradeIndex === undefined) {
 					entity.setMissingUpgradeIndex(config.lastUpgradeIndex)
 				}
 
-				this.#entityManager.trackEntity(entity, controlId)
+				this.#getEntityManager(entity.type).trackEntity(entity, controlId)
 			}
 		}
 
@@ -192,10 +261,24 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.#hasHttpHandler = !!msg.hasHttpHandler
 		this.hasRecordActionsHandler = !!msg.hasRecordActionsHandler
 		this.usesNewConfigLayout = !msg.disableNewConfigLayout
+		this.#staticConfigFields = msg.configFields ?? null
+		if (this.#configFieldsCacheKey)
+			this.#deps.configFieldsCache.update(this.#configFieldsCacheKey, this.#staticConfigFields)
+		this.#configPanel =
+			msg.configFields && msg.hasConfigPanelHandler ? new ConfigPanelSessionState(msg.configFields) : null
 		config.lastUpgradeIndex = msg.newUpgradeIndex
+		// The upgrade scripts may have changed the config
+		if (msg.updatedConfig && this.#untrustedCertificates.configChanged(msg.updatedConfig as InstanceConfig['config'])) {
+			this.#untrustedCertificatesChanged()
+		}
 		this.#deps.setConnectionConfig(this.connectionId, msg.updatedConfig, msg.updatedSecrets, msg.newUpgradeIndex)
 
-		this.#entityManager.start(config.lastUpgradeIndex)
+		const pendingCertificateReports = this.#pendingCertificateReports
+		this.#pendingCertificateReports = null
+		for (const report of pendingCertificateReports?.values() ?? []) this.#applyCertificateReport(report)
+
+		this.#actionManager.start(config.lastUpgradeIndex)
+		this.#feedbackManager.start(config.lastUpgradeIndex)
 
 		// Inform action recorder
 		this.#deps.actionRecorder.connectionAvailabilityChange(this.connectionId, true)
@@ -208,6 +291,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.logger = LogController.createLogger(`Instance/Connection/${config.label}`)
 		this.#label = config.label
 
+		if (this.#untrustedCertificates.configChanged(config.config)) this.#untrustedCertificatesChanged()
+
 		await this.#ipcWrapper.sendWithCb('updateConfig', {
 			config: config.config,
 			secrets: config.secrets,
@@ -219,6 +304,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 * Fetch the config fields from the instance to show in the ui
 	 */
 	async requestConfigFields(): Promise<SomeCompanionInputField[]> {
+		if (this.#staticConfigFields) return this.#staticConfigFields
+
 		try {
 			const res = await this.#ipcWrapper.sendWithCb('getConfigFields', {})
 			return res.fields
@@ -230,30 +317,145 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		}
 	}
 
+	get hasConfigPanelHandler(): boolean {
+		return !!this.#configPanel
+	}
+
+	startConfigPanelSession(): void {
+		const sessionId = this.#configPanel?.start() ?? null
+		if (sessionId === null) return
+
+		this.#ipcWrapper.sendWithCb('startConfigPanel', { sessionId }).catch((e) => {
+			this.logger.warn(`Error starting config panel session: ${stringifyError(e)}`)
+			// Forget it, so that the next panel to open tries again
+			if (!this.#configPanel?.abandon(sessionId)) return
+			// Anything it sent before failing is gone, so the open panels must re-read
+			this.#deps.configPanelUpdated(this.connectionId)
+
+			// It may have started, with only the reply lost (eg a timeout), so stop it in the module too. The module ignores a
+			// stop for any session other than its running one
+			this.#ipcWrapper.sendWithCb('stopConfigPanel', { sessionId }).catch((e) => {
+				this.logger.warn(`Error stopping a config panel session which failed to start: ${stringifyError(e)}`)
+			})
+		})
+	}
+
+	stopConfigPanelSession(): void {
+		const sessionId = this.#configPanel?.stop() ?? null
+		if (sessionId === null) return
+
+		this.#deps.configPanelUpdated(this.connectionId)
+
+		this.#ipcWrapper.sendWithCb('stopConfigPanel', { sessionId }).catch((e) => {
+			this.logger.warn(`Error stopping config panel session: ${stringifyError(e)}`)
+		})
+	}
+
+	getConfigPanelOverlay(): ConfigPanelOverlay | null {
+		return this.#configPanel?.overlay ?? null
+	}
+
+	async pressConfigPanelButton(fieldId: string): Promise<void> {
+		const press = this.#configPanel?.beginPress(fieldId) ?? null
+		if (!press) throw new Error('The button can not be pressed now')
+		const { sessionId, sessionEnded } = press
+
+		// Show it as running in every open panel
+		this.#deps.configPanelUpdated(this.connectionId)
+
+		try {
+			await this.#ipcWrapper.sendWithCb(
+				'pressConfigPanelButton',
+				{ sessionId, fieldId },
+				undefined,
+				CONFIG_PANEL_BUTTON_PRESS_TIMEOUT,
+				sessionEnded
+			)
+		} finally {
+			if (this.#configPanel?.endPress(sessionId, fieldId)) this.#deps.configPanelUpdated(this.connectionId)
+		}
+	}
+
+	getUntrustedCertificates(): ReadonlyMap<string, UntrustedCertificate> {
+		return this.#untrustedCertificates.certificates
+	}
+
+	/**
+	 * Handle a report from the child process of a certificate it did not trust, or of one being trusted
+	 */
+	async #handleReportUntrustedCertificate(msg: ReportUntrustedCertificateMessage): Promise<void> {
+		// A module may connect during init, before the fields to check the report against are known
+		if (this.#pendingCertificateReports) {
+			this.#pendingCertificateReports.set(msg.fieldId, msg)
+			return
+		}
+
+		this.#applyCertificateReport(msg)
+	}
+
+	#applyCertificateReport(msg: ReportUntrustedCertificateMessage): void {
+		const result = this.#untrustedCertificates.report(this.#staticConfigFields, msg)
+		switch (result.type) {
+			case 'unchanged':
+				return
+			case 'rejected':
+				this.logger.warn(`Ignoring a certificate report: ${result.reason}`)
+				return
+			case 'reported': {
+				const certificate = result.certificate
+				this.#sendToModuleLog(
+					'warn',
+					`The TLS certificate of ${certificate.host}:${certificate.port} is not trusted: ${describeUntrustedCertificateReason(certificate)}. SHA-256 ${formatCertificateFingerprint(certificate.fingerprint)}`
+				)
+				break
+			}
+			case 'cleared':
+				break
+			default:
+				assertNever(result)
+				return
+		}
+
+		this.#untrustedCertificatesChanged()
+	}
+
+	#untrustedCertificatesChanged(): void {
+		this.#deps.instanceStatus.setErrorOverride(
+			this.connectionId,
+			untrustedCertificateStatus(this.#untrustedCertificates.certificates.values())
+		)
+		// The config panels show the certificates
+		this.#deps.configPanelUpdated(this.connectionId)
+	}
+
+	/**
+	 * Handle new content for the config panel session from the child process
+	 */
+	async #handleUpdateConfigPanel(msg: UpdateConfigPanelMessage): Promise<void> {
+		if (!this.#configPanel) return
+
+		const { changed, rejectedIds } = this.#configPanel.applyUpdate(msg)
+		if (rejectedIds.length > 0) {
+			this.#sendToModuleLog(
+				'warn',
+				`Ignoring config panel updates for fields which are not dynamic: ${rejectedIds.join(', ')}`
+			)
+		}
+		if (changed) this.#deps.configPanelUpdated(this.connectionId)
+	}
+
 	/**
 	 * Send all feedback instances to the child process
 	 * @access public - needs to be re-run when the topbar setting changes
 	 */
 	async sendAllFeedbackInstances(): Promise<void> {
-		this.#entityManager.resendFeedbacks()
+		this.#feedbackManager.resendFeedbacks()
 	}
 
-	/**
-	 * Send the list of changed variables to the child process
-	 * @access public - called whenever variables change
-	 */
-	async sendVariablesChanged(
-		changedVariableIdSet: ReadonlySet<string>,
-		_changedVariableIds: string[],
-		fromControlId: string | null
-	): Promise<void> {
-		this.#entityManager.onVariablesChanged(changedVariableIdSet, fromControlId)
-	}
-
-	async entityUpdate(entity: ControlEntityInstance, controlId: string): Promise<void> {
+	async entityUpdate(entity: ControlEntityInstance, controlId: SomeControlId): Promise<void> {
 		if (entity.connectionId !== this.connectionId) throw new Error(`Feedback is for a different connection`)
 
-		this.#entityManager.trackEntity(entity, controlId)
+		this.#getEntityManager(entity.type).trackEntity(entity, controlId)
 	}
 
 	/**
@@ -261,9 +463,12 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 */
 	async entityLearnValues(
 		entity: SomeEntityModel,
-		controlId: string
+		controlId: SomeControlId,
+		signal: AbortSignal
 	): Promise<ExpressionableOptionsObject | undefined | void> {
 		if (entity.connectionId !== this.connectionId) throw new Error(`Entity is for a different connection`)
+
+		if (signal.aborted) return
 
 		try {
 			const entityDefinition = this.#deps.instanceDefinitions.getEntityDefinition(
@@ -278,7 +483,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 			const learnTimeout = entityDefinition.learnTimeout
 
 			const parser = this.#deps.controls.createVariablesAndExpressionParser(controlId, null)
-			const parseRes = parser.parseEntityOptions(entityDefinition, entity.options)
+			const parseRes = parser.parseEntityOptions(entityDefinition, entity.options, controlId)
 			if (!parseRes.ok) {
 				this.logger.warn(
 					`Failed to parse action options for ${entity.type} ${entity.definitionId}: ${JSON.stringify(parseRes.optionErrors)}`
@@ -286,23 +491,27 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 				throw new Error(`Failed to parse ${entity.type} options. One or more options were invalid`)
 			}
 
+			if (signal.aborted) return
+
 			switch (entity.type) {
 				case EntityModelType.Action: {
 					const msg = await this.#ipcWrapper.sendWithCb(
 						'learnAction',
 						{
 							action: {
-								id: entity.id,
+								// The module knows the entity by its subscription, if it has one
+								id: this.#getEntityManager(entity.type).getSubscriptionId(entity.id) ?? entity.id,
 								controlId: controlId,
 								actionId: entity.definitionId,
 								options: parseRes.parsedOptions,
 							},
 						},
 						undefined,
-						learnTimeout
+						learnTimeout,
+						signal
 					)
 
-					if (!msg.options) return undefined
+					if (!msg.options || signal.aborted) return undefined
 
 					return {
 						...entity.options,
@@ -316,19 +525,21 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 						'learnFeedback',
 						{
 							feedback: {
-								id: entity.id,
+								// The module knows the entity by its subscription, if it has one
+								id: this.#getEntityManager(entity.type).getSubscriptionId(entity.id) ?? entity.id,
 								controlId: controlId,
 								feedbackId: entity.definitionId,
 								options: parseRes.parsedOptions,
 
-								image: control?.getBitmapSize() ?? undefined,
+								image: getFeedbackImageSizeForControl(control),
 							},
 						},
 						undefined,
-						learnTimeout
+						learnTimeout,
+						signal
 					)
 
-					if (!msg.options) return undefined
+					if (!msg.options || signal.aborted) return undefined
 
 					return {
 						...entity.options,
@@ -340,6 +551,9 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 					break
 			}
 		} catch (e) {
+			// A cancelled learn is not an error
+			if (signal.aborted) return
+
 			this.logger.warn('Error learning options: ' + stringifyError(e))
 			this.#sendToModuleLog('error', 'Error learning options: ' + stringifyError(e))
 		}
@@ -349,15 +563,15 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 * Inform the child instance class about an entity that has been deleted
 	 */
 	async entityDelete(oldEntity: SomeEntityModel): Promise<void> {
-		this.#entityManager.forgetEntity(oldEntity.id)
+		this.#getEntityManager(oldEntity.type).forgetEntity(oldEntity.id)
 	}
 
 	/**
 	 * Tell the child instance class to execute an action
 	 */
-	async actionRun(action: ActionEntityModel, extras: RunActionExtras): Promise<void> {
+	async actionRun(action: ActionEntityModel, extras: RunActionExtras): Promise<JsonValue | undefined> {
 		if (action.connectionId !== this.connectionId) throw new Error(`Action is for a different connection`)
-		if (action.disabled) return
+		if (action.disabled) return undefined
 
 		try {
 			// This means the new flow is being done, and the options must be parsed at this stage
@@ -369,48 +583,77 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 			if (!actionDefinition) throw new Error(`Failed to find action definition for ${action.definitionId}`)
 
 			// Note: for actions, this doesn't need to be reactive
-			const parser = this.#deps.controls.createVariablesAndExpressionParser(extras.controlId, null)
-			const parseRes = parser.parseEntityOptions(actionDefinition, action.options)
+			const parser = this.#deps.controls.createActionExecutionParser(extras)
+			const parseRes = parser.parseEntityOptions(actionDefinition, action.options, extras.controlId)
 			if (!parseRes.ok) {
+				let location = 'Unknown'
+
+				if (extras.surfaceId && extras.surfaceId.startsWith('trigger'))
+					location = `Trigger ${extras.surfaceId.split(':')[1]}`
+
+				if (isControlIdOfKind(extras.controlId, 'bank') && extras.location)
+					location = `Button ${extras.location.pageNumber}/${extras.location.row}/${extras.location.column}`
+
 				this.logger.warn(
 					`Failed to parse action options for action ${action.definitionId}: ${JSON.stringify(parseRes.optionErrors)}`
 				)
-				throw new Error(`Failed to parse action options. One or more options were invalid`)
+				throw new Error(
+					`Failed to parse action options. One or more options were invalid\nAction: ${actionDefinition.label} - Location: ${location} - Errors: ${JSON.stringify(parseRes.optionErrors)}`
+				)
 			}
 
-			const result = await this.#ipcWrapper.sendWithCb('executeAction', {
-				action: {
-					id: action.id,
-					controlId: extras?.controlId,
-					actionId: action.definitionId,
-					options: parseRes.parsedOptions,
+			const result = await this.#ipcWrapper.sendWithCb(
+				'executeAction',
+				{
+					action: {
+						// The module knows the action by its subscription, if it has one
+						id: this.#actionManager.getSubscriptionId(action.id) ?? action.id,
+						controlId: extras?.controlId,
+						actionId: action.definitionId,
+						options: parseRes.parsedOptions,
+					},
+
+					surfaceId: extras?.surfaceId,
 				},
+				undefined,
+				getActionExecutionTimeout(actionDefinition),
+				// Aborting the chain this action belongs to cancels it inside the module too
+				extras.abortDelayed
+			)
 
-				surfaceId: extras?.surfaceId,
-			})
-			if (result && !result.success) {
-				const message = result.errorMessage || 'Unknown error'
-				this.logger.warn(`Error executing action: ${message}`)
-				this.#sendToModuleLog('error', `Error executing action: ${message}`)
+			if (result.success) {
+				return result.result
 			}
+
+			const message = result.errorMessage || 'Unknown error'
+			this.logger.warn(`Error executing action: ${message}`)
+			this.#sendToModuleLog('error', `Error executing action: ${message}`)
 		} catch (e) {
+			// The user aborted the chain, so the action stopping is expected rather than an error
+			if (extras.abortDelayed.aborted) return undefined
+
 			this.logger.warn(`Error executing action: ${stringifyError(e)}`)
-			this.#sendToModuleLog('error', `Error executing action: ${stringifyError(e)}`)
+
+			this.#sendToModuleLog('error', `Error executing action: ${stringifyError(e, true)}`)
 
 			throw e
 		}
+
+		return undefined
 	}
 
 	/**
 	 * Tell the child instance class to 'destroy' itself
 	 */
 	async destroy(): Promise<void> {
-		// Cleanup the system once the module is destroyed
+		// Stop sending entity updates first, so a variable change while the module shuts down can't reach it
+		this.#actionManager.destroy()
+		this.#feedbackManager.destroy()
 
 		try {
 			await this.#ipcWrapper.sendWithCb('destroy', {})
 		} catch (e) {
-			console.warn(`Destroy for "${this.connectionId}" errored: ${e}`)
+			console.warn(`Destroy for "${this.connectionId}" errored: ${stringifyError(e)}`)
 		}
 
 		// Stop ipc commands being received
@@ -425,15 +668,30 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 * Perform any cleanup
 	 */
 	cleanup(): void {
+		this.#rejectPendingIpc()
+
+		// The module reports them again once it is running. The next process's reports are held until its init returns
+		if (this.#untrustedCertificates.clear()) this.#untrustedCertificatesChanged()
+		this.#pendingCertificateReports = new Map()
+
 		this.#deps.actionRecorder.connectionAvailabilityChange(this.connectionId, false)
 		this.#deps.sharedUdpManager.leaveAllFromOwner(this.connectionId)
 
-		this.#entityManager.destroy()
+		this.#actionManager.destroy()
+		this.#feedbackManager.destroy()
 
 		this.#deps.instanceDefinitions.forgetConnection(this.connectionId)
 		this.#deps.variables.values.forgetConnection(this.connectionId, this.#label)
 		this.#deps.variables.definitions.forgetConnection(this.connectionId, this.#label)
 		this.#deps.controls.clearConnectionState(this.connectionId)
+	}
+
+	/**
+	 * The child has gone away (or been replaced), so nothing sent to it can be answered any more. Fail those
+	 * calls now, rather than leaving each to run out its own timeout.
+	 */
+	#rejectPendingIpc(): void {
+		this.#ipcWrapper.rejectAllPending(new Error('Module process is no longer running'))
 	}
 
 	/**
@@ -471,8 +729,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 					res.set(msg.response.headers ?? {})
 					res.send(msg.response.body ?? '')
 				})
-				.catch((err) => {
-					if (err.message.endsWith(timeoutMessage)) {
+				.catch((err: unknown) => {
+					if (err instanceof Error && err.message.endsWith(timeoutMessage)) {
 						res.status(504).send(JSON.stringify({ status: 504, message: 'Gateway Timeout' }))
 					} else {
 						res.status(500).send(JSON.stringify({ status: 500, message: 'Internal Server Error' }))
@@ -489,15 +747,12 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	async #handleLogMessage(msg: LogMessageMessage): Promise<void> {
 		if (msg.level === 'error' || msg.level === 'warn' || msg.level === 'info') {
 			// Ignore debug from modules in main log
-			this.logger.log({
-				source: msg.source ? `${this.logger.source}/${msg.source}` : this.logger.source,
-				level: msg.level,
-				message: msg.message,
-			})
+			const logger = msg.source ? this.logger.child({ source: msg.source }) : this.logger
+			logger.log(msg.level, stringifyLogValue(msg.message))
 		}
 
 		// Send everything to the 'debug' page
-		this.#deps.debugLogLine(this.connectionId, msg.time, msg.source || '/', msg.level, msg.message.toString())
+		this.#deps.debugLogLine(this.connectionId, msg.time, msg.source || '', msg.level, stringifyLogValue(msg.message))
 	}
 
 	/**
@@ -525,7 +780,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.#sendToModuleLog('debug', `Updating action definitions (${Object.keys(msg.actions).length} actions)`)
 
 		this.#deps.instanceDefinitions.setActionDefinitions(this.connectionId, msg.actions)
-		this.#entityManager.onEntityDefinitionsChanged(EntityModelType.Action)
+		this.#actionManager.onEntityDefinitionsChanged()
 	}
 
 	/**
@@ -535,21 +790,17 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.#sendToModuleLog('debug', `Updating feedback definitions (${Object.keys(msg.feedbacks).length} feedbacks)`)
 
 		this.#deps.instanceDefinitions.setFeedbackDefinitions(this.connectionId, msg.feedbacks)
-		this.#entityManager.onEntityDefinitionsChanged(EntityModelType.Feedback)
+		this.#feedbackManager.onEntityDefinitionsChanged()
 	}
 
 	/**
 	 * Handle updating feedback values from the child process
 	 */
 	async #handleUpdateFeedbackValues(msg: UpdateFeedbackValuesMessage): Promise<void> {
-		this.#deps.controls.updateFeedbackValues(
-			this.connectionId,
-			msg.values.map((val) => ({
-				entityId: val.id,
-				controlId: val.controlId,
-				value: val.value,
-			}))
-		)
+		this.#deps.trackFeedbackValuesReceived(this.connectionId, msg.values.length)
+
+		// The values are for subscriptions, which can be shared by multiple entities
+		this.#feedbackManager.handleFeedbackValues(msg.values)
 	}
 
 	/**
@@ -557,6 +808,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 */
 	async #handleSetVariableValues(msg: SetVariableValuesMessage): Promise<void> {
 		if (!this.#label) throw new Error(`Got call to handleSetVariableValues before init was called`)
+
+		this.#deps.trackVariableValuesReceived(this.connectionId, msg.newValues.length)
 
 		this.#deps.variables.values.setVariableValues(this.#label, msg.newValues)
 	}
@@ -571,6 +824,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 		this.#deps.variables.definitions.setVariableDefinitions(this.#label, msg.variables)
 
+		this.#deps.trackVariableValuesReceived(this.connectionId, msg.newValues.length)
 		this.#deps.variables.values.setVariableValues(this.#label, msg.newValues)
 	}
 
@@ -583,11 +837,24 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 			const presetsMap = new Map(Object.entries(msg.presets))
 
-			this.#deps.instanceDefinitions.setPresetDefinitions(this.connectionId, presetsMap, msg.uiPresets)
+			// This handler only serves 2.0+ modules, which all support presets being placed as references
+			this.#deps.instanceDefinitions.setPresetDefinitions(this.connectionId, presetsMap, msg.uiPresets, true)
 		} catch (e) {
-			this.logger.error(`setPresetDefinitions: ${e}`)
+			this.logger.error(`setPresetDefinitions: ${stringifyError(e)}`)
 
-			throw new Error(`Failed to set Preset Definitions: ${e}`)
+			throw new Error(`Failed to set Preset Definitions: ${stringifyError(e)}`)
+		}
+	}
+
+	async #handleSetCompositeElementDefinitions(msg: SetCompositeElementDefinitionsMessage): Promise<void> {
+		try {
+			this.#sendToModuleLog('debug', `Updating composite element definitions (${msg.definitions.length} elements)`)
+
+			this.#deps.instanceDefinitions.setCompositeElementDefinitions(this.connectionId, msg.definitions)
+		} catch (e) {
+			this.logger.error(`setCompositeElementDefinitions: ${stringifyError(e)}`)
+
+			throw new Error(`Failed to set Composite Graphics Element Definitions: ${stringifyError(e)}`)
 		}
 	}
 
@@ -595,6 +862,17 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 * Handle saving an updated config and/or secrets object from the child process
 	 */
 	async #handleSaveConfig(msg: SaveConfigMessage): Promise<void> {
+		// The module forgets the report of a field it changed, as for a change from the user
+		const config = msg.config
+		if (
+			typeof config === 'object' &&
+			config !== null &&
+			!Array.isArray(config) &&
+			this.#untrustedCertificates.configChanged(config as InstanceConfig['config'])
+		) {
+			this.#untrustedCertificatesChanged()
+		}
+
 		// Save config and secrets, but do not automatically call this module's updateConfig again
 		this.#deps.setConnectionConfig(this.connectionId, msg.config || null, msg.secrets || null, null)
 	}
@@ -630,7 +908,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 				msg.uniquenessId ?? undefined
 			)
 		} catch (e) {
-			this.logger.error(`Record action failed: ${e}`)
+			this.logger.error(`Record action failed: ${stringifyError(e)}`)
 		}
 	}
 
@@ -644,7 +922,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 				this.logger.warn(`Unable to set the value of variable $(custom:${msg.customVariableId}): ${failure}`)
 			}
 		} catch (e) {
-			this.logger.error(`Set custom variable failed: ${e}`)
+			this.logger.error(`Set custom variable failed: ${stringifyError(e)}`)
 		}
 	}
 
@@ -671,7 +949,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 				this.#ipcWrapper.sendWithNoCb('sharedUdpSocketMessage', {
 					handleId,
 					portNumber: msg.portNumber,
-					message: message.toString('base64'),
+					message: message.toBase64(),
 					source: rInfo,
 				})
 			},
@@ -705,20 +983,20 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	}
 }
 
-class ConnectionNewEntityManagerAdapter implements EntityManagerAdapter {
+class ConnectionNewActionManagerAdapter implements EntityManagerAdapter<ActionEntityModel> {
 	readonly #ipcWrapper: ModuleIpcWrapper
 
 	constructor(ipcWrapper: ModuleIpcWrapper) {
 		this.#ipcWrapper = ipcWrapper
 	}
 
-	async updateActions(actions: Map<string, EntityManagerActionEntity | null>) {
+	async update(actions: Map<string, EntityManagerEntity<ActionEntityModel> | null>) {
 		const updateMessage: UpdateActionInstancesMessage = { actions: {} }
 
 		for (const [id, value] of actions) {
 			if (value && !value.entity.disabled) {
 				updateMessage.actions[id] = {
-					id: value.entity.id,
+					id: id,
 					controlId: value.controlId,
 					actionId: value.entity.definitionId,
 					options: value.parsedOptions,
@@ -731,28 +1009,7 @@ class ConnectionNewEntityManagerAdapter implements EntityManagerAdapter {
 		return this.#ipcWrapper.sendWithCb('updateActions', updateMessage)
 	}
 
-	async updateFeedbacks(feedbacks: Map<string, EntityManagerFeedbackEntity | null>) {
-		const updateMessage: UpdateFeedbackInstancesMessage = { feedbacks: {} }
-
-		for (const [id, value] of feedbacks) {
-			if (value && !value.entity.disabled) {
-				updateMessage.feedbacks[id] = {
-					id: value.entity.id,
-					controlId: value.controlId,
-					feedbackId: value.entity.definitionId,
-					options: value.parsedOptions,
-
-					image: value.imageSize,
-				}
-			} else {
-				updateMessage.feedbacks[id] = null
-			}
-		}
-
-		return this.#ipcWrapper.sendWithCb('updateFeedbacks', updateMessage)
-	}
-
-	async upgradeActions(actions: Omit<EntityManagerActionEntity, 'parsedOptions'>[], currentUpgradeIndex: number) {
+	async upgrade(actions: EntityManagerUpgradeEntity<ActionEntityModel>[], currentUpgradeIndex: number) {
 		return this.#ipcWrapper
 			.sendWithCb('upgradeActions', {
 				actions: actions.map((act) => ({
@@ -773,13 +1030,53 @@ class ConnectionNewEntityManagerAdapter implements EntityManagerAdapter {
 							type: EntityModelType.Action,
 							definitionId: action.actionId,
 							options: action.options,
+							storeResult: action.storeResult
+								? {
+										type: 'custom-variable',
+										variableName: action.storeResult.variableName,
+										createIfNotExists: false,
+									}
+								: undefined,
 							upgradeIndex: currentUpgradeIndex,
 						}) satisfies ReplaceableActionEntityModel
 				)
 			})
 	}
+}
 
-	async upgradeFeedbacks(feedbacks: Omit<EntityManagerFeedbackEntity, 'parsedOptions'>[], currentUpgradeIndex: number) {
+class ConnectionNewFeedbackManagerAdapter implements EntityManagerAdapter<FeedbackEntityModel> {
+	readonly #ipcWrapper: ModuleIpcWrapper
+	readonly #controlsStore: IControlStore
+
+	constructor(ipcWrapper: ModuleIpcWrapper, controlsStore: IControlStore) {
+		this.#ipcWrapper = ipcWrapper
+		this.#controlsStore = controlsStore
+	}
+
+	async update(feedbacks: Map<string, EntityManagerEntity<FeedbackEntityModel> | null>) {
+		const updateMessage: UpdateFeedbackInstancesMessage = { feedbacks: {} }
+
+		for (const [id, value] of feedbacks) {
+			if (value && !value.entity.disabled) {
+				const control = this.#controlsStore.getControl(value.controlId)
+
+				updateMessage.feedbacks[id] = {
+					id: id,
+					controlId: value.controlId,
+					feedbackId: value.entity.definitionId,
+					options: value.parsedOptions,
+
+					image: getFeedbackImageSizeForControl(control),
+				}
+			} else {
+				updateMessage.feedbacks[id] = null
+			}
+		}
+
+		return this.#ipcWrapper.sendWithCb('updateFeedbacks', updateMessage)
+	}
+
+	async upgrade(feedbacks: EntityManagerUpgradeEntity<FeedbackEntityModel>[], currentUpgradeIndex: number) {
 		return this.#ipcWrapper
 			.sendWithCb('upgradeFeedbacks', {
 				feedbacks: feedbacks.map((fb) => ({

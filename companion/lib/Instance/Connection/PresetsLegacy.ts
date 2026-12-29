@@ -1,7 +1,11 @@
-import type { Logger } from '../../Log/Controller.js'
-import { BANNED_PROPS } from '@companion-app/shared/Expression/ExpressionResolve.js'
 import { validateActionSetId } from '@companion-app/shared/ControlId.js'
-import type { ActionStepOptions } from '@companion-app/shared/Model/ActionModel.js'
+import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
+import {
+	createEmptyActionSet,
+	createEmptyActionSets,
+	setActionSet,
+	type ActionStepOptions,
+} from '@companion-app/shared/Model/ActionModel.js'
 import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import type {
 	PresetDefinition,
@@ -9,20 +13,24 @@ import type {
 	UIPresetGroupSimple,
 	UIPresetSection,
 } from '@companion-app/shared/Model/Presets.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type {
 	CompanionButtonPresetDefinition,
 	CompanionPresetAction,
 	CompanionPresetDefinition,
 } from '@companion-module/base-old'
+import type { Complete } from '@companion-module/host'
+import type { Logger } from '../../Log/Controller.js'
+import { ConvertLegacyStyleToElements } from '../../Resources/ConvertLegacyStyleToElements.js'
+import { createStableIdGenerator } from '../../Resources/IdGenerator.js'
+import type { PresetEntryConversionContext } from './Thread/PresetInternalEntities.js'
 import {
 	convertActionsDelay,
 	convertPresetFeedbacksToEntities,
 	ConvertPresetStyleToDrawStyle,
 } from './Thread/PresetUtils.js'
-import type { Complete } from '@companion-module/host'
 
 const DefaultStepOptions: Complete<ActionStepOptions> = {
-	runWhileHeld: [],
 	name: undefined,
 }
 
@@ -142,34 +150,61 @@ function ConvertPresetDefinition(
 	try {
 		if (rawPreset.type !== 'button') return null
 
+		// These cannot be linked, but their checksum still drives the preset preview's rebuild guard.
+		const generateId = createStableIdGenerator(presetId)
+
+		// Legacy modules predate `internal:*` preset entries and have no host-side validation of them,
+		// so they must never be translated to internal entities
+		const entryCtx: PresetEntryConversionContext = {
+			logger,
+			connectionId,
+			connectionUpgradeIndex,
+			allowInternalEntities: false,
+			generateId,
+		}
+
+		const parsedStyle = ConvertLegacyStyleToElements(
+			ConvertPresetStyleToDrawStyle(rawPreset.style),
+			convertPresetFeedbacksToEntities(rawPreset.feedbacks, entryCtx),
+			rawPreset.previewStyle,
+			// Legacy (pre-2.0) modules do not declare per-feedback affectedProperties
+			null,
+			generateId,
+			undefined
+		)
+
 		const presetDefinition: PresetDefinition = {
 			id: presetId,
 			name: rawPreset.name,
 			type: rawPreset.type,
-			previewStyle: rawPreset.previewStyle,
 			model: {
-				type: 'button',
+				type: 'button-layered',
 				options: {
 					rotaryActions: rawPreset.options?.rotaryActions ?? false,
 					stepProgression: (rawPreset.options?.stepAutoProgress ?? true) ? 'auto' : 'manual',
+					stepExpression: '',
+					canModifyStyleInApis: false,
+					notes: '',
 				},
-				style: ConvertPresetStyleToDrawStyle(rawPreset.style),
-				feedbacks: convertPresetFeedbacksToEntities(rawPreset.feedbacks, connectionId, connectionUpgradeIndex),
+
+				feedbacks: parsedStyle.feedbacks,
+				style: {
+					layers: parsedStyle.layers,
+				},
+
 				steps: {},
 				localVariables: [],
 			},
+			presetExtraFeedbacks: parsedStyle.previewStyleFeedbacks,
 			keywords: undefined,
+			localVariableInputs: {},
 		}
 
 		if (rawPreset.steps) {
 			for (let i = 0; i < rawPreset.steps.length; i++) {
+				const actionSets = createEmptyActionSets()
 				const newStep: NormalButtonSteps[0] = {
-					action_sets: {
-						down: [],
-						up: [],
-						rotate_left: undefined,
-						rotate_right: undefined,
-					},
+					action_sets: actionSets,
 					options: structuredClone(DefaultStepOptions),
 				}
 				presetDefinition.model.steps[i] = newStep
@@ -189,15 +224,15 @@ function ConvertPresetDefinition(
 					}
 
 					const setActions: CompanionPresetAction[] = Array.isArray(set) ? set : set.actions
-					if (!isNaN(Number(setId)) && set.options?.runWhileHeld) newStep.options.runWhileHeld.push(Number(setId))
 
 					if (setActions) {
-						newStep.action_sets[setIdSafe] = convertActionsDelay(
-							setActions,
-							connectionId,
-							rawPreset.options?.relativeDelay,
-							connectionUpgradeIndex
-						)
+						const actionSet = {
+							...createEmptyActionSet(setIdSafe),
+							actions: convertActionsDelay(setActions, rawPreset.options?.relativeDelay, entryCtx),
+						}
+						if (actionSet.type === 'duration') actionSet.runWhileHeld = !!set.options?.runWhileHeld
+
+						setActionSet(actionSets, setIdSafe, actionSet)
 					}
 				}
 			}
@@ -206,14 +241,14 @@ function ConvertPresetDefinition(
 		// Ensure that there is at least one step
 		if (Object.keys(presetDefinition.model.steps).length === 0) {
 			presetDefinition.model.steps[0] = {
-				action_sets: { down: [], up: [], rotate_left: undefined, rotate_right: undefined },
+				action_sets: createEmptyActionSets(),
 				options: structuredClone(DefaultStepOptions),
 			}
 		}
 
 		return presetDefinition
 	} catch (e) {
-		logger.warn(`Received invalid preset "${rawPreset.name}"(${presetId}): ${e}`)
+		logger.warn(`Received invalid preset "${rawPreset.name}"(${presetId}): ${stringifyError(e)}`)
 		return null
 	}
 }

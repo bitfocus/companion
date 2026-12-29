@@ -1,15 +1,87 @@
-import type { PageUpButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
-import { ControlBase } from '../ControlBase.js'
+import type { BankControlId } from '@companion-app/shared/ControlId.js'
+import type { LayeredButtonModel, PageUpButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
+import { exprExpr, exprVal } from '@companion-app/shared/Model/Options.js'
 import type {
-	ControlWithoutActionSets,
-	ControlWithoutActions,
-	ControlWithoutEvents,
-	ControlWithoutOptions,
-	ControlWithoutPushed,
-	ControlWithoutStyle,
-} from '../IControlFragments.js'
-import type { DrawStyleModel } from '@companion-app/shared/Model/StyleModel.js'
+	ButtonGraphicsBoxElement,
+	ButtonGraphicsGroupElement,
+	ButtonGraphicsLineElement,
+	ButtonGraphicsTextElement,
+	SomeButtonGraphicsElement,
+} from '@companion-app/shared/Model/StyleLayersModel.js'
+import {
+	ButtonGraphicsDecorationType,
+	ButtonGraphicsElementUsage,
+	ButtonGraphicsShowStatusIcons,
+} from '@companion-app/shared/Model/StyleModel.js'
+import type { ControlPressSource } from '../ButtonPressEvents.js'
 import type { ControlDependencies } from '../ControlDependencies.js'
+import { CreateElementOfType } from './Button/LayerDefaults.js'
+import { ControlButtonPage } from './PageButton.js'
+
+export const pageUpElements: SomeButtonGraphicsElement[] = [
+	{
+		type: 'canvas',
+		id: 'canvas',
+		name: 'Canvas',
+		decoration: exprVal(ButtonGraphicsDecorationType.None),
+		showStatusIcons: exprVal(ButtonGraphicsShowStatusIcons.None),
+		usage: ButtonGraphicsElementUsage.Automatic,
+	},
+	{
+		...(CreateElementOfType('box') as ButtonGraphicsBoxElement),
+		color: exprVal(0x0f0f0f), // Grey background
+	},
+
+	{
+		// Draw the arrow
+		...(CreateElementOfType('group') as ButtonGraphicsGroupElement),
+		enabled: exprExpr('!$(internal:_graphics_page_plusminus)'),
+		squareCoords: exprVal(true),
+		children: [
+			{
+				...(CreateElementOfType('line') as ButtonGraphicsLineElement),
+				fromX: exprVal(64),
+				fromY: exprVal(42),
+				toX: exprVal(50),
+				toY: exprVal(28),
+				borderColor: exprVal(0xffffff),
+				borderWidth: exprVal(2.5),
+			},
+			{
+				...(CreateElementOfType('line') as ButtonGraphicsLineElement),
+				fromX: exprVal(36),
+				fromY: exprVal(42),
+				toX: exprVal(50),
+				toY: exprVal(28),
+				borderColor: exprVal(0xffffff),
+				borderWidth: exprVal(2.5),
+			},
+		],
+	},
+
+	{
+		// Draw +/- if enabled
+		...(CreateElementOfType('text') as ButtonGraphicsTextElement),
+		enabled: exprExpr('$(internal:_graphics_page_plusminus)'),
+		text: exprExpr('$(internal:_graphics_page_direction_flipped) ? "–" : "+"'),
+		color: exprVal(0xffffff),
+		fontsize: exprVal(60),
+		fontsizeAllowShrink: exprVal(false),
+		valign: exprVal('bottom'),
+		height: exprVal(50),
+	},
+
+	{
+		...(CreateElementOfType('text') as ButtonGraphicsTextElement),
+		text: exprVal('UP'),
+		color: exprVal(0xffc600), // Yellow color
+		fontsize: exprVal(35),
+		fontsizeAllowShrink: exprVal(false),
+		valign: exprVal('top'),
+		y: exprVal(53),
+		height: exprVal(47),
+	},
+]
 
 /**
  * Class for a pageup button control.
@@ -26,88 +98,41 @@ import type { ControlDependencies } from '../ControlDependencies.js'
  * Individual Contributor License Agreement for Companion along with
  * this program.
  */
-export class ControlButtonPageUp
-	extends ControlBase<PageUpButtonModel>
-	implements
-		ControlWithoutActions,
-		ControlWithoutStyle,
-		ControlWithoutEvents,
-		ControlWithoutActionSets,
-		ControlWithoutOptions,
-		ControlWithoutPushed
-{
+export class ControlButtonPageUp extends ControlButtonPage<PageUpButtonModel> {
 	readonly type = 'pageup'
-
-	readonly supportsActions = false
-	readonly supportsEntities = false
-	readonly supportsStyle = false
-	readonly supportsEvents = false
-	readonly supportsActionSets = false
-	readonly supportsOptions = false
-	readonly supportsPushed = false
 
 	/**
 	 * @param registry - the application core
 	 * @param controlId - id of the control
 	 * @param storage - persisted storage object
-	 * @param isImport - if this is importing a button, not creating at startup
 	 */
-	constructor(deps: ControlDependencies, controlId: string, storage: PageUpButtonModel | null, isImport: boolean) {
+	constructor(deps: ControlDependencies, controlId: BankControlId, storage: PageUpButtonModel | null) {
 		super(deps, controlId, 'Controls/Button/PageUp')
 
-		if (!storage) {
-			// New control
-
-			// Save the change
-			this.commitChange()
-
-			// Notify interested
-		} else {
+		if (storage) {
 			if (storage.type !== 'pageup') throw new Error(`Invalid type given to ControlButtonPageUp: "${storage.type}"`)
-
-			if (isImport) this.commitChange()
 		}
 	}
 
-	/**
-	 * Get the complete style object of a button
-	 * @returns the processed style of the button
-	 */
-	getDrawStyle(): DrawStyleModel {
+	override start(save: boolean): void {
+		if (save) this.commitChange()
+	}
+
+	protected getDrawElements(): ReturnType<ControlButtonPage<any>['getDrawElements']> {
 		return {
-			style: 'pageup',
+			drawType: 'pageup',
+			elements: pageUpElements,
 		}
-	}
-
-	/**
-	 * Collect the connection ids, labels, and variables referenced by this control
-	 * @param foundConnectionIds - connection ids being referenced
-	 * @param foundConnectionLabels - connection labels being referenced
-	 * @param foundVariables - variables being referenced
-	 */
-	collectReferencedConnectionsAndVariables(
-		_foundConnectionIds: Set<string>,
-		_foundConnectionLabels: Set<string>,
-		_foundVariables: Set<string>
-	): void {
-		// Nothing being referenced
-	}
-
-	/**
-	 * Inform the control that it has been moved, and anything relying on its location must be invalidated
-	 */
-	triggerLocationHasChanged(): void {
-		// Nothing to do
 	}
 
 	/**
 	 * Execute a press of this control
 	 * @param pressed Whether the control is pressed
-	 * @param surfaceId The surface that initiated this press
+	 * @param source The surface that initiated this press, or null when there is none
 	 */
-	pressControl(pressed: boolean, surfaceId: string | undefined): void {
-		if (pressed && surfaceId) {
-			this.deps.surfaces.devicePageUp(surfaceId)
+	pressControl(pressed: boolean, source: ControlPressSource | null): void {
+		if (pressed && source) {
+			this.deps.surfaces.devicePageUp(source.surfaceId)
 		}
 	}
 
@@ -116,19 +141,18 @@ export class ControlButtonPageUp
 	 * To be sent to the client and written to the db
 	 * @param _clone - Whether to return a cloned object
 	 */
-	toJSON(_clone = true): PageUpButtonModel {
+	toJSON(): PageUpButtonModel {
 		return {
 			type: this.type,
 		}
 	}
 
-	getBitmapSize(): { width: number; height: number } | null {
-		return null
-	}
-	renameVariables(_labelFrom: string, _labelTo: string): void {
-		// Nothing to do
-	}
-	onVariablesChanged(_allChangedVariables: ReadonlySet<string>): void {
-		// Nothing to do
+	convertControl(): LayeredButtonModel {
+		return this.buildConvertedControl(pageUpElements, {
+			definitionId: 'inc_page',
+			options: {
+				surfaceId: exprVal('self'),
+			},
+		})
 	}
 }

@@ -1,24 +1,30 @@
-import React, { useCallback } from 'react'
-import { CButtonGroup, CButton, CFormSwitch } from '@coreui/react'
-import { faPencil, faExpandArrowsAlt, faCompressArrowsAlt, faClone, faTrash } from '@fortawesome/free-solid-svg-icons'
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import type { IEntityEditorActionService } from '~/Services/Controls/ControlEntitiesService.js'
-import { EntityModelType, type EntityOwner, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
-import { TextInputField } from '~/Components/TextInputField.js'
 import { observer } from 'mobx-react-lite'
+import { useCallback } from 'react'
+import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
+import { EntityModelType, type EntityOwner, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
+import { EditorRow, useNoteEditor, type EditorRowParent } from '~/Components/EditorRow.js'
+import { LearnButton } from '~/Components/LearnButton.js'
+import { VariableValueDisplayPopover } from '~/Components/VariableValueDisplay.js'
+import type { IEntityEditorActionService } from '~/Services/Controls/ControlEntitiesService.js'
+import type { LocalVariablesStore } from '../LocalVariablesStore.js'
+import { ConnectionStatusDot } from './ConnectionStatusDot.js'
+import { getEntityRowHeaderDisplay } from './EntityRowHeaderDisplay.js'
 
 interface EntityCellControlProps {
 	service: IEntityEditorActionService
 	entityTypeLabel: string
 	entity: SomeEntityModel
+	entityDefinition: ClientEntityDefinition | undefined
+	connectionLabel: string
 	ownerId: EntityOwner | null
 	isPanelCollapsed: boolean
+	canCollapse: boolean
 	setPanelCollapsed: (collapsed: boolean) => void
 	definitionName: string
-	canSetHeadline: boolean
-	headlineExpanded: boolean
-	setHeadlineExpanded: () => void
 	readonly: boolean
+	localVariablesStore: LocalVariablesStore | null
 	localVariablePrefix: string | null
 }
 
@@ -26,86 +32,139 @@ export const EntityRowHeader = observer(function EntityRowHeader({
 	service,
 	entityTypeLabel,
 	entity,
+	entityDefinition,
+	connectionLabel,
 	ownerId,
 	isPanelCollapsed,
+	canCollapse,
 	setPanelCollapsed,
 	definitionName,
-	canSetHeadline,
-	headlineExpanded,
-	setHeadlineExpanded,
 	readonly,
+	localVariablesStore,
 	localVariablePrefix,
 }: EntityCellControlProps) {
-	const innerSetEnabled = useCallback(
-		(e: React.ChangeEvent<HTMLInputElement>) => service.setEnabled?.(e.target.checked),
-		[service]
+	const note = useNoteEditor()
+
+	const toggleCollapse = useCallback(() => {
+		if (!canCollapse) return
+		if (!isPanelCollapsed) note.setEditing(false)
+		setPanelCollapsed(!isPanelCollapsed)
+	}, [canCollapse, isPanelCollapsed, setPanelCollapsed, note])
+
+	// When a local variable is collapsed, show its name and current value instead of the definition name
+	const { headline, localVariableValueName } = getEntityRowHeaderDisplay(
+		entity,
+		ownerId,
+		definitionName,
+		isPanelCollapsed,
+		localVariablePrefix
 	)
 
-	const doCollapse = useCallback(() => setPanelCollapsed(true), [setPanelCollapsed])
-	const doExpand = useCallback(() => setPanelCollapsed(false), [setPanelCollapsed])
+	const isCollapsedLocalVariable =
+		isPanelCollapsed && !!localVariablePrefix && entity.type === EntityModelType.Feedback && !ownerId
 
-	let headline = entity.headline || definitionName
-	if (isPanelCollapsed && localVariablePrefix && entity.type === EntityModelType.Feedback && !ownerId) {
-		if (entity.variableName) {
-			headline = `$(local:${entity.variableName}) ${entity.headline || ''}`
-		} else {
-			headline = `Unnamed: ${entity.headline || ''}`
-		}
+	let cleanDefinitionName = definitionName
+	if (connectionLabel && cleanDefinitionName.toLowerCase().startsWith(`${connectionLabel.toLowerCase()}:`)) {
+		cleanDefinitionName = cleanDefinitionName.slice(connectionLabel.length + 1).trim()
 	}
 
+	let cleanHeadline = isCollapsedLocalVariable ? headline : cleanDefinitionName
+	if (
+		isCollapsedLocalVariable &&
+		connectionLabel &&
+		cleanHeadline.toLowerCase().startsWith(`${connectionLabel.toLowerCase()}:`)
+	) {
+		cleanHeadline = cleanHeadline.slice(connectionLabel.length + 1).trim()
+	}
+
+	const connectionParent: EditorRowParent | null = connectionLabel
+		? { label: connectionLabel, indicator: <ConnectionStatusDot connectionId={entity.connectionId} /> }
+		: null
+
 	return (
-		<div className="editor-grid-header">
-			<div className="cell-name">
-				{!service.setHeadline || !headlineExpanded || isPanelCollapsed ? (
-					headline
-				) : (
-					<TextInputField
-						value={entity.headline ?? ''}
-						placeholder={`Describe the intent of the ${entityTypeLabel}`}
-						setValue={service.setHeadline}
-					/>
-				)}
-			</div>
-			<div className="cell-controls">
-				<CButtonGroup>
-					{canSetHeadline && !headlineExpanded && !isPanelCollapsed && (
-						<CButton size="sm" onClick={setHeadlineExpanded} title="Set headline">
-							<FontAwesomeIcon icon={faPencil} />
-						</CButton>
+		<EditorRow.Header
+			onToggleCollapsed={canCollapse ? toggleCollapse : null}
+			controls={
+				<EditorRow.NoteControls
+					itemLabel={entityTypeLabel}
+					note={note}
+					headline={entity.headline}
+					setHeadline={service.setHeadline ?? null}
+					isCollapsed={isPanelCollapsed}
+					readonly={readonly}
+				>
+					{!isPanelCollapsed && entityDefinition?.hasLearn && !!service.performLearn && (
+						<LearnButton
+							id={entity.id}
+							doLearn={service.performLearn}
+							doCancel={service.cancelLearn}
+							disabled={readonly}
+						/>
 					)}
-					{isPanelCollapsed ? (
-						<CButton size="sm" onClick={doExpand} title={`Expand ${entityTypeLabel} view`}>
-							<FontAwesomeIcon icon={faExpandArrowsAlt} />
-						</CButton>
-					) : (
-						<CButton size="sm" onClick={doCollapse} title={`Collapse ${entityTypeLabel} view`}>
-							<FontAwesomeIcon icon={faCompressArrowsAlt} />
-						</CButton>
-					)}
-					<CButton
-						size="sm"
+					<EditorRow.DuplicateButton
+						itemLabel={entityTypeLabel}
 						disabled={readonly}
 						onClick={service.performDuplicate}
-						title={`Duplicate ${entityTypeLabel}`}
-					>
-						<FontAwesomeIcon icon={faClone} />
-					</CButton>
-					<CButton size="sm" disabled={readonly} onClick={service.performDelete} title={`Remove ${entityTypeLabel}`}>
-						<FontAwesomeIcon icon={faTrash} />
-					</CButton>
+					/>
+					<EditorRow.RemoveButton itemLabel={entityTypeLabel} disabled={readonly} onClick={service.performDelete} />
 					{!!service.setEnabled && (
-						<>
-							&nbsp;
-							<CFormSwitch
-								color="success"
-								checked={!entity.disabled}
-								title={entity.disabled ? `Enable ${entityTypeLabel}` : `Disable ${entityTypeLabel}`}
-								onChange={innerSetEnabled}
-							/>
-						</>
+						<EditorRow.EnabledSwitch
+							itemLabel={entityTypeLabel}
+							enabled={!entity.disabled}
+							setEnabled={service.setEnabled}
+						/>
 					)}
-				</CButtonGroup>
+					{canCollapse && (
+						<EditorRow.CollapseButton
+							itemLabel={entityTypeLabel}
+							isCollapsed={isPanelCollapsed}
+							onClick={toggleCollapse}
+						/>
+					)}
+				</EditorRow.NoteControls>
+			}
+		>
+			<div className="flex flex-col flex-1 min-w-0 gap-0.5">
+				{localVariableValueName !== null && localVariablesStore ? (
+					<div className="cell-name-local-variable">
+						<EditorRow.PathLine
+							parent={connectionParent}
+							singleLine={true}
+							className="cell-name-local-variable-label font-semibold text-xs text-body"
+						>
+							{cleanHeadline}
+						</EditorRow.PathLine>
+						<div className="cell-name-local-variable-value">
+							<VariableValueDisplayPopover
+								value={localVariablesStore.getValue(localVariableValueName)}
+								showCopy={false}
+							/>
+						</div>
+					</div>
+				) : isCollapsedLocalVariable ? (
+					<EditorRow.Title parent={connectionParent} isCollapsed={isPanelCollapsed}>
+						{cleanHeadline}
+					</EditorRow.Title>
+				) : (
+					<EditorRow.Name
+						title={cleanHeadline}
+						parent={connectionParent}
+						headline={entity.headline}
+						setHeadline={service.setHeadline ?? null}
+						note={note}
+						placeholder="Add a note"
+						isCollapsed={isPanelCollapsed}
+						readonly={readonly}
+					/>
+				)}
+
+				{entityDefinition?.warning && (
+					<span className="text-3xs text-tone-warning-text leading-snug">
+						<FontAwesomeIcon icon={faTriangleExclamation} className="me-1" />
+						{entityDefinition.warning}
+					</span>
+				)}
 			</div>
-		</div>
+		</EditorRow.Header>
 	)
 })

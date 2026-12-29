@@ -1,21 +1,29 @@
-import { describe, it, expect } from 'vitest'
-import { validateInputValue } from '../ValidateInputValue.js'
+import { describe, expect, it } from 'vitest'
+import { LocalVariableNameOption, PageVariableNameOption } from '../LocalVariable.js'
 import type {
-	CompanionInputFieldStaticTextExtended,
-	CompanionInputFieldTextInputExtended,
-	CompanionInputFieldSecretExtended,
-	CompanionInputFieldNumberExtended,
+	CompanionInputFieldBonjourDeviceExtended,
 	CompanionInputFieldCheckboxExtended,
 	CompanionInputFieldColorExtended,
-	CompanionInputFieldDropdownExtended,
-	CompanionInputFieldMultiDropdownExtended,
 	CompanionInputFieldCustomVariableExtended,
-	CompanionInputFieldBonjourDeviceExtended,
-	InternalInputFieldTime,
+	CompanionInputFieldDropdownExtended,
 	CompanionInputFieldExpressionExtended,
+	CompanionInputFieldMultiDropdownExtended,
+	CompanionInputFieldNumberExtended,
+	CompanionInputFieldSecretExtended,
+	CompanionInputFieldStaticTextExtended,
+	CompanionInputFieldTextInputExtended,
+	CompanionInputFieldTlsTrustExtended,
+	InternalInputFieldKeyboardKey,
+	InternalInputFieldList,
+	InternalInputFieldTable,
+	InternalInputFieldTime,
 } from '../Model/Options.js'
+import { validateInputValue } from '../ValidateInputValue.js'
 
 describe('validateInputValue', () => {
+	// The field types below are companion-owned: they are not covered by the host validation primitives,
+	// so their behaviour is tested in full here.
+
 	describe('static-text', () => {
 		const definition: CompanionInputFieldStaticTextExtended = {
 			id: 'test',
@@ -43,1199 +51,51 @@ describe('validateInputValue', () => {
 		})
 	})
 
-	describe('textinput', () => {
-		describe('required validation', () => {
-			const requiredDefinition: CompanionInputFieldTextInputExtended = {
-				id: 'test',
-				type: 'textinput',
-				label: 'Test',
-				minLength: 1,
-			}
-
-			it('should return error when required and value is undefined', () => {
-				expect(validateInputValue(requiredDefinition, undefined)).toEqual({
-					sanitisedValue: '',
-					validationError: 'Value must be at least 1 characters long',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error when required and value is empty string', () => {
-				expect(validateInputValue(requiredDefinition, '')).toEqual({
-					sanitisedValue: '',
-					validationError: 'Value must be at least 1 characters long',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return undefined when required and value is provided', () => {
-				expect(validateInputValue(requiredDefinition, 'hello')).toEqual({
-					sanitisedValue: 'hello',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('non-required validation', () => {
-			const definition: CompanionInputFieldTextInputExtended = {
-				id: 'test',
-				type: 'textinput',
-				label: 'Test',
-			}
-
-			it('should return undefined when value is undefined', () => {
-				expect(validateInputValue(definition, undefined)).toEqual({
-					sanitisedValue: '',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should return undefined when value is empty string and no minLength', () => {
-				expect(validateInputValue(definition, '')).toEqual({
-					sanitisedValue: '',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('expression validation', () => {
-			const expressionDefinition: CompanionInputFieldExpressionExtended = {
-				id: 'test',
-				type: 'expression',
-				label: 'Test',
-			}
-
-			it('should return undefined for valid expression', () => {
-				expect(validateInputValue(expressionDefinition, '1 + 2')).toEqual({
-					sanitisedValue: '1 + 2',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(expressionDefinition, '$(internal:a) + 1')).toEqual({
-					sanitisedValue: '$(internal:a) + 1',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error for invalid expression', () => {
-				// Unclosed parentheses
-				expect(validateInputValue(expressionDefinition, '(((')).toEqual({
-					sanitisedValue: '(((',
-					validationError: 'Expression is not valid',
-					validationWarnings: [],
-				})
-				// Unclosed string
-				expect(validateInputValue(expressionDefinition, '"unclosed')).toEqual({
-					sanitisedValue: '"unclosed',
-					validationError: 'Expression is not valid',
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('regex validation', () => {
-			const regexDefinition: CompanionInputFieldTextInputExtended = {
-				id: 'test',
-				type: 'textinput',
-				label: 'Test',
-				regex: '/^[a-z]+$/i',
-			}
-
-			it('should return undefined when value matches regex', () => {
-				expect(validateInputValue(regexDefinition, 'hello')).toEqual({
-					sanitisedValue: 'hello',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(regexDefinition, 'WORLD')).toEqual({
-					sanitisedValue: 'WORLD',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error when value does not match regex', () => {
-				expect(validateInputValue(regexDefinition, '123')).toEqual({
-					sanitisedValue: '123',
-					validationError: 'Value does not match regex: /^[a-z]+$/i',
-					validationWarnings: [],
-				})
-				expect(validateInputValue(regexDefinition, 'hello123')).toEqual({
-					sanitisedValue: 'hello123',
-					validationError: 'Value does not match regex: /^[a-z]+$/i',
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('type coercion', () => {
-			const definition: CompanionInputFieldTextInputExtended = {
-				id: 'test',
-				type: 'textinput',
-				label: 'Test',
-				regex: '/^\\d+$/',
-			}
-
-			it('should coerce number to string for validation', () => {
-				expect(validateInputValue(definition, 123)).toEqual({
-					sanitisedValue: '123',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should coerce boolean to string for validation', () => {
-				const boolRegex: CompanionInputFieldTextInputExtended = {
-					id: 'test',
-					type: 'textinput',
-					label: 'Test',
-					regex: '/^(true|false)$/',
-				}
-				expect(validateInputValue(boolRegex, true)).toEqual({
-					sanitisedValue: 'true',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(boolRegex, false)).toEqual({
-					sanitisedValue: 'false',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should coerce array to string', () => {
-				const arrayTest: CompanionInputFieldTextInputExtended = {
-					id: 'test',
-					type: 'textinput',
-					label: 'Test',
-				}
-				// Arrays are stringified using JSON.stringify (note the format [1,2,3] not 1,2,3)
-				expect(validateInputValue(arrayTest, [1, 2, 3])).toEqual({
-					sanitisedValue: '[1,2,3]',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should coerce null to empty string', () => {
-				const nullTest: CompanionInputFieldTextInputExtended = {
-					id: 'test',
-					type: 'textinput',
-					label: 'Test',
-					regex: '/^.+$/', // Requires at least one character
-				}
-				expect(validateInputValue(nullTest, null)).toEqual({
-					sanitisedValue: '',
-					validationError: 'Value does not match regex: /^.+$/',
-					validationWarnings: [],
-				})
-			})
-		})
-	})
-
-	describe('secret-text', () => {
-		describe('required validation', () => {
-			const requiredDefinition: CompanionInputFieldSecretExtended = {
-				id: 'test',
-				type: 'secret-text',
-				label: 'Test',
-				minLength: 1,
-			}
-
-			it('should return error when required and value is undefined', () => {
-				expect(validateInputValue(requiredDefinition, undefined)).toEqual({
-					sanitisedValue: '',
-					validationError: 'Value must be at least 1 characters long',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error when required and value is empty string', () => {
-				expect(validateInputValue(requiredDefinition, '')).toEqual({
-					sanitisedValue: '',
-					validationError: 'Value must be at least 1 characters long',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return undefined when required and value is provided', () => {
-				expect(validateInputValue(requiredDefinition, 'secret')).toEqual({
-					sanitisedValue: 'secret',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('regex validation', () => {
-			const regexDefinition: CompanionInputFieldSecretExtended = {
-				id: 'test',
-				type: 'secret-text',
-				label: 'Test',
-				regex: '/^[A-Z0-9]{8}$/',
-			}
-
-			it('should return undefined when value matches regex', () => {
-				expect(validateInputValue(regexDefinition, 'ABCD1234')).toEqual({
-					sanitisedValue: 'ABCD1234',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error when value does not match regex', () => {
-				expect(validateInputValue(regexDefinition, 'short')).toEqual({
-					sanitisedValue: 'short',
-					validationError: 'Value does not match regex: /^[A-Z0-9]{8}$/',
-					validationWarnings: [],
-				})
-			})
-		})
-	})
-
-	describe('number', () => {
-		const definition: CompanionInputFieldNumberExtended = {
+	describe('expression', () => {
+		const definition: CompanionInputFieldExpressionExtended = {
 			id: 'test',
-			type: 'number',
+			type: 'expression',
 			label: 'Test',
-			default: 0,
-			min: 0,
-			max: 100,
 		}
 
-		describe('non-required validation', () => {
-			it('should return error when required and value is undefined', () => {
-				expect(validateInputValue(definition, undefined)).toEqual({
-					sanitisedValue: undefined,
-					validationError: 'A value must be provided',
-					validationWarnings: [],
-				})
+		it('should return valid for a valid expression', () => {
+			expect(validateInputValue(definition, '1 + 2')).toEqual({
+				sanitisedValue: '1 + 2',
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
 			})
-
-			it('should return error when required and value is empty string', () => {
-				expect(validateInputValue(definition, '')).toEqual({
-					sanitisedValue: '',
-					validationError: 'A value must be provided',
-					validationWarnings: [],
-				})
-			})
-
-			// Potential bug: null is treated as missing value
-			it('should return error when required and value is null', () => {
-				expect(validateInputValue(definition, null)).toEqual({
-					sanitisedValue: null,
-					validationError: 'A value must be provided',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return undefined when required and value is 0', () => {
-				expect(validateInputValue(definition, 0)).toEqual({
-					sanitisedValue: 0,
-					validationError: undefined,
-					validationWarnings: [],
-				})
+			expect(validateInputValue(definition, '$(internal:a) + 1')).toEqual({
+				sanitisedValue: '$(internal:a) + 1',
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
 			})
 		})
 
-		describe('type coercion', () => {
-			it('should accept number type directly', () => {
-				expect(validateInputValue(definition, 50)).toEqual({
-					sanitisedValue: 50,
-					validationError: undefined,
-					validationWarnings: [],
-				})
+		it('should return error for an invalid expression', () => {
+			// Unclosed parentheses
+			expect(validateInputValue(definition, '(((')).toEqual({
+				sanitisedValue: '(((',
+				validationError: 'Expression is not valid',
+				validity: false,
+				validationWarnings: [],
 			})
-
-			it('should coerce string to number', () => {
-				expect(validateInputValue(definition, '50')).toEqual({
-					sanitisedValue: 50,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error for non-numeric string', () => {
-				expect(validateInputValue(definition, 'abc')).toEqual({
-					sanitisedValue: 'abc',
-					validationError: 'Value must be a number',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error for NaN', () => {
-				expect(validateInputValue(definition, NaN)).toEqual({
-					sanitisedValue: NaN,
-					validationError: 'Value must be a number',
-					validationWarnings: [],
-				})
-			})
-
-			it('should coerce boolean to number', () => {
-				expect(validateInputValue(definition, true)).toEqual({
-					sanitisedValue: 1,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(definition, false)).toEqual({
-					sanitisedValue: 0,
-					validationError: undefined,
-					validationWarnings: [],
-				})
+			// Unclosed string
+			expect(validateInputValue(definition, '"unclosed')).toEqual({
+				sanitisedValue: '"unclosed',
+				validationError: 'Expression is not valid',
+				validity: false,
+				validationWarnings: [],
 			})
 		})
 
-		describe('range validation', () => {
-			it('should return undefined for value within range', () => {
-				expect(validateInputValue(definition, 0)).toEqual({
-					sanitisedValue: 0,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(definition, 50)).toEqual({
-					sanitisedValue: 50,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(definition, 100)).toEqual({
-					sanitisedValue: 100,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error when value is below min', () => {
-				expect(validateInputValue(definition, -1)).toEqual({
-					sanitisedValue: -1,
-					validationError: 'Value must be greater than or equal to 0',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error when value is above max', () => {
-				expect(validateInputValue(definition, 101)).toEqual({
-					sanitisedValue: 101,
-					validationError: 'Value must be less than or equal to 100',
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('min/max boundary cases', () => {
-			const noMinDefinition: CompanionInputFieldNumberExtended = {
-				id: 'test',
-				type: 'number',
-				label: 'Test',
-				default: 0,
-				min: undefined as unknown as number,
-				max: 100,
-			}
-
-			const noMaxDefinition: CompanionInputFieldNumberExtended = {
-				id: 'test',
-				type: 'number',
-				label: 'Test',
-				default: 0,
-				min: 0,
-				max: undefined as unknown as number,
-			}
-
-			it('should not check min when undefined', () => {
-				expect(validateInputValue(noMinDefinition, -1000)).toEqual({
-					sanitisedValue: -1000,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should not check max when undefined', () => {
-				expect(validateInputValue(noMaxDefinition, 1000)).toEqual({
-					sanitisedValue: 1000,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('clampValues', () => {
-			const definition: CompanionInputFieldNumberExtended = {
-				id: 'test',
-				type: 'number',
-				label: 'Test',
-				default: 0,
-				min: 0,
-				max: 100,
-				clampValues: true,
-			}
-
-			it('should clamp value below min to min and return validationWarning', () => {
-				expect(validateInputValue(definition, -10)).toEqual({
-					sanitisedValue: 0,
-					validationError: undefined,
-					validationWarnings: ['Value was clamped to 0'],
-				})
-			})
-
-			it('should clamp value above max to max and return validationWarning', () => {
-				expect(validateInputValue(definition, 150)).toEqual({
-					sanitisedValue: 100,
-					validationError: undefined,
-					validationWarnings: ['Value was clamped to 100'],
-				})
-			})
-
-			it('should not clamp values within range', () => {
-				expect(validateInputValue(definition, 50)).toEqual({
-					sanitisedValue: 50,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should not clamp when allowInvalidValues is also set (allowInvalidValues takes priority)', () => {
-				const clampAndAllowInvalid: CompanionInputFieldNumberExtended = {
-					...definition,
-					allowInvalidValues: true,
-				}
-				expect(validateInputValue(clampAndAllowInvalid, -10)).toEqual({
-					sanitisedValue: -10,
-					validationError: undefined,
-					validationWarnings: ['Value is below 0'],
-				})
-				expect(validateInputValue(clampAndAllowInvalid, 150)).toEqual({
-					sanitisedValue: 150,
-					validationError: undefined,
-					validationWarnings: ['Value is above 100'],
-				})
-			})
-
-			it('should return error when clampValues is not set (default behavior)', () => {
-				const noClampDefinition: CompanionInputFieldNumberExtended = {
-					id: 'test',
-					type: 'number',
-					label: 'Test',
-					default: 0,
-					min: 0,
-					max: 100,
-				}
-				expect(validateInputValue(noClampDefinition, -10)).toEqual({
-					sanitisedValue: -10,
-					validationError: 'Value must be greater than or equal to 0',
-					validationWarnings: [],
-				})
-				expect(validateInputValue(noClampDefinition, 150)).toEqual({
-					sanitisedValue: 150,
-					validationError: 'Value must be less than or equal to 100',
-					validationWarnings: [],
-				})
-			})
-
-			it('should clamp when only min is defined', () => {
-				const minOnlyDefinition: CompanionInputFieldNumberExtended = {
-					id: 'test',
-					type: 'number',
-					label: 'Test',
-					default: 0,
-					min: 0,
-					max: undefined as unknown as number,
-					clampValues: true,
-				}
-				expect(validateInputValue(minOnlyDefinition, -5)).toEqual({
-					sanitisedValue: 0,
-					validationError: undefined,
-					validationWarnings: ['Value was clamped to 0'],
-				})
-				expect(validateInputValue(minOnlyDefinition, 1000)).toEqual({
-					sanitisedValue: 1000,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should clamp when only max is defined', () => {
-				const maxOnlyDefinition: CompanionInputFieldNumberExtended = {
-					id: 'test',
-					type: 'number',
-					label: 'Test',
-					default: 0,
-					min: undefined as unknown as number,
-					max: 100,
-					clampValues: true,
-				}
-				expect(validateInputValue(maxOnlyDefinition, -1000)).toEqual({
-					sanitisedValue: -1000,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(maxOnlyDefinition, 200)).toEqual({
-					sanitisedValue: 100,
-					validationError: undefined,
-					validationWarnings: ['Value was clamped to 100'],
-				})
-			})
-
-			it('should still return error for non-numeric values even with clampValues', () => {
-				expect(validateInputValue(definition, 'abc')).toEqual({
-					sanitisedValue: 'abc',
-					validationError: 'Value must be a number',
-					validationWarnings: [],
-				})
-			})
-
-			it('should still return error for missing values even with clampValues', () => {
-				expect(validateInputValue(definition, undefined)).toEqual({
-					sanitisedValue: undefined,
-					validationError: 'A value must be provided',
-					validationWarnings: [],
-				})
-			})
-
-			it('should clamp coerced string values', () => {
-				expect(validateInputValue(definition, '150')).toEqual({
-					sanitisedValue: 100,
-					validationError: undefined,
-					validationWarnings: ['Value was clamped to 100'],
-				})
-				expect(validateInputValue(definition, '-5')).toEqual({
-					sanitisedValue: 0,
-					validationError: undefined,
-					validationWarnings: ['Value was clamped to 0'],
-				})
-			})
-
-			it('should collect both min and max clamp warnings when range is inverted (min > max)', () => {
-				// With an inverted range, a value below min gets clamped to min, and then that
-				// clamped value may exceed max, triggering a second clamp. Both warnings are collected
-				// because clamping at min does not short-circuit the max check.
-				const invertedDefinition: CompanionInputFieldNumberExtended = {
-					id: 'test',
-					type: 'number',
-					label: 'Test',
-					default: 50,
-					min: 100,
-					max: 0,
-					clampValues: true,
-				}
-				expect(validateInputValue(invertedDefinition, 50)).toEqual({
-					sanitisedValue: 0,
-					validationError: undefined,
-					validationWarnings: ['Value was clamped to 100', 'Value was clamped to 0'],
-				})
-			})
-		})
-
-		describe('allowInvalidValues', () => {
-			const definition: CompanionInputFieldNumberExtended = {
-				id: 'test',
-				type: 'number',
-				label: 'Test',
-				default: 0,
-				min: 0,
-				max: 100,
-				allowInvalidValues: true,
-			}
-
-			it('should allow value below min with a warning', () => {
-				expect(validateInputValue(definition, -10)).toEqual({
-					sanitisedValue: -10,
-					validationError: undefined,
-					validationWarnings: ['Value is below 0'],
-				})
-			})
-
-			it('should allow value above max with a warning', () => {
-				expect(validateInputValue(definition, 150)).toEqual({
-					sanitisedValue: 150,
-					validationError: undefined,
-					validationWarnings: ['Value is above 100'],
-				})
-			})
-
-			it('should allow value within range with no warning', () => {
-				expect(validateInputValue(definition, 50)).toEqual({
-					sanitisedValue: 50,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should collect both below and above warnings when both bounds are exceeded (inverted range)', () => {
-				const invertedDefinition: CompanionInputFieldNumberExtended = {
-					id: 'test',
-					type: 'number',
-					label: 'Test',
-					default: 50,
-					min: 100,
-					max: 0,
-					allowInvalidValues: true,
-				}
-				// Value 50 is below min (100) and above max (0): both warnings collected
-				expect(validateInputValue(invertedDefinition, 50)).toEqual({
-					sanitisedValue: 50,
-					validationError: undefined,
-					validationWarnings: ['Value is below 100', 'Value is above 0'],
-				})
-			})
-		})
-
-		describe('asInteger', () => {
-			const definition: CompanionInputFieldNumberExtended = {
-				id: 'test',
-				type: 'number',
-				label: 'Test',
-				default: 0,
-				min: 0,
-				max: 100,
-				asInteger: true,
-			}
-
-			it('should round a float to the nearest integer and warn', () => {
-				expect(validateInputValue(definition, 50.6)).toEqual({
-					sanitisedValue: 51,
-					validationError: undefined,
-					validationWarnings: ['Value was rounded to nearest integer'],
-				})
-				expect(validateInputValue(definition, 50.4)).toEqual({
-					sanitisedValue: 50,
-					validationError: undefined,
-					validationWarnings: ['Value was rounded to nearest integer'],
-				})
-			})
-
-			it('should not warn for an already-integer value', () => {
-				expect(validateInputValue(definition, 50)).toEqual({
-					sanitisedValue: 50,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should round before checking range bounds', () => {
-				// 100.4 rounds to 100, which is at the boundary — no range error
-				expect(validateInputValue(definition, 100.4)).toEqual({
-					sanitisedValue: 100,
-					validationError: undefined,
-					validationWarnings: ['Value was rounded to nearest integer'],
-				})
-				// 100.6 rounds to 101, which exceeds max — range error
-				expect(validateInputValue(definition, 100.6)).toEqual({
-					sanitisedValue: 101,
-					validationError: 'Value must be less than or equal to 100',
-					validationWarnings: ['Value was rounded to nearest integer'],
-				})
-			})
-		})
-	})
-
-	describe('checkbox', () => {
-		const definition: CompanionInputFieldCheckboxExtended = {
-			id: 'test',
-			type: 'checkbox',
-			label: 'Test',
-			default: false,
-		}
-
-		it('should return undefined for boolean values', () => {
-			expect(validateInputValue(definition, true)).toEqual({
-				sanitisedValue: true,
+		it('should skip validation when skipValidateExpression is set', () => {
+			// The expression has already been parsed elsewhere, so an invalid one is passed through untouched
+			expect(validateInputValue(definition, '(((', { skipValidateExpression: true })).toEqual({
+				sanitisedValue: '(((',
 				validationError: undefined,
 				validationWarnings: [],
-			})
-			expect(validateInputValue(definition, false)).toEqual({
-				sanitisedValue: false,
-				validationError: undefined,
-				validationWarnings: [],
-			})
-		})
-
-		it('should return undefined when value is undefined and coerce to false', () => {
-			// Sanitised value is coerced to false
-			expect(validateInputValue(definition, undefined)).toEqual({
-				sanitisedValue: false,
-				validationError: undefined,
-				validationWarnings: [],
-			})
-		})
-
-		it('should coerce for non-boolean values', () => {
-			expect(validateInputValue(definition, 'true')).toEqual({
-				sanitisedValue: true,
-				validationError: undefined,
-				validationWarnings: [],
-			})
-			expect(validateInputValue(definition, 1)).toEqual({
-				sanitisedValue: true,
-				validationError: undefined,
-				validationWarnings: [],
-			})
-			expect(validateInputValue(definition, 0)).toEqual({
-				sanitisedValue: false,
-				validationError: undefined,
-				validationWarnings: [],
-			})
-			expect(validateInputValue(definition, null)).toEqual({
-				sanitisedValue: false,
-				validationError: undefined,
-				validationWarnings: [],
-			})
-		})
-	})
-
-	describe('colorpicker', () => {
-		describe('returnType: number', () => {
-			const numberDefinition: CompanionInputFieldColorExtended = {
-				id: 'test',
-				type: 'colorpicker',
-				label: 'Test',
-				default: 0,
-				returnType: 'number',
-			}
-
-			it('should return undefined for number values', () => {
-				expect(validateInputValue(numberDefinition, 16777215)).toEqual({
-					sanitisedValue: 16777215,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(numberDefinition, 0)).toEqual({
-					sanitisedValue: 0,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should return undefined for numeric strings', () => {
-				expect(validateInputValue(numberDefinition, '16777215')).toEqual({
-					sanitisedValue: '16777215',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error for non-numeric strings', () => {
-				expect(validateInputValue(numberDefinition, '#ffffff')).toEqual({
-					sanitisedValue: '#ffffff',
-					validationError: 'Value must be a number',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error when value is undefined', () => {
-				expect(validateInputValue(numberDefinition, undefined)).toEqual({
-					sanitisedValue: undefined,
-					validationError: 'Value must be a number',
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('returnType: string (default)', () => {
-			const stringDefinition: CompanionInputFieldColorExtended = {
-				id: 'test',
-				type: 'colorpicker',
-				label: 'Test',
-				default: '#000000',
-			}
-
-			it('should return undefined for string values', () => {
-				expect(validateInputValue(stringDefinition, '#ffffff')).toEqual({
-					sanitisedValue: '#ffffff',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(stringDefinition, 'rgb(255,255,255)')).toEqual({
-					sanitisedValue: 'rgb(255,255,255)',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should return undefined for number values', () => {
-				expect(validateInputValue(stringDefinition, 16777215)).toEqual({
-					sanitisedValue: 16777215,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error for invalid types', () => {
-				expect(validateInputValue(stringDefinition, true)).toEqual({
-					sanitisedValue: true,
-					validationError: 'Value must be a string or number',
-					validationWarnings: [],
-				})
-				expect(validateInputValue(stringDefinition, ['#fff'])).toEqual({
-					sanitisedValue: ['#fff'],
-					validationError: 'Value must be a string or number',
-					validationWarnings: [],
-				})
-				expect(validateInputValue(stringDefinition, { color: '#fff' })).toEqual({
-					sanitisedValue: { color: '#fff' },
-					validationError: 'Value must be a string or number',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error when value is undefined', () => {
-				expect(validateInputValue(stringDefinition, undefined)).toEqual({
-					sanitisedValue: undefined,
-					validationError: 'Value must be a string or number',
-					validationWarnings: [],
-				})
-			})
-		})
-	})
-
-	describe('dropdown', () => {
-		const definition: CompanionInputFieldDropdownExtended = {
-			id: 'test',
-			type: 'dropdown',
-			label: 'Test',
-			default: 'option1',
-			choices: [
-				{ id: 'option1', label: 'Option 1' },
-				{ id: 'option2', label: 'Option 2' },
-				{ id: 123, label: 'Numeric Option' },
-			],
-		}
-
-		it('should return error when value is undefined (strict validation)', () => {
-			expect(validateInputValue(definition, undefined)).toEqual({
-				sanitisedValue: '',
-				validationError: 'Value is not in the list of choices',
-				validationWarnings: [],
-			})
-		})
-
-		it('should return undefined when value is in choices', () => {
-			expect(validateInputValue(definition, 'option1')).toEqual({
-				sanitisedValue: 'option1',
-				validationError: undefined,
-				validationWarnings: [],
-			})
-			expect(validateInputValue(definition, 'option2')).toEqual({
-				sanitisedValue: 'option2',
-				validationError: undefined,
-				validationWarnings: [],
-			})
-		})
-
-		it('should return error when value is not in choices', () => {
-			expect(validateInputValue(definition, 'option3')).toEqual({
-				sanitisedValue: 'option3',
-				validationError: 'Value is not in the list of choices',
-				validationWarnings: [],
-			})
-		})
-
-		describe('numeric choice ids', () => {
-			it('should match number value to numeric choice id', () => {
-				expect(validateInputValue(definition, 123)).toEqual({
-					sanitisedValue: 123,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should match string value to numeric choice id via loose comparison', () => {
-				expect(validateInputValue(definition, '123')).toEqual({
-					sanitisedValue: 123,
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('allowCustom', () => {
-			const customDefinition: CompanionInputFieldDropdownExtended = {
-				...definition,
-				allowCustom: true,
-			}
-
-			it('should return undefined for custom values when allowCustom is true', () => {
-				expect(validateInputValue(customDefinition, 'custom_value')).toEqual({
-					sanitisedValue: 'custom_value',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should stringify non-choice values when allowCustom is true', () => {
-				expect(validateInputValue(customDefinition, 999)).toEqual({
-					sanitisedValue: '999',
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			describe('with regex', () => {
-				const customWithRegex: CompanionInputFieldDropdownExtended = {
-					...definition,
-					allowCustom: true,
-					regex: '/^custom_/',
-				}
-
-				it('should return undefined when custom value matches regex', () => {
-					expect(validateInputValue(customWithRegex, 'custom_value')).toEqual({
-						sanitisedValue: 'custom_value',
-						validationError: undefined,
-						validationWarnings: [],
-					})
-				})
-
-				it('should return error when custom value does not match regex', () => {
-					expect(validateInputValue(customWithRegex, 'invalid_value')).toEqual({
-						sanitisedValue: 'invalid_value',
-						validationError: 'Value does not match regex: /^custom_/',
-						validationWarnings: [],
-					})
-				})
-
-				it('should return undefined for choice values even if they do not match regex', () => {
-					expect(validateInputValue(customWithRegex, 'option1')).toEqual({
-						sanitisedValue: 'option1',
-						validationError: undefined,
-						validationWarnings: [],
-					})
-				})
-			})
-		})
-	})
-
-	describe('multidropdown', () => {
-		const definition: CompanionInputFieldMultiDropdownExtended = {
-			id: 'test',
-			type: 'multidropdown',
-			label: 'Test',
-			default: [],
-			choices: [
-				{ id: 'option1', label: 'Option 1' },
-				{ id: 'option2', label: 'Option 2' },
-				{ id: 'option3', label: 'Option 3' },
-				{ id: 123, label: 'Numeric Option' },
-			],
-		}
-
-		it('should return undefined when value is undefined and sanitise to empty array', () => {
-			expect(validateInputValue(definition, undefined)).toEqual({
-				sanitisedValue: [],
-				validationError: undefined,
-				validationWarnings: [],
-			})
-		})
-
-		it('should return error when value is not an array and cannot be coerced', () => {
-			expect(validateInputValue(definition, { option1: true })).toEqual({
-				sanitisedValue: { option1: true },
-				validationError: 'Value must be an array',
-				validationWarnings: [],
-			})
-			expect(validateInputValue(definition, '')).toEqual({
-				sanitisedValue: '',
-				validationError: 'Value must be an array',
-				validationWarnings: [],
-			})
-		})
-
-		describe('non-array coercion', () => {
-			it('should coerce a non-empty string into an array with a warning', () => {
-				expect(validateInputValue(definition, 'option1')).toEqual({
-					sanitisedValue: ['option1'],
-					validationError: undefined,
-					validationWarnings: ['Value was coerced into an array'],
-				})
-			})
-
-			it('should coerce a number into an array with a warning', () => {
-				expect(validateInputValue(definition, 123)).toEqual({
-					sanitisedValue: [123],
-					validationError: undefined,
-					validationWarnings: ['Value was coerced into an array'],
-				})
-			})
-
-			it('should coerce a boolean into an array with a warning and then validate the value', () => {
-				expect(validateInputValue(definition, true)).toEqual({
-					sanitisedValue: [true],
-					validationError: 'The following selected values are not valid: true',
-					validationWarnings: ['Value was coerced into an array'],
-				})
-			})
-
-			it('should coerce a string not in choices into an error with a warning', () => {
-				expect(validateInputValue(definition, 'invalid')).toEqual({
-					sanitisedValue: ['invalid'],
-					validationError: 'The following selected values are not valid: invalid',
-					validationWarnings: ['Value was coerced into an array'],
-				})
-			})
-		})
-
-		it('should return undefined for empty array', () => {
-			expect(validateInputValue(definition, [])).toEqual({
-				sanitisedValue: [],
-				validationError: undefined,
-				validationWarnings: [],
-			})
-		})
-
-		it('should return undefined when all values are in choices', () => {
-			expect(validateInputValue(definition, ['option1'])).toEqual({
-				sanitisedValue: ['option1'],
-				validationError: undefined,
-				validationWarnings: [],
-			})
-			expect(validateInputValue(definition, ['option1', 'option2'])).toEqual({
-				sanitisedValue: ['option1', 'option2'],
-				validationError: undefined,
-				validationWarnings: [],
-			})
-			expect(validateInputValue(definition, ['option1', 'option2', 'option3'])).toEqual({
-				sanitisedValue: ['option1', 'option2', 'option3'],
-				validationError: undefined,
-				validationWarnings: [],
-			})
-		})
-
-		it('should return error when any value is not in choices', () => {
-			expect(validateInputValue(definition, ['option1', 'invalid'])).toEqual({
-				sanitisedValue: ['option1', 'invalid'],
-				validationError: 'The following selected values are not valid: invalid',
-				validationWarnings: [],
-			})
-		})
-
-		describe('numeric choice ids', () => {
-			it('should match number value to numeric choice id', () => {
-				expect(validateInputValue(definition, [123])).toEqual({
-					sanitisedValue: [123],
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(definition, ['option1', 123])).toEqual({
-					sanitisedValue: ['option1', 123],
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should match string value to numeric choice id (loose type check)', () => {
-				expect(validateInputValue(definition, ['123'])).toEqual({
-					sanitisedValue: [123],
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('minSelection/maxSelection', () => {
-			const constrainedDefinition: CompanionInputFieldMultiDropdownExtended = {
-				...definition,
-				minSelection: 1,
-				maxSelection: 2,
-			}
-
-			it('should return error when selection count is below minSelection', () => {
-				expect(validateInputValue(constrainedDefinition, [])).toEqual({
-					sanitisedValue: [],
-					validationError: 'Must select at least 1 items',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return error when selection count is above maxSelection', () => {
-				expect(validateInputValue(constrainedDefinition, ['option1', 'option2', 'option3'])).toEqual({
-					sanitisedValue: ['option1', 'option2', 'option3'],
-					validationError: 'Must select at most 2 items',
-					validationWarnings: [],
-				})
-			})
-
-			it('should return undefined when selection count is within range', () => {
-				expect(validateInputValue(constrainedDefinition, ['option1'])).toEqual({
-					sanitisedValue: ['option1'],
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(constrainedDefinition, ['option1', 'option2'])).toEqual({
-					sanitisedValue: ['option1', 'option2'],
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-		})
-
-		describe('allowCustom', () => {
-			const customDefinition: CompanionInputFieldMultiDropdownExtended = {
-				...definition,
-				allowCustom: true,
-			}
-
-			it('should return undefined for custom values when allowCustom is true', () => {
-				expect(validateInputValue(customDefinition, ['custom_value'])).toEqual({
-					sanitisedValue: ['custom_value'],
-					validationError: undefined,
-					validationWarnings: [],
-				})
-				expect(validateInputValue(customDefinition, ['option1', 'custom_value'])).toEqual({
-					sanitisedValue: ['option1', 'custom_value'],
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			it('should stringify custom non-choice values', () => {
-				expect(validateInputValue(customDefinition, [999])).toEqual({
-					sanitisedValue: ['999'],
-					validationError: undefined,
-					validationWarnings: [],
-				})
-			})
-
-			describe('with regex', () => {
-				const customWithRegex: CompanionInputFieldMultiDropdownExtended = {
-					...definition,
-					allowCustom: true,
-					regex: '/^custom_/',
-				}
-
-				it('should return undefined when custom value matches regex', () => {
-					expect(validateInputValue(customWithRegex, ['custom_value'])).toEqual({
-						sanitisedValue: ['custom_value'],
-						validationError: undefined,
-						validationWarnings: [],
-					})
-				})
-
-				it('should return error when custom value does not match regex', () => {
-					// Multidropdown returns original value when invalid
-					expect(validateInputValue(customWithRegex, ['invalid_value'])).toEqual({
-						sanitisedValue: ['invalid_value'],
-						validationError: 'The following selected values are not valid: invalid_value',
-						validationWarnings: [],
-					})
-				})
-
-				it('should return undefined for choice values even if they do not match regex', () => {
-					expect(validateInputValue(customWithRegex, ['option1'])).toEqual({
-						sanitisedValue: ['option1'],
-						validationError: undefined,
-						validationWarnings: [],
-					})
-				})
-
-				// Multidropdown returns original value array when any value is invalid
-				it('should correctly report multiple invalid values', () => {
-					expect(validateInputValue(customWithRegex, ['invalid1', 'option1', 'invalid2'])).toEqual({
-						sanitisedValue: ['invalid1', 'option1', 'invalid2'],
-						validationError: 'The following selected values are not valid: invalid1, invalid2',
-						validationWarnings: [],
-					})
-				})
 			})
 		})
 	})
@@ -1245,6 +105,7 @@ describe('validateInputValue', () => {
 			id: 'test',
 			type: 'bonjour-device',
 			label: 'Test',
+			valueFormat: 'address',
 		}
 
 		it('should always return undefined', () => {
@@ -1266,6 +127,86 @@ describe('validateInputValue', () => {
 		})
 	})
 
+	describe('tls-trust', () => {
+		const definition: CompanionInputFieldTlsTrustExtended = {
+			id: 'test',
+			type: 'tls-trust',
+			label: 'Test',
+			untrustedCertificate: null,
+		}
+
+		it('accepts each mode', () => {
+			const pinned = { mode: 'pinned', publicKey: 'a'.repeat(64), fingerprint: 'b'.repeat(64), approvedFor: 'host:443' }
+			for (const value of [{ mode: 'verify' }, { mode: 'any' }, pinned]) {
+				expect(validateInputValue(definition, value)).toEqual({
+					sanitisedValue: value,
+					validationError: undefined,
+					validationWarnings: [],
+					validity: true,
+				})
+			}
+		})
+
+		it('treats a missing value as verify', () => {
+			expect(validateInputValue(definition, undefined).sanitisedValue).toEqual({ mode: 'verify' })
+		})
+
+		it('rejects a malformed value', () => {
+			for (const value of ['any', { mode: 'pinned', publicKey: 'ABC', fingerprint: 'b'.repeat(64) }, { mode: 'all' }]) {
+				expect(validateInputValue(definition, value as any).validationError).toBe('Value is not a valid TLS trust')
+			}
+		})
+	})
+
+	describe("bonjour-device with valueFormat 'service'", () => {
+		const definition: CompanionInputFieldBonjourDeviceExtended = {
+			id: 'test',
+			type: 'bonjour-device',
+			label: 'Test',
+			valueFormat: 'service',
+		}
+		const service = {
+			name: 'Studio',
+			fqdn: 'Studio._oca._udp.local',
+			hostname: 'studio.local',
+			type: 'oca',
+			protocol: 'udp',
+			host: '10.0.0.1',
+			port: 65000,
+			txt: { model: 'X1' },
+		}
+
+		it('accepts a service, and one converted from host:port', () => {
+			for (const value of [service, { ...service, fqdn: null, hostname: null }]) {
+				expect(validateInputValue(definition, value)).toEqual({
+					sanitisedValue: value,
+					validationError: undefined,
+					validationWarnings: [],
+					validity: true,
+				})
+			}
+		})
+
+		it('accepts null or undefined as Manual', () => {
+			for (const value of [null, undefined]) {
+				expect(validateInputValue(definition, value)).toEqual({
+					sanitisedValue: null,
+					validationError: undefined,
+					validationWarnings: [],
+					validity: true,
+				})
+			}
+		})
+
+		it('rejects a host:port string or a malformed service', () => {
+			for (const value of ['10.0.0.1:65000', { ...service, protocol: 'sctp' }, { ...service, txt: { a: 1 } }, 5]) {
+				expect(validateInputValue(definition, value).validationError).toBe(
+					'Value must be a discovered service, or null'
+				)
+			}
+		})
+	})
+
 	describe('custom-variable', () => {
 		const definition: CompanionInputFieldCustomVariableExtended = {
 			id: 'test',
@@ -1273,12 +214,22 @@ describe('validateInputValue', () => {
 			label: 'Test',
 		}
 
-		it('should always return undefined', () => {
+		it('should coerce a nullish value (no variable selected) to an empty string', () => {
+			// A never-touched option arrives as undefined; it must be sanitised to '' so a module never
+			// sees a distinct "unset" value and coerces it to a bogus variable name (generic-http #110)
 			expect(validateInputValue(definition, undefined)).toEqual({
-				sanitisedValue: undefined,
+				sanitisedValue: '',
 				validationError: undefined,
 				validationWarnings: [],
 			})
+			expect(validateInputValue(definition, null)).toEqual({
+				sanitisedValue: '',
+				validationError: undefined,
+				validationWarnings: [],
+			})
+		})
+
+		it('should pass a selected variable name through unchanged', () => {
 			expect(validateInputValue(definition, 'var-name')).toEqual({
 				sanitisedValue: 'var-name',
 				validationError: undefined,
@@ -1300,6 +251,7 @@ describe('validateInputValue', () => {
 			'internal:date',
 			'internal:page',
 			'internal:surface_serial',
+			'internal:surface_integration_id',
 			'internal:time',
 			'internal:variable',
 			'internal:trigger',
@@ -1331,86 +283,706 @@ describe('validateInputValue', () => {
 		})
 	})
 
-	describe('sanitization edge cases and potential bugs', () => {
-		it('should handle object values in dropdown', () => {
-			const definition: CompanionInputFieldDropdownExtended = {
-				id: 'test',
-				type: 'dropdown',
-				label: 'Test',
-				default: 'option1',
-				choices: [{ id: '{"some":"object"}', label: 'Object String' }],
-			}
-			// Objects are stringified using JSON.stringify, not toString
-			expect(validateInputValue(definition, { some: 'object' })).toEqual({
-				sanitisedValue: '{"some":"object"}',
-				validationError: 'Value is not in the list of choices',
+	describe('internal:keyboard-key', () => {
+		const definition: InternalInputFieldKeyboardKey = {
+			id: 'test',
+			type: 'internal:keyboard-key',
+			label: 'Test',
+			default: null,
+		}
+
+		it('accepts a key code', () => {
+			expect(validateInputValue(definition, 'PageDown')).toMatchObject({
+				sanitisedValue: 'PageDown',
+				validationError: undefined,
+				validity: true,
+			})
+		})
+
+		it.each([null, undefined, '', 12])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'A key is required',
+				validity: false,
+			})
+		})
+	})
+
+	describe('internal:table', () => {
+		const definition: InternalInputFieldTable = {
+			id: 'test',
+			type: 'internal:table',
+			label: 'Test',
+			columns: [
+				{ id: 'value', type: 'number', label: 'Value', min: 0, max: 100, step: 1, default: 0 },
+				{
+					id: 'color',
+					type: 'colorpicker',
+					label: 'Color',
+					default: 0x00ff00,
+					enableAlpha: false,
+					returnType: 'number',
+				},
+			],
+			default: [],
+		}
+
+		it('should return error when value is not an array', () => {
+			expect(validateInputValue(definition, 'not-an-array')).toEqual({
+				sanitisedValue: 'not-an-array',
+				validationError: 'Value must be an array',
+				validity: false,
+				validationWarnings: [],
+			})
+			expect(validateInputValue(definition, 42)).toEqual({
+				sanitisedValue: 42,
+				validationError: 'Value must be an array',
+				validity: false,
+				validationWarnings: [],
+			})
+			expect(validateInputValue(definition, { value: 0, color: 0 })).toEqual({
+				sanitisedValue: { value: 0, color: 0 },
+				validationError: 'Value must be an array',
+				validity: false,
 				validationWarnings: [],
 			})
 		})
 
-		it('should handle very large numbers', () => {
+		it('should return empty array for empty input', () => {
+			expect(validateInputValue(definition, [])).toEqual({
+				sanitisedValue: [],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should return error when a row is not an object', () => {
+			expect(validateInputValue(definition, ['not-a-row'])).toEqual({
+				sanitisedValue: ['not-a-row'],
+				validationError: 'Row 0 must be an object',
+				validity: false,
+				validationWarnings: [],
+			})
+			expect(validateInputValue(definition, [42])).toEqual({
+				sanitisedValue: [42],
+				validationError: 'Row 0 must be an object',
+				validity: false,
+				validationWarnings: [],
+			})
+			expect(validateInputValue(definition, [[]])).toEqual({
+				sanitisedValue: [[]],
+				validationError: 'Row 0 must be an object',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+
+		it('should validate and sanitise a valid row', () => {
+			expect(validateInputValue(definition, [{ value: 50, color: 0x00ff00 }])).toEqual({
+				sanitisedValue: [{ value: 50, color: 0x00ff00 }],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should validate multiple valid rows', () => {
+			expect(
+				validateInputValue(definition, [
+					{ value: 0, color: 0x00ff00 },
+					{ value: 66, color: 0xffff00 },
+					{ value: 85, color: 0xff0000 },
+				])
+			).toEqual({
+				sanitisedValue: [
+					{ value: 0, color: 0x00ff00 },
+					{ value: 66, color: 0xffff00 },
+					{ value: 85, color: 0xff0000 },
+				],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should return error with row/column context when a cell value is invalid', () => {
+			expect(validateInputValue(definition, [{ value: 150, color: 0x00ff00 }])).toEqual({
+				sanitisedValue: [{ value: 150, color: 0x00ff00 }],
+				validationError: 'Row 0, column "Value": Value must be less than or equal to 100',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+
+		it('should report the failing row index correctly', () => {
+			expect(
+				validateInputValue(definition, [
+					{ value: 0, color: 0x00ff00 },
+					{ value: -5, color: 0xffff00 },
+				])
+			).toEqual({
+				sanitisedValue: [
+					{ value: 0, color: 0x00ff00 },
+					{ value: -5, color: 0xffff00 },
+				],
+				validationError: 'Row 1, column "Value": Value must be greater than or equal to 0',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+
+		it('should propagate column warnings with row/column context', () => {
+			const clampDef: InternalInputFieldTable = {
+				...definition,
+				columns: [
+					{ id: 'value', type: 'number', label: 'Value', min: 0, max: 100, step: 1, default: 0, clampValues: true },
+					{
+						id: 'color',
+						type: 'colorpicker',
+						label: 'Color',
+						default: 0x00ff00,
+						enableAlpha: false,
+						returnType: 'number',
+					},
+				],
+			}
+			expect(validateInputValue(clampDef, [{ value: 150, color: 0x00ff00 }])).toEqual({
+				sanitisedValue: [{ value: 100, color: 0x00ff00 }],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: ['Row 0, column "Value": Value was clamped to 100'],
+			})
+		})
+
+		it('should coerce string cell values using the column definition', () => {
+			expect(validateInputValue(definition, [{ value: '75', color: 0x00ff00 }])).toEqual({
+				sanitisedValue: [{ value: 75, color: 0x00ff00 }],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should return error when value is null', () => {
+			expect(validateInputValue(definition, null)).toEqual({
+				sanitisedValue: null,
+				validationError: 'Value must be an array',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+
+		it('should return error when a row is null', () => {
+			expect(validateInputValue(definition, [null])).toEqual({
+				sanitisedValue: [null],
+				validationError: 'Row 0 must be an object',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+
+		it('should return error when a required cell is missing', () => {
+			expect(validateInputValue(definition, [{}])).toEqual({
+				sanitisedValue: [{}],
+				validationError: 'Row 0, column "Value": A value must be provided',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+	})
+
+	describe('internal:list', () => {
+		const definition: InternalInputFieldList = {
+			id: 'test',
+			type: 'internal:list',
+			label: 'Test',
+			fields: [
+				{ id: 'value', type: 'number', label: 'Value', min: 0, max: 100, step: 1, default: 0 },
+				{
+					id: 'color',
+					type: 'colorpicker',
+					label: 'Color',
+					default: 0x00ff00,
+					enableAlpha: false,
+					returnType: 'number',
+				},
+			],
+			default: [],
+		}
+
+		// Helpers for building ExpressionOrValue cells
+		const val = <T>(v: T) => ({ isExpression: false as const, value: v })
+		const expr = (v: string) => ({ isExpression: true as const, value: v })
+
+		it('should return error when value is not an array', () => {
+			expect(validateInputValue(definition, 'not-an-array')).toEqual({
+				sanitisedValue: 'not-an-array',
+				validationError: 'Value must be an array',
+				validity: false,
+				validationWarnings: [],
+			})
+			expect(validateInputValue(definition, 42)).toEqual({
+				sanitisedValue: 42,
+				validationError: 'Value must be an array',
+				validity: false,
+				validationWarnings: [],
+			})
+			expect(validateInputValue(definition, null)).toEqual({
+				sanitisedValue: null,
+				validationError: 'Value must be an array',
+				validity: false,
+				validationWarnings: [],
+			})
+			expect(validateInputValue(definition, { value: 0, color: 0 })).toEqual({
+				sanitisedValue: { value: 0, color: 0 },
+				validationError: 'Value must be an array',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+
+		it('should return empty array for empty input', () => {
+			expect(validateInputValue(definition, [])).toEqual({
+				sanitisedValue: [],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should return error when a row is not an object', () => {
+			expect(validateInputValue(definition, ['not-a-row'])).toEqual({
+				sanitisedValue: ['not-a-row'],
+				validationError: 'Row 0 must be an object',
+				validity: false,
+				validationWarnings: [],
+			})
+			expect(validateInputValue(definition, [42])).toEqual({
+				sanitisedValue: [42],
+				validationError: 'Row 0 must be an object',
+				validity: false,
+				validationWarnings: [],
+			})
+			expect(validateInputValue(definition, [null])).toEqual({
+				sanitisedValue: [null],
+				validationError: 'Row 0 must be an object',
+				validity: false,
+				validationWarnings: [],
+			})
+			expect(validateInputValue(definition, [[]])).toEqual({
+				sanitisedValue: [[]],
+				validationError: 'Row 0 must be an object',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+
+		it('should auto-wrap bare JsonValue cells into ExpressionOrValue', () => {
+			expect(validateInputValue(definition, [{ value: 50, color: 0x00ff00 }])).toEqual({
+				sanitisedValue: [{ value: val(50), color: val(0x00ff00) }],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should accept and sanitise ExpressionOrValue-wrapped static cells', () => {
+			expect(validateInputValue(definition, [{ value: val(50), color: val(0x00ff00) }])).toEqual({
+				sanitisedValue: [{ value: val(50), color: val(0x00ff00) }],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should pass expression cells through without value validation', () => {
+			const row = { value: expr('$(internal:time_s)'), color: val(0x00ff00) }
+			expect(validateInputValue(definition, [row])).toEqual({
+				sanitisedValue: [{ value: expr('$(internal:time_s)'), color: val(0x00ff00) }],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should pass all-expression rows through', () => {
+			const row = { value: expr('$(a:b)'), color: expr('$(c:d)') }
+			expect(validateInputValue(definition, [row])).toEqual({
+				sanitisedValue: [{ value: expr('$(a:b)'), color: expr('$(c:d)') }],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should return error when an expression cell has a non-string value', () => {
+			const row = { value: { isExpression: true, value: 123 }, color: val(0x00ff00) }
+			expect(validateInputValue(definition, [row])).toEqual({
+				sanitisedValue: [row],
+				validationError: 'Row 0, field "Value": Expression must be a string',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+
+		it('should return error with row/field context when a cell value is invalid', () => {
+			expect(validateInputValue(definition, [{ value: 150, color: 0x00ff00 }])).toEqual({
+				sanitisedValue: [{ value: 150, color: 0x00ff00 }],
+				validationError: 'Row 0, field "Value": Value must be less than or equal to 100',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+
+		it('should report the failing row index correctly', () => {
+			expect(
+				validateInputValue(definition, [
+					{ value: val(0), color: val(0x00ff00) },
+					{ value: -5, color: 0xffff00 },
+				])
+			).toEqual({
+				sanitisedValue: [
+					{ value: val(0), color: val(0x00ff00) },
+					{ value: -5, color: 0xffff00 },
+				],
+				validationError: 'Row 1, field "Value": Value must be greater than or equal to 0',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+
+		it('should propagate field warnings with row/field context', () => {
+			const clampDef: InternalInputFieldList = {
+				...definition,
+				fields: [
+					{ id: 'value', type: 'number', label: 'Value', min: 0, max: 100, step: 1, default: 0, clampValues: true },
+					{
+						id: 'color',
+						type: 'colorpicker',
+						label: 'Color',
+						default: 0x00ff00,
+						enableAlpha: false,
+						returnType: 'number',
+					},
+				],
+			}
+			expect(validateInputValue(clampDef, [{ value: 150, color: 0x00ff00 }])).toEqual({
+				sanitisedValue: [{ value: val(100), color: val(0x00ff00) }],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: ['Row 0, field "Value": Value was clamped to 100'],
+			})
+		})
+
+		it('should coerce string cell values via the field definition', () => {
+			expect(validateInputValue(definition, [{ value: '75', color: 0x00ff00 }])).toEqual({
+				sanitisedValue: [{ value: val(75), color: val(0x00ff00) }],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should validate multiple valid rows', () => {
+			expect(
+				validateInputValue(definition, [
+					{ value: val(0), color: val(0x00ff00) },
+					{ value: val(66), color: val(0xffff00) },
+					{ value: val(85), color: val(0xff0000) },
+				])
+			).toEqual({
+				sanitisedValue: [
+					{ value: val(0), color: val(0x00ff00) },
+					{ value: val(66), color: val(0xffff00) },
+					{ value: val(85), color: val(0xff0000) },
+				],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should handle mixed bare and wrapped cells in the same row', () => {
+			expect(validateInputValue(definition, [{ value: 50, color: val(0x00ff00) }])).toEqual({
+				sanitisedValue: [{ value: val(50), color: val(0x00ff00) }],
+				validationError: undefined,
+				validity: true,
+				validationWarnings: [],
+			})
+		})
+
+		it('should return error when a required cell is missing', () => {
+			expect(validateInputValue(definition, [{}])).toEqual({
+				sanitisedValue: [{}],
+				validationError: 'Row 0, field "Value": A value must be provided',
+				validity: false,
+				validationWarnings: [],
+			})
+		})
+	})
+
+	// These field types delegate to the validators in `@companion-module/host`, which owns the accuracy
+	// tests for them (see host `validate/__tests__/primitives.spec.ts`). We only check the wiring here:
+	// that each type is routed to the right primitive and that the field-definition properties are
+	// mapped into its options.
+	describe('delegates to host primitives', () => {
+		describe('textinput / secret-text', () => {
+			it('threads minLength through to the text validator', () => {
+				const definition: CompanionInputFieldTextInputExtended = {
+					id: 'test',
+					type: 'textinput',
+					label: 'Test',
+					minLength: 3,
+				}
+				expect(validateInputValue(definition, 'ab')).toMatchObject({
+					sanitisedValue: 'ab',
+					validationError: 'Value must be at least 3 characters long',
+					validity: false,
+				})
+				expect(validateInputValue(definition, 'abc')).toMatchObject({ validationError: undefined, validity: true })
+			})
+
+			it('threads regex through to the text validator', () => {
+				const definition: CompanionInputFieldTextInputExtended = {
+					id: 'test',
+					type: 'textinput',
+					label: 'Test',
+					regex: '/^\\d+$/',
+				}
+				expect(validateInputValue(definition, '123')).toMatchObject({ sanitisedValue: '123', validity: true })
+				expect(validateInputValue(definition, 'abc')).toMatchObject({ validity: false })
+			})
+
+			it('routes secret-text to the same text validator', () => {
+				const definition: CompanionInputFieldSecretExtended = {
+					id: 'test',
+					type: 'secret-text',
+					label: 'Test',
+					minLength: 1,
+				}
+				expect(validateInputValue(definition, '')).toMatchObject({
+					validationError: 'Value must be at least 1 characters long',
+					validity: false,
+				})
+				expect(validateInputValue(definition, 'secret')).toMatchObject({ sanitisedValue: 'secret', validity: true })
+			})
+
+			it('short-circuits textinput with disableSanitisation, skipping the primitive', () => {
+				const definition: CompanionInputFieldTextInputExtended = {
+					id: 'test',
+					type: 'textinput',
+					label: 'Test',
+					regex: '/^\\d+$/',
+					disableSanitisation: true,
+				}
+				// disableSanitisation is companion-specific: the value is passed through unchecked and unknown
+				const result = validateInputValue(definition, 'not-a-number')
+				expect(result.sanitisedValue).toBe('not-a-number')
+				expect(result.validationError).toBeUndefined()
+				expect(result.validity).toBeUndefined()
+			})
+		})
+
+		describe('local/page variable name fields', () => {
+			it.each([LocalVariableNameOption, PageVariableNameOption])('accepts a valid name ($label)', (definition) => {
+				expect(validateInputValue(definition, 'my_var-1.2')).toMatchObject({ validity: true })
+			})
+
+			it.each([LocalVariableNameOption, PageVariableNameOption])(
+				'rejects invalid characters ($label)',
+				(definition) => {
+					// An empty name, a still-wrapped reference, or a name with a space/colon are all invalid
+					expect(validateInputValue(definition, '')).toMatchObject({ validity: false })
+					expect(validateInputValue(definition, '$(local:foo)')).toMatchObject({ validity: false })
+					expect(validateInputValue(definition, 'has space')).toMatchObject({ validity: false })
+					expect(validateInputValue(definition, 'local:foo')).toMatchObject({ validity: false })
+				}
+			)
+		})
+
+		describe('number', () => {
 			const definition: CompanionInputFieldNumberExtended = {
 				id: 'test',
 				type: 'number',
 				label: 'Test',
 				default: 0,
-				min: -Infinity,
-				max: Infinity,
+				min: 0,
+				max: 100,
 			}
-			expect(validateInputValue(definition, Number.MAX_SAFE_INTEGER)).toEqual({
-				sanitisedValue: Number.MAX_SAFE_INTEGER,
-				validationError: undefined,
-				validationWarnings: [],
+
+			it('threads min/max through to the number validator', () => {
+				expect(validateInputValue(definition, 50)).toMatchObject({ sanitisedValue: 50, validity: true })
+				expect(validateInputValue(definition, -1)).toMatchObject({
+					validationError: 'Value must be greater than or equal to 0',
+					validity: false,
+				})
+				expect(validateInputValue(definition, 101)).toMatchObject({
+					validationError: 'Value must be less than or equal to 100',
+					validity: false,
+				})
 			})
-			expect(validateInputValue(definition, Infinity)).toEqual({
-				sanitisedValue: Infinity,
-				validationError: undefined,
-				validationWarnings: [],
+
+			it('threads clampValues through to the number validator', () => {
+				const clampDef: CompanionInputFieldNumberExtended = { ...definition, clampValues: true }
+				expect(validateInputValue(clampDef, 150)).toMatchObject({
+					sanitisedValue: 100,
+					validationWarnings: ['Value was clamped to 100'],
+				})
 			})
 		})
 
-		it('should handle empty regex pattern', () => {
-			const definition: CompanionInputFieldTextInputExtended = {
+		describe('checkbox', () => {
+			const definition: CompanionInputFieldCheckboxExtended = {
 				id: 'test',
-				type: 'textinput',
+				type: 'checkbox',
 				label: 'Test',
-				regex: '',
+				default: false,
 			}
-			// Empty regex should be ignored
-			expect(validateInputValue(definition, 'anything')).toEqual({
-				sanitisedValue: 'anything',
-				validationError: undefined,
-				validationWarnings: [],
+
+			it('coerces to boolean via the checkbox validator', () => {
+				expect(validateInputValue(definition, 'true')).toMatchObject({ sanitisedValue: true })
+				expect(validateInputValue(definition, 0)).toMatchObject({ sanitisedValue: false })
 			})
 		})
 
-		it('should handle invalid regex pattern', () => {
-			const definition: CompanionInputFieldTextInputExtended = {
-				id: 'test',
-				type: 'textinput',
-				label: 'Test',
-				regex: 'invalid-regex', // Not in /pattern/flags format
-			}
-			// Invalid regex should be ignored (compileRegex returns null)
-			expect(validateInputValue(definition, 'anything')).toEqual({
-				sanitisedValue: 'anything',
-				validationError: undefined,
-				validationWarnings: [],
+		describe('colorpicker', () => {
+			it('routes returnType number to a color number', () => {
+				const definition: CompanionInputFieldColorExtended = {
+					id: 'test',
+					type: 'colorpicker',
+					label: 'Test',
+					default: 0,
+					returnType: 'number',
+					enableAlpha: false,
+				}
+				expect(validateInputValue(definition, '#ff0000')).toMatchObject({ sanitisedValue: 0xff0000, validity: true })
+			})
+
+			it('routes returnType string to a css string', () => {
+				const definition: CompanionInputFieldColorExtended = {
+					id: 'test',
+					type: 'colorpicker',
+					label: 'Test',
+					default: '#000000',
+					returnType: 'string',
+					enableAlpha: false,
+				}
+				expect(validateInputValue(definition, 16777215)).toMatchObject({
+					sanitisedValue: 'rgba(255, 255, 255, 1)',
+					validity: true,
+				})
+			})
+
+			it('threads enableAlpha: false so alpha is stripped', () => {
+				const definition: CompanionInputFieldColorExtended = {
+					id: 'test',
+					type: 'colorpicker',
+					label: 'Test',
+					default: 0,
+					returnType: 'number',
+					enableAlpha: false,
+				}
+				expect(validateInputValue(definition, 'rgba(255, 0, 0, 0.5)')).toMatchObject({
+					sanitisedValue: 0xff0000,
+					validity: true,
+				})
+			})
+
+			it('threads enableAlpha: true so alpha is packed', () => {
+				const definition: CompanionInputFieldColorExtended = {
+					id: 'test',
+					type: 'colorpicker',
+					label: 'Test',
+					default: 0,
+					returnType: 'number',
+					enableAlpha: true,
+				}
+				// rgba(255,0,0,0.5) -> alpha byte 128 (0x80) in the top bits
+				expect(validateInputValue(definition, 'rgba(255, 0, 0, 0.5)')).toMatchObject({
+					sanitisedValue: 0xff0000 + 0x80 * 0x1000000,
+					validity: true,
+				})
 			})
 		})
 
-		it('should handle malformed regex with unclosed bracket', () => {
-			const definition: CompanionInputFieldTextInputExtended = {
+		describe('dropdown', () => {
+			const definition: CompanionInputFieldDropdownExtended = {
 				id: 'test',
-				type: 'textinput',
+				type: 'dropdown',
 				label: 'Test',
-				regex: '/[unclosed/', // Malformed pattern
+				default: 'option1',
+				choices: [
+					{ id: 'option1', label: 'Option 1' },
+					{ id: 123, label: 'Numeric Option' },
+				],
 			}
-			// Malformed regex compilation fails, returns null, so no validation
-			expect(validateInputValue(definition, 'anything')).toEqual({
-				sanitisedValue: 'anything',
-				validationError: undefined,
-				validationWarnings: [],
+
+			it('threads choices through to the dropdown validator', () => {
+				expect(validateInputValue(definition, 'option1')).toMatchObject({ sanitisedValue: 'option1', validity: true })
+				expect(validateInputValue(definition, '123')).toMatchObject({ sanitisedValue: 123, validity: true })
+				expect(validateInputValue(definition, 'nope')).toMatchObject({
+					validationError: 'Value is not in the list of choices',
+					validity: false,
+				})
+			})
+
+			it('threads allowCustom through to the dropdown validator', () => {
+				const customDef: CompanionInputFieldDropdownExtended = { ...definition, allowCustom: true }
+				expect(validateInputValue(customDef, 'custom_value')).toMatchObject({
+					sanitisedValue: 'custom_value',
+					validity: true,
+				})
+			})
+
+			it.each(['waiting', 'ready'] as const)('accepts any value with %s dynamicChoices', (dynamicChoices) => {
+				const dynamicDef: CompanionInputFieldDropdownExtended = { ...definition, choices: [], dynamicChoices }
+				expect(validateInputValue(dynamicDef, 'not-found')).toMatchObject({ validity: true })
+			})
+		})
+
+		describe('multidropdown', () => {
+			const definition: CompanionInputFieldMultiDropdownExtended = {
+				id: 'test',
+				type: 'multidropdown',
+				label: 'Test',
+				default: [],
+				choices: [
+					{ id: 'option1', label: 'Option 1' },
+					{ id: 'option2', label: 'Option 2' },
+				],
+			}
+
+			it('threads choices through to the multidropdown validator', () => {
+				expect(validateInputValue(definition, ['option1', 'option2'])).toMatchObject({
+					sanitisedValue: ['option1', 'option2'],
+					validity: true,
+				})
+				expect(validateInputValue(definition, ['nope'])).toMatchObject({
+					validationError: 'The following selected values are not valid: nope',
+					validity: false,
+				})
+			})
+
+			it('threads minSelection/maxSelection through to the multidropdown validator', () => {
+				const constrainedDef: CompanionInputFieldMultiDropdownExtended = {
+					...definition,
+					minSelection: 1,
+					maxSelection: 2,
+				}
+				expect(validateInputValue(constrainedDef, [])).toMatchObject({
+					validationError: 'Must select at least 1 items',
+					validity: false,
+				})
+				expect(validateInputValue(constrainedDef, ['option1', 'option2', 'option1'])).toMatchObject({
+					validationError: 'Must select at most 2 items',
+					validity: false,
+				})
+				expect(validateInputValue(constrainedDef, ['option1'])).toMatchObject({ validity: true })
+			})
+
+			it.each(['waiting', 'ready'] as const)('accepts any values with %s dynamicChoices', (dynamicChoices) => {
+				const dynamicDef: CompanionInputFieldMultiDropdownExtended = { ...definition, dynamicChoices }
+				expect(validateInputValue(dynamicDef, ['option1', 'not-found'])).toMatchObject({ validity: true })
 			})
 		})
 	})

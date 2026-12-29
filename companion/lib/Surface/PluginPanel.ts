@@ -1,5 +1,30 @@
 import EventEmitter from 'node:events'
+import debounceFn from 'debounce-fn'
+import type { IpcWrapper } from 'thread-tools'
+import type { JsonValue, ReadonlyDeep } from 'type-fest'
+import { sampleLedsToBuffer } from '@companion-app/shared/Graphics/GaugeLeds.js'
+import { parseColor } from '@companion-app/shared/Graphics/Util.js'
 import type { CompanionSurfaceConfigField, GridSize } from '@companion-app/shared/Model/Surfaces.js'
+import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { VARIABLE_UNKNOWN_VALUE } from '@companion-app/shared/Variables.js'
+import type { SurfaceControlEvent } from '@companion-surface/base'
+import type {
+	SurfaceAppearanceDefinition,
+	SurfaceRotation,
+	SurfaceSchemaControlStylePreset,
+	SurfaceSchemaLayoutDefinition,
+} from '@companion-surface/host'
+import type {
+	HostOpenDeviceResult,
+	HostToSurfaceModuleEvents,
+	IpcDrawProps,
+	SurfaceModuleToHostEvents,
+} from '../Instance/Surface/IpcTypes.js'
+import LogController, { type Logger } from '../Log/Controller.js'
+import { ImageWriteQueue } from '../Resources/ImageWriteQueue.js'
+import { parseColorToNumber } from '../Resources/Util.js'
+import { BrightnessConfigField, OffsetConfigFields, RotationConfigField } from './CommonConfigFields.js'
 import type {
 	DrawButtonItem,
 	SurfaceExecuteExpressionFn,
@@ -7,29 +32,6 @@ import type {
 	SurfacePanelEvents,
 	SurfacePanelInfo,
 } from './Types.js'
-import LogController, { type Logger } from '../Log/Controller.js'
-import {
-	BrightnessConfigField,
-	LockConfigFields,
-	OffsetConfigFields,
-	RotationConfigField,
-} from './CommonConfigFields.js'
-import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
-import type { JsonValue, ReadonlyDeep } from 'type-fest'
-import type { SurfaceSchemaControlStylePreset, SurfaceSchemaLayoutDefinition } from '@companion-surface/host'
-import { ImageWriteQueue } from '../Resources/ImageWriteQueue.js'
-import { parseColor, parseColorToNumber, transformButtonImage } from '../Resources/Util.js'
-import debounceFn from 'debounce-fn'
-import { VARIABLE_UNKNOWN_VALUE } from '@companion-app/shared/Variables.js'
-import type { IpcWrapper } from '../Instance/Common/IpcWrapper.js'
-import type {
-	HostOpenDeviceResult,
-	HostToSurfaceModuleEvents,
-	IpcDrawProps,
-	SurfaceModuleToHostEvents,
-} from '../Instance/Surface/IpcTypes.js'
-import type * as imageRs from '@julusian/image-rs'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
 
 interface SatelliteInputVariableInfo {
 	id: string
@@ -55,7 +57,16 @@ function generateConfigFields(
 
 	// If there are any controls, add rotation and lock config
 	if (gridSize.columns > 0 && gridSize.rows > 0) {
-		fields.push(RotationConfigField, ...LockConfigFields)
+		fields.push(RotationConfigField)
+	}
+
+	if (surfaceInfo.canChangePage) {
+		fields.push({
+			id: 'canChangePage',
+			type: 'checkbox',
+			label: surfaceInfo.canChangePage.label,
+			default: false,
+		})
 	}
 
 	// Add any additional config fields from the surface info
@@ -159,8 +170,15 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 
 	readonly info: SurfacePanelInfo
 	readonly gridSize: GridSize
+	readonly surfaceLayout: SurfaceSchemaLayoutDefinition
+	readonly surfaceAppearance: SurfaceAppearanceDefinition | null
+	readonly surfaceModelId: string | null
 
 	#config: Record<string, any>
+	#closed = false
+
+	/** The module has already closed this surface, so it must not be told to close it again */
+	#closedByModule = false
 
 	constructor(
 		ipcWrapper: IpcWrapper<HostToSurfaceModuleEvents, SurfaceModuleToHostEvents>,
@@ -189,35 +207,29 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 			try {
 				const drawProps: IpcDrawProps = {
 					controlId: controlDefinition.id,
+					pageNumber: drawItem.location?.pageNumber,
+					pressed: drawItem.defaultRender.style?.state?.pushed ?? false,
 				}
 
-				const style = drawItem.image.style
+				const style = drawItem.defaultRender.style
 
 				if (controlDefinition.style.bitmap) {
-					// TODO - support more pixel formats, for now this is all we can handle
-					let format: imageRs.PixelFormat = 'rgb'
-					if (controlDefinition.style.bitmap.format === 'rgba') {
-						format = controlDefinition.style.bitmap.format
-					}
-
-					const buffer = await transformButtonImage(
-						drawItem.image,
-						this.#config.rotation,
+					const buffer = await drawItem.defaultRender.drawNative(
 						controlDefinition.style.bitmap.w,
 						controlDefinition.style.bitmap.h,
-						format
+						this.#config.rotation,
+						controlDefinition.style.bitmap.format || 'rgb'
 					)
 
 					if (buffer === undefined || buffer.length == 0) {
 						this.#logger.warn('buffer has invalid size')
 					} else {
-						drawProps.image = buffer.toString('base64')
+						drawProps.image = buffer.toBase64()
 					}
 				}
 
 				if (controlDefinition.style.colors) {
-					let bgcolor =
-						typeof style !== 'string' && style ? parseColor(style.bgcolor).replaceAll(' ', '') : 'rgb(0,0,0)'
+					let bgcolor = parseColor(drawItem.defaultRender.bgcolor).replaceAll(' ', '')
 					// let fgcolor = typeof style !== 'string' && style ? parseColor(style.color).replaceAll(' ', '') : 'rgb(0,0,0)'
 
 					if (controlDefinition.style.colors !== 'rgb') {
@@ -230,19 +242,29 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 				}
 
 				if (controlDefinition.style.text) {
-					drawProps.text = (typeof style !== 'string' && style?.text) || ''
+					drawProps.text = style?.text?.text || ''
+				}
+
+				if (controlDefinition.style.leds && style?.leds) {
+					const buffer = sampleLedsToBuffer(
+						style.leds,
+						controlDefinition.style.leds.segments,
+						controlDefinition.style.leds.mode
+					)
+					drawProps.leds = buffer.toBase64() // base64 for the JSON IPC transport, like `image`
 				}
 				// if (controlDefinition.style.textStyle) {
 				// 	params['FONT_SIZE'] = typeof style !== 'string' && style ? style.size : 'auto'
 				// }
 
-				this.#ipcWrapper
+				// Await the send so the write queue paces itself to the child process.
+				await this.#ipcWrapper
 					.sendWithCb('drawControls', {
 						surfaceId: this.#surfaceInfo.surfaceId,
 						drawProps: [drawProps],
 					})
-					.catch((e) => {
-						this.#logger.debug(`Draw failed: ${e}`)
+					.catch((e: unknown) => {
+						this.#logger.debug(`Draw failed: ${stringifyError(e)}`)
 					})
 			} catch (e) {
 				this.#logger.debug(`scale image failed: ${stringifyError(e)}`)
@@ -250,6 +272,10 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 				return
 			}
 		})
+
+		this.surfaceLayout = surfaceInfo.surfaceLayout
+		this.surfaceAppearance = surfaceInfo.surfaceAppearance
+		this.surfaceModelId = surfaceInfo.modelId
 
 		// Find the max bounds of this surface
 		this.gridSize = Object.values(surfaceInfo.surfaceLayout.controls).reduce(
@@ -266,8 +292,10 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 			surfaceId: surfaceInfo.surfaceId,
 			description: surfaceInfo.description,
 			configFields: configFields,
+			canChangePage: !!surfaceInfo.canChangePage,
 			location: surfaceInfo.location ?? null,
 			isRemote: surfaceInfo.isRemote,
+			supportsControlEvents: !!surfaceInfo.controlEvents,
 			// hasFirmwareUpdates?: SurfaceFirmwareUpdateInfo
 		}
 
@@ -277,9 +305,29 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 		}
 	}
 
+	controlEvent(x: number, y: number, event: SurfaceControlEvent): void {
+		// The connection id is captured from this open, so the module drops it if the surface has since reopened
+		const connectionId = this.#surfaceInfo.controlEvents?.connectionId
+		if (this.#closed || !connectionId) return
+
+		const definitions = this.#controlDefinitions.get(formatSurfaceXy(x, y))
+		if (!definitions) return
+
+		for (const definition of definitions) {
+			this.#ipcWrapper
+				.sendWithCb('controlEvent', {
+					surfaceId: this.#surfaceInfo.surfaceId,
+					connectionId,
+					controlId: definition.id,
+					event,
+				})
+				.catch((e: unknown) => this.#logger.debug(`Control event failed: ${stringifyError(e)}`))
+		}
+	}
+
 	clearDeck(): void {
-		this.#ipcWrapper.sendWithCb('blankSurface', { surfaceId: this.#surfaceInfo.surfaceId }).catch((e) => {
-			this.#logger.error(`Error clearing deck: ${e.message}`)
+		this.#ipcWrapper.sendWithCb('blankSurface', { surfaceId: this.#surfaceInfo.surfaceId }).catch((e: unknown) => {
+			this.#logger.error(`Error clearing deck: ${stringifyError(e)}`)
 		})
 	}
 
@@ -299,8 +347,8 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 					surfaceId: this.#surfaceInfo.surfaceId,
 					brightness: config.brightness,
 				})
-				.catch((e) => {
-					this.#logger.debug(`Set brightness failed: ${e}`)
+				.catch((e: unknown) => {
+					this.#logger.debug(`Set brightness failed: ${stringifyError(e)}`)
 				})
 		}
 
@@ -321,8 +369,6 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 
 		this.#config = config
 	}
-
-	getDefaultConfig?: (() => any) | undefined
 
 	/**
 	 * Propagate variable changes
@@ -345,7 +391,7 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 					let expressionResult: VariableValue | undefined = VARIABLE_UNKNOWN_VALUE
 
 					const expressionText = this.#config[outputVariable.id]
-					const parseResult = this.#executeExpression(expressionText ?? '', this.info.surfaceId, undefined)
+					const parseResult = this.#executeExpression(expressionText ?? '', this.info.surfaceId)
 					if (parseResult.ok) {
 						expressionResult = parseResult.value
 					} else {
@@ -365,8 +411,8 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 							name,
 							value: expressionResult,
 						})
-						.catch((e) => {
-							this.#logger.error(`Failed updating variable ${name}: ${e.message}`)
+						.catch((e: unknown) => {
+							this.#logger.error(`Failed updating variable ${name}: ${stringifyError(e)}`)
 						})
 				},
 				{
@@ -380,21 +426,49 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 		outputVariable.triggerUpdate()
 	}
 
+	/**
+	 * Mark the surface as closed by the module.
+	 * A closeSurface sent after this could arrive after the module has reopened the same surfaceId, and close that instead
+	 */
+	markClosedByModule(): void {
+		this.#closedByModule = true
+	}
+
 	quit(): void {
-		this.#ipcWrapper.sendWithCb('closeSurface', { surfaceId: this.#surfaceInfo.surfaceId }).catch((e) => {
-			this.#logger.debug(`Close surface failed: ${e}`)
+		this.#closed = true
+		if (this.#closedByModule) return
+
+		this.#ipcWrapper.sendWithCb('closeSurface', { surfaceId: this.#surfaceInfo.surfaceId }).catch((e: unknown) => {
+			this.#logger.debug(`Close surface failed: ${stringifyError(e)}`)
 		})
 	}
 
 	setLocked(locked: boolean, characterCount: number): void {
+		let rotation: SurfaceRotation = 0
+		switch (this.#config.rotation) {
+			case 'surface-90':
+			case -90:
+				rotation = -90
+				break
+			case 'surface180':
+			case 180:
+				rotation = 180
+				break
+			case 'surface90':
+			case 90:
+				rotation = 90
+				break
+		}
+
 		this.#ipcWrapper
 			.sendWithCb('setLocked', {
 				surfaceId: this.#surfaceInfo.surfaceId,
 				locked,
 				characterCount,
+				rotation,
 			})
-			.catch((e) => {
-				this.#logger.debug(`Set locked status failed: ${e}`)
+			.catch((e: unknown) => {
+				this.#logger.debug(`Set locked status failed: ${stringifyError(e)}`)
 			})
 	}
 
@@ -416,10 +490,11 @@ export class SurfacePluginPanel extends EventEmitter<SurfacePanelEvents> impleme
 			return
 		}
 
-		this.emit('rotate', control.column, control.row, delta > 0)
+		this.emit('rotate', control.column, control.row, delta)
 	}
 
 	changePage(forward: boolean): void {
+		if (!this.info.canChangePage || !this.#config.canChangePage) return
 		this.emit('changePage', forward)
 	}
 

@@ -1,22 +1,25 @@
 #!/usr/bin/env zx
-
-import { $, fs, usePowerShell } from 'zx'
-import type { components, paths as ModuleStoreOpenApiPaths } from '@companion-app/shared/OpenApi/ModuleStore.js'
-import createClient from 'openapi-fetch'
+import crypto from 'crypto'
+import path from 'path'
+import { Readable } from 'stream'
+import { promisify } from 'util'
+import { gunzip } from 'zlib'
 import pQueue from 'p-queue'
 import pRetry, { AbortError } from 'p-retry'
-import path from 'path'
+import * as tarfs from 'tar-fs'
+import { $, argv, fs, usePowerShell } from 'zx'
 import {
 	isModuleApiVersionCompatible,
 	isSurfaceApiVersionCompatible,
 } from '@companion-app/shared/ModuleApiVersionCheck.js'
+import { createClient, createConfig } from '@companion-app/shared/OpenApi/ModuleStore/client/index.js'
+import {
+	getCompanionModules,
+	getCompanionModuleVersions,
+	type CompanionModuleInfo,
+} from '@companion-app/shared/OpenApi/ModuleStore/index.js'
+import { MAX_DECOMPRESSED_MODULE_TAR_SIZE, MAX_MODULE_TAR_SIZE } from '../companion/lib/Instance/Constants.js'
 import { generateVersionString } from './lib.mjs'
-import crypto from 'crypto'
-import { gunzip } from 'zlib'
-import { promisify } from 'util'
-import { Readable } from 'stream'
-import * as tarfs from 'tar-fs'
-import { MAX_MODULE_TAR_SIZE } from '../companion/lib/Instance/Constants.js'
 
 const gunzipP = promisify(gunzip)
 
@@ -24,42 +27,44 @@ if (process.platform === 'win32') {
 	usePowerShell() // to enable powershell
 }
 
+// --skip-zip: leave the extracted modules in offline-bundle/ instead of producing offline-bundle.tar.gz
+const skipZip = !!argv['skip-zip']
+// --include-all-licenses: also fetch modules with COPYLEFT or UNKNOWN licenses
+const includeAllLicenses = !!argv['include-all-licenses']
+
 const baseUrl = process.env.STAGING_MODULE_API
 	? 'https://developer-staging.bitfocus.io/api'
 	: 'https://developer.bitfocus.io/api'
 
 const userAgent = `Companion offline-bundle ${await generateVersionString()}`
-const ModuleOpenApiClient = createClient<ModuleStoreOpenApiPaths>({
-	baseUrl,
-	headers: {
-		'User-Agent': userAgent,
-	},
-})
+const ModuleOpenApiClient = createClient(
+	createConfig({
+		baseUrl,
+		headers: {
+			'User-Agent': userAgent,
+		},
+	})
+)
 
 // prepare a new folder
 const offlinePath = path.join(import.meta.dirname, '../offline-bundle')
 await fs.rm(offlinePath, { recursive: true, force: true })
 await fs.mkdir(offlinePath, { recursive: true })
 
-const { data, error } = await ModuleOpenApiClient.GET('/v1/companion/modules/{moduleType}', {
-	params: {
-		path: {
-			moduleType: 'connection',
-		},
+const { data, error } = await getCompanionModules({
+	client: ModuleOpenApiClient,
+	path: {
+		moduleType: 'connection',
 	},
 })
-const { data: dataSurfaces, error: errorSurfaces } = await ModuleOpenApiClient.GET(
-	'/v1/companion/modules/{moduleType}',
-	{
-		params: {
-			path: {
-				moduleType: 'surface',
-			},
-		},
-	}
-)
+const { data: dataSurfaces, error: errorSurfaces } = await getCompanionModules({
+	client: ModuleOpenApiClient,
+	path: {
+		moduleType: 'surface',
+	},
+})
 
-if (error || errorSurfaces) {
+if (!data || !dataSurfaces) {
 	console.error('Error fetching modules:', error || errorSurfaces)
 	process.exit(1)
 }
@@ -70,7 +75,7 @@ const moduleQueue = new pQueue({
 	concurrency: 10,
 })
 const processModule = async (
-	moduleInfo: components['schemas']['CompanionModuleInfo'],
+	moduleInfo: CompanionModuleInfo,
 	moduleType: 'connection' | 'surface',
 	isCompatible: (version: string) => boolean,
 	dirPrefix?: string
@@ -89,14 +94,10 @@ const processModule = async (
 				await fs.rm(moduleDir, { recursive: true, force: true })
 				// await fs.mkdir(moduleDir, { recursive: true })
 
-				const { data: moduleInfoData, error } = await ModuleOpenApiClient.GET(
-					`/v1/companion/modules/{moduleType}/{moduleName}`,
-					{
-						params: {
-							path: { moduleType: moduleType, moduleName: moduleInfo.id },
-						},
-					}
-				)
+				const { data: moduleInfoData, error } = await getCompanionModuleVersions({
+					client: ModuleOpenApiClient,
+					path: { moduleType: moduleType, moduleName: moduleInfo.id },
+				})
 				if (error) {
 					throw new Error(`Error fetching module ${moduleInfo.id}: ${error}`)
 				}
@@ -116,6 +117,15 @@ const processModule = async (
 					)
 				if (!latestCompatibleVersion) {
 					console.log('No compatible version found for', moduleInfo.id)
+					return
+				}
+
+				if (
+					!includeAllLicenses &&
+					(latestCompatibleVersion.licenseCategory === 'COPYLEFT' ||
+						latestCompatibleVersion.licenseCategory === 'UNKNOWN')
+				) {
+					console.log(`Skipping ${moduleInfo.id} (${latestCompatibleVersion.licenseCategory} license)`)
 					return
 				}
 
@@ -149,14 +159,14 @@ const processModule = async (
 					throw new Error('Download did not match checksum')
 				}
 
-				const decompressedData = await gunzipP(fullTarBuffer)
+				const decompressedData = await gunzipP(fullTarBuffer, { maxOutputLength: MAX_DECOMPRESSED_MODULE_TAR_SIZE })
 				if (!decompressedData) {
 					throw new Error('Failed to decompress data')
 				}
 
 				await fs.mkdirp(moduleDir)
 
-				await new Promise((resolve, reject) => {
+				await new Promise<void>((resolve, reject) => {
 					Readable.from(decompressedData)
 						.pipe(tarfs.extract(moduleDir, { strip: 1 }))
 						.on('finish', resolve)
@@ -185,8 +195,12 @@ await moduleQueue.onIdle()
 
 console.log('All modules processed')
 
-await $`tar -czf ${offlinePath + '.tar.gz'} -C ${offlinePath} .`
+if (skipZip) {
+	console.log(`Skipping zip, modules left in ${offlinePath}`)
+} else {
+	await $`tar -czf ${offlinePath + '.tar.gz'} -C ${offlinePath} .`
 
-await fs.rm(offlinePath, { recursive: true, force: true })
+	await fs.rm(offlinePath, { recursive: true, force: true })
+}
 
 console.log('all done!')

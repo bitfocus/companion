@@ -9,8 +9,13 @@
  * this program.
  */
 
+import { decodeImage } from './ImageCache/DecodeImage.js'
 import { GraphicsRenderer } from './Renderer.js'
 
 export const GraphicsThreadMethods = Object.freeze({
-	drawButtonImage: GraphicsRenderer.drawButtonImageUnwrapped.bind(GraphicsRenderer),
+	drawButtonImageBuffer: GraphicsRenderer.drawButtonImageBuffer.bind(GraphicsRenderer),
+	createImagePreview: GraphicsRenderer.createImagePreview.bind(GraphicsRenderer),
+	drawImageBuffers: GraphicsRenderer.drawImageBuffers.bind(GraphicsRenderer),
+	drawElementRaster: GraphicsRenderer.drawElementRaster.bind(GraphicsRenderer),
+	decodeImage: decodeImage,
 })

@@ -1,0 +1,196 @@
+.collapsible-tree {
+	border: 1px solid var(--color-border);
+	border-radius: 0.75rem;
+	overflow: hidden;
+	box-shadow: 0px 2px 21px -10px var(--color-shadow-20);
+	font-size: 1.05em;
+	--collapsible-tree-nesting-level: 0;
+
+	/* Filling a page's list card: the card is the frame, and the tree reads like the other list pages. */
+	.list-card > & {
+		border: 0;
+		/* Clip to the card's corners, not this tree's rounder ones, or the first and last rows' highlight bulges */
+		border-radius: inherit;
+		box-shadow: none;
+		font-size: inherit;
+
+		.collapsible-tree-leaf-row {
+			padding: 0.5rem 0.75rem;
+		}
+	}
+
+	.modal2-content & {
+		/* fix color in the Browse Actions/Feedbacks window (AddEntitiesModal) or any modal
+		   override default --cui-modal-color = rgb(37 43 54 /0.95)
+		   unfortunately, we can't simply override that variable here because it sets "color:" on .modal, so we have to override color itself. */
+		color: var(--color-text-strong);
+	}
+
+	.collapsible-tree-ungrouped-header {
+		background-color: var(--color-surface-muted);
+		padding: 6px 10px;
+		/* padding-left: 20px; */ /* don't -- since this is not expandible, align it with the carets */
+
+		border-bottom: 1px solid var(--color-border);
+
+		font-weight: 700;
+	}
+
+	.collapsible-tree-group-row {
+		padding: 5px 10px;
+		border-bottom: 1px solid var(--color-border);
+
+		background-color: var(--color-surface-muted);
+		font-weight: 600;
+		cursor: pointer;
+
+		/* Lay the caret and header out as a flex row so the header fills the remaining
+		   width without the caret ever wrapping onto its own line. */
+		.collapsible-tree-group-content {
+			display: flex;
+			align-items: center;
+		}
+
+		.collapsible-tree-caret {
+			width: 9px;
+			margin-right: 5px;
+			flex-shrink: 0;
+		}
+
+		&:hover {
+			background-color: var(--color-surface-muted-hover);
+		}
+
+		/* Connection nodes get a slightly different style to stand out from collections */
+		.collapsible-tree-connection-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			flex: 1;
+			min-width: 0;
+		}
+
+		/* Collection headers also show counts */
+		.collapsible-tree-collection-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			flex: 1;
+			min-width: 0;
+		}
+
+		.collapsible-tree-connection-count {
+			opacity: 0.6;
+			font-weight: normal;
+			margin-left: 1em;
+		}
+	}
+
+	.collapsible-tree-connection-module {
+		display: inline;
+		font-weight: normal;
+		opacity: 0.6;
+		margin-left: 0.5em;
+		font-size: 0.85em;
+	}
+
+	.collapsible-tree-leaf-row {
+		padding: 5px 10px;
+		border-bottom: 1px solid var(--color-border);
+		cursor: pointer;
+
+		&:hover {
+			background-color: var(--color-row-overlay-15);
+
+			.collapsible-tree-leaf-add-icon {
+				opacity: 0.6;
+			}
+
+			.collapsible-tree-leaf-arrow-icon {
+				opacity: 0.8;
+			}
+		}
+
+		&.disabled {
+			cursor: default;
+			opacity: 0.6;
+
+			&:hover {
+				background-color: transparent;
+			}
+		}
+
+		/* Matches the selected row of the CollectionsNestingTable-based list pages. */
+		&.selected {
+			background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
+			color: var(--color-primary-text);
+			box-shadow: inset 4px 0 0 var(--color-primary);
+
+			.collapsible-tree-leaf-arrow-icon {
+				opacity: 0.8;
+			}
+		}
+
+		.collapsible-tree-leaf-content {
+			display: flex;
+			align-items: center;
+		}
+
+		.collapsible-tree-leaf-text {
+			flex: 1;
+			min-width: 0;
+		}
+
+		.collapsible-tree-connection-label {
+			font-weight: 600;
+		}
+
+		.collapsible-tree-leaf-description {
+			display: block;
+			font-size: 0.9em;
+			opacity: 0.7;
+			margin-top: 0;
+		}
+
+		.collapsible-tree-leaf-add-icon {
+			opacity: 0;
+			margin-left: 10px;
+			flex-shrink: 0;
+			transition: opacity 0.15s ease;
+		}
+
+		.collapsible-tree-leaf-arrow-icon {
+			opacity: 0.3;
+			margin-left: 10px;
+			flex-shrink: 0;
+			transition: opacity 0.15s ease;
+		}
+	}
+
+	.collapsible-tree-nesting {
+		padding-left: calc(var(--collapsible-tree-nesting-level) * 10px) !important;
+		position: relative;
+
+		&:before {
+			content: '';
+			position: absolute;
+			left: 0px;
+			top: -5px;
+			height: calc(100% + 10px);
+			width: 1px;
+			background-color: var(--color-line);
+			z-index: 1;
+		}
+
+		&:after {
+			content: '';
+			position: absolute;
+			left: 0px;
+			top: 50%;
+			width: calc(var(--collapsible-tree-nesting-level) * 10px - 5px);
+			height: 1px;
+			background-color: var(--color-line);
+			z-index: 1;
+		}
+	}
+}

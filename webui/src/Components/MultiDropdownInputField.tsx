@@ -1,30 +1,53 @@
-import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
+import { Combobox } from '@base-ui/react/combobox'
+import './dropdown-field.css'
 import classNames from 'classnames'
-import React, { useContext, useMemo, useCallback } from 'react'
-import Select, { createFilter } from 'react-select'
-import CreatableSelect, { type CreatableProps } from 'react-select/creatable'
-import { WindowedMenuList } from '~/Components/WindowedSelect/MenuList.js'
-import { MenuPortalContext } from './MenuPortalContext.js'
+import { prepare as fuzzyPrepare } from 'fuzzysort'
+import { ChevronDownIcon, XIcon } from 'lucide-react'
 import { observer } from 'mobx-react-lite'
-import { useDropdownChoicesForSelect, type DropdownChoiceInt, type DropdownChoicesOrGroups } from './DropdownChoices.js'
+import { useCallback, useState } from 'react'
+import type { DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
+import { DropdownInputPopup, type DropdownChoiceWithMeta } from '~/Components/DropdownInputField/Popup.js'
+import { getComboboxItemLabel, useComboboxCollection } from '~/Components/DropdownInputField/useComboboxCollection.js'
+import {
+	filterFuzzyItems,
+	isGroupedFuzzyItems,
+	prependFuzzyChoices,
+	useFuzzyChoices,
+	type FuzzyChoice,
+	type FuzzyItems,
+} from '~/Components/DropdownInputField/useFuzzyChoices.js'
 import { useComputed } from '~/Resources/util.js'
+import {
+	getDynamicChoicesStatus,
+	resolveUnknownChoice,
+	type DropdownChoicesOrGroups,
+	type DynamicChoicesState,
+} from './DropdownChoices.js'
+import { DropdownChoiceStatusIcon } from './DropdownChoiceStatusBadge.js'
+import { useRegex } from './useRegex.js'
 
 interface MultiDropdownInputFieldProps {
-	htmlName?: string
+	htmlName: string | undefined
+	/** Shown while nothing is selected, or null for none */
+	placeholder: string | null
 	className?: string
 	choices: DropdownChoicesOrGroups
 	allowCustom?: boolean
 	minSelection?: number
-	minChoicesForSearch?: number
 	maxSelection?: number
 	sortSelection?: boolean
 	tooltip?: string
 	regex?: string
 	value: DropdownChoiceId[]
 	setValue: (value: DropdownChoiceId[]) => void
-	checkValid?: (value: DropdownChoiceId[]) => boolean
+	checkValid?: (value: DropdownChoiceId[]) => boolean | undefined
 	disabled?: boolean
 	onBlur?: () => void
+	/**
+	 * The choices come from a running session rather than being fixed. A value which isn't among them is shown as not
+	 * found, and while 'waiting' the empty list says it is searching
+	 */
+	dynamicChoices?: DynamicChoicesState
 }
 
 export const MultiDropdownInputField = observer(function MultiDropdownInputField({
@@ -33,7 +56,6 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 	choices,
 	allowCustom,
 	minSelection,
-	minChoicesForSearch,
 	maxSelection,
 	sortSelection,
 	tooltip,
@@ -43,30 +65,32 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 	checkValid,
 	disabled,
 	onBlur,
+	placeholder,
+	dynamicChoices,
 }: MultiDropdownInputFieldProps) {
-	const menuPortal = useContext(MenuPortalContext)
+	if (value === undefined) value = []
 
-	const { options, flatOptions } = useDropdownChoicesForSelect(choices)
+	// Convert DropdownChoicesOrGroups -> base-ui Combobox format (choices may be mobx proxies)
+	// Always search labels only for multi-dropdown (no id-based search needed)
+	const { allItems, flatItems } = useFuzzyChoices(choices, true)
 
-	if (value === undefined) value = [] as any
+	// The popup doesn't handle groups when virtualised, so detect if there are any groups
+	const hasGroups = isGroupedFuzzyItems(allItems)
+
+	// Compile the regex (and cache)
+	const compiledRegex = useRegex(regex)
 
 	const currentValue = useComputed(() => {
 		const selectedValue = Array.isArray(value) ? value : [value]
-		const res: DropdownChoiceInt[] = []
+		const res: DropdownChoiceWithMeta[] = []
 		for (const val of selectedValue) {
-			const entry = flatOptions.find((o) => o.value == val) // Intentionally loose for compatibility
-			if (entry) {
-				res.push(entry)
-			} else if (allowCustom) {
-				res.push({ value: val, label: String(val) })
-			} else {
-				res.push({ value: val, label: allowCustom ? String(val) : `?? (${val})` })
-			}
+			// Intentionally loose for compatibility
+			res.push(flatItems.find((o) => o.id == val) ?? resolveUnknownChoice(val, allowCustom, dynamicChoices))
 		}
 		if (sortSelection) {
 			res.sort((a, b) => {
-				const aIndex = flatOptions.findIndex((o) => o.value == a.value)
-				const bIndex = flatOptions.findIndex((o) => o.value == b.value)
+				const aIndex = flatItems.findIndex((o) => o.id == a.id)
+				const bIndex = flatItems.findIndex((o) => o.id == b.id)
 				if (aIndex !== -1 && bIndex !== -1) return aIndex - bIndex
 				if (aIndex !== -1) return -1
 				if (bIndex !== -1) return 1
@@ -74,113 +98,120 @@ export const MultiDropdownInputField = observer(function MultiDropdownInputField
 			})
 		}
 		return res
-	}, [value, flatOptions, allowCustom, sortSelection])
+	}, [value, flatItems, allowCustom, sortSelection, dynamicChoices])
 
-	// Compile the regex (and cache)
-	const compiledRegex = useMemo(() => {
-		if (regex) {
-			// Compile the regex string
-			const match = regex.match(/^\/(.*)\/(.*)$/)
-			if (match) {
-				return new RegExp(match[1], match[2])
-			}
+	const [inputValue, setInputValue] = useState('')
+
+	const isValidCustom = useCallback((input: string) => !compiledRegex || !!input.match(compiledRegex), [compiledRegex])
+
+	const syntheticItem = useComputed((): FuzzyChoice | null => {
+		if (!allowCustom || !inputValue || !isValidCustom(inputValue)) return null
+		if (flatItems.some((o) => o.id == inputValue)) return null
+		return {
+			id: inputValue,
+			label: `Create "${inputValue}"`,
+			fuzzy: fuzzyPrepare(inputValue),
+			plusIndicator: true,
 		}
-		return null
-	}, [regex])
+	}, [allowCustom, inputValue, isValidCustom, flatItems])
 
-	const onChange = useCallback(
-		(e: DropdownChoiceInt[]) => {
-			const newValue = e?.map((v) => v.value) ?? []
+	// Items master list — must include the synthetic item so base-ui can resolve it on selection
+	const effectiveItems = useComputed(
+		(): FuzzyItems => (syntheticItem ? prependFuzzyChoices(allItems, [syntheticItem]) : allItems),
+		[syntheticItem, allItems]
+	)
+	const collection = useComboboxCollection(effectiveItems, getComboboxItemLabel)
 
-			const valueArr = value as DropdownChoiceId[] | undefined
-			if (
-				typeof minSelection === 'number' &&
-				newValue.length < minSelection &&
-				newValue.length <= (valueArr || []).length
-			) {
-				// Block change if too few are selected
+	const filteredItems = useComputed((): FuzzyItems => {
+		if (!inputValue) return allItems
+
+		const result = filterFuzzyItems(allItems, inputValue)
+		return syntheticItem ? prependFuzzyChoices(result, [syntheticItem]) : result
+	}, [allItems, syntheticItem, inputValue])
+
+	const onValueChange = useCallback(
+		(newIds: DropdownChoiceId[]) => {
+			if (typeof minSelection === 'number' && newIds.length < minSelection && newIds.length <= value.length) {
 				return
 			}
-
-			if (
-				typeof maxSelection === 'number' &&
-				newValue.length > maxSelection &&
-				newValue.length >= (valueArr || []).length
-			) {
-				// Block change if too many are selected
+			if (typeof maxSelection === 'number' && newIds.length > maxSelection && newIds.length >= value.length) {
 				return
 			}
-
-			setValue(newValue)
+			setValue(newIds)
 		},
 		[setValue, value, minSelection, maxSelection]
 	)
 
-	const minChoicesForSearch2 = typeof minChoicesForSearch === 'number' ? minChoicesForSearch : 10
-
-	// const selectRef = useRef<any>(null)
-
-	const selectProps: Partial<CreatableProps<any, any, any>> = {
-		name: htmlName,
-		isDisabled: disabled,
-		classNamePrefix: 'select-control',
-		className: 'select-control',
-		menuPortalTarget: menuPortal || document.body,
-		menuShouldBlockScroll: !!menuPortal, // The dropdown doesn't follow scroll when in a modal
-		menuPosition: 'fixed',
-		menuPlacement: 'auto',
-		isClearable: false,
-		isSearchable: minChoicesForSearch2 <= flatOptions.length,
-		isMulti: true,
-		options: options,
-		value: currentValue,
-		onChange: onChange,
-		filterOption: createFilter({ ignoreAccents: false }),
-		components: { MenuList: WindowedMenuList },
-		onBlur: onBlur,
-	}
-
-	const isValidNewOption = useCallback(
-		(newValue: string | number) => typeof newValue === 'string' && (!compiledRegex || !!newValue.match(compiledRegex)),
-		[compiledRegex]
-	)
-	const noOptionsMessage = useCallback(
-		({ inputValue }: { inputValue: string | number }) => {
-			if (!isValidNewOption(inputValue)) {
-				return 'Input is not a valid value'
-			} else {
-				return 'Begin typing to use a custom value'
-			}
+	const removeValue = useCallback(
+		(id: DropdownChoiceId) => {
+			const isAtMinimum = typeof minSelection === 'number' && value.length <= minSelection
+			if (isAtMinimum) return
+			setValue(value.filter((v) => v != id)) // Intentionally loose for compatibility
 		},
-		[isValidNewOption]
+		[setValue, value, minSelection]
 	)
-	const formatCreateLabel = useCallback((v: string | number) => `Use "${v}"`, [])
+
+	const isAtMinimum = typeof minSelection === 'number' && currentValue.length <= minSelection
+	const isMaxReached = typeof maxSelection === 'number' && value.length >= maxSelection
+
+	const isInvalid = checkValid?.(currentValue.map((v) => v.id)) === false
 
 	return (
-		<div
-			className={classNames(
-				{
-					'select-tooltip': true,
-					'select-invalid': !!checkValid && !checkValid(currentValue.map((v) => v.value) ?? []),
-				},
-				className
-			)}
-			title={tooltip}
-		>
-			{allowCustom ? (
-				<CreatableSelect
-					{...selectProps}
-					// ref={selectRef}
-					className={`${selectProps.className} select-control-editable`}
-					isSearchable={true}
-					noOptionsMessage={noOptionsMessage}
-					createOptionPosition="first"
-					formatCreateLabel={formatCreateLabel}
-					isValidNewOption={isValidNewOption}
+		<div className={classNames('dropdown-field', { 'dropdown-field-invalid': isInvalid }, className)} title={tooltip}>
+			<Combobox.Root<DropdownChoiceId, true, FuzzyChoice>
+				multiple={true}
+				virtualized={!hasGroups}
+				autoHighlight
+				value={value}
+				items={collection}
+				filteredItems={filteredItems}
+				disabled={disabled}
+				onValueChange={onValueChange}
+				onInputValueChange={setInputValue}
+			>
+				<Combobox.InputGroup className="form-input dropdown-field-input-group dropdown-field-multi-input-group">
+					{currentValue.map((item) => (
+						<span className="dropdown-field-pill" key={String(item.id)} data-status={item.status}>
+							{item.status && <DropdownChoiceStatusIcon status={item.status} className="dropdown-field-pill-status" />}
+							<span className="dropdown-field-pill-label">{item.label}</span>
+							{/* eslint-disable-next-line react/forbid-elements -- The pill's remove control, styled as part of the pill */}
+							<button
+								type="button"
+								className="dropdown-field-pill-remove"
+								disabled={isAtMinimum || disabled}
+								onClick={(e) => {
+									e.stopPropagation()
+									removeValue(item.id)
+								}}
+								tabIndex={-1}
+								aria-label={`Remove ${item.label}`}
+							>
+								<XIcon className="dropdown-field-pill-remove-icon" />
+							</button>
+						</span>
+					))}
+					<Combobox.Input
+						className="dropdown-field-input"
+						// Both, so that a label for it names and focuses the input
+						id={htmlName}
+						name={htmlName}
+						placeholder={currentValue.length === 0 ? (placeholder ?? undefined) : undefined}
+						onBlur={onBlur}
+						aria-invalid={isInvalid}
+					/>
+					<Combobox.Trigger className="dropdown-field-trigger">
+						<ChevronDownIcon className="dropdown-field-icon" />
+					</Combobox.Trigger>
+				</Combobox.InputGroup>
+
+				<DropdownInputPopup
+					noOptionsMessage={allowCustom ? 'Begin typing to use a custom value' : undefined}
+					statusMessage={getDynamicChoicesStatus(dynamicChoices)}
+					showIndicator
+					disableUnselected={isMaxReached}
+					virtualized={!hasGroups}
 				/>
-			) : (
-				<Select {...selectProps} />
-			)}
+			</Combobox.Root>
 		</div>
 	)
-}) as (props: MultiDropdownInputFieldProps) => JSX.Element
+})

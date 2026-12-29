@@ -9,21 +9,21 @@
  * this program.
  */
 
-import LogController from '../Log/Controller.js'
-import { ExpressionFunctions } from '@companion-app/shared/Expression/ExpressionFunctions.js'
-import { type GetVariableValueProps, ResolveExpression } from '@companion-app/shared/Expression/ExpressionResolve.js'
-import { ParseExpression } from '@companion-app/shared/Expression/ExpressionParse.js'
-import type { ExecuteExpressionResult } from '@companion-app/shared/Expression/ExpressionResult.js'
+import type { JsonValue, ReadonlyDeep } from 'type-fest'
+import type { ExecuteExpressionResult } from '@companion-app/shared/ExpressionResult.js'
 import {
-	stringifyVariableValue,
-	type VariableValues,
-	type VariableValue,
-} from '@companion-app/shared/Model/Variables.js'
-import type { ReadonlyDeep } from 'type-fest'
-import { VARIABLE_UNKNOWN_VALUE } from '@companion-app/shared/Variables.js'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
-import type { VariablesBlinker } from './VariablesBlinker.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
+	ParseExpression,
+	ResolveExpression,
+	type GetVariableValueProps,
+	type ResolveExpressionLimits,
+} from '@companion-app/shared/Expressions.js'
+import { clockCycleOfPeriod, combineClockCycles } from '@companion-app/shared/Graphics/AnimationTiming.js'
+import { getCompiledIsVisibleExpressionFn } from '@companion-app/shared/IsVisible.js'
+import {
+	EntityModelType,
+	isInternalUserValueFeedback,
+	type SomeEntityModel,
+} from '@companion-app/shared/Model/EntityModel.js'
 import {
 	exprVal,
 	isExpressionOrValue,
@@ -31,10 +31,23 @@ import {
 	type ExpressionOrValue,
 	type SomeCompanionInputField,
 } from '@companion-app/shared/Model/Options.js'
-import { EntityModelType, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
+import {
+	stringifyVariableValue,
+	type VariableValue,
+	type VariableValues,
+} from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { VARIABLE_UNKNOWN_VALUE } from '@companion-app/shared/Variables.js'
+import { buildCustomActionInputVariables } from '../Controls/CustomActionRunFrame.js'
+import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
+import type { EntityDefinition } from '../Instance/Definitions.js'
+import LogController from '../Log/Controller.js'
+import type { VariablesBlinker } from './VariablesBlinker.js'
 
 // Everybody stand back. I know regular expressions. - xckd #208 /ck/kc/
-const VARIABLE_REGEX = /\$\(([^:$)]+):([^)$]+)\)/
+const VARIABLE_REGEX = /\$\((([^:$)]+):([^)$]+))\)/
+// Like VARIABLE_REGEX but allows $ in the variable name part, to support nested variables
+const REPLACE_VARIABLE_REGEX = /\$\(([^:$)]+):([^)]+)\)/
 
 const logger = LogController.createLogger('Variables/Util')
 
@@ -43,6 +56,8 @@ export type VariablesCache = Map<string, VariableValue | undefined>
 export interface ParseVariablesResult {
 	text: string
 	variableIds: Set<string>
+	/** The clock cycle of what it read, if any read is worked out from a clock-sensitive expression */
+	clockCycleMs: number
 }
 
 export interface VisitEntityOptionValueOptions {
@@ -62,7 +77,7 @@ export interface VisitEntityOptionValueOptions {
  * @param visitor Function to call for each field. fieldType will be null for passthrough fields.
  */
 export function visitEntityOptionsForVariables<T>(
-	definition: ClientEntityDefinition,
+	definition: EntityDefinition,
 	options: ExpressionableOptionsObject,
 	visitor: (
 		field: SomeCompanionInputField,
@@ -72,9 +87,18 @@ export function visitEntityOptionsForVariables<T>(
 ): Record<string, T> {
 	const result: Record<string, T> = {}
 
-	if (definition.optionsSupportExpressions) {
+	if (!definition.legacyOptions) {
 		// Modern approach: check field types
 		for (const field of definition.options) {
+			const optionValue = options[field.id]
+
+			if (field.deferParsing) {
+				// Deferred fields are passed through as-is; the action handler will parse them
+				// with an enhanced parser after resolving the target context.
+				result[field.id] = visitor(field, optionValue, null)
+				continue
+			}
+
 			const fieldType: VisitEntityOptionValueOptions = {
 				allowExpression: !field.disableAutoExpression,
 				parseVariables: false,
@@ -86,7 +110,6 @@ export function visitEntityOptionsForVariables<T>(
 				fieldType.forceExpression = true
 			}
 
-			const optionValue = options[field.id]
 			result[field.id] = visitor(field, optionValue, fieldType)
 		}
 	} else {
@@ -111,6 +134,69 @@ export function visitEntityOptionsForVariables<T>(
 	return result
 }
 
+/**
+ * Determine which of an entity's option fields are currently hidden by their `isVisible` logic.
+ *
+ * Mirrors the frontend's restricted visibility path (`useOptionsVisibility`): visibility depends
+ * only on the raw values of sibling options that cannot themselves be expressions
+ * (`disableAutoExpression`), plus the static `isVisibleData`. It never resolves expressions or
+ * runtime variables, so it can be computed directly from the raw options object. Evaluation
+ * fails open (treated as visible) on any error, so this can only ever suppress spurious
+ * validation - never hide a field that should be validated.
+ *
+ * Only meaningful for definitions without `legacyOptions` - legacy definitions pass
+ * their fields through without validation, so there are no errors to suppress.
+ */
+export function computeHiddenEntityOptionFields(
+	definition: EntityDefinition,
+	options: ExpressionableOptionsObject
+): Set<string> {
+	if (definition.legacyOptions) return new Set()
+
+	return computeHiddenOptionFields(definition.options, (optionId) => options[optionId]?.value)
+}
+
+/**
+ * Determine which of a list of option fields are currently hidden by their `isVisible` expression.
+ *
+ * An `isVisible` expression may only reference sibling options that cannot themselves be expressions
+ * (`disableAutoExpression`); `getOptionValue` is only called for those, and should return their plain value.
+ * Evaluation fails open (treated as visible) on any error, and the function form is never run on the backend.
+ */
+export function computeHiddenOptionFields(
+	fields: ReadonlyArray<SomeCompanionInputField>,
+	getOptionValue: (optionId: string) => JsonValue | undefined
+): Set<string> {
+	const hiddenFields = new Set<string>()
+
+	const allowedReferences = new Set<string>()
+	for (const field of fields) {
+		if (field.disableAutoExpression && field.type !== 'expression') allowedReferences.add(field.id)
+	}
+
+	const restrictedGetOptionValue = (optionId: string): JsonValue | undefined => {
+		if (!allowedReferences.has(optionId)) {
+			throw new Error(`Access to option "${optionId}" not allowed, as it is either unknown or can be an expression.`)
+		}
+		return getOptionValue(optionId)
+	}
+
+	for (const field of fields) {
+		if (!field.isVisibleUi) continue
+
+		// The function form is a stringified module function and must never run on the backend;
+		// leave those fields visible.
+		const compiled = getCompiledIsVisibleExpressionFn(field.isVisibleUi)
+		if (!compiled) continue
+
+		if (!compiled(restrictedGetOptionValue, field.isVisibleUi.data)) {
+			hiddenFields.add(field.id)
+		}
+	}
+
+	return hiddenFields
+}
+
 export function parseVariablesInString(
 	string: VariableValue,
 	rawVariableValues: VariableValueData,
@@ -122,10 +208,12 @@ export function parseVariablesInString(
 		return {
 			text: '',
 			variableIds: new Set(),
+			clockCycleMs: 0,
 		}
 	}
 
 	const referencedVariableIds = new Set<string>()
+	let clockCycleMs = 0
 
 	let matchCount = 0
 	let matches: RegExpExecArray | null
@@ -136,9 +224,10 @@ export function parseVariablesInString(
 			break
 		}
 
-		const fullId = matches[0]
-		let connectionLabel = matches[1]
-		let variableId = matches[2]
+		const fullReference = matches[0]
+		const fullId = matches[1]
+		let connectionLabel = matches[2]
+		let variableId = matches[3]
 
 		if (connectionLabel === 'internal' && variableId.substring(0, 7) === 'custom_') {
 			connectionLabel = 'custom'
@@ -153,8 +242,12 @@ export function parseVariablesInString(
 
 			if (typeof cachedValue === 'function') {
 				// Value is being lazy evaluated
-				value = cachedValue()
-				cachedVariableValues.set(fullId, value)
+				const computed = cachedValue()
+				value = computed.value
+				for (const id of computed.variableIds) {
+					referencedVariableIds.add(id)
+				}
+				clockCycleMs = combineClockCycles(clockCycleMs, computed.clockCycleMs)
 			} else {
 				value = cachedValue
 			}
@@ -171,6 +264,7 @@ export function parseVariablesInString(
 				for (const id of result.variableIds) {
 					referencedVariableIds.add(id)
 				}
+				clockCycleMs = combineClockCycles(clockCycleMs, result.clockCycleMs)
 			} else {
 				// Variable has no value
 				value = undefinedValue
@@ -182,13 +276,16 @@ export function parseVariablesInString(
 		if (value === undefined) value = undefinedValue
 
 		// Pass a function, to avoid special interpreting of `$$` and other sequences
+		// Replace all occurrences of this reference in one pass, so that the iteration limit
+		// guards against unbounded recursion rather than capping the total number of references
 		const cachedValueConst = stringifyVariableValue(value) ?? ''
-		string = string.replace(fullId, () => cachedValueConst)
+		string = string.replaceAll(fullReference, () => cachedValueConst)
 	}
 
 	return {
 		text: string,
 		variableIds: referencedVariableIds,
+		clockCycleMs,
 	}
 }
 
@@ -200,19 +297,25 @@ export function replaceAllVariables(string: string, newLabel: string, preserveLa
 		let matchCount = 0
 		let matches: RegExpExecArray | null
 		let fromIndex = 0
-		while ((matches = VARIABLE_REGEX.exec(string.slice(fromIndex))) !== null) {
+		while ((matches = REPLACE_VARIABLE_REGEX.exec(string.slice(fromIndex))) !== null) {
 			if (matchCount++ > 100) {
 				// Crudely avoid infinite loops with an iteration limit
 				// logger.info(`Reached iteration limit for variable parsing`)
 				break
 			}
 
-			// ensure we don't try and match the same thing again
-			fromIndex = matches.index + fromIndex + 1
+			// Index of this match within the current string
+			const matchIndex = fromIndex + matches.index
 
-			if (matches[2] !== undefined && !preserveLabels.has(matches[1])) {
-				string = string.replace(matches[0], `$(${newLabel}:${matches[2]})`)
+			if (!preserveLabels.has(matches[1])) {
+				// Splice the replacement in at the exact match position, so that identical
+				// earlier (preserved) occurrences are not replaced by mistake
+				string =
+					string.slice(0, matchIndex) + `$(${newLabel}:${matches[2]})` + string.slice(matchIndex + matches[0].length)
 			}
+
+			// ensure we don't try and match the same thing again, but allow matching nested variables
+			fromIndex = matchIndex + 1
 		}
 	}
 
@@ -220,11 +323,25 @@ export function replaceAllVariables(string: string, newLabel: string, preserveLa
 }
 
 /**
- * A view of a simple cache for variable values, allowing for lazy evaluation and writing back of lazily computed values
+ * A variable value which is worked out when it is read. What it read is reported as read by whatever reads it, so that
+ * is re-evaluated when those change
+ */
+export interface ComputedVariableValue {
+	value: VariableValue | undefined
+	variableIds: ReadonlySet<string>
+	clockCycleMs: number
+}
+
+/**
+ * A view of a simple cache for variable values, allowing for lazy evaluation
+ * and writing back of looked up values. A lazy value isn't written back, as it caches itself.
+ *
+ * Variable ids in this interface have type `${connectionLabel}:${variableId}`,
+ * e.g. `"custom:foo"`.  They are not enclosed in `$()`.
  */
 export interface VariableValueCache {
 	has(id: string): boolean
-	get(id: string): VariableValue | (() => VariableValue | undefined) | undefined
+	get(id: string): VariableValue | (() => ComputedVariableValue) | undefined
 	set(id: string, value: VariableValue | undefined): void
 }
 
@@ -240,15 +357,19 @@ export function executeExpression(
 	str: string,
 	rawVariableValues: ReadonlyDeep<VariableValueData>,
 	requiredType: string | undefined,
-	cachedVariableValues: VariableValueCache
+	cachedVariableValues: VariableValueCache,
+	defaultTimezone: string | undefined,
+	limits?: ResolveExpressionLimits,
+	allowClockSensitive = true
 ): ExecuteExpressionResult {
 	const referencedVariableIds = new Set<string>()
+	let clockCycleMs = 0
 
 	try {
 		const getVariableValue = (props: GetVariableValueProps): VariableValue | undefined => {
 			referencedVariableIds.add(props.variableId)
 
-			const fullId = `$(${props.variableId})`
+			const fullId = props.variableId
 			// First check for an injected value
 			let value: VariableValue | undefined
 			if (cachedVariableValues.has(fullId)) {
@@ -256,8 +377,12 @@ export function executeExpression(
 
 				if (typeof rawValue === 'function') {
 					// Value is being lazy evaluated
-					value = rawValue()
-					cachedVariableValues.set(fullId, value)
+					const computed = rawValue()
+					value = computed.value
+					for (const id of computed.variableIds) {
+						referencedVariableIds.add(id)
+					}
+					clockCycleMs = combineClockCycles(clockCycleMs, computed.clockCycleMs)
 				} else {
 					value = rawValue
 				}
@@ -278,9 +403,9 @@ export function executeExpression(
 				const valueMatch = value.match(VARIABLE_REGEX)
 				if (valueMatch && valueMatch[0] === value) {
 					return getVariableValue({
-						variableId: `${valueMatch[1]}:${valueMatch[2]}`,
-						label: valueMatch[1],
-						name: valueMatch[2],
+						variableId: valueMatch[1],
+						label: valueMatch[2],
+						name: valueMatch[3],
 					})
 				} else {
 					// Wrap the cache, to inject $RE for this variable to avoid unbound recursion
@@ -301,27 +426,46 @@ export function executeExpression(
 					for (const id of parsedValue.variableIds) {
 						referencedVariableIds.add(id)
 					}
+					clockCycleMs = combineClockCycles(clockCycleMs, parsedValue.clockCycleMs)
 				}
 			}
 
 			return value
 		}
 
-		const functions = {
-			...ExpressionFunctions,
-			blink(interval: any, dutyCycle: any): 0 | 1 {
-				// Validate the interval
-				const int = Number(interval)
-				if (isNaN(int) || int <= 0) return 0
+		let value = ResolveExpression(ParseExpression(str), {
+			...limits,
+			defaultTimezone: () => {
+				// Reading the default timezone registers a dependency on the active timezone variable, so
+				// the expression re-evaluates when the user changes it. Only date/time functions that fall
+				// back to the default (i.e. no explicit `tz` argument) reach this.
+				referencedVariableIds.add('internal:timezone')
+				return defaultTimezone || undefined
+			},
 
-				const dutyRaw = Number(dutyCycle)
-				const duty = isNaN(dutyRaw) ? 0.5 : dutyRaw
+			getVariableValue,
+			oscillate: {
+				// The library applies the phase offset and waveform shaping; we only supply where we are
+				// in the cycle and how finely we can tell (Companion redraws at 10Hz, so 100ms).
+				getCycleFraction: (periodMs: number): number => {
+					if (!allowClockSensitive) throw new Error('oscillate() is not supported in this context')
 
+					clockCycleMs = combineClockCycles(clockCycleMs, clockCycleOfPeriod(periodMs))
+					// Snap to the nearest 100ms grid to produce even steps regardless of when
+					// within the tick this is called. Aligned to the unix epoch so separate
+					// evaluations of the same period stay in sync.
+					const quantizedNow = Math.round(Date.now() / 100) * 100
+					return (quantizedNow % periodMs) / periodMs
+				},
+				granularityMs: 100,
+			},
+			blink: (intervalMs: number, dutyCycle: number): boolean => {
+				// The library has already validated/clamped intervalMs (>= 100) and dutyCycle (0-1).
 				// Fetch the name of the variable to watch
-				const variableName = blinker.trackDependencyOnInterval(int, duty)
-				if (!variableName) return 0
+				const variableName = blinker.trackDependencyOnInterval(intervalMs, dutyCycle)
+				if (!variableName) return false
 
-				return getVariableValue(variableName) ? 1 : 0
+				return !!getVariableValue(variableName)
 			},
 			parseVariables: (str: string, undefinedValue?: string): string => {
 				const result = parseVariablesInString(
@@ -335,12 +479,11 @@ export function executeExpression(
 				for (const varId of result.variableIds) {
 					referencedVariableIds.add(varId)
 				}
+				clockCycleMs = combineClockCycles(clockCycleMs, result.clockCycleMs)
 
 				return result.text
 			},
-		}
-
-		let value = ResolveExpression(ParseExpression(str), getVariableValue, functions)
+		})
 
 		// Fix up the result for some types
 		switch (requiredType) {
@@ -350,6 +493,13 @@ export function executeExpression(
 			case 'number':
 				value = Number(value)
 				break
+			case 'boolean':
+				// A missing value (e.g. a variable from a disabled connection) is left as-is so the
+				// type check below yields ok:false and consumers use their default, instead of
+				// coercing undefined/null to a hard `false`. Mirrors the NaN/undefined handling
+				// that getNumber/getString already apply.
+				if (value !== null && value !== undefined) value = Boolean(value)
+				break
 		}
 
 		if (requiredType && typeof value !== requiredType) {
@@ -357,6 +507,7 @@ export function executeExpression(
 				ok: false,
 				error: 'Unexpected return type',
 				variableIds: referencedVariableIds,
+				clockCycleMs,
 			}
 		}
 
@@ -364,12 +515,14 @@ export function executeExpression(
 			ok: true,
 			value,
 			variableIds: referencedVariableIds,
+			clockCycleMs,
 		}
 	} catch (e) {
 		return {
 			ok: false,
 			error: stringifyError(e, true) || 'Unknown error',
 			variableIds: referencedVariableIds,
+			clockCycleMs,
 		}
 	}
 }
@@ -381,7 +534,8 @@ export function injectOverriddenLocalVariableValues(
 	const injectedValues: VariableValues = {}
 
 	for (const localVariable of localVariables) {
-		if (localVariable.type !== EntityModelType.Feedback) continue
+		// Only a user value has a startup value to override
+		if (localVariable.type !== EntityModelType.Feedback || !isInternalUserValueFeedback(localVariable)) continue
 
 		const variableName = localVariable.variableName
 		if (!variableName) continue
@@ -394,4 +548,27 @@ export function injectOverriddenLocalVariableValues(
 	}
 
 	return injectedValues
+}
+
+/**
+ * The `$(this:*)` variables which only exist while an action is executing, such as the surface which pressed the
+ * button. Unlike the other overrides of an execution, these are passed on into a custom feedback evaluated by it.
+ */
+export function buildExecutionThisVariables(extras: RunActionExtras): VariableValues {
+	return {
+		'this:surface_id': extras.surfaceId,
+		'this:delta': extras.rotationDelta ?? undefined,
+	}
+}
+
+/**
+ * The overrides derived from an action's execution context: the `$(this:*)` variables, and the `$(options:*)` of
+ * the custom action being run. Used when parsing the options of internal and connection actions, and of an
+ * internal action's child feedbacks.
+ */
+export function buildActionExecutionOverrides(extras: RunActionExtras): VariableValues {
+	return {
+		...(extras.frame ? buildCustomActionInputVariables(extras.frame.inputValues) : {}),
+		...buildExecutionThisVariables(extras),
+	}
 }

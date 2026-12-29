@@ -1,35 +1,61 @@
+import { faChevronLeft, faChevronRight, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import './ButtonEditorTabs.css'
+import { observer } from 'mobx-react-lite'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GetStepIds } from '@companion-app/shared/Controls.js'
 import type { ActionStepOptions } from '@companion-app/shared/Model/ActionModel.js'
-import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
+import type { NormalButtonRuntimeProps, NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import { CNav, CNavItem, CNavLink, CButton } from '@coreui/react'
-import { faPlus, faClone } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import React, { useRef, useMemo, useState, useEffect, useCallback } from 'react'
+import { Button } from '~/Components/Button'
+import { DuplicateIcon } from '~/Components/DuplicateIcon.js'
 import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
-import { useControlActionStepsAndSetsService } from '~/Services/Controls/ControlActionStepsAndSetsService.js'
-import { ControlActionStepTab } from './ControlActionStepTab.js'
-import type { LocalVariablesStore } from '../../Controls/LocalVariablesStore.js'
+import { TabArea } from '~/Components/TabArea.js'
+import { TextInputFieldSimple } from '~/Components/TextInputField.js'
+import { useLocalStorage } from '~/Hooks/useLocalStorage.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { useControlActionStepsAndSetsService } from '~/Services/Controls/ControlActionStepsAndSetsService.js'
+import type { LocalVariablesStore } from '../../Controls/LocalVariablesStore.js'
+import { ControlActionStepTab } from './ControlActionStepTab.js'
+import { LiveStepDot } from './LiveStep.js'
+import type { ButtonEditorMainTabState } from './useButtonEditorMainTab.js'
 
-export interface ButtonEditorExtraTabs {
-	id: string
-	name: string
-	position: 'start' | 'end'
+export function ButtonEditorTabBar({ tabs, activeTab, setActiveTab }: ButtonEditorMainTabState): React.JSX.Element {
+	return (
+		<TabArea.Root variant="pills" value={activeTab} onValueChange={setActiveTab}>
+			<TabArea.List>
+				{tabs.map((tab) => (
+					<TabArea.Tab key={tab.id} value={tab.id} title={tab.name}>
+						<div className="flex items-center gap-1.5">
+							<span>{tab.name}</span>
+							{tab.count !== undefined && (
+								<span className="px-1.5 py-0.5 rounded-full text-3xs font-semibold bg-primary/20 text-primary">
+									{tab.count}
+								</span>
+							)}
+						</div>
+					</TabArea.Tab>
+				))}
+			</TabArea.List>
+		</TabArea.Root>
+	)
 }
 
 interface ButtonEditorTabsProps {
-	controlId: string
-	location: ControlLocation
+	controlId: SomeControlId
+	location: ControlLocation | undefined
 	steps: NormalButtonSteps
 	disabledSetStep: boolean
-	runtimeProps: Record<string, any>
+	runtimeProps: NormalButtonRuntimeProps
 	rotaryActions: boolean
 	localVariablesStore: LocalVariablesStore
-	extraTabs?: ButtonEditorExtraTabs[]
+	/** From useButtonEditorMainTab; the tab bar itself is rendered in the edit button summary card */
+	activeMainTab: string
 	children?: (currentTab: string) => React.ReactNode
 }
-export function ButtonEditorTabs({
+
+export const ButtonEditorTabs = observer(function ButtonEditorTabs({
 	controlId,
 	location,
 	steps,
@@ -37,200 +63,213 @@ export function ButtonEditorTabs({
 	runtimeProps,
 	rotaryActions,
 	localVariablesStore,
-	extraTabs,
+	activeMainTab,
 	children,
 }: ButtonEditorTabsProps): React.JSX.Element {
 	const confirmRef = useRef<GenericConfirmModalRef>(null)
 
 	const stepKeys = useMemo(() => GetStepIds(steps), [steps])
 
-	const tabKeys = useMemo(() => {
-		const tabKeys: string[] = [...stepKeys.map((s) => `step:${s}`)]
+	const [selectedStepId, setSelectedStepId] = useLocalStorage('buttonEditor.selectedStepId', stepKeys[0] || '0')
 
-		if (extraTabs) {
-			for (const tab of extraTabs) {
-				if (tab.position === 'start') {
-					tabKeys.unshift(tab.id)
-				} else {
-					tabKeys.push(tab.id)
-				}
-			}
-		}
-
-		return tabKeys
-	}, [stepKeys, extraTabs])
-
-	const [selectedStep, setSelectedStep] = useState(tabKeys[0] ?? '')
+	// Ensure selected step exists
 	useEffect(() => {
-		if (!tabKeys.includes(selectedStep)) {
-			setSelectedStep(tabKeys[0])
+		if (stepKeys.length > 0 && !stepKeys.includes(selectedStepId)) {
+			setSelectedStepId(stepKeys[0] || '0')
 		}
-	}, [tabKeys, selectedStep])
+	}, [stepKeys, selectedStepId, setSelectedStepId])
 
-	const service = useControlActionStepsAndSetsService(controlId, confirmRef, setSelectedStep)
+	const service = useControlActionStepsAndSetsService(controlId, confirmRef, (newStepKey) => {
+		if (newStepKey.startsWith('step:')) {
+			setSelectedStepId(newStepKey.slice(5))
+		}
+	})
 
-	const selectedIndex = stepKeys.findIndex((k) => `step:${k}` === selectedStep)
-	const selectedKey = selectedIndex >= 0 && stepKeys[selectedIndex]
-	const selectedStepProps = selectedKey ? steps[selectedKey] : undefined
+	const selectedIndex = stepKeys.indexOf(selectedStepId)
+	const currentStepKey = selectedIndex >= 0 ? stepKeys[selectedIndex] : stepKeys[0] || '0'
+	const selectedStepProps = steps[currentStepKey]
 
 	return (
 		<>
 			<GenericConfirmModal ref={confirmRef} />
 
-			<div className={'row-heading'}>
-				<CNav variant="tabs">
-					{extraTabs?.map(
-						(tab) =>
-							tab.position === 'start' && (
-								<CNavItem key={tab.id} className="nav-steps-special">
-									<CNavLink active={selectedStep === tab.id} onClick={() => setSelectedStep(tab.id)}>
-										{tab.name}
-									</CNavLink>
-								</CNavItem>
-							)
-					)}
-
-					{stepKeys.map((stepId, i) => (
-						<ActionSetTab
-							key={stepId}
-							controlId={controlId}
-							stepId={stepId}
-							stepIndex={i}
-							stepOptions={steps[stepId]?.options}
-							moreThanOneStep={stepKeys.length > 1}
-							isCurrent={runtimeProps.current_step_id === stepId}
-							isActiveAndCurrent={
-								stepId.toString() === selectedIndex.toString() && runtimeProps.current_step_id === stepId
-							}
-							active={selectedStep === `step:${stepId}`}
-							onClick={() => setSelectedStep(`step:${stepId}`)}
-						/>
-					))}
-
-					{extraTabs?.map(
-						(tab) =>
-							tab.position === 'end' && (
-								<CNavItem key={tab.id} className="nav-steps-special">
-									<CNavLink active={selectedStep === tab.id} onClick={() => setSelectedStep(tab.id)}>
-										{tab.name}
-									</CNavLink>
-								</CNavItem>
-							)
-					)}
-
-					{stepKeys.length === 1 && (
-						<div className="nav-last align-self-center">
-							<CButton title="Add step" size="sm" onClick={service.appendStep}>
-								<FontAwesomeIcon icon={faPlus} />
-							</CButton>
-							<CButton title="Duplicate step" size="sm" onClick={() => service.duplicateStep(stepKeys[0])}>
-								<FontAwesomeIcon icon={faClone} />
-							</CButton>
-						</div>
-					)}
-				</CNav>
-			</div>
-
 			<div className="edit-sticky-body">
-				{children && children(selectedStep)}
+				{activeMainTab === 'actions' ? (
+					<>
+						{/* Inside Actions: Modern Step Navigator Bar */}
+						<div className="button-editor-steps flex items-center justify-between gap-3 p-1.5 bg-surface-muted/50 rounded-xl border border-border/70 flex-wrap">
+							<div className="flex items-center gap-1.5 flex-wrap">
+								<span className="text-3xs font-semibold uppercase tracking-wider text-muted px-1.5">Steps:</span>
+								{stepKeys.map((stepId, i) => (
+									<StepPill
+										key={stepId}
+										controlId={controlId}
+										stepId={stepId}
+										stepIndex={i}
+										stepOptions={steps[stepId]?.options}
+										isSelected={stepId === currentStepKey}
+										isCurrent={runtimeProps.current_step_id === stepId}
+										onSelect={() => setSelectedStepId(stepId)}
+									/>
+								))}
 
-				{selectedKey && selectedStepProps && (
-					<ControlActionStepTab
-						service={service}
-						controlId={controlId}
-						location={location}
-						runtimeProps={runtimeProps}
-						rotaryActions={rotaryActions}
-						stepKeys={stepKeys}
-						selectedIndex={selectedIndex}
-						selectedKey={selectedKey}
-						selectedStepProps={selectedStepProps}
-						localVariablesStore={localVariablesStore}
-						disabledSetStep={disabledSetStep}
-					/>
+								<Button
+									variant="ghost"
+									size="sm"
+									onClick={service.appendStep}
+									title="Add another step (for latching / toggle buttons)"
+									className="text-xs px-2 py-1 flex items-center gap-1"
+								>
+									<FontAwesomeIcon icon={faPlus} className="text-2xs" />
+									<span className="text-3xs font-medium">Add Step</span>
+								</Button>
+							</div>
+
+							{stepKeys.length > 1 && (
+								<div className="flex items-center gap-1 shrink-0">
+									<Button
+										variant="ghost"
+										size="sm"
+										disabled={runtimeProps.current_step_id === currentStepKey || disabledSetStep}
+										onClick={() => service.setCurrentStep(currentStepKey)}
+										title="Make this step the current active live step"
+										className={`text-3xs px-2 py-0.5 font-medium rounded-md ${
+											runtimeProps.current_step_id === currentStepKey
+												? 'bg-tone-good-fill/10 text-tone-good-text border border-tone-good-fill/20'
+												: 'text-action-text hover:text-body'
+										}`}
+									>
+										{runtimeProps.current_step_id === currentStepKey ? '● Live' : 'Set Live'}
+									</Button>
+
+									<Button
+										variant="ghost"
+										size="sm"
+										title="Move step left"
+										disabled={selectedIndex === 0}
+										onClick={() => service.swapSteps(currentStepKey, stepKeys[selectedIndex - 1])}
+										className="p-1"
+									>
+										<FontAwesomeIcon icon={faChevronLeft} className="text-xs" />
+									</Button>
+									<Button
+										variant="ghost"
+										size="sm"
+										title="Move step right"
+										disabled={selectedIndex === stepKeys.length - 1}
+										onClick={() => service.swapSteps(currentStepKey, stepKeys[selectedIndex + 1])}
+										className="p-1"
+									>
+										<FontAwesomeIcon icon={faChevronRight} className="text-xs" />
+									</Button>
+									<Button
+										variant="ghost"
+										size="sm"
+										title="Duplicate step"
+										onClick={() => service.duplicateStep(currentStepKey)}
+										className="p-1"
+									>
+										<DuplicateIcon />
+									</Button>
+									<Button
+										variant="ghost"
+										size="sm"
+										title="Delete step"
+										onClick={() => service.removeStep(currentStepKey)}
+										className="p-1"
+										color="danger"
+									>
+										<FontAwesomeIcon icon={faTrash} className="text-xs" />
+									</Button>
+								</div>
+							)}
+						</div>
+
+						{selectedStepProps && (
+							<ControlActionStepTab
+								service={service}
+								controlId={controlId}
+								location={location}
+								rotaryActions={rotaryActions}
+								stepKeys={stepKeys}
+								selectedIndex={selectedIndex}
+								selectedKey={currentStepKey}
+								selectedStepProps={selectedStepProps}
+								localVariablesStore={localVariablesStore}
+								disabledSetStep={disabledSetStep}
+							/>
+						)}
+					</>
+				) : (
+					children && children(activeMainTab)
 				)}
 			</div>
 		</>
 	)
-}
+})
 
-interface ActionSetTabProps {
-	controlId: string
+interface StepPillProps {
+	controlId: SomeControlId
 	stepId: string
 	stepIndex: number
 	stepOptions: ActionStepOptions | undefined
-	// if there's more than one step, we need to show the current step
-	moreThanOneStep: boolean
-	// the current step is the one that is currently being executed
+	isSelected: boolean
 	isCurrent: boolean
-	// both selected and the current step
-	isActiveAndCurrent: boolean
-	active: boolean
-	onClick: () => void
+	onSelect: () => void
 }
-function ActionSetTab({
-	controlId,
-	stepId,
-	stepIndex,
-	stepOptions,
-	moreThanOneStep,
-	isCurrent,
-	isActiveAndCurrent,
-	active,
-	onClick,
-}: Readonly<ActionSetTabProps>) {
-	let linkClassname: string | undefined = undefined
 
-	const name = stepOptions?.name
-	const displayText = name ? name + ` (${stepIndex + 1})` : stepIndex === 0 ? 'Step ' + (stepIndex + 1) : stepIndex + 1
-
-	if (moreThanOneStep) {
-		if (isActiveAndCurrent) linkClassname = 'selected-and-active'
-		else if (isCurrent) linkClassname = 'only-current'
-	}
-
+function StepPill({ controlId, stepId, stepIndex, stepOptions, isSelected, isCurrent, onSelect }: StepPillProps) {
+	const name = stepOptions?.name ? `${stepOptions.name} (${stepIndex + 1})` : `Step ${stepIndex + 1}`
 	const renameStepMutation = useMutationExt(trpc.controls.steps.rename.mutationOptions())
 
-	const renameStep = useCallback(
-		(e: React.ChangeEvent<HTMLInputElement>) => {
-			renameStepMutation.mutateAsync({ controlId, stepId, newName: e.target.value }).catch((e) => {
+	const [editingSize, setEditingSize] = useState<{ width: number; height: number } | null>(null)
+
+	const doRename = useCallback(
+		(newName: string) => {
+			renameStepMutation.mutateAsync({ controlId, stepId, newName }).catch((e) => {
 				console.error('Failed to rename step:', e)
 			})
 		},
 		[renameStepMutation, controlId, stepId]
 	)
 
-	const [showInputField, setShowInputField] = useState(false)
+	const liveDot = isCurrent && <LiveStepDot pulse={!isSelected} />
 
-	const showField = useCallback(() => setShowInputField(true), [setShowInputField])
-	const hideField = useCallback(() => setShowInputField(false), [setShowInputField])
-	const onKeyDown = useCallback(
-		(e: React.KeyboardEvent<HTMLInputElement>) => {
-			if (e.key === 'Enter' || e.key === 'Escape') {
-				setShowInputField(false)
-			}
-		},
-		[setShowInputField]
-	)
+	if (editingSize) {
+		return (
+			<div
+				className={`button button-pill button-sm button-step-rename${isSelected ? ' active' : ''}`}
+				style={editingSize}
+			>
+				{liveDot}
+				<TextInputFieldSimple
+					id={undefined}
+					value={stepOptions?.name ?? ''}
+					setValue={doRename}
+					tooltip="Step name"
+					onBlur={() => setEditingSize(null)}
+					onKeyDown={(e) => {
+						if (e.key === 'Enter' || e.key === 'Escape') setEditingSize(null)
+					}}
+					autoFocus
+				/>
+			</div>
+		)
+	}
 
 	return (
-		<CNavItem className="nav-steps-special">
-			{showInputField ? (
-				<CNavLink className={linkClassname}>
-					<input
-						type="text"
-						value={name}
-						onChange={renameStep}
-						onKeyDown={onKeyDown}
-						onBlur={hideField}
-						autoFocus
-					></input>
-				</CNavLink>
-			) : (
-				<CNavLink onDoubleClick={showField} active={active} onClick={onClick} className={linkClassname}>
-					{displayText}
-				</CNavLink>
-			)}
-		</CNavItem>
+		<Button
+			variant="pill"
+			size="sm"
+			active={isSelected}
+			onClick={onSelect}
+			onDoubleClick={(e) => {
+				const { width, height } = e.currentTarget.getBoundingClientRect()
+				setEditingSize({ width, height })
+			}}
+		>
+			{liveDot}
+			<span>{name}</span>
+		</Button>
 	)
 }

@@ -9,28 +9,30 @@
  * this program.
  */
 
-import path from 'path'
-import { InstanceModuleScanner } from './ModuleScanner.js'
+import EventEmitter from 'node:events'
+import path from 'node:path'
 import type express from 'express'
+import z from 'zod'
+import { diffObject } from '@companion-app/shared/Diff.js'
+import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import type {
 	ClientModuleInfo,
 	ModuleInfoUpdate,
 	ModuleInfoUpdateId,
 	ModuleUpgradeToOtherVersion,
 } from '@companion-app/shared/Model/ModuleInfo.js'
-import LogController from '../Log/Controller.js'
-import type { InstanceController } from './Controller.js'
-import jsonPatch from 'fast-json-patch'
-import type { ModuleStoreService } from './ModuleStore.js'
-import { router, publicProcedure, toIterable } from '../UI/TRPC.js'
-import EventEmitter from 'node:events'
-import z from 'zod'
-import { InstanceModuleInfo } from './ModuleInfo.js'
-import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
-import type { SomeModuleVersionInfo } from './Types.js'
-import type { AppInfo } from '../Registry.js'
 import type { SomeModuleManifest } from '@companion-app/shared/Model/ModuleManifest.js'
 import { assertNever } from '@companion-app/shared/Util.js'
+import LogController from '../Log/Controller.js'
+import type { AppInfo } from '../Registry.js'
+import { UserError } from '../Resources/UserError.js'
+import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
+import type { InstanceController } from './Controller.js'
+import { resolveHelpAssetPath } from './HelpAsset.js'
+import { InstanceModuleInfo } from './ModuleInfo.js'
+import { InstanceModuleScanner } from './ModuleScanner.js'
+import type { ModuleStoreService } from './ModuleStore.js'
+import type { SomeModuleVersionInfo } from './Types.js'
 
 type InstanceModulesEvents = {
 	modulesUpdate: [change: ModuleInfoUpdate]
@@ -137,11 +139,16 @@ export class InstanceModules {
 		// Make sure the module is not in use
 		const { labels } = this.#instanceController.findActiveUsagesOfModule(moduleType, moduleId, versionId)
 		if (labels.length > 0)
-			throw new Error(
+			throw new UserError(
+				'conflict',
 				`Cannot uninstall ${moduleType} module ${moduleId} version ${versionId} while it is in use by: ${labels.join(', ')}`
 			)
 
 		delete moduleInfo.installedVersions[versionId]
+
+		if (moduleType === ModuleInstanceType.Connection) {
+			this.#instanceController.connectionConfigFieldsCache.forgetVersion(moduleId, versionId)
+		}
 
 		// Notify clients
 		this.#emitModuleUpdate(moduleType, moduleId)
@@ -266,8 +273,15 @@ export class InstanceModules {
 
 	/**
 	 * Reload modules from developer path
+	 * @param changedFiles the files which changed, which decide whether a reload is needed
 	 */
-	async reloadExtraModule(fullpath: string): Promise<void> {
+	async reloadExtraModule(fullpath: string, changedFiles: string[]): Promise<void> {
+		const existingEntrypoint = this.#findDevModuleByPath(fullpath)?.devModule?.manifest.runtime.entrypoint
+		if (!isDevModuleReloadNeeded(existingEntrypoint, changedFiles)) {
+			this.#logger.debug(`Ignoring TypeScript changes to compiled module in: ${fullpath}`)
+			return
+		}
+
 		this.#logger.info(`Attempting to reload module in: ${fullpath}`)
 
 		const reloadedModule = await this.#moduleScanner.loadInfoForModule(fullpath, true)
@@ -291,29 +305,26 @@ export class InstanceModules {
 		} else {
 			this.#logger.info(`Failed to find module in: ${fullpath}`)
 
-			let changedModule: InstanceModuleInfo | undefined
-
-			const findModule = (modules: Map<string, InstanceModuleInfo>): void => {
-				for (const moduleInfo of modules.values()) {
-					if (moduleInfo.devModule?.basePath === fullpath) {
-						moduleInfo.devModule = null
-						changedModule = moduleInfo
-						break
-					}
-				}
-			}
-
 			// Find the dev module which shares this path, and remove it as an option
-			findModule(this.#knownConnectionModules)
-			findModule(this.#knownSurfaceModules)
-
+			const changedModule = this.#findDevModuleByPath(fullpath)
 			if (changedModule) {
+				changedModule.devModule = null
+
 				this.#emitModuleUpdate(changedModule.moduleType, changedModule.id)
 
 				// restart usages of this module
 				await this.#instanceController.reloadUsesOfModule(changedModule.moduleType, changedModule.id, 'dev')
 			}
 		}
+	}
+
+	#findDevModuleByPath(fullpath: string): InstanceModuleInfo | undefined {
+		for (const modules of [this.#knownConnectionModules, this.#knownSurfaceModules]) {
+			for (const moduleInfo of modules.values()) {
+				if (moduleInfo.devModule?.basePath === fullpath) return moduleInfo
+			}
+		}
+		return undefined
 	}
 
 	#emitModuleUpdate = (moduleType: ModuleInstanceType, changedModuleId: string): void => {
@@ -338,7 +349,7 @@ export class InstanceModules {
 				id: changedModuleIdFull,
 			})
 		} else if (oldModuleJson) {
-			const patch = jsonPatch.compare(oldModuleJson, newModuleJson)
+			const patch = diffObject(oldModuleJson, newModuleJson)
 			if (patch.length > 0) {
 				this.#events.emit('modulesUpdate', {
 					type: 'update',
@@ -526,21 +537,40 @@ export class InstanceModules {
 		const moduleType = req.params.moduleType as ModuleInstanceType
 		const moduleId = req.params.moduleId.replace(/\.\.+/g, '')
 		const versionId = req.params.versionId
-		const file = req.params.path?.join('/')?.replace(/\.\.+/g, '')
+		const file = req.params.path?.join('/')?.replace(/\.\.+/g, '') ?? ''
 
 		const moduleInfo = this.#getModuleMapForType(moduleType).get(moduleId)?.getVersion(versionId)
-		if (moduleInfo && moduleInfo.helpPath && moduleInfo.basePath) {
-			const basePath = path.join(moduleInfo.basePath, 'companion')
-			if (file.match(/\.(jpe?g|gif|png|pdf|companionconfig|md)$/)) {
-				// Send the file, then stop
-				res.sendFile(file, {
-					root: basePath, // This is needed to prevent path traversal, and because this could be inside a dotfile
-				})
-				return
-			}
+		if (!moduleInfo || !moduleInfo.helpPath || !moduleInfo.basePath) {
+			// Try next handler
+			next()
+			return
 		}
 
-		// Try next handler
-		next()
+		resolveHelpAssetPath(path.join(moduleInfo.basePath, 'companion'), file)
+			.then((asset) => {
+				if (!asset) {
+					// Try next handler
+					next()
+					return
+				}
+
+				// Send the file, then stop
+				res.sendFile(asset.relativePath, {
+					root: asset.root, // This is needed to prevent path traversal, and because this could be inside a dotfile
+				})
+			})
+			.catch((e) => next(e))
 	}
+}
+
+const TS_FILE_EXTENSIONS = ['.ts', '.mts', '.cts']
+const isTypeScriptFile = (filePath: string): boolean => TS_FILE_EXTENSIONS.some((ext) => filePath.endsWith(ext))
+
+/**
+ * Whether changes to a dev module need it to be reloaded. A module compiled to js reloads from its output, so changes
+ * to only its TypeScript sources are ignored. A module not yet known (no entrypoint) is always loaded
+ */
+function isDevModuleReloadNeeded(entrypoint: string | undefined, changedFiles: string[]): boolean {
+	if (entrypoint === undefined || isTypeScriptFile(entrypoint)) return true
+	return !changedFiles.every(isTypeScriptFile)
 }

@@ -1,17 +1,19 @@
 /* eslint-disable n/no-process-exit */
-import { IpcWrapper } from '../../Common/IpcWrapper.js'
-import type { SurfaceModuleToHostEvents, HostToSurfaceModuleEvents, CheckDeviceInfo } from '../IpcTypes.js'
+import fs from 'node:fs/promises'
+import { importModuleFromPath, IpcWrapper } from 'thread-tools'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import {
-	type SurfaceModuleManifest,
-	registerLoggingSink,
 	createModuleLogger,
 	PluginWrapper,
+	registerLoggingSink,
+	type SurfaceModuleManifest,
 } from '@companion-surface/host'
-import fs from 'fs/promises'
-import { HostContext } from './HostContext.js'
+import { connectDataChannel, exitAfterFlush } from '../../Common/DataChannelClient.js'
+import { FramedChannel } from '../../Common/FramedMessageChannel.js'
+import type { CheckDeviceInfo, HostToSurfaceModuleEvents, SurfaceModuleToHostEvents } from '../IpcTypes.js'
 import { translateSurfaceConfigFields } from './ConfigFields.js'
+import { HostContext } from './HostContext.js'
 import { convertOpenDeviceResult } from './Util.js'
-import { importModuleFromPath } from '../../Common/ThreadUtil.js'
 
 const moduleEntrypoint = process.env.MODULE_ENTRYPOINT
 if (!moduleEntrypoint) throw new Error('Module initialise is missing MODULE_ENTRYPOINT')
@@ -25,15 +27,29 @@ const manifestJson: Partial<SurfaceModuleManifest> = JSON.parse(manifestBlob)
 
 if (!manifestJson.runtime?.apiVersion) throw new Error(`Module manifest 'apiVersion' missing`)
 
-if (!process.send) throw new Error('Module is not being run with ipc')
-
 console.log(`Starting up surface module: ${manifestJson.id}`)
 
 const verificationToken = process.env.VERIFICATION_TOKEN
 if (typeof verificationToken !== 'string' || !verificationToken)
 	throw new Error('Module initialise is missing VERIFICATION_TOKEN')
 
+const dataChannelPath = process.env.MODULE_DATA_CHANNEL
+if (!dataChannelPath) throw new Error('Module initialise is missing MODULE_DATA_CHANNEL')
+
+// Everything the host passed us has now been captured, so take it back out of the environment. Module code
+// runs in this process and has no business reading these.
+delete process.env.MODULE_ENTRYPOINT
+delete process.env.MODULE_MANIFEST
+delete process.env.VERIFICATION_TOKEN
+delete process.env.MODULE_DATA_CHANNEL
+
 const logger = createModuleLogger('Entrypoint')
+
+// The host is listening before it spawns us, so this connects immediately. It is the only socket this
+// process will ever have: if it is lost the host will not accept a replacement, so we exit and let the
+// host respawn us.
+const dataSocket = await connectDataChannel(dataChannelPath)
+dataSocket.on('close', () => process.exit())
 
 let plugin: PluginWrapper | null = null
 let pluginInitialized = false
@@ -48,6 +64,20 @@ const ipcWrapper = new IpcWrapper<SurfaceModuleToHostEvents, HostToSurfaceModule
 			await plugin.init()
 
 			pluginInitialized = true
+
+			// The plugin is only asked for its models during init, so this is the first moment there are
+			// any to report. A plugin which drives surfaces it cannot know ahead of time reports none.
+			const models = plugin.getSurfaceModels()
+			if (models.length > 0) {
+				ipcWrapper.sendWithNoCb('setSurfaceModels', {
+					models: models.map((model) => ({
+						id: model.id,
+						name: model.name,
+						layout: model.layout,
+						appearance: model.appearance,
+					})),
+				})
+			}
 
 			logger.info('Module initialized successfully')
 		},
@@ -134,6 +164,11 @@ const ipcWrapper = new IpcWrapper<SurfaceModuleToHostEvents, HostToSurfaceModule
 
 			await plugin.setBrightness(msg.surfaceId, msg.brightness)
 		},
+		controlEvent: async (msg) => {
+			if (!plugin || !pluginInitialized) throw new Error('Not initialized')
+
+			await plugin.controlEvent(msg.surfaceId, msg.connectionId, msg.controlId, msg.event)
+		},
 		drawControls: async (msg) => {
 			if (!plugin || !pluginInitialized) throw new Error('Not initialized')
 
@@ -143,6 +178,7 @@ const ipcWrapper = new IpcWrapper<SurfaceModuleToHostEvents, HostToSurfaceModule
 					// Convert base64 back into a buffer. TODO: could this be done lazily/by the plugin on demand?
 					...d,
 					image: d.image ? Buffer.from(d.image, 'base64') : undefined,
+					leds: d.leds ? Buffer.from(d.leds, 'base64') : undefined,
 				}))
 			)
 		},
@@ -154,7 +190,7 @@ const ipcWrapper = new IpcWrapper<SurfaceModuleToHostEvents, HostToSurfaceModule
 		setLocked: async (msg) => {
 			if (!plugin || !pluginInitialized) throw new Error('Not initialized')
 
-			await plugin.showLockedStatus(msg.surfaceId, msg.locked, msg.characterCount)
+			await plugin.showLockedStatus(msg.surfaceId, msg.locked, msg.characterCount, msg.rotation)
 		},
 		setOutputVariable: async (msg) => {
 			if (!plugin || !pluginInitialized) throw new Error('Not initialized')
@@ -174,23 +210,38 @@ const ipcWrapper = new IpcWrapper<SurfaceModuleToHostEvents, HostToSurfaceModule
 		},
 	},
 	(msg) => {
-		process.send!(msg)
+		channel.send(msg)
 	},
 	5000
 )
-process.on('message', (msg) => ipcWrapper.receivedMessage(msg as any))
+// Framed message transport over the data channel socket, paired with the host side.
+// The 'ipc' channel is retained only for the disconnect signal below.
+const channel = new FramedChannel(dataSocket, (msg) => ipcWrapper.receivedMessage(msg as any))
+
+// Safety net: if the parent dies/crashes without sending 'destroy', the IPC channel
+// closes. Since we now ignore signals, this is the only thing that reaps us — attempt a
+// best-effort surface reset, then exit. Hard-bounded so a hung destroy still exits.
+let disconnecting = false
+process.on('disconnect', () => {
+	if (disconnecting) return
+	disconnecting = true
+	const forceExit = setTimeout(() => process.exit(1), 2000)
+	forceExit.unref?.()
+	Promise.resolve()
+		.then(async () => {
+			if (plugin && pluginInitialized) await plugin.destroy()
+		})
+		.catch(() => {})
+		.finally(() => process.exit(1))
+})
 
 registerLoggingSink((source, level, message) => {
-	if (!process.send) {
-		console.log(`[${level.toUpperCase()}]${source ? ` [${source}]` : ''} ${message}`)
-	} else {
-		ipcWrapper.sendWithNoCb('log-message', {
-			time: Date.now(),
-			source,
-			level,
-			message,
-		})
-	}
+	ipcWrapper.sendWithNoCb('log-message', {
+		time: Date.now(),
+		source,
+		level,
+		message,
+	})
 })
 
 const moduleImport = await importModuleFromPath(moduleEntrypoint)
@@ -226,9 +277,9 @@ ipcWrapper
 	.then(async () => {
 		logger.info(`Module-host accepted registration`)
 	})
-	.catch((err) => {
-		logger.error(`Module registration failed: ${err}`)
+	.catch((err: unknown) => {
+		logger.error(`Module registration failed: ${stringifyError(err)}`)
 
-		// Kill the process
-		process.exit(11)
+		// Kill the process, once the error above has reached the host
+		exitAfterFlush(channel, 11)
 	})

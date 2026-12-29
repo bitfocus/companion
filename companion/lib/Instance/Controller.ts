@@ -9,59 +9,57 @@
  * this program.
  */
 
-import { InstanceDefinitions } from './Definitions.js'
-import { InstanceProcessManager } from './ProcessManager.js'
-import { InstanceStatus } from './Status.js'
-import { isLabelValid, makeLabelSafe } from '@companion-app/shared/Label.js'
-import { InstanceModules } from './Modules.js'
-import type { IControlStore } from '../Controls/IControlStore.js'
-import type { VariablesController } from '../Variables/Controller.js'
-import type { InstanceStatusEntry } from '@companion-app/shared/Model/InstanceStatus.js'
+import { EventEmitter } from 'node:events'
+import express from 'express'
+import type { UdevRuleDefinition } from 'udev-generator'
+import z from 'zod'
+import { isLabelValid } from '@companion-app/shared/Label.js'
 import type { ClientConnectionConfig, ClientConnectionsUpdate } from '@companion-app/shared/Model/Connections.js'
+import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
+import type { ExportInstance } from '@companion-app/shared/Model/Export/Latest.js'
 import {
+	InstanceVersionUpdatePolicy,
 	ModuleInstanceType,
 	type InstanceConfig,
-	InstanceVersionUpdatePolicy,
 } from '@companion-app/shared/Model/Instance.js'
-import type { ModuleManifest } from '@companion-module/base/manifest'
-import type { ExportInstanceFullv6, ExportInstanceMinimalv6 } from '@companion-app/shared/Model/ExportModel.js'
-import { InstanceConfigStore, type AddInstanceProps } from './ConfigStore.js'
-import { EventEmitter } from 'events'
-import LogController from '../Log/Controller.js'
-import { InstanceSharedUdpManager } from './Connection/SharedUdpManager.js'
-import type { ServiceOscSender } from '../Service/OscSender.js'
-import { ActionRecorder } from './ActionRecorder.js'
-import type { DataDatabase } from '../Data/Database.js'
-import express from 'express'
-import { InstanceInstalledModulesManager } from './InstalledModulesManager.js'
-import { ModuleStoreService } from './ModuleStore.js'
-import type { AppInfo } from '../Registry.js'
-import type { DataCache } from '../Data/Cache.js'
-import { ConnectionsCollections } from './Connection/Collections.js'
-import type { Complete } from '@companion-module/base'
-import { createConnectionsTrpcRouter } from './Connection/TrpcRouter.js'
-import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
-import z from 'zod'
-import { createSurfacesTrpcRouter } from './Surface/TrpcRouter.js'
+import type { InstanceStatusEntry } from '@companion-app/shared/Model/InstanceStatus.js'
+import type { ModuleManifestExt } from '@companion-app/shared/Model/ModuleManifest.js'
+import { JsonObjectSchema } from '@companion-app/shared/Model/Options.js'
 import type {
 	ClientSurfaceInstanceConfig,
 	ClientSurfaceInstancesUpdate,
 } from '@companion-app/shared/Model/SurfaceInstance.js'
-import { SurfaceInstanceCollections } from './Surface/Collections.js'
-import type { SurfaceController } from '../Surface/Controller.js'
-import pDebounce from 'p-debounce'
-import { UdevRuleGenerator } from 'udev-generator'
-import fs from 'fs-extra'
-import path from 'path'
-import { exec } from 'child_process'
-import { promisify } from 'util'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
-import type { ModuleManifestOldExt } from '@companion-app/shared/Model/ModuleManifest.js'
-
-const execAsync = promisify(exec)
-
-// This environment variable can be set to a command that will be run whenever udev rules are regenerated
-const SYNC_UDEV_RULES_COMMAND = process.env.COMPANION_SYNC_UDEV_RULES_COMMAND
+import type { IControlStore } from '../Controls/IControlStore.js'
+import type { RenderClock } from '../Controls/RenderClock.js'
+import type { DataCache } from '../Data/Cache.js'
+import type { DataDatabase } from '../Data/Database.js'
+import type { LabeledValue, MetricsRegistry } from '../Data/Metrics.js'
+import LogController, { type Logger } from '../Log/Controller.js'
+import type { AppInfo } from '../Registry.js'
+import { UserError } from '../Resources/UserError.js'
+import type { ServiceOscSender } from '../Service/OscSender.js'
+import type { SurfaceController } from '../Surface/Controller.js'
+import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
+import type { VariablesController } from '../Variables/Controller.js'
+import { ActionRecorder } from './ActionRecorder.js'
+import { InstanceConfigStore, type AddInstanceProps } from './ConfigStore.js'
+import { ConnectionsCollections } from './Connection/Collections.js'
+import { ConnectionConfigFieldsCache } from './Connection/ConfigFieldsCache.js'
+import { ConnectionConfigPanelSessions } from './Connection/ConfigPanelSessions.js'
+import { InstanceSharedUdpManager } from './Connection/SharedUdpManager.js'
+import { createConnectionsTrpcRouter } from './Connection/TrpcRouter.js'
+import { InstanceDefinitions } from './Definitions.js'
+import { exportInstanceConfig, exportInstanceReference } from './ExportInstance.js'
+import { InstanceInstalledModulesManager } from './InstalledModulesManager.js'
+import { InstanceModules } from './Modules.js'
+import { ModuleStoreService } from './ModuleStore.js'
+import { InstanceProcessManager } from './ProcessManager.js'
+import { createInstanceRestApiRouter } from './RestApi.js'
+import { InstanceStatus } from './Status.js'
+import { SurfaceInstanceCollections } from './Surface/Collections.js'
+import { createSurfacesTrpcRouter } from './Surface/TrpcRouter.js'
+import { InstanceUdevRulesController } from './UdevRules.js'
 
 type CreateConnectionData = {
 	type: string
@@ -73,6 +71,8 @@ export interface InstanceControllerEvents {
 	connection_updated: [connectionId: string]
 	connection_deleted: [connectionId: string]
 	connection_collections_enabled: []
+	/** The content of the connection's config panel session has changed */
+	connection_config_panel_updated: [connectionId: string]
 
 	surface_instance_added: [instanceId?: string]
 	surface_instance_updated: [instanceId: string]
@@ -92,11 +92,44 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 	readonly #surfacesController: SurfaceController
 	readonly #connectionCollectionsController: ConnectionsCollections
 	readonly #surfaceInstanceCollectionsController: SurfaceInstanceCollections
-	readonly #udevRulesDir: string
+	readonly #udevRules: InstanceUdevRulesController
 
 	readonly #configStore: InstanceConfigStore
 
 	#lastClientJson: Record<string, ClientConnectionConfig> | null = null
+
+	/**
+	 * Cumulative per-instance counters that must survive child restarts. The child handlers (and the
+	 * counters on them) are recreated on restart, so these live here, keyed by instanceId, and the handlers
+	 * increment into them. Exposed as metrics counters.
+	 */
+	readonly #instanceCounters = new Map<
+		string,
+		{
+			feedbackValuesReceived: number
+			variableValuesReceived: number
+			ipcMessagesSent: number
+			ipcMessagesReceived: number
+			ipcBytesSent: number
+			ipcBytesReceived: number
+		}
+	>()
+
+	#instanceCounter(instanceId: string) {
+		let counter = this.#instanceCounters.get(instanceId)
+		if (!counter) {
+			counter = {
+				feedbackValuesReceived: 0,
+				variableValuesReceived: 0,
+				ipcMessagesSent: 0,
+				ipcMessagesReceived: 0,
+				ipcBytesSent: 0,
+				ipcBytesReceived: 0,
+			}
+			this.#instanceCounters.set(instanceId, counter)
+		}
+		return counter
+	}
 
 	readonly definitions: InstanceDefinitions
 	readonly status: InstanceStatus
@@ -105,6 +138,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 	readonly sharedUdpManager: InstanceSharedUdpManager
 	readonly actionRecorder: ActionRecorder
 	readonly modulesStore: ModuleStoreService
+	readonly connectionConfigFieldsCache: ConnectionConfigFieldsCache
+	readonly connectionConfigPanelSessions: ConnectionConfigPanelSessions
 	readonly userModulesManager: InstanceInstalledModulesManager
 
 	readonly connectionApiRouter = express.Router()
@@ -116,6 +151,32 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		return this.#surfaceInstanceCollectionsController
 	}
 
+	/**
+	 * Whether the collection containing an instance of the given type is enabled.
+	 * Dispatches to the correct collections controller so callers don't have to.
+	 */
+	isCollectionEnabled(moduleType: ModuleInstanceType, collectionId: string | null | undefined): boolean {
+		switch (moduleType) {
+			case ModuleInstanceType.Connection:
+				return this.#connectionCollectionsController.isCollectionEnabled(collectionId)
+			case ModuleInstanceType.Surface:
+				return this.#surfaceInstanceCollectionsController.isCollectionEnabled(collectionId)
+			default:
+				return false
+		}
+	}
+
+	/**
+	 * Whether an instance should be running: it is enabled directly AND its collection is enabled.
+	 */
+	isInstanceEnabled(config: InstanceConfig): boolean {
+		return config.enabled !== false && this.isCollectionEnabled(config.moduleInstanceType, config.collectionId)
+	}
+
+	createRestApiRouter(logger: Logger): express.Router {
+		return createInstanceRestApiRouter(logger, this, this.#configStore)
+	}
+
 	constructor(
 		appInfo: AppInfo,
 		db: DataDatabase,
@@ -124,7 +185,9 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		controlsStore: IControlStore,
 		variables: VariablesController,
 		surfaces: SurfaceController,
-		oscSender: ServiceOscSender
+		oscSender: ServiceOscSender,
+		metrics: MetricsRegistry,
+		renderClock: RenderClock
 	) {
 		super()
 		this.setMaxListeners(0)
@@ -132,7 +195,9 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		this.#variablesController = variables
 		this.#surfacesController = surfaces
 		this.#controlsStore = controlsStore
-		this.#udevRulesDir = appInfo.udevRulesDir
+		this.#udevRules = new InstanceUdevRulesController(appInfo.udevRulesDir, () => this.#collectSurfaceUsbIds(), {
+			usbAvailable: surfaces.usbAvailable,
+		})
 
 		this.#configStore = new InstanceConfigStore(db, (instanceIds, updateProcessManager) => {
 			// Ensure any changes to collectionId update the enabled state
@@ -161,6 +226,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		})
 
 		this.sharedUdpManager = new InstanceSharedUdpManager()
+		this.connectionConfigFieldsCache = new ConnectionConfigFieldsCache(cache)
 		this.definitions = new InstanceDefinitions(this.#configStore)
 		this.status = new InstanceStatus()
 		this.actionRecorder = new ActionRecorder(this, controlsStore)
@@ -175,14 +241,15 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 				instanceDefinitions: this.definitions,
 				instanceStatus: this.status,
 				sharedUdpManager: this.sharedUdpManager,
+				renderClock: renderClock,
 				setConnectionConfig: (instanceId, config, secrets, upgradeIndex) => {
 					this.setConnectionLabelAndConfig(
 						instanceId,
 						{
 							label: null,
 							enabled: null,
-							config,
-							secrets,
+							config: this.#jsonObjectFromModule(instanceId, 'config', config),
+							secrets: this.#jsonObjectFromModule(instanceId, 'secrets', secrets),
 							updatePolicy: null,
 							upgradeIndex,
 						},
@@ -194,6 +261,26 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 				debugLogLine: (connectionId: string, time: number | null, source: string, level: string, message: string) => {
 					this.emit(`debugLog:${connectionId}`, time, source, level, message)
 				},
+				trackFeedbackValuesReceived: (connectionId, count) => {
+					this.#instanceCounter(connectionId).feedbackValuesReceived += count
+				},
+				trackVariableValuesReceived: (connectionId, count) => {
+					this.#instanceCounter(connectionId).variableValuesReceived += count
+				},
+				trackIpcMessage: (instanceId, direction, bytes) => {
+					const counter = this.#instanceCounter(instanceId)
+					if (direction === 'sent') {
+						counter.ipcMessagesSent++
+						counter.ipcBytesSent += bytes
+					} else {
+						counter.ipcMessagesReceived++
+						counter.ipcBytesReceived += bytes
+					}
+				},
+				configFieldsCache: this.connectionConfigFieldsCache,
+				configPanelUpdated: (connectionId) => {
+					this.emit('connection_config_panel_updated', connectionId)
+				},
 			},
 			{
 				surfaceController: surfaces,
@@ -204,10 +291,21 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 				invalidateClientJson: (instanceId: string) => {
 					this.#broadcastSurfaceInstanceChanges([instanceId])
 				},
+				trackIpcMessage: (instanceId, direction, bytes) => {
+					const counter = this.#instanceCounter(instanceId)
+					if (direction === 'sent') {
+						counter.ipcMessagesSent++
+						counter.ipcBytesSent += bytes
+					} else {
+						counter.ipcMessagesReceived++
+						counter.ipcBytesReceived += bytes
+					}
+				},
 			},
 			this.modules,
 			this.#configStore
 		)
+		this.connectionConfigPanelSessions = new ConnectionConfigPanelSessions(this.processManager)
 		this.modulesStore = new ModuleStoreService(appInfo, cache)
 		this.userModulesManager = new InstanceInstalledModulesManager(
 			appInfo,
@@ -232,7 +330,231 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		this.#broadcastConnectionChanges(this.#configStore.getAllInstanceIdsOfType(ModuleInstanceType.Connection))
 		this.#broadcastSurfaceInstanceChanges(this.#configStore.getAllInstanceIdsOfType(ModuleInstanceType.Surface))
 
-		this.#triggerRegenerateUdevRules()
+		this.#udevRules.triggerRegenerate()
+
+		this.#registerMetrics(metrics)
+	}
+
+	/**
+	 * Register per-instance metrics, owned by this controller and read live from its sub-components at
+	 * scrape time. The id label is always `instance_id` (covers connections and surface integrations - a
+	 * connection's id is an instance id); the `type` label on the info metric distinguishes them. Cross-cutting
+	 * lifecycle metrics are `companion_instance_*`; connection-specific ones are `companion_connection_*`.
+	 * Join the info metric onto the others by instance_id for the descriptive fields (label/module) - this
+	 * keeps churn-prone labels off every series.
+	 */
+	#registerMetrics(metrics: MetricsRegistry): void {
+		const configStore = this.#configStore
+		const definitions = this.definitions
+		const variableValues = this.#variablesController.values
+		const processManager = this.processManager
+
+		// Info metric: one series per instance, value 1, descriptive fields carried as labels
+		metrics.labeledGauge(
+			'companion_instance_info',
+			'Information about a configured instance (constant 1, see labels)',
+			['instance_id', 'label', 'module_id', 'module_version', 'type'],
+			() => {
+				const out: LabeledValue[] = []
+				for (const [id, config] of configStore.getAllInstanceConfigs()) {
+					out.push({
+						labels: {
+							instance_id: id,
+							label: config.label,
+							module_id: config.moduleId,
+							module_version: config.moduleVersionId ?? '',
+							type: config.moduleInstanceType,
+						},
+						value: 1,
+					})
+				}
+				return out
+			}
+		)
+
+		// Connections by enabled state (total = sum without(enabled))
+		metrics.labeledGauge(
+			'companion_connections',
+			'Number of configured connections by enabled state',
+			['enabled'],
+			() => {
+				let enabled = 0
+				let disabled = 0
+				for (const id of configStore.getAllInstanceIdsOfType(ModuleInstanceType.Connection)) {
+					const config = configStore.getConfigOfTypeForId(id, ModuleInstanceType.Connection)
+					if (config?.enabled) enabled++
+					else disabled++
+				}
+				return [
+					{ labels: { enabled: 'true' }, value: enabled },
+					{ labels: { enabled: 'false' }, value: disabled },
+				]
+			}
+		)
+
+		// Per-connection definition counts, one series per (connection, entity_type)
+		metrics.labeledGauge(
+			'companion_connection_definitions',
+			'Number of entity definitions a connection exposes',
+			['instance_id', 'entity_type'],
+			() => {
+				const out: LabeledValue[] = []
+				for (const id of configStore.getAllInstanceIdsOfType(ModuleInstanceType.Connection)) {
+					const counts = definitions.getDefinitionCounts(id)
+					out.push(
+						{ labels: { instance_id: id, entity_type: 'action' }, value: counts.actions },
+						{ labels: { instance_id: id, entity_type: 'feedback' }, value: counts.feedbacks },
+						{ labels: { instance_id: id, entity_type: 'preset' }, value: counts.presets }
+					)
+				}
+				return out
+			}
+		)
+
+		// Per-connection variable count
+		metrics.labeledGauge(
+			'companion_connection_variables',
+			'Number of variables a connection currently exposes values for',
+			['instance_id'],
+			() => {
+				const out: LabeledValue[] = []
+				for (const id of configStore.getAllInstanceIdsOfType(ModuleInstanceType.Connection)) {
+					const label = this.getLabelForConnection(id)
+					if (!label) continue
+					out.push({ labels: { instance_id: id }, value: variableValues.getVariableCountForLabel(label) })
+				}
+				return out
+			}
+		)
+
+		// Runtime: ready state (1/0)
+		metrics.labeledGauge(
+			'companion_instance_ready',
+			'Whether an instance is currently ready/connected (1) or not (0)',
+			['instance_id'],
+			() =>
+				processManager
+					.getRuntimeMetrics()
+					.map((m) => ({ labels: { instance_id: m.instanceId }, value: m.isReady ? 1 : 0 }))
+		)
+
+		// Runtime: when the instance last became ready - derive uptime as `time() - this`. Absent while not ready.
+		metrics.labeledGauge(
+			'companion_instance_ready_timestamp_seconds',
+			'Unix time when an instance last became ready (derive uptime as time() - this)',
+			['instance_id'],
+			() => {
+				const out: LabeledValue[] = []
+				for (const m of processManager.getRuntimeMetrics()) {
+					if (m.readyAt === undefined) continue
+					out.push({ labels: { instance_id: m.instanceId }, value: m.readyAt / 1000 })
+				}
+				return out
+			}
+		)
+
+		// Runtime: cumulative restarts since startup
+		metrics.labeledCounter(
+			'companion_instance_restarts_total',
+			'Cumulative instance restarts since startup',
+			['instance_id'],
+			() =>
+				processManager
+					.getRuntimeMetrics()
+					.map((m) => ({ labels: { instance_id: m.instanceId }, value: m.restartsTotal }))
+		)
+
+		// Active (enabled) feedback entities referencing each connection. Counted by walking every control's
+		// entities at scrape time - O(controls x entities), acceptable for an infrequent scrape.
+		metrics.labeledGauge(
+			'companion_connection_active_feedbacks',
+			'Number of active (enabled) feedback entities referencing a connection',
+			['instance_id'],
+			() => {
+				const counts = new Map<string, number>()
+				for (const id of configStore.getAllInstanceIdsOfType(ModuleInstanceType.Connection)) counts.set(id, 0)
+				for (const control of this.#controlsStore.getAllControls().values()) {
+					if (!control.supportsEntities) continue
+					for (const entity of control.entities.getAllEntities()) {
+						if (entity.type !== EntityModelType.Feedback || entity.disabled) continue
+						const current = counts.get(entity.connectionId)
+						if (current !== undefined) counts.set(entity.connectionId, current + 1)
+					}
+				}
+				return Array.from(counts, ([instance_id, value]) => ({ labels: { instance_id }, value }))
+			}
+		)
+
+		// Cumulative feedback values received from each connection's module child (see #instanceCounters).
+		metrics.labeledCounter(
+			'companion_connection_feedback_values_received_total',
+			'Cumulative feedback values received from a connection since startup',
+			['instance_id'],
+			() => {
+				const out: LabeledValue[] = []
+				for (const instance_id of configStore.getAllInstanceIdsOfType(ModuleInstanceType.Connection)) {
+					out.push({
+						labels: { instance_id },
+						value: this.#instanceCounters.get(instance_id)?.feedbackValuesReceived ?? 0,
+					})
+				}
+				return out
+			}
+		)
+
+		// Cumulative variable values received from each connection's module child (see #instanceCounters).
+		// Filtered to connection ids for the same reason as the feedback counter above.
+		metrics.labeledCounter(
+			'companion_connection_variable_values_received_total',
+			'Cumulative variable values received from a connection since startup',
+			['instance_id'],
+			() => {
+				const out: LabeledValue[] = []
+				for (const instance_id of configStore.getAllInstanceIdsOfType(ModuleInstanceType.Connection)) {
+					out.push({
+						labels: { instance_id },
+						value: this.#instanceCounters.get(instance_id)?.variableValuesReceived ?? 0,
+					})
+				}
+				return out
+			}
+		)
+
+		// Cumulative IPC messages exchanged with each instance's module child, by direction
+		metrics.labeledCounter(
+			'companion_instance_ipc_messages_total',
+			'Cumulative IPC messages exchanged with an instance module child, by direction',
+			['instance_id', 'direction'],
+			() => {
+				const out: LabeledValue[] = []
+				for (const [instance_id, c] of this.#instanceCounters) {
+					out.push(
+						{ labels: { instance_id, direction: 'sent' }, value: c.ipcMessagesSent },
+						{ labels: { instance_id, direction: 'received' }, value: c.ipcMessagesReceived }
+					)
+				}
+				return out
+			}
+		)
+
+		// Cumulative IPC payload bytes exchanged with each instance's module child, by direction. Measured from
+		// the already-serialized payload string at the IPC boundary - a slight under-count (excludes the small
+		// fixed envelope), no extra serialization on the hot path.
+		metrics.labeledCounter(
+			'companion_instance_ipc_bytes_total',
+			'Cumulative IPC bytes exchanged with an instance module child, by direction',
+			['instance_id', 'direction'],
+			() => {
+				const out: LabeledValue[] = []
+				for (const [instance_id, c] of this.#instanceCounters) {
+					out.push(
+						{ labels: { instance_id, direction: 'sent' }, value: c.ipcBytesSent },
+						{ labels: { instance_id, direction: 'received' }, value: c.ipcBytesReceived }
+					)
+				}
+				return out
+			}
+		)
 	}
 
 	getAllConnectionIds(): string[] {
@@ -252,8 +574,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		} else if (event == 'suspend') {
 			this.#logger.info('Power: Suspending')
 
-			this.processManager.queueStopAllInstances().catch((e) => {
-				this.#logger.debug(`Error suspending instances: ${e?.message ?? e}`)
+			this.processManager.queueStopAllInstances().catch((e: unknown) => {
+				this.#logger.debug(`Error suspending instances: ${stringifyError(e)}`)
 			})
 		}
 	}
@@ -392,13 +714,14 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		values: {
 			label: string | null
 			enabled: boolean | null
-			config: unknown | null
-			secrets: unknown | null
+			config: InstanceConfig['config'] | null
+			secrets: InstanceConfig['secrets'] | null
 			updatePolicy: InstanceVersionUpdatePolicy | null
 			upgradeIndex: number | null
 		},
 		options?: {
 			skipNotifyConnection?: boolean
+			patchConfig?: boolean // If true, only config keys defined in the object are updated (shallow merge)
 			patchSecrets?: boolean // If true, only secrets defined in the object are updated
 		}
 	): { ok: true } | { ok: false; message: string } {
@@ -408,11 +731,14 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		if (values.label !== null) {
 			const idUsingLabel = this.getIdForLabel(ModuleInstanceType.Connection, values.label)
 			if (idUsingLabel && idUsingLabel !== id) {
-				return { ok: false, message: 'duplicate label' }
+				return {
+					ok: false,
+					message: `The label "${values.label}" is already in use. Please use a unique label for this connection`,
+				}
 			}
 
 			if (!isLabelValid(values.label)) {
-				return { ok: false, message: 'invalid label' }
+				return { ok: false, message: `The label "${values.label}" is not valid` }
 			}
 		}
 
@@ -421,7 +747,15 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 			connectionConfig.isFirstInit = false
 
 			// Update the config blob
-			connectionConfig.config = values.config
+			if (options?.patchConfig) {
+				// Patch the config, only updating those keys that are defined
+				connectionConfig.config = {
+					...connectionConfig.config,
+					...values.config,
+				}
+			} else {
+				connectionConfig.config = values.config
+			}
 		}
 
 		if (values.secrets) {
@@ -429,7 +763,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 			if (options?.patchSecrets) {
 				// Patch the secrets, only updating those that are defined
 				connectionConfig.secrets = {
-					...(connectionConfig.secrets as any),
+					...connectionConfig.secrets,
 					...values.secrets,
 				}
 			} else {
@@ -480,7 +814,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 
 		const updateInstance = !!values.label || ((values.config || values.secrets) && !options?.skipNotifyConnection)
 		if (updateInstance && instance) {
-			instance.updateConfigAndLabel(connectionConfig).catch((e) => {
+			instance.updateConfigAndLabel(connectionConfig).catch((e: unknown) => {
 				instance.logger.warn('Error updating instance configuration: ' + stringifyError(e))
 			})
 		}
@@ -509,7 +843,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 
 		const label = this.#configStore.makeLabelUnique(ModuleInstanceType.Connection, labelBase)
 
-		if (this.getIdForLabel(ModuleInstanceType.Connection, label)) throw new Error(`Label "${label}" already in use`)
+		if (this.getIdForLabel(ModuleInstanceType.Connection, label))
+			throw new UserError('conflict', `Label "${label}" already in use`)
 
 		this.#logger.info('Adding connection ' + moduleId + ' ' + product)
 
@@ -531,7 +866,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		return this.#configStore.getIdFromLabel(moduleType, label)
 	}
 
-	getManifestForConnection(id: string): ModuleManifest | ModuleManifestOldExt | undefined {
+	getManifestForConnection(id: string): ModuleManifestExt | undefined {
 		const config = this.#configStore.getConfigOfTypeForId(id, ModuleInstanceType.Connection)
 		if (!config) return undefined
 
@@ -567,6 +902,29 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		}
 	}
 
+	/**
+	 * Force a restart of a running connection process
+	 * @returns true if the connection was found and restart was triggered
+	 */
+	restartConnection(id: string): boolean {
+		const connectionConfig = this.#configStore.getConfigOfTypeForId(id, ModuleInstanceType.Connection)
+		if (!connectionConfig) return false
+
+		if (connectionConfig.enabled === false) {
+			this.#logger.warn(`Cannot restart disabled connection "${connectionConfig.label}"`)
+			return false
+		}
+
+		if (!this.#connectionCollectionsController.isCollectionEnabled(connectionConfig.collectionId)) {
+			this.#logger.warn(`Cannot restart connection "${connectionConfig.label}" in disabled collection`)
+			return false
+		}
+
+		this.#logger.info(`Restarting connection "${connectionConfig.label}"`)
+		this.#queueUpdateInstanceState(id, false, true)
+		return true
+	}
+
 	async removeConnection(connectionId: string): Promise<void> {
 		const config = this.#configStore.getConfigOfTypeForId(connectionId, ModuleInstanceType.Connection)
 		if (!config) {
@@ -582,6 +940,10 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		} catch (e) {
 			this.#logger.debug(`Error while deleting instance "${label ?? connectionId}": `, e)
 		}
+
+		// Drop the per-instance metrics state so it doesn't linger for the lifetime of the process
+		this.processManager.forgetInstance(connectionId)
+		this.#instanceCounters.delete(connectionId)
 
 		this.status.forgetInstanceStatus(connectionId)
 		this.#configStore.forgetInstance(connectionId)
@@ -688,7 +1050,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 
 		const label = this.#configStore.makeLabelUnique(ModuleInstanceType.Surface, labelBase)
 
-		if (this.getIdForLabel(ModuleInstanceType.Surface, label)) throw new Error(`Label "${label}" already in use`)
+		if (this.getIdForLabel(ModuleInstanceType.Surface, label))
+			throw new UserError('conflict', `Label "${label}" already in use`)
 
 		this.#logger.info('Adding surface module ' + moduleId)
 
@@ -700,7 +1063,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		this.#logger.silly(`surface_instance_added: ${id}`)
 		this.emit('surface_instance_added', id)
 
-		this.#triggerRegenerateUdevRules()
+		this.#udevRules.triggerRegenerate()
 
 		return [id, config]
 	}
@@ -722,6 +1085,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 				this.#configStore.commitChanges([id], false)
 
 				this.#queueUpdateInstanceState(id, false, true)
+
+				this.emit('surface_instance_updated', id)
 			} else {
 				if (state === true) {
 					this.#logger.warn(`Attempting to enable surface "${label}" that is already enabled`)
@@ -730,6 +1095,13 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Whether a surface integration is enabled. An unknown integration is not
+	 */
+	isSurfaceInstanceEnabled(id: string): boolean {
+		return !!this.#configStore.getConfigOfTypeForId(id, ModuleInstanceType.Surface)?.enabled
 	}
 
 	async removeSurfaceInstance(instanceId: string): Promise<void> {
@@ -748,9 +1120,13 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 			this.#logger.debug(`Error while deleting surface integration "${label ?? instanceId}": `, e)
 		}
 
+		// Drop the per-instance metrics state so it doesn't linger for the lifetime of the process
+		this.processManager.forgetInstance(instanceId)
+		this.#instanceCounters.delete(instanceId)
+
 		this.status.forgetInstanceStatus(instanceId)
 		this.#configStore.forgetInstance(instanceId)
-		this.#triggerRegenerateUdevRules()
+		this.#udevRules.triggerRegenerate()
 
 		this.emit('surface_instance_deleted', instanceId)
 
@@ -764,7 +1140,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		data: {
 			label: string | null
 			enabled: boolean | null
-			config: unknown | null
+			config: InstanceConfig['config'] | null
 			updatePolicy: InstanceVersionUpdatePolicy | null
 		}
 	): { ok: true } | { ok: false; message: string } {
@@ -774,11 +1150,14 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		if (data.label !== null) {
 			const idUsingLabel = this.getIdForLabel(ModuleInstanceType.Surface, data.label)
 			if (idUsingLabel && idUsingLabel !== instanceId) {
-				return { ok: false, message: 'duplicate label' }
+				return {
+					ok: false,
+					message: `The label "${data.label}" is already in use. Please use a unique label for this surface integration`,
+				}
 			}
 
 			if (!isLabelValid(data.label)) {
-				return { ok: false, message: 'invalid label' }
+				return { ok: false, message: `The label "${data.label}" is not valid` }
 			}
 		}
 
@@ -804,6 +1183,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 			surfaceConfig.enabled = false
 			enabledChanged = true
 		}
+
+		this.emit('surface_instance_updated', instanceId)
 
 		this.#configStore.commitChanges([instanceId], false)
 
@@ -922,7 +1303,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		if (config.enabled) {
 			this.#queueUpdateInstanceState(instanceId, false, true)
 		} else if (config.moduleInstanceType === ModuleInstanceType.Surface) {
-			this.#triggerRegenerateUdevRules()
+			this.#udevRules.triggerRegenerate()
 		}
 
 		return true
@@ -969,6 +1350,21 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		}
 	}
 
+	/** A config or secrets sent by a module, which must be a JSON object to be stored; anything else is ignored */
+	#jsonObjectFromModule(
+		instanceId: string,
+		kind: 'config' | 'secrets',
+		value: unknown
+	): InstanceConfig['config'] | null {
+		if (value === null || value === undefined) return null
+
+		const result = JsonObjectSchema.safeParse(value)
+		if (result.success) return result.data
+
+		this.#logger.warn(`Ignoring invalid ${kind} from connection ${instanceId}: ${z.prettifyError(result.error)}`)
+		return null
+	}
+
 	/**
 	 *
 	 */
@@ -977,35 +1373,20 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		minimal = false,
 		clone = true,
 		includeSecrets = true
-	): ExportInstanceFullv6 | ExportInstanceMinimalv6 | undefined {
+	): ExportInstance | undefined {
 		const rawObj = this.#configStore.getConfigOfTypeForId(connectionId, ModuleInstanceType.Connection)
 		if (!rawObj) return undefined
 
-		const obj = minimal
-			? ({
-					moduleId: rawObj.moduleId,
-					label: rawObj.label,
-					lastUpgradeIndex: rawObj.lastUpgradeIndex,
-					moduleVersionId: rawObj.moduleVersionId ?? undefined,
-					updatePolicy: rawObj.updatePolicy,
-					sortOrder: rawObj.sortOrder,
-					collectionId: rawObj.collectionId,
-				} satisfies Complete<ExportInstanceMinimalv6>)
-			: ({
-					...rawObj,
-					moduleId: rawObj.moduleId, // Rename for export
-					moduleVersionId: rawObj.moduleVersionId ?? undefined,
-					secrets: includeSecrets ? rawObj.secrets : undefined,
-				} satisfies ExportInstanceFullv6)
+		const obj = minimal ? exportInstanceReference(rawObj) : exportInstanceConfig(rawObj, includeSecrets)
 
 		return clone ? structuredClone(obj) : obj
 	}
 
-	exportAllConnections(includeSecrets: boolean): Record<string, InstanceConfig | undefined> {
+	exportAllConnections(includeSecrets: boolean): Record<string, ExportInstance> {
 		return this.#configStore.exportAllConnections(includeSecrets)
 	}
 
-	exportAllSurfaceInstances(): Record<string, InstanceConfig | undefined> {
+	exportAllSurfaceInstances(): Record<string, ExportInstance> {
 		return this.#configStore.exportAllSurfaceInstances()
 	}
 
@@ -1052,7 +1433,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		if (config.moduleInstanceType === ModuleInstanceType.Connection) {
 			// Ensure that the label is valid according to the new rules
 			// This is excessive to do at every activation, but it needs to be done once everything is loaded, not when upgrades are run
-			const safeLabel = makeLabelSafe(config.label)
+			const safeLabel = this.#configStore.makeLabelValid(ModuleInstanceType.Connection, config.label, id)
 			if (safeLabel !== config.label) {
 				this.setConnectionLabelAndConfig(
 					id,
@@ -1070,7 +1451,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 			}
 		} else if (config.moduleInstanceType === ModuleInstanceType.Surface) {
 			// Ensure the udev rules are up to date
-			this.#triggerRegenerateUdevRules()
+			this.#udevRules.triggerRegenerate()
 		}
 
 		if (changed || forceCommitChanges) {
@@ -1078,17 +1459,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 			this.#configStore.commitChanges([id], false)
 		}
 
-		let enableInstance = config.enabled !== false
-		if (
-			config.moduleInstanceType === ModuleInstanceType.Connection &&
-			!this.#connectionCollectionsController.isCollectionEnabled(config.collectionId)
-		)
-			enableInstance = false
-		else if (
-			config.moduleInstanceType === ModuleInstanceType.Surface &&
-			!this.#surfaceInstanceCollectionsController.isCollectionEnabled(config.collectionId)
-		)
-			enableInstance = false
+		const enableInstance = this.isInstanceEnabled(config)
 
 		this.processManager.queueUpdateInstanceState(
 			id,
@@ -1136,6 +1507,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 						yield { time, source, level, message }
 					}
 				}),
+
+			udevRules: this.#udevRules.createTrpcRouter(),
 		})
 	}
 
@@ -1157,81 +1530,24 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		return result
 	}
 
-	#triggerRegenerateUdevRules = (): void => {
-		if (process.platform !== 'linux') return
-		this.#regenerateUdevRules().catch((e) => {
-			this.#logger.warn(`Error regenerating udev rules: `, e)
-		})
-	}
+	/** Gather the USB ids of all enabled surface modules, used to generate the udev rules */
+	#collectSurfaceUsbIds(): UdevRuleDefinition[] {
+		const usbIds: UdevRuleDefinition[] = []
 
-	#regenerateUdevRules = pDebounce(
-		async () => {
-			if (process.platform !== 'linux') return
+		for (const config of this.#configStore.getAllInstanceConfigs().values()) {
+			if (config.moduleInstanceType !== ModuleInstanceType.Surface) continue
 
-			this.#logger.info('Regenerating udev rules for surface modules')
+			// Find the manifest of the module
+			const manifest = this.modules.getModuleManifest(
+				ModuleInstanceType.Surface,
+				config.moduleId,
+				config.moduleVersionId
+			)
+			if (!manifest || manifest.manifest.type !== 'surface') continue
 
-			const generator = new UdevRuleGenerator()
-
-			for (const config of this.#configStore.getAllInstanceConfigs().values()) {
-				if (config.moduleInstanceType !== ModuleInstanceType.Surface) continue
-
-				// Find the manifest of the module
-				const manifest = this.modules.getModuleManifest(
-					ModuleInstanceType.Surface,
-					config.moduleId,
-					config.moduleVersionId
-				)
-				if (!manifest || manifest.manifest.type !== 'surface') continue
-
-				// Add the rules
-				generator.addRules(manifest.manifest.usbIds || [])
-			}
-
-			const desktopFile = generator.generateFile({ mode: 'desktop' })
-			const headlessFile = generator.generateFile({ mode: 'headless', userGroup: 'companion' })
-
-			await fs.mkdirp(this.#udevRulesDir)
-
-			// Read existing files to check for changes
-			const headlessPath = path.join(this.#udevRulesDir, '50-companion-headless.rules')
-			const desktopPath = path.join(this.#udevRulesDir, '50-companion-desktop.rules')
-
-			const [existingHeadless, existingDesktop] = await Promise.all([
-				fs.readFile(headlessPath, 'utf8').catch(() => ''),
-				fs.readFile(desktopPath, 'utf8').catch(() => ''),
-			])
-
-			// Only write files if they have changed
-			let hasChanges = false
-			if (existingHeadless !== headlessFile) {
-				await fs.writeFile(headlessPath, headlessFile, 'utf8')
-				hasChanges = true
-			}
-			if (existingDesktop !== desktopFile) {
-				await fs.writeFile(desktopPath, desktopFile, 'utf8')
-				hasChanges = true
-			}
-
-			if (hasChanges) {
-				this.#logger.debug('Udev rules for surface modules regenerated')
-
-				// If setup, run the sync command to apply the new rules
-				if (SYNC_UDEV_RULES_COMMAND) {
-					try {
-						this.#logger.info(`Running udev sync command: ${SYNC_UDEV_RULES_COMMAND}`)
-						await execAsync(SYNC_UDEV_RULES_COMMAND)
-						this.#logger.info('Udev rules synced successfully')
-					} catch (e) {
-						this.#logger.error(`Failed to sync udev rules: ${stringifyError(e)}`)
-					}
-				}
-			} else {
-				this.#logger.debug('Udev rules unchanged, skipping regeneration')
-			}
-		},
-		50,
-		{
-			before: false,
+			if (manifest.manifest.usbIds) usbIds.push(...manifest.manifest.usbIds)
 		}
-	)
+
+		return usbIds
+	}
 }

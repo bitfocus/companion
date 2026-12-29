@@ -1,11 +1,12 @@
-import React, { useState } from 'react'
-import { ButtonPreviewBase } from '~/Components/ButtonPreview.js'
 import { useSubscription } from '@trpc/tanstack-react-query'
-import { trpc } from '~/Resources/TRPC'
+import { useState } from 'react'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { ExpressionableOptionsObject } from '@companion-app/shared/Model/Options.js'
+import { ButtonPreviewBase } from '~/Components/ButtonPreview.js'
+import { trpc } from '~/Resources/TRPC'
 
 interface OptionButtonPreviewProps {
-	controlId: string
+	controlId: SomeControlId
 	options: ExpressionableOptionsObject
 }
 

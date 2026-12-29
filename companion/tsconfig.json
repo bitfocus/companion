@@ -4,7 +4,6 @@
 	"compilerOptions": {
 		"outDir": "./dist",
 		"rootDir": "./lib",
-		"baseUrl": "./",
 		"paths": {
 			"*": ["./node_modules/*"]
 		},
@@ -14,16 +13,15 @@
 
 		"target": "es2024",
 		"noImplicitAny": true,
-		"sourceMap": true,
 		"declaration": true,
+		"emitDeclarationOnly": true,
 		"importHelpers": false,
 		"listFiles": false,
 		"traceResolution": false,
 		"pretty": true,
-		"lib": ["es2024", "ESNext.Collection", "ESNext.Iterator"],
+		"lib": ["es2024", "ESNext.Collection", "ESNext.Iterator", "ESNext.TypedArrays"],
 		"types": ["node"],
 		"strict": true,
-		"alwaysStrict": false,
 		"forceConsistentCasingInFileNames": true,
 		"noFallthroughCasesInSwitch": true,
 		"noImplicitReturns": true,
@@ -33,5 +31,5 @@
 		"allowSyntheticDefaultImports": true,
 		"esModuleInterop": true
 	},
-	"references": [{ "path": "../shared-lib" }]
+	"references": [{ "path": "../shared-lib" }, { "path": "../satellite-protocol" }]
 }

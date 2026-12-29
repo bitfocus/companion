@@ -1,0 +1,249 @@
+@import '../breakpoints.css';
+
+.tab-area {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	overflow-y: hidden;
+
+	.tab-bar {
+		position: relative;
+		display: flex;
+		flex-wrap: nowrap;
+		margin-bottom: 0;
+		overflow-x: auto;
+		overflow-y: hidden;
+		scrollbar-width: thin;
+		scrollbar-color: var(--color-line) transparent;
+		flex-shrink: 0;
+		border-bottom: 1px solid var(--color-border);
+		background: transparent;
+		gap: 1.5rem;
+		padding: 0 1.5rem;
+
+		/* JS sets this class when scrollWidth > clientWidth.
+		   overflow:scroll keeps the scrollbar in the render tree so Safari shows it immediately. */
+		&.tab-bar--overflowing {
+			overflow-x: scroll;
+		}
+
+		&::-webkit-scrollbar {
+			height: 4px;
+		}
+
+		&::-webkit-scrollbar-track {
+			background: transparent;
+		}
+
+		&::-webkit-scrollbar-thumb {
+			background: var(--color-line);
+			border-radius: 2px;
+		}
+
+		.tab-end-area {
+			margin-left: auto;
+			flex-shrink: 0;
+		}
+	}
+
+	/* `.tab-bar__tab` / `.tab-bar__indicator` are DOM siblings of `.tab-bar` (both under `.tab-area`),
+	   not children of it, so despite the BEM names they are matched flat here, not nested in `.tab-bar`. */
+	.tab-bar__tab {
+		flex-shrink: 0;
+		display: block;
+		padding: 0.75rem 0.25rem 0.5rem 0.25rem;
+		margin-bottom: 0;
+		margin-right: 0;
+		color: var(--color-muted);
+		background-color: transparent;
+		font-weight: 500;
+		text-decoration: none;
+		border: none;
+		border-bottom: 2px solid transparent;
+		cursor: pointer;
+		appearance: none;
+		-webkit-appearance: none;
+		font: inherit;
+		transition:
+			color 0.15s ease-in-out,
+			border-color 0.15s ease-in-out;
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+
+		&:hover:not([data-active]):not([data-disabled]) {
+			color: var(--color-text-strong);
+		}
+
+		&[data-active] {
+			background-color: transparent;
+			/* A selected tab is selection, not identity, so it follows `primary` (the sidebar's own
+			   active indicator keeps --color-accent-active, which is brand-derived). */
+			border-bottom: 2px solid var(--color-primary);
+			color: var(--color-text-strong);
+		}
+
+		&[data-disabled] {
+			color: color-mix(in srgb, var(--color-text-strong) 30%, transparent);
+			pointer-events: none;
+			cursor: default;
+		}
+
+		@media (--bp-lg-down) {
+			padding: 5px 10px;
+			font-size: 16px;
+		}
+	}
+
+	.tab-bar__indicator {
+		display: none; /* using border-based active styling, not indicator */
+	}
+
+	.tab-panel {
+		background-color: transparent;
+		border: none;
+		min-height: 300px;
+		padding: 1.25rem 0 1rem 0;
+		position: relative;
+		flex: 1;
+		min-height: 0; /* allow flex shrink so overflow scroll works */
+		display: flex;
+		flex-direction: column;
+		overflow-y: auto;
+
+		&[data-hidden] {
+			display: none;
+		}
+
+		/* Tabs nested inside a tab panel */
+		.tab-bar__tab {
+			color: var(--color-text-strong);
+		}
+	}
+}
+
+/* The panel that holds each tab's content (rendered by TabArea). */
+.tab-panel {
+	height: 100%;
+	padding: 1rem 1rem 1rem 1rem;
+
+	flex-grow: 1;
+
+	/* Make absolute positioned child components be relative to this */
+	position: relative;
+
+	.edit-sticky-body {
+		--raw-height: 0px;
+		min-height: calc(var(--raw-height) - 2.1rem);
+
+		flex-grow: 1;
+	}
+}
+
+/* Split-panels layout: tab-area spans the full secondary-panel-inner grid */
+.split-panels > .secondary-panel .secondary-panel-inner {
+	.tab-area {
+		grid-row: 1 / -1;
+		height: 100%;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
+	.tab-panel {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+	}
+}
+
+/* The `pills` variant: compact text pills with no bar around them, for switching views inside an edit panel.
+   Scoped one class deeper than the defaults above so it wins over them, the small-screen sizing included. */
+.tab-area.tab-area-pills {
+	height: auto;
+	overflow: visible;
+
+	.tab-bar {
+		gap: 0.375rem;
+		/* The horizontal scrollport clips shadows, so leave room for the focus ring on every edge. */
+		padding: 0.25rem;
+		border: 0;
+		background: transparent;
+	}
+
+	.tab-bar__tab {
+		display: inline-flex;
+		flex: 0 0 auto;
+		align-items: center;
+		gap: 0.375rem;
+		margin: 0;
+		padding: 0.25rem 0.75rem;
+		border: 1px solid transparent;
+		border-radius: 0.5rem;
+		color: var(--color-action-text);
+		font-size: 0.75rem;
+		font-weight: 500;
+		line-height: 1.5;
+		white-space: nowrap;
+		transition:
+			background-color 0.15s ease,
+			border-color 0.15s ease,
+			box-shadow 0.15s ease,
+			color 0.15s ease;
+
+		&:hover:not([data-active]):not([data-disabled]) {
+			background: color-mix(in srgb, var(--color-surface) 50%, transparent);
+			color: var(--color-text);
+		}
+
+		&[data-active] {
+			border-color: var(--color-tab-active-border);
+			background: var(--color-tab-active-bg);
+			color: var(--color-text);
+			font-weight: 600;
+			box-shadow: 0 1px 2px var(--color-shadow-10);
+		}
+	}
+}
+
+/* The `compact` variant: small bordered tabs on a muted strip, with tighter panels, for a narrow side panel.
+   Child combinators keep it off any tab areas nested inside its panels. */
+.tab-area.tab-area-compact {
+	min-width: 0;
+
+	> .tab-bar {
+		gap: 0.25rem;
+		padding: 0.25rem 0.5rem;
+		overflow-x: auto;
+		background: var(--color-surface-muted);
+
+		&.tab-bar--overflowing {
+			overflow-x: auto;
+		}
+
+		.tab-bar__tab {
+			flex: 0 0 auto;
+			margin: 0;
+			padding: 0.375rem 0.5rem;
+			border: 1px solid transparent;
+			border-radius: 0.5rem;
+			font-size: 0.75rem;
+			line-height: 1.25;
+			text-align: center;
+			white-space: nowrap;
+
+			&[data-active] {
+				border: 1px solid var(--color-border);
+				background: var(--color-surface);
+			}
+		}
+	}
+
+	> .tab-panel {
+		min-width: 0;
+		padding: 1rem;
+		overflow-x: hidden;
+	}
+}

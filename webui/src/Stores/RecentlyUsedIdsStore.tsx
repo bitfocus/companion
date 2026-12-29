@@ -1,4 +1,5 @@
 import { action, observable, type IObservableArray } from 'mobx'
+import { safeSetLocalStorage } from '~/Helpers/SafeStorage.js'
 
 export class RecentlyUsedIdsStore {
 	readonly #localStorageKey: string
@@ -13,7 +14,7 @@ export class RecentlyUsedIdsStore {
 		let initialValue: string[] = []
 		try {
 			// Try to load from storage, ignoring any errors
-			const loadedValue = JSON.parse(window.localStorage.getItem('recent_actions') || '[]')
+			const loadedValue = JSON.parse(window.localStorage.getItem(this.#localStorageKey) || '[]')
 			if (Array.isArray(loadedValue)) initialValue = loadedValue
 		} catch (_e) {
 			// Ignore
@@ -33,6 +34,6 @@ export class RecentlyUsedIdsStore {
 		this.recentIds.splice(this.#targetLength, newLength - this.#targetLength)
 
 		// Update storage
-		window.localStorage.setItem(this.#localStorageKey, JSON.stringify(this.recentIds.toJSON()))
+		safeSetLocalStorage(this.#localStorageKey, JSON.stringify(this.recentIds.toJSON()))
 	})
 }

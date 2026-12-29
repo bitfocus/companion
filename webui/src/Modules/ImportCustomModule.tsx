@@ -1,12 +1,16 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react'
 import { faFileImport } from '@fortawesome/free-solid-svg-icons'
+import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler.js'
+import './modules-manage.css'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { CAlert } from '@coreui/react'
-import CryptoJS from 'crypto-js'
-import { trpc, useMutationExt } from '~/Resources/TRPC'
+import { useQuery } from '@tanstack/react-query'
 import { useSubscription } from '@trpc/tanstack-react-query'
+import CryptoJS from 'crypto-js'
+import { useCallback, useContext, useEffect, useState } from 'react'
+import { DismissableAlert } from '~/Components/Alert'
+import { FileInputButton } from '~/Components/FileInputButton.js'
+import { trpc, useMutationExt } from '~/Resources/TRPC'
 import { base64EncodeUint8Array } from '~/Resources/util'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 
 const NOTIFICATION_ID_IMPORT = 'import_module_bundle'
 
@@ -49,18 +53,11 @@ export function ImportModules(): React.JSX.Element {
 	}, [notifier, importSessionId])
 
 	const [importError, setImportError] = useState<string | null>(null)
+	const handleError = useMutationErrorHandler()
 
 	const installTarMutation = useMutationExt(trpc.instances.modulesManager.installModuleTar.mutationOptions())
 	const loadModuleFile = useCallback(
-		(e: React.FormEvent<HTMLInputElement>) => {
-			const newFile = e.currentTarget.files?.[0]
-			e.currentTarget.value = null as any
-
-			if (newFile === undefined || newFile.type === undefined) {
-				setImportError('Unable to read config file')
-				return
-			}
-
+		(newFile: File) => {
 			Promise.resolve()
 				.then(async () => {
 					const buffer = await newFile.arrayBuffer()
@@ -70,29 +67,14 @@ export function ImportModules(): React.JSX.Element {
 						.mutateAsync({
 							tarBuffer: base64EncodeUint8Array(new Uint8Array(buffer)),
 						})
-						.then((failureReason) => {
-							if (failureReason) {
-								console.error('Failed to install module', failureReason)
-
-								notifier.show('Failed to install module', failureReason, 5000)
-							}
-
-							setImportError(null)
-							// if (err) {
-							// 	setImportError(err || 'Failed to prepare')
-							// } else {
-							// 	// const mode = config.type === 'page' ? 'import_page' : 'import_full'
-							// 	// modalRef.current.show(mode, config, initialRemap)
-							// 	// setImportInfo([config, initialRemap])
-							// }
-						})
+						.catch(handleError('Failed to install module'))
 				})
 				.catch((e) => {
 					setImportError('Failed to load module package to import')
 					console.error('Failed to load module package to import:', e)
 				})
 		},
-		[installTarMutation, notifier]
+		[installTarMutation, handleError]
 	)
 
 	const startBundleImportMutation = useMutationExt(trpc.instances.modulesManager.bundleUpload.start.mutationOptions())
@@ -105,16 +87,8 @@ export function ImportModules(): React.JSX.Element {
 	)
 
 	const loadModuleBundle = useCallback(
-		(e: React.FormEvent<HTMLInputElement>) => {
-			const newFile = e.currentTarget.files?.[0]
-			e.currentTarget.value = null as any
-
+		(newFile: File) => {
 			setImportSessionId(null)
-
-			if (newFile === undefined || newFile.type === undefined) {
-				setImportError('Unable to read module bundle')
-				return
-			}
 
 			setImportError(null)
 			notifier.show('Importing module bundle...', 'This may take a while', null, NOTIFICATION_ID_IMPORT)
@@ -155,6 +129,7 @@ export function ImportModules(): React.JSX.Element {
 										const success = await completeBundleImportMutation.mutateAsync({
 											sessionId,
 											expectedChecksum: hashText,
+											userData: null,
 										})
 										if (!success) throw new Error(`Failed to import`)
 
@@ -176,10 +151,8 @@ export function ImportModules(): React.JSX.Element {
 						})
 				})
 				.catch((e) => {
-					console.error('failed', e)
-
 					notifier.close(NOTIFICATION_ID_IMPORT)
-					notifier.show('Importing module bundle...', 'Failed!', 5000)
+					handleError('Failed to import module bundle')(e)
 				})
 		},
 		[
@@ -188,28 +161,58 @@ export function ImportModules(): React.JSX.Element {
 			uploadBundleChunkMutation,
 			completeBundleImportMutation,
 			notifier,
+			handleError,
 		]
 	)
 
+	// Importing custom modules is a dangerous feature. Local clients are always allowed; remote
+	// clients are only allowed when the feature is enabled. This is computed per-client by the server.
+	const versionInfo = useQuery(trpc.appInfo.version.queryOptions())
+	const importAllowed = versionInfo.data?.customModuleImportAllowed ?? true
+	const runningUnderLauncher = versionInfo.data?.runningUnderLauncher ?? false
+
+	// When disabled, the buttons remain visible but inert, with this explanation shown as a tooltip
+	const importDisabledTooltip = importAllowed
+		? undefined
+		: 'Importing custom modules from a remote computer is disabled. Import from the computer running Companion, or ' +
+			(runningUnderLauncher
+				? 'enable remote custom module imports in the Companion launcher settings, under "Dangerous Features".'
+				: 'start Companion with --enable-restricted-modules (or set COMPANION_ENABLE_RESTRICTED_MODULES=1) to allow remote clients.')
+
 	return (
-		<div className="import-module">
-			<label className="btn btn-warning btn-file">
-				<FontAwesomeIcon icon={faFileImport} style={{ marginRight: 8, marginLeft: -3 }} />
-				Import module package
-				<input type="file" onChange={loadModuleFile} style={{ display: 'none' }} accept=".tgz" />
-			</label>
-			&nbsp;
-			<label className="btn btn-info btn-file">
-				<FontAwesomeIcon icon={faFileImport} style={{ marginRight: 8, marginLeft: -3 }} />
-				Import offline module bundle
-				<input type="file" onChange={loadModuleBundle} style={{ display: 'none' }} accept=".tgz,.gz" />
-			</label>
-			{importError ? (
-				<CAlert color="warning" dismissible onClose={() => setImportError(null)}>
+		<div className="flex items-center gap-2 flex-wrap">
+			<span title={importDisabledTooltip ?? 'Install a single module package (.tgz)'}>
+				<FileInputButton
+					color="primary"
+					variant="outline"
+					className="h-9 inline-flex items-center justify-center"
+					onFileSelected={loadModuleFile}
+					accept=".tgz"
+					disabled={!importAllowed}
+				>
+					<FontAwesomeIcon icon={faFileImport} className="me-1.5" />
+					Import Package
+				</FileInputButton>
+			</span>
+
+			<span title={importDisabledTooltip ?? 'Import a module bundle containing multiple packages (.tgz or .gz)'}>
+				<FileInputButton
+					color="primary"
+					variant="outline"
+					className="h-9 inline-flex items-center justify-center"
+					onFileSelected={loadModuleBundle}
+					accept=".tgz,.gz"
+					disabled={!importAllowed}
+				>
+					<FontAwesomeIcon icon={faFileImport} className="me-1.5" />
+					Import Bundle
+				</FileInputButton>
+			</span>
+
+			{importError && (
+				<DismissableAlert color="warning" onClose={() => setImportError(null)} className="w-full mt-2 mb-0 text-xs">
 					{importError}
-				</CAlert>
-			) : (
-				''
+				</DismissableAlert>
 			)}
 		</div>
 	)

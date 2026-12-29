@@ -6,8 +6,9 @@ on:
   schedule:
     - cron: "43 5 * * 0"
   push:
+    # Only app releases, not the satellite-protocol library (satellite-protocol-v*)
     tags:
-      - "**"
+      - "v*"
 
 permissions:
   contents: read
@@ -21,18 +22,18 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: true
           persist-credentials: false
       - name: Use Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
 
       - name: Cache build sources
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .cache
           key: linux-x64-build-cache-${{ hashFiles('assets/nodejs-versions.json') }}
@@ -47,7 +48,6 @@ jobs:
           yarn --immutable
 
           yarn build:writefile
-          yarn build:ts
         env:
           CI: 1
 
@@ -57,7 +57,7 @@ jobs:
         run: |
           VERSION=$(cat ./BUILD)
 
-          yarn tsx tools/prepare_offline_module_bundle.mts
+          yarn tsx --conditions=companion:source tools/prepare_offline_module_bundle.mts
 
           echo "sourcename=offline-bundle.tar.gz" >> $GITHUB_OUTPUT
           echo "targetname=companion-offline-module-bundle-${VERSION}.tar.gz" >> $GITHUB_OUTPUT
@@ -90,7 +90,7 @@ jobs:
           s3-access-key: ${{ secrets.RELEASE_S3_KEY }}
           s3-secret-key: ${{ secrets.RELEASE_S3_SECRET }}
 
-          upload-url-override: ${{ vars.RELEASE_S3_URL }}/${{ env.API_PRODUCT }}/${{ steps.filenames.outputs.targetname }}
+          public-bucket-url: ${{ vars.RELEASE_S3_URL }}/${{ env.API_PRODUCT }}
 
           api-version: ${{ github.ref_name }}
           api-branch: "stable"

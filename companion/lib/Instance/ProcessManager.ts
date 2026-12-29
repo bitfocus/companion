@@ -1,32 +1,43 @@
-import LogController, { type Logger } from '../Log/Controller.js'
-import PQueue from 'p-queue'
-import { nanoid } from 'nanoid'
-import path from 'path'
-import { ConnectionChildHandlerLegacy } from './Connection/ChildHandlerLegacy.js'
-import type { ConnectionChildHandlerApi, ConnectionChildHandlerDependencies } from './Connection/ChildHandlerApi.js'
+import { EventEmitter } from 'node:events'
+import { createRequire } from 'node:module'
+import os from 'node:os'
+import path from 'node:path'
 import fs from 'fs-extra'
-import os from 'os'
-import { getNodeJsPath, getNodeJsPermissionArguments } from './NodePath.js'
-import { RespawnMonitor } from '@companion-app/shared/Respawn.js'
-import type { InstanceModules } from './Modules.js'
-import type { InstanceConfigStore } from './ConfigStore.js'
+import { nanoid } from 'nanoid'
+import PQueue from 'p-queue'
+import { RespawnMonitor } from 'thread-tools'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import type { SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
+import { ModuleInstanceType, type InstanceConfig } from '@companion-app/shared/Model/Instance.js'
+import type { ExpressionableOptionsObject } from '@companion-app/shared/Model/Options.js'
 import {
 	isModuleApiVersionCompatible,
 	isSurfaceApiVersionCompatible,
 } from '@companion-app/shared/ModuleApiVersionCheck.js'
-import type { SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
-import { createRequire } from 'module'
-import type { ControlEntityInstance } from '../Controls/Entities/EntityInstance.js'
-import { ModuleInstanceType, type InstanceConfig } from '@companion-app/shared/Model/Instance.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { assertNever } from '@companion-app/shared/Util.js'
-import type { SomeModuleVersionInfo } from './Types.js'
-import { SurfaceChildHandler, type SurfaceChildHandlerDependencies } from './Surface/ChildHandler.js'
-import { isPackaged } from '../Resources/Util.js'
 import type { SurfaceModuleManifest } from '@companion-surface/host'
+import type { ControlEntityInstance } from '../Controls/Entities/EntityInstance.js'
+import LogController, { type Logger } from '../Log/Controller.js'
+import { resolveThreadEntrypoint } from '../Resources/Util.js'
+import { DataChannelServer } from './Common/DataChannelServer.js'
+import type { InstanceConfigStore } from './ConfigStore.js'
 import { doesModuleUseNewChildHandler } from './Connection/ApiVersions.js'
+import type { ConnectionChildHandlerApi, ConnectionChildHandlerDependencies } from './Connection/ChildHandlerApi.js'
+import { ConnectionChildHandlerLegacy } from './Connection/ChildHandlerLegacy.js'
 import { ConnectionChildHandlerNew } from './Connection/ChildHandlerNew.js'
+import { ConnectionConfigFieldsCache } from './Connection/ConfigFieldsCache.js'
 import { PreserveEnvVars } from './Environment.js'
-import type { ExpressionableOptionsObject } from '@companion-app/shared/Model/Options.js'
+import type { InstanceModules } from './Modules.js'
+import {
+	getNodeJsPath,
+	getNodeJsPermissionArguments,
+	isNodeJsRuntimeOverridden,
+	realPathOrSelf,
+	resolveNodeJsRuntime,
+} from './NodePath.js'
+import { SurfaceChildHandler, type SurfaceChildHandlerDependencies } from './Surface/ChildHandler.js'
+import type { SomeModuleVersionInfo } from './Types.js'
 
 /**
  * A backoff sleep strategy
@@ -49,10 +60,18 @@ interface ModuleChild {
 	logger: Logger
 	restartCount: number
 	isReady: boolean
+	/** Wall-clock ms when the child last became ready. Used to derive connection uptime. undefined while not ready. */
+	readyAt: number | undefined
 	targetState: ModuleChildTargetState | null // Null if disabled
 	lastLabel: string
+	/**
+	 * Set when the instance is being permanently deleted (not just disabled), to perform some extra cleanup once stopped.
+	 */
+	forget?: boolean
 
 	monitor?: RespawnMonitor
+	/** Listening socket carrying the framed message transport. Not used by legacy children. */
+	dataChannel?: DataChannelServer
 	handler?: ChildProcessHandlerBase
 	lifeCycleQueue: PQueue
 	authToken?: string
@@ -65,6 +84,17 @@ interface ModuleChildTargetState {
 	moduleType: ModuleInstanceType
 	moduleId: string
 	moduleVersionId: string | null
+}
+
+/**
+ * Snapshot of a single instance's runtime state, pulled by the metrics registration at scrape time.
+ */
+export interface InstanceRuntimeMetrics {
+	instanceId: string
+	moduleType: ModuleInstanceType
+	isReady: boolean
+	restartsTotal: number
+	readyAt: number | undefined
 }
 
 export interface ChildProcessHandlerBase {
@@ -88,7 +118,39 @@ export interface ChildProcessHandlerBase {
 	cleanup(): void
 }
 
-export class InstanceProcessManager {
+export interface InstanceProcessManagerEvents {
+	/**
+	 * Emitted whenever a child's readiness changes in a way that affects what can be requested from it
+	 * (became ready, stopped or crashed). Used to drive UI subscriptions such as the config-fields editor.
+	 */
+	childStateChange: [instanceId: string]
+}
+
+/**
+ * Resolve a module's entrypoint to its real (symlink-free) on-disk path within the module dir. The real
+ * path is required so Node's permission model does not deny reading a symlinked config/module dir at
+ * import time.
+ */
+export async function resolveModuleEntrypoint(
+	basePath: string,
+	rawEntrypoint: string
+): Promise<{ entrypoint: string; error?: 'outside' | 'missing' }> {
+	const jsPath = path.join('companion', rawEntrypoint.replace(/\\/g, '/'))
+	const jsFullPath = path.resolve(path.join(basePath, jsPath))
+
+	const relativeToBase = path.relative(basePath, jsFullPath)
+	if (relativeToBase.startsWith('..') || path.isAbsolute(relativeToBase)) {
+		return { entrypoint: jsFullPath, error: 'outside' }
+	}
+
+	if (!(await fs.pathExists(jsFullPath))) {
+		return { entrypoint: jsFullPath, error: 'missing' }
+	}
+
+	return { entrypoint: realPathOrSelf(jsFullPath) }
+}
+
+export class InstanceProcessManager extends EventEmitter<InstanceProcessManagerEvents> {
 	readonly #logger = LogController.createLogger('Instance/ProcessManager')
 
 	readonly #connectionDeps: ConnectionChildHandlerDependencies
@@ -103,12 +165,20 @@ export class InstanceProcessManager {
 
 	#children: Map<string, ModuleChild>
 
+	/**
+	 * Cumulative restart count per instance.
+	 * Kept outside the disposable ModuleChild entry so it survives a disable/re-enable.
+	 */
+	readonly #restartsTotalByInstance = new Map<string, number>()
+
 	constructor(
 		connectionDeps: ConnectionChildHandlerDependencies,
 		surfaceDeps: SurfaceChildHandlerDependencies,
 		modules: InstanceModules,
 		instanceConfigStore: InstanceConfigStore
 	) {
+		super()
+
 		this.#connectionDeps = connectionDeps
 		this.#surfaceDeps = surfaceDeps
 		this.#modules = modules
@@ -151,31 +221,73 @@ export class InstanceProcessManager {
 	}
 
 	/**
+	 * Snapshot of per-instance runtime state for metrics. Keeps #children encapsulated - the instance
+	 * controller registers the actual metrics and pulls this at scrape time.
+	 */
+	getRuntimeMetrics(): InstanceRuntimeMetrics[] {
+		const out: InstanceRuntimeMetrics[] = []
+		for (const child of this.#children.values()) {
+			out.push({
+				instanceId: child.instanceId,
+				moduleType: child.moduleType,
+				isReady: child.isReady,
+				restartsTotal: this.#restartsTotalByInstance.get(child.instanceId) ?? 0,
+				readyAt: child.isReady ? child.readyAt : undefined,
+			})
+		}
+		return out
+	}
+
+	/**
+	 * Permanently forget an instance's persisted metrics state.
+	 * If the child is still around (its stop is usually only queued at this point) the cleanup
+	 * is deferred until the child is removed from #children. If the child is already gone, drop
+	 * the state immediately.
+	 */
+	forgetInstance(instanceId: string): void {
+		const child = this.#children.get(instanceId)
+		if (child) {
+			child.forget = true
+		} else {
+			this.#forgetInstanceNow(instanceId)
+		}
+	}
+
+	#forgetInstanceNow(instanceId: string) {
+		this.#restartsTotalByInstance.delete(instanceId)
+	}
+
+	/**
 	 * Resend feedbacks to all active instances.
 	 * This will trigger a subscribe call for each feedback
 	 */
 	resubscribeAllFeedbacks(): void {
 		for (const child of this.#children.values()) {
 			if (child.handler && child.isReady && isConnectionChild(child.handler)) {
-				child.handler.sendAllFeedbackInstances().catch((e) => {
-					this.#logger.warn(`sendAllFeedbackInstances failed for "${child.instanceId}": ${e}`)
+				child.handler.sendAllFeedbackInstances().catch((e: unknown) => {
+					this.#logger.warn(`sendAllFeedbackInstances failed for "${child.instanceId}": ${stringifyError(e)}`)
 				})
 			}
 		}
 	}
 
 	/**
-	 * Send a list of changed variables to all active instances.
-	 * This will trigger feedbacks using variables to be rechecked
+	 * Send a list of changed global variables to the active instances which check them themselves (the old
+	 * flow). The others are told about the changes they read by the variable dependency registry
 	 */
-	onVariablesChanged(all_changed_variables_set: ReadonlySet<string>, fromControlId: string | null): void {
-		const changedVariableIds = Array.from(all_changed_variables_set)
+	onVariablesChanged(changedVariableIds: ReadonlySet<string>): void {
+		// Only built when a connection needs it, and shared between them
+		let changedVariableIdsArray: string[] | undefined
 
 		for (const child of this.#children.values()) {
-			if (child.handler && child.isReady && isConnectionChild(child.handler)) {
-				child.handler.sendVariablesChanged(all_changed_variables_set, changedVariableIds, fromControlId).catch((e) => {
-					this.#logger.warn(`sendVariablesChanged failed for "${child.instanceId}": ${e}`)
-				})
+			if (!child.handler || !child.isReady || !isConnectionChild(child.handler)) continue
+			if (!child.handler.sendVariablesChanged) continue
+
+			changedVariableIdsArray ??= Array.from(changedVariableIds)
+			try {
+				child.handler.sendVariablesChanged(changedVariableIdsArray)
+			} catch (e) {
+				this.#logger.warn(`sendVariablesChanged failed for "${child.instanceId}": ${stringifyError(e)}`)
 			}
 		}
 	}
@@ -227,7 +339,7 @@ export class InstanceProcessManager {
 				try {
 					await child.handler.destroy()
 				} catch (e) {
-					console.error(`Destroy failed: ${e}`)
+					console.error(`Destroy failed: ${stringifyError(e)}`)
 				}
 				delete child.handler
 			}
@@ -239,9 +351,20 @@ export class InstanceProcessManager {
 				delete child.monitor
 			}
 
+			if (child.dataChannel) {
+				// Stop listening once the child that would connect to it is gone
+				child.dataChannel.close()
+				delete child.dataChannel
+			}
+
 			if (allowDeleteIfEmpty && child.lifeCycleQueue.size === 0) {
 				// Delete the queue now that it is empty
 				this.#children.delete(instanceId)
+
+				// If a permanent removal was requested, do that now
+				if (child.forget) {
+					this.#forgetInstanceNow(instanceId)
+				}
 			}
 
 			// mark instance as disabled
@@ -283,6 +406,7 @@ export class InstanceProcessManager {
 				logger: LogController.createLogger(`Instance/Child/${targetState.label}`),
 				restartCount: 0,
 				isReady: false,
+				readyAt: undefined,
 				targetState: targetState,
 				lastLabel: targetState.label,
 			}
@@ -307,6 +431,7 @@ export class InstanceProcessManager {
 
 		baseChild.targetState = targetState
 		if (targetState) baseChild.lastLabel = targetState.label
+		if (targetState) delete baseChild.forget
 
 		if (baseChild.lifeCycleQueue.size > 0) {
 			// Already a change waiting to be processed, so don't do anything
@@ -316,11 +441,11 @@ export class InstanceProcessManager {
 		// Queue the work
 		baseChild.lifeCycleQueue
 			.add(async () => {
-				await this.#queueRestartInstanceInner(instanceId, baseChild).catch((e) => {
-					this.#logger.error(`Unhandled error restarting instance: ${e}`)
+				await this.#queueRestartInstanceInner(instanceId, baseChild).catch((e: unknown) => {
+					this.#logger.error(`Unhandled error restarting instance: ${stringifyError(e)}`)
 				})
 			})
-			.catch((e) => {
+			.catch((e: unknown) => {
 				this.#logger.error(`Configured instance "${instanceId}" failed to start: `, e)
 			})
 	}
@@ -360,23 +485,32 @@ export class InstanceProcessManager {
 				} else {
 					this.#connectionDeps.instanceStatus.updateInstanceStatus(instanceId, 'system', 'Unknown module')
 				}
+				this.emit('childStateChange', instanceId)
 				return
 			}
 
 			const runtimeInfo = await this.#findAndValidateModuleInfo(moduleInfo, instanceId, baseChild.lastLabel)
-			if (!runtimeInfo) return
+			if ('error' in runtimeInfo) {
+				// The module cannot be started (e.g. incompatible api version). Report it as the status so the
+				// instance does not appear stuck at whatever status the previous stop left behind.
+				this.#connectionDeps.instanceStatus.updateInstanceStatus(instanceId, 'system', runtimeInfo.error)
+				this.emit('childStateChange', instanceId)
+				return
+			}
 
 			const nodePath = await getNodeJsPath(moduleInfo.manifest.runtime.type)
 			if (!nodePath) {
 				this.#logger.error(
 					`Runtime "${moduleInfo.manifest.runtime.type}" is not supported in this version of Companion: "${baseChild.lastLabel}"`
 				)
+				this.#connectionDeps.instanceStatus.updateInstanceStatus(instanceId, 'system', 'Unsupported runtime')
+				this.emit('childStateChange', instanceId)
 				return
 			}
 
 			const child = this.#children.get(instanceId)
 			if (!child) {
-				this.#logger.verbose(`Lost tracking object for instance: "${baseChild.lastLabel}"`)
+				this.#logger.debug(`Lost tracking object for instance: "${baseChild.lastLabel}"`)
 				return
 			}
 
@@ -440,12 +574,38 @@ export class InstanceProcessManager {
 				'system',
 				`** API version: ${runtimeInfo.apiVersion} **`
 			)
+			if (isNodeJsRuntimeOverridden(moduleInfo.manifest.runtime.type)) {
+				this.#connectionDeps.debugLogLine(
+					instanceId,
+					Date.now(),
+					'System',
+					'warn',
+					`** Module requested the unsupported "${moduleInfo.manifest.runtime.type}" runtime, running it on "${resolveNodeJsRuntime(moduleInfo.manifest.runtime.type)}" instead. It may not work correctly **`
+				)
+			}
+
+			// New connections + surfaces carry their messages over a data channel socket (see DataChannelServer);
+			// legacy children only have the 'ipc' channel. The socket must be listening before the child is
+			// spawned, and its path baked into the env the child is spawned with.
+			let dataChannel: DataChannelServer | undefined
+			if (runtimeInfo.usesDataChannel) {
+				try {
+					dataChannel = await DataChannelServer.create(instanceId)
+				} catch (e) {
+					this.#logger.error(`Failed to open data channel for instance "${baseChild.lastLabel}": ${stringifyError(e)}`)
+					this.#connectionDeps.instanceStatus.updateInstanceStatus(instanceId, 'system', 'Failed to start')
+					this.emit('childStateChange', instanceId)
+					return
+				}
+				child.dataChannel = dataChannel
+			}
 
 			const monitor = new RespawnMonitor(cmd, {
 				env: {
 					...PreserveEnvVars(),
 					VERIFICATION_TOKEN: child.authToken,
 					MODULE_MANIFEST: 'companion/manifest.json',
+					...(dataChannel ? { MODULE_DATA_CHANNEL: dataChannel.socketPath } : {}),
 					...runtimeInfo.env,
 				},
 				maxRestarts: -1,
@@ -455,12 +615,17 @@ export class InstanceProcessManager {
 				stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
 			})
 
+			// Arm the data channel for each incarnation of the child, so that the one connection it makes is
+			// accepted and anything else is rejected.
+			monitor.on('spawn', () => dataChannel?.expectConnection())
+
 			monitor.on('start', () => {
 				child.isReady = false
 				child.handler?.cleanup()
 
 				child.logger.info(`Process started process ${monitor.child?.pid}`)
 				this.#connectionDeps.debugLogLine(instanceId, Date.now(), 'System', 'system', '** Process started **')
+				this.emit('childStateChange', instanceId)
 			})
 			monitor.on('stop', () => {
 				child.isReady = false
@@ -473,6 +638,7 @@ export class InstanceProcessManager {
 				)
 				child.logger.debug(`Process stopped`)
 				this.#connectionDeps.debugLogLine(instanceId, Date.now(), 'System', 'system', '** Process stopped **')
+				this.emit('childStateChange', instanceId)
 			})
 			monitor.on('crash', () => {
 				child.isReady = false
@@ -481,28 +647,32 @@ export class InstanceProcessManager {
 				this.#connectionDeps.instanceStatus.updateInstanceStatus(instanceId, null, 'Crashed')
 				child.logger.debug(`Process crashed`)
 				this.#connectionDeps.debugLogLine(instanceId, Date.now(), 'System', 'system', '** Process crashed **')
+				this.emit('childStateChange', instanceId)
 			})
 			monitor.on('stdout', (data) => {
 				if (moduleInfo.versionId === 'dev') {
 					// Only show stdout for modules which are being developed
-					child.logger.verbose(`stdout: ${data.toString()}`)
+					child.logger.debug(`stdout: ${data.toString()}`)
 				}
 
 				this.#connectionDeps.debugLogLine(instanceId, Date.now(), 'Console', 'console', data.toString())
 			})
 			monitor.on('stderr', (data) => {
 				const str = data.toString()
-				child.logger.verbose(`stderr: ${str}`)
+				child.logger.debug(`stderr: ${str}`)
 				this.#connectionDeps.debugLogLine(instanceId, Date.now(), 'Console', 'error', str)
+			})
+			monitor.on('warn', (err) => {
+				child.logger.warn(`Process monitor: ${stringifyError(err)}`)
 			})
 
 			child.monitor = monitor
 
 			// Create handler and wait for registration + initialization
 			try {
-				await this.#createHandlerAndWaitForInit(child, monitor, runtimeInfo, moduleInfo)
+				await this.#createHandlerAndWaitForInit(child, monitor, dataChannel, runtimeInfo, moduleInfo)
 			} catch (error) {
-				this.#logger.error(`Failed to initialize instance "${child.lastLabel}": ${error}`)
+				this.#logger.error(`Failed to initialize instance "${child.lastLabel}": ${stringifyError(error)}`)
 				throw error
 			}
 
@@ -514,6 +684,7 @@ export class InstanceProcessManager {
 	async #createHandlerAndWaitForInit(
 		child: ModuleChild,
 		monitor: RespawnMonitor,
+		dataChannel: DataChannelServer | undefined,
 		runtimeInfo: RuntimeInfo,
 		moduleInfo: SomeModuleVersionInfo
 	): Promise<void> {
@@ -527,6 +698,10 @@ export class InstanceProcessManager {
 		const forceRestart = () => {
 			// Force restart the instance, as it failed to initialise and will be broken
 			child.restartCount++
+			this.#restartsTotalByInstance.set(
+				child.instanceId,
+				(this.#restartsTotalByInstance.get(child.instanceId) ?? 0) + 1
+			)
 
 			monitor.off('exit', forceRestart)
 
@@ -587,7 +762,7 @@ export class InstanceProcessManager {
 			// TODO module-lib - can we get this in a cleaner way?
 			const config = this.#instanceConfigStore.getConfigOfTypeForId(child.instanceId, child.moduleType)
 			if (!config) {
-				this.#logger.verbose(`Missing config for instance "${child.lastLabel}"`)
+				this.#logger.debug(`Missing config for instance "${child.lastLabel}"`)
 				forceRestart()
 				return
 			}
@@ -613,20 +788,22 @@ export class InstanceProcessManager {
 
 						// mark child as ready to receive
 						child.isReady = true
+						child.readyAt = Date.now()
+						this.emit('childStateChange', child.instanceId)
 
 						// Call ready hook
 						await child.handler?.ready?.()
 
 						resolveInit()
 					})
-					.catch((e) => {
-						this.#logger.warn(`Instance "${config.label || child.instanceId}" failed to init: ${e} ${e?.stack}`)
+					.catch((e: unknown) => {
+						this.#logger.warn(`Instance "${config.label || child.instanceId}" failed to init: ${stringifyError(e)}`)
 						this.#connectionDeps.debugLogLine(
 							child.instanceId,
 							Date.now(),
 							'System',
 							'error',
-							`Failed to init: ${e} ${e?.stack}`
+							`Failed to init: ${stringifyError(e)}`
 						)
 
 						forceRestart()
@@ -638,11 +815,14 @@ export class InstanceProcessManager {
 		switch (child.targetState.moduleType) {
 			case ModuleInstanceType.Connection:
 				if (doesModuleUseNewChildHandler(runtimeInfo.apiVersion)) {
+					if (!dataChannel) throw new Error('Missing data channel for connection')
+
 					child.handler = new ConnectionChildHandlerNew(
 						this.#connectionDeps,
-						monitor,
+						dataChannel,
 						child.instanceId,
 						runtimeInfo.apiVersion,
+						moduleInfo.type === ModuleInstanceType.Connection ? ConnectionConfigFieldsCache.keyFor(moduleInfo) : null,
 						onRegisterReceived
 					)
 				} else {
@@ -656,9 +836,11 @@ export class InstanceProcessManager {
 				}
 				break
 			case ModuleInstanceType.Surface:
+				if (!dataChannel) throw new Error('Missing data channel for surface')
+
 				child.handler = new SurfaceChildHandler(
 					this.#surfaceDeps,
-					monitor,
+					dataChannel,
 					child.targetState.moduleId,
 					child.instanceId,
 					moduleInfo.manifest as SurfaceModuleManifest,
@@ -685,18 +867,28 @@ export class InstanceProcessManager {
 		moduleInfo: SomeModuleVersionInfo,
 		instanceId: string,
 		lastLabel: string
-	): Promise<{
-		entrypoint: string
-		arguments: string[]
-		moduleEntrypoint: string
-		apiVersion: string
-		env: Record<string, string>
-	} | null> {
-		const jsPath = path.join('companion', moduleInfo.manifest.runtime.entrypoint.replace(/\\/g, '/'))
-		const jsFullPath = path.normalize(path.join(moduleInfo.basePath, jsPath))
-		if (!(await fs.pathExists(jsFullPath))) {
-			this.#logger.error(`Module entrypoint "${jsFullPath}" does not exist`)
-			return null
+	): Promise<
+		| {
+				entrypoint: string
+				arguments: string[]
+				moduleEntrypoint: string
+				apiVersion: string
+				env: Record<string, string>
+				usesDataChannel: boolean
+		  }
+		| { error: string }
+	> {
+		const { entrypoint: realEntrypoint, error: entrypointError } = await resolveModuleEntrypoint(
+			moduleInfo.basePath,
+			moduleInfo.manifest.runtime.entrypoint
+		)
+		if (entrypointError === 'outside') {
+			this.#logger.error(`Module entrypoint "${realEntrypoint}" is outside module directory`)
+			return { error: 'Invalid module' }
+		}
+		if (entrypointError === 'missing') {
+			this.#logger.error(`Module entrypoint "${realEntrypoint}" does not exist`)
+			return { error: 'Module files missing' }
 		}
 
 		const moduleType = moduleInfo.type
@@ -704,7 +896,7 @@ export class InstanceProcessManager {
 			case ModuleInstanceType.Connection: {
 				if (moduleInfo.manifest.runtime.api !== 'nodejs-ipc') {
 					this.#logger.error(`Only nodejs-ipc api is supported currently: "${lastLabel}"`)
-					return null
+					return { error: 'Unsupported module runtime' }
 				}
 
 				// Determine the module api version
@@ -720,38 +912,38 @@ export class InstanceProcessManager {
 						const moduleLibPackage = JSON.parse(await fs.readFile(moduleLibPackagePath, 'utf-8'))
 						moduleApiVersion = moduleLibPackage.version
 					} catch (e) {
-						this.#logger.error(`Failed to get module api version: "${lastLabel}" ${e}`)
-						return null
+						this.#logger.error(`Failed to get module api version: "${lastLabel}" ${stringifyError(e)}`)
+						return { error: 'Invalid module' }
 					}
 				}
 
 				if (!isModuleApiVersionCompatible(moduleApiVersion)) {
 					this.#logger.error(`Module Api version is too new/old: "${lastLabel}" ${moduleApiVersion}`)
-					return null
+					return { error: 'Incompatible module version' }
 				}
 
 				if (doesModuleUseNewChildHandler(moduleApiVersion)) {
 					return {
 						apiVersion: moduleApiVersion,
-						entrypoint: path.join(
-							import.meta.dirname,
-							isPackaged() ? './ConnectionThread.js' : './Connection/Thread/Entrypoint.js'
-						),
+						entrypoint: resolveThreadEntrypoint(import.meta.dirname, 'ConnectionThread.js'),
 						arguments: ['--enable-source-maps'],
-						moduleEntrypoint: jsFullPath,
+						moduleEntrypoint: realEntrypoint,
 						env: {
-							MODULE_ENTRYPOINT: jsFullPath,
+							MODULE_ENTRYPOINT: realEntrypoint,
 						},
+						usesDataChannel: true,
 					}
 				} else {
 					return {
 						apiVersion: moduleApiVersion,
-						entrypoint: jsFullPath,
+						entrypoint: realEntrypoint,
 						arguments: [],
-						moduleEntrypoint: jsFullPath,
+						moduleEntrypoint: realEntrypoint,
 						env: {
 							CONNECTION_ID: instanceId,
 						},
+						// Legacy modules talk over the 'ipc' channel instead
+						usesDataChannel: false,
 					}
 				}
 			}
@@ -769,37 +961,35 @@ export class InstanceProcessManager {
 						const moduleLibPackage = JSON.parse(await fs.readFile(moduleLibPackagePath, 'utf-8'))
 						moduleApiVersion = moduleLibPackage.version
 					} catch (e) {
-						this.#logger.error(`Failed to get module api version: "${lastLabel}" ${e}`)
-						return null
+						this.#logger.error(`Failed to get module api version: "${lastLabel}" ${stringifyError(e)}`)
+						return { error: 'Invalid module' }
 					}
 				}
 
 				if (!isSurfaceApiVersionCompatible(moduleApiVersion)) {
 					this.#logger.error(`Module Api version is too new/old: "${lastLabel}" ${moduleApiVersion}`)
-					return null
+					return { error: 'Incompatible module version' }
 				}
 
 				return {
 					apiVersion: moduleApiVersion,
-					entrypoint: path.join(
-						import.meta.dirname,
-						isPackaged() ? './SurfaceThread.js' : './Surface/Thread/Entrypoint.js'
-					),
+					entrypoint: resolveThreadEntrypoint(import.meta.dirname, 'SurfaceThread.js'),
 					arguments: ['--enable-source-maps'],
-					moduleEntrypoint: jsFullPath,
+					moduleEntrypoint: realEntrypoint,
 					env: {
-						MODULE_ENTRYPOINT: jsFullPath,
+						MODULE_ENTRYPOINT: realEntrypoint,
 					},
+					usesDataChannel: true,
 				}
 			}
 			default:
 				assertNever(moduleInfo)
 				this.#logger.error(`Unknown module type "${moduleType}" for api version check: "${lastLabel}"`)
-				return null
+				return { error: 'Unknown module type' }
 		}
 	}
 
-	async connectionEntityUpdate(entity: ControlEntityInstance, controlId: string): Promise<boolean> {
+	async connectionEntityUpdate(entity: ControlEntityInstance, controlId: SomeControlId): Promise<boolean> {
 		const connection = this.getConnectionChild(entity.connectionId, true)
 		if (!connection) return false
 
@@ -807,7 +997,7 @@ export class InstanceProcessManager {
 
 		return true
 	}
-	async connectionEntityDelete(entityModel: SomeEntityModel, _controlId: string): Promise<boolean> {
+	async connectionEntityDelete(entityModel: SomeEntityModel, _controlId: SomeControlId): Promise<boolean> {
 		const connection = this.getConnectionChild(entityModel.connectionId, true)
 		if (!connection) return false
 
@@ -817,12 +1007,13 @@ export class InstanceProcessManager {
 	}
 	async connectionEntityLearnOptions(
 		entityModel: SomeEntityModel,
-		controlId: string
+		controlId: SomeControlId,
+		signal: AbortSignal
 	): Promise<ExpressionableOptionsObject | undefined | void> {
 		const connection = this.getConnectionChild(entityModel.connectionId)
 		if (!connection) return undefined
 
-		return connection.entityLearnValues(entityModel, controlId)
+		return connection.entityLearnValues(entityModel, controlId, signal)
 	}
 }
 
@@ -830,6 +1021,8 @@ interface RuntimeInfo {
 	entrypoint: string
 	apiVersion: string
 	env: Record<string, string>
+	/** Whether the child talks over a data channel socket, rather than the legacy 'ipc' channel */
+	usesDataChannel: boolean
 }
 
 function isConnectionChild(handler: ChildProcessHandlerBase): handler is ConnectionChildHandlerApi {

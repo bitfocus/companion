@@ -1,10 +1,10 @@
-import { fetch, fs, path, $ } from 'zx'
 import { createWriteStream } from 'node:fs'
 import { pipeline } from 'node:stream'
 import { promisify } from 'node:util'
-import { toPosix } from './build/util.mts'
-import { type PlatformInfo } from './build/util.mts'
+import { unzipSync } from 'fflate'
+import { $, fetch, fs, path, usePowerShell } from 'zx'
 import nodeVersionsJson from '../assets/nodejs-versions.json' with { type: 'json' }
+import { determinePlatformInfo, type PlatformInfo } from './build/util.mts'
 
 const streamPipeline = promisify(pipeline)
 
@@ -27,32 +27,41 @@ export async function fetchNodejs(platformInfo: PlatformInfo) {
 async function fetchSingleVersion(platformInfo: PlatformInfo, nodeVersion: string) {
 	const isZip = platformInfo.runtimePlatform === 'win'
 
+	// Node.js published no win-arm64 builds before v20; fall back to x64 (Windows emulation).
+	const majorVersion = Number(nodeVersion.split('.')[0])
+	const useX64Fallback =
+		platformInfo.runtimePlatform === 'win' && platformInfo.runtimeArch === 'arm64' && majorVersion < 20
+	const downloadArch = useX64Fallback ? 'x64' : platformInfo.runtimeArch
+	const runtimeArch = useX64Fallback ? 'x64' : platformInfo.nodeArch
+
 	// Download and cache build of nodejs
-	const tarFilename = `node-v${nodeVersion}-${platformInfo.runtimePlatform}-${platformInfo.runtimeArch}.${
-		isZip ? 'zip' : 'tar.gz'
-	}`
+	const tarFilename = `node-v${nodeVersion}-${platformInfo.runtimePlatform}-${downloadArch}.${isZip ? 'zip' : 'tar.gz'}`
 	const tarPath = path.join(cacheDir, tarFilename)
 	if (!(await fs.pathExists(tarPath))) {
 		const tarUrl = `https://nodejs.org/download/release/v${nodeVersion}/${tarFilename}`
+		console.log(`Downloading Node.js ${nodeVersion} for ${platformInfo.runtimePlatform}-${platformInfo.runtimeArch}...`)
 
 		const response = await fetch(tarUrl)
-		if (!response.ok || !response.body) throw new Error(`unexpected response ${response.statusText}`)
-		await streamPipeline(response.body, createWriteStream(tarPath))
+		if (!response.ok || !response.body) throw new Error(`Failed to download ${tarUrl}: ${response.statusText}`)
+		const tmpTarPath = `${tarPath}.tmp`
+		try {
+			await streamPipeline(response.body, createWriteStream(tmpTarPath))
+			await fs.move(tmpTarPath, tarPath, { overwrite: true })
+		} catch (e) {
+			await fs.remove(tmpTarPath).catch(() => {})
+			throw e
+		}
 	}
 
 	// Extract nodejs and discard 'junk'
-	const runtimeDir = path.join(cacheRuntimeDir, `${platformInfo.nodePlatform}-${platformInfo.nodeArch}-${nodeVersion}`)
+	const runtimeDir = path.join(cacheRuntimeDir, `${platformInfo.nodePlatform}-${runtimeArch}-${nodeVersion}`)
 	if (!(await fs.pathExists(runtimeDir))) {
 		if (isZip) {
 			const tmpDir = path.join(cacheRuntimeDir, `tmp-${nodeVersion}`)
 			await fs.remove(tmpDir)
-			if (process.platform === 'win32') {
-				await $`Expand-Archive ${toPosix(tarPath)} -DestinationPath ${toPosix(tmpDir)}`
-			} else {
-				await $`unzip ${toPosix(tarPath)} -d ${toPosix(tmpDir)}`
-			}
+			await extractZip(tarPath, tmpDir)
 			await fs.move(
-				path.join(tmpDir, `node-v${nodeVersion}-${platformInfo.runtimePlatform}-${platformInfo.runtimeArch}`),
+				path.join(tmpDir, `node-v${nodeVersion}-${platformInfo.runtimePlatform}-${downloadArch}`),
 				runtimeDir
 			)
 			await fs.remove(tmpDir)
@@ -77,4 +86,32 @@ async function fetchSingleVersion(platformInfo: PlatformInfo, nodeVersion: strin
 	}
 
 	return runtimeDir
+}
+
+// Unzipped in-process, as Expand-Archive fails in PowerShell 7.6.10 (Microsoft.PowerShell.Archive 1.2.7)
+async function extractZip(zipPath: string, destDir: string) {
+	const entries = unzipSync(await fs.readFile(zipPath))
+	for (const [name, data] of Object.entries(entries)) {
+		const target = path.resolve(destDir, name)
+		if (!target.startsWith(path.resolve(destDir) + path.sep)) throw new Error(`Unsafe path in ${zipPath}: ${name}`)
+		if (name.endsWith('/')) {
+			await fs.mkdirp(target)
+		} else {
+			await fs.mkdirp(path.dirname(target))
+			await fs.writeFile(target, data)
+		}
+	}
+}
+
+// Also usable directly (yarn fetch-runtimes) to provision the module-child runtimes without a
+// full dev or packaging run - e.g. so the integration tests spawn modules on their real runtimes
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
+	if (process.platform === 'win32') {
+		usePowerShell()
+	}
+	const platformInfo = determinePlatformInfo(process.argv[2])
+	const versions = await fetchNodejs(platformInfo)
+	for (const [name, runtimeDir] of versions) {
+		console.log(`${name}: ${runtimeDir}`)
+	}
 }

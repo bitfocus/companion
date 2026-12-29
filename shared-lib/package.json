@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./*.js": {
+      "companion:source": "./lib/*.ts",
       "types": "./dist/*.d.ts",
       "default": "./dist/*.js"
     },
@@ -13,23 +14,20 @@
     }
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.20"
   },
   "dependencies": {
-    "@jsep-plugin/comment": "^1.0.4",
-    "@jsep-plugin/numbers": "^1.0.2",
-    "@jsep-plugin/object": "^1.2.2",
-    "@jsep-plugin/template": "^1.0.5",
-    "jsep": "^1.4.0",
-    "jsonpath-plus": "^10.4.0",
-    "ps-tree": "^1.2.0",
-    "semver": "^7.7.4",
-    "type-fest": "^5.5.0",
-    "unicode-segmenter": "^0.15.0",
-    "zod": "^4.3.6"
+    "@companion-app/expressions": "^1.2.1",
+    "@companion-surface/base": "1.5.0",
+    "colord": "^2.14.1",
+    "quick-lru": "^8.0.0",
+    "semver": "^7.8.6",
+    "type-fest": "^6.0.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/semver": "^7.7.1",
-    "typescript": "~5.9.3"
+    "@types/semver": "^7.8.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-7": "npm:typescript@^7.0.2"
   }
 }

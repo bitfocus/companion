@@ -1,27 +1,72 @@
-import isEqual from 'fast-deep-equal'
-import { CloudRegion, RegionInfo } from './Region.js'
-import { v4 } from 'uuid'
-import { xyToOldBankIndex } from '@companion-app/shared/ControlId.js'
-import { delay } from '../Resources/Util.js'
-import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import type { AppInfo } from '../Registry.js'
-import type { DataCache, DataCacheDefaultTable } from '../Data/Cache.js'
-import type { ImageResult } from '../Graphics/ImageResult.js'
-import nodeMachineId from 'node-machine-id'
-import LogController from '../Log/Controller.js'
-import type { DataDatabase } from '../Data/Database.js'
-import type { IPageStore } from '../Page/Store.js'
-import type { IControlStore } from '../Controls/IControlStore.js'
-import type { GraphicsController } from '../Graphics/Controller.js'
-import type { DataStoreTableView } from '../Data/StoreBase.js'
-import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import EventEmitter from 'node:events'
+import isEqual from 'fast-deep-equal'
+import nodeMachineId from 'node-machine-id'
+import { v4 } from 'uuid'
 import z from 'zod'
+import { formatLocation, xyToOldBankIndex } from '@companion-app/shared/ControlId.js'
 import { CloudRegionState } from '@companion-app/shared/Model/Cloud.js'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
+import type { IControlStore } from '../Controls/IControlStore.js'
+import type { DataCache, DataCacheDefaultTable } from '../Data/Cache.js'
+import type { DataDatabase } from '../Data/Database.js'
+import type { DataStoreKeyedSchemaTableView } from '../Data/Tables/KeyedSchemaTableView.js'
+import type { DataStoreTableView } from '../Data/Tables/TableView.js'
+import type { GraphicsController } from '../Graphics/Controller.js'
+import { PREVIEW_RENDER_SIZE, type ImageResult } from '../Graphics/ImageResult.js'
+import LogController from '../Log/Controller.js'
+import type { IPageStore } from '../Page/Store.js'
+import type { AppInfo } from '../Registry.js'
+import { ImageWriteQueue } from '../Resources/ImageWriteQueue.js'
+import { delay } from '../Resources/Util.js'
+import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
+import { CloudRegion, RegionInfo } from './Region.js'
 
 const CLOUD_URL = 'https://api.bitfocus.io/v1'
 const CLOUD_TABLE: string = 'cloud'
+
+interface CloudResponse {
+	status: number
+	ok: boolean
+	body: any
+}
+
+/**
+ * Make a request to the cloud api. The body is parsed as JSON when possible, so that a non-JSON error page (eg a 404)
+ * does not get reported as a parse error.
+ * Throws only when the server could not be reached
+ */
+async function cloudFetch(url: string | URL, init: RequestInit): Promise<CloudResponse> {
+	const response = await fetch(url, {
+		...init,
+		headers: {
+			accept: 'application/json',
+			'content-type': 'application/json',
+			...init.headers,
+		},
+	})
+
+	let body: any
+	try {
+		body = await response.json()
+	} catch (_e) {
+		body = undefined
+	}
+
+	return { status: response.status, ok: response.ok, body }
+}
+
+/**
+ * Whether a response means the endpoint no longer exists, which is how the service may look once shut down
+ */
+function isGoneResponse(response: CloudResponse): boolean {
+	return response.status === 404 || response.status === 410
+}
+
+function getResponseMessage(response: CloudResponse): string | undefined {
+	const message = response.body?.message
+	return typeof message === 'string' && message ? message : undefined
+}
 
 function generateMachineId() {
 	try {
@@ -49,16 +94,18 @@ function generateMachineId() {
  * this program.
  */
 
-interface CloudAuthData {
-	token: string
-	user: string
-	connections: { [region: string]: boolean }
-	cloudActive: boolean
-}
+const CloudAuthDataSchema = z.object({
+	token: z.string().default(''),
+	user: z.string().default(''),
+	connections: z.record(z.string(), z.boolean()).default(() => ({})),
+	cloudActive: z.boolean().default(false),
+})
+type CloudAuthData = z.output<typeof CloudAuthDataSchema>
 
-interface CloudDbTable {
-	uuid: string
-	auth: CloudAuthData
+const CloudTableSchemas = {
+	/** Empty until one is generated */
+	uuid: z.string().default(''),
+	auth: CloudAuthDataSchema.default(() => CloudAuthDataSchema.parse({})),
 }
 
 export type CloudUIEvents = {
@@ -70,7 +117,7 @@ export class CloudController {
 	readonly #logger = LogController.createLogger('Cloud/Controller')
 
 	readonly appInfo: AppInfo
-	readonly #dbTable: DataStoreTableView<CloudDbTable>
+	readonly #dbTable: DataStoreKeyedSchemaTableView<typeof CloudTableSchemas>
 	readonly #cacheTable: DataStoreTableView<DataCacheDefaultTable>
 	readonly controls: IControlStore
 	readonly #graphics: GraphicsController
@@ -104,6 +151,8 @@ export class CloudController {
 	 * The initialized region handlers
 	 */
 	#regionInstances: { [region: string]: CloudRegion } = {}
+
+	readonly #updateBankQueue: ImageWriteQueue<string, [ControlLocation, ImageResult]>
 	/**
 	 * The state object for the UI
 	 */
@@ -119,9 +168,13 @@ export class CloudController {
 		error: null,
 		cloudActive: false,
 		canActivate: false,
+		discontinued: false,
 	}
 
 	readonly #uiEvents = new EventEmitter<CloudUIEvents>()
+
+	#periodicRefreshInterval: NodeJS.Timeout | undefined
+	#tickInterval: NodeJS.Timeout | undefined
 
 	constructor(
 		appInfo: AppInfo,
@@ -132,7 +185,7 @@ export class CloudController {
 		pageStore: IPageStore
 	) {
 		this.appInfo = appInfo
-		this.#dbTable = db.getTableView(CLOUD_TABLE)
+		this.#dbTable = db.getKeyedSchemaTableView(CLOUD_TABLE, CloudTableSchemas)
 		this.#cacheTable = cache.defaultTableView
 		this.controls = controls
 		this.#graphics = graphics
@@ -140,15 +193,39 @@ export class CloudController {
 
 		this.#uiEvents.setMaxListeners(0)
 
-		this.data = this.#dbTable.getOrDefault('auth', {
-			token: '',
-			user: '',
-			connections: {},
-			cloudActive: false,
-		})
+		this.#updateBankQueue = new ImageWriteQueue(
+			this.#logger,
+			async (_locationId: string, location: ControlLocation, render: ImageResult) => {
+				if (!this.state.cloudActive) return
+
+				const bank = xyToOldBankIndex(location.column, location.row)
+				const updateId = v4()
+				const png64 = await render.drawNativeEncoded(PREVIEW_RENDER_SIZE, PREVIEW_RENDER_SIZE, null, 'png')
+				for (const region of Object.values(this.#regionInstances)) {
+					region.socketTransmit('companion-banks:' + this.state.uuid, {
+						updateId,
+						type: 'single',
+						location,
+						p: this.protocolVersion,
+						page: location.pageNumber, // backwards compatibility, remove in release
+						bank, // backwards compatibility, remove in release
+						data: {
+							// Provide the default render as the best we can do
+							png64,
+						},
+					})
+				}
+			}
+		)
+
+		this.data = this.#dbTable.get('auth')
 
 		this.companionId = appInfo.machineId
-		const uuid = this.#dbTable.getPrimitiveOrDefault('uuid', generateMachineId())
+		let uuid = this.#dbTable.get('uuid')
+		if (!uuid) {
+			uuid = generateMachineId()
+			this.#dbTable.set('uuid', uuid)
+		}
 		this.#setState({ uuid })
 
 		const regions = this.#cacheTable.getOrDefault('cloud_servers', {})
@@ -174,14 +251,12 @@ export class CloudController {
 		this.#handleCloudInfrastructureRefresh()
 
 		// Refresh every 24 hours
-		setInterval(this.#handlePeriodicRefresh.bind(this), 3600e3 * 24)
+		this.#periodicRefreshInterval = setInterval(this.#handlePeriodicRefresh.bind(this), 3600e3 * 24)
 
 		// Ping every second, if someone is watching
-		setInterval(this.#timerTick.bind(this), 1000)
+		this.#tickInterval = setInterval(this.#timerTick.bind(this), 1000)
 
 		this.#graphics.on('button_drawn', this.#updateBank.bind(this))
-
-		this.#updateAllBanks()
 
 		this.pageStore.on('pageDataChanged', this.#handlePageNameUpdate.bind(this))
 	}
@@ -274,6 +349,23 @@ export class CloudController {
 	}
 
 	/**
+	 * Stop the controller for application shutdown: clear the timers and cleanup the regions.
+	 * Unlike `destroy` this is terminal - the controller cannot be reactivated afterwards.
+	 */
+	stop(): void {
+		if (this.#periodicRefreshInterval) {
+			clearInterval(this.#periodicRefreshInterval)
+			this.#periodicRefreshInterval = undefined
+		}
+		if (this.#tickInterval) {
+			clearInterval(this.#tickInterval)
+			this.#tickInterval = undefined
+		}
+
+		this.destroy()
+	}
+
+	/**
 	 * Disconnect and cleanup all the regions
 	 */
 	destroy(): void {
@@ -303,8 +395,8 @@ export class CloudController {
 	 * Get the current bank database
 	 * @returns the bank database
 	 */
-	getBanks(): object[] {
-		const retval = []
+	async getBanks(): Promise<object[]> {
+		const items: Array<Promise<object>> = []
 
 		for (const controlId of this.controls.getAllControls().keys()) {
 			const location = this.pageStore.getLocationOfControlId(controlId)
@@ -316,37 +408,31 @@ export class CloudController {
 			if (!control) {
 				continue
 			}
-			if (control.type !== 'button') {
-				continue
-			}
-			const drawStyle = control.getDrawStyle()
-			if (!drawStyle || drawStyle.style !== 'button') {
+			if (control.type !== 'button-layered') {
 				continue
 			}
 
-			// Don't expose a cloud control
-			if (drawStyle.cloud) {
-				continue
-			}
-
+			const render = this.#graphics.getCachedRender(location)
 			const bankIndex = xyToOldBankIndex(location.column, location.row)
 
-			retval.push({
-				location,
-				bank: bankIndex, // backwards compatibility, TODO: remove in release
-				page: location.pageNumber, // backwards compatibility, remove in release
-				p: this.protocolVersion,
-				data: {
-					...drawStyle,
-					pushed: control.supportsPushed && control.pushed,
-					actions_running: drawStyle.action_running,
-					bank_status: control.supportsStyle && control.button_status,
-					style: 'button',
-				},
-			})
+			items.push(
+				(render
+					? render.drawNativeEncoded(PREVIEW_RENDER_SIZE, PREVIEW_RENDER_SIZE, null, 'png')
+					: Promise.resolve(undefined)
+				).then((png64) => ({
+					location,
+					bank: bankIndex, // backwards compatibility, TODO: remove in release
+					page: location.pageNumber, // backwards compatibility, remove in release
+					p: this.protocolVersion,
+					data: {
+						// Provide the default render as the best we can do
+						png64,
+					},
+				}))
+			)
 		}
 
-		return retval
+		return Promise.all(items)
 	}
 
 	/**
@@ -357,83 +443,121 @@ export class CloudController {
 			const url = new URL(CLOUD_URL + '/infrastructure/cloud/regions')
 			if (process.env.NODE_ENV !== 'production') url.searchParams.append('testing', 'true')
 
-			const responseBody = await fetch(url, {
-				method: 'GET',
-				headers: {
-					accept: 'application/json',
-					'content-type': 'application/json',
-				},
-			}).then(async (response) => response.json())
-
-			const result: any = responseBody
-			this.#logger.silly('Cloud setup: ', result)
-
-			if (result.regions) {
-				const regions = result.regions
-
-				this.#cacheTable.set('cloud_servers', regions)
-
-				CloudController.availableRegions = {}
-
-				for (const region of regions) {
-					if (region.id && region.label && region.hostname) {
-						CloudController.availableRegions[region.id] = { host: region.hostname, name: region.label }
-					}
-				}
-
-				// Find any substitutions
-				const legacySubstitution = result.regionLegacySubstitution
-
-				if (legacySubstitution !== undefined) {
-					for (const oldId in legacySubstitution) {
-						if (this.#regionInstances[oldId]) {
-							this.#regionInstances[legacySubstitution[oldId]] = this.#regionInstances[oldId]
-							delete this.#regionInstances[oldId]
-						}
-
-						if (this.data.connections[oldId]) {
-							this.data.connections[legacySubstitution[oldId]] = this.data.connections[oldId]
-							delete this.data.connections[oldId]
-						}
-					}
-				}
-
-				// Delete removed regions
-				for (const id in this.#regionInstances) {
-					if (CloudController.availableRegions[id] === undefined) {
-						this.#regionInstances[id].destroy()
-						delete this.#regionInstances[id]
-					}
-				}
-
-				// Create new and update existing regions
-				let newRegions = []
-				try {
-					if (CloudController.availableRegions) {
-						for (const id in CloudController.availableRegions) {
-							newRegions.push(id)
-							if (this.#regionInstances[id] !== undefined) {
-								this.#regionInstances[id].updateSetup(CloudController.availableRegions[id])
-							} else {
-								this.#regionInstances[id] = new CloudRegion(
-									this,
-									this.#uiEvents,
-									id,
-									CloudController.availableRegions[id]
-								)
-							}
-						}
-					}
-				} catch (e) {
-					this.#logger.silly(stringifyError(e))
-				}
-
-				this.#setState({ regions: newRegions })
-				this.#readConnections(this.data.connections)
+			let response: CloudResponse
+			try {
+				response = await cloudFetch(url, { method: 'GET' })
+			} catch (e) {
+				this.#logger.warn(`Unable to reach cloud infrastructure api: ${stringifyError(e)}`)
+				return
 			}
+
+			const result: any = response.body
+			this.#logger.silly('Cloud setup: ', response.status, result)
+
+			if (isGoneResponse(response)) {
+				this.#logger.warn(`Cloud infrastructure api returned ${response.status}, the service looks to be shut down`)
+				this.#markDiscontinued()
+				return
+			}
+
+			if (!response.ok || !Array.isArray(result?.regions)) {
+				this.#logger.warn(`Cloud infrastructure api returned an unexpected response (${response.status})`)
+				return
+			}
+
+			const regions: any[] = result.regions
+
+			const newAvailableRegions: { [region: string]: RegionInfo } = {}
+			for (const region of regions) {
+				if (region?.id && region.label && region.hostname) {
+					newAvailableRegions[region.id] = { host: region.hostname, name: region.label }
+				}
+			}
+
+			if (Object.keys(newAvailableRegions).length === 0) {
+				this.#logger.warn('Cloud infrastructure api reported no regions, the service looks to be shut down')
+				this.#markDiscontinued()
+				return
+			}
+
+			this.#cacheTable.set('cloud_servers', result.regions)
+			this.#setState({ discontinued: false })
+
+			CloudController.availableRegions = newAvailableRegions
+
+			// Find any substitutions
+			const legacySubstitution = result.regionLegacySubstitution
+
+			if (legacySubstitution !== undefined) {
+				for (const oldId in legacySubstitution) {
+					if (this.#regionInstances[oldId]) {
+						this.#regionInstances[legacySubstitution[oldId]] = this.#regionInstances[oldId]
+						delete this.#regionInstances[oldId]
+					}
+
+					if (this.data.connections[oldId]) {
+						this.data.connections[legacySubstitution[oldId]] = this.data.connections[oldId]
+						delete this.data.connections[oldId]
+					}
+				}
+			}
+
+			// Delete removed regions
+			for (const id in this.#regionInstances) {
+				if (CloudController.availableRegions[id] === undefined) {
+					this.#regionInstances[id].destroy()
+					delete this.#regionInstances[id]
+				}
+			}
+
+			// Create new and update existing regions
+			let newRegions = []
+			try {
+				if (CloudController.availableRegions) {
+					for (const id in CloudController.availableRegions) {
+						newRegions.push(id)
+						if (this.#regionInstances[id] !== undefined) {
+							this.#regionInstances[id].updateSetup(CloudController.availableRegions[id])
+						} else {
+							this.#regionInstances[id] = new CloudRegion(
+								this,
+								this.#uiEvents,
+								id,
+								CloudController.availableRegions[id]
+							)
+						}
+					}
+				}
+			} catch (e) {
+				this.#logger.silly(stringifyError(e))
+			}
+
+			this.#setState({ regions: newRegions })
+			this.#readConnections(this.data.connections)
 		} catch (e) {
 			this.#logger.silly('Cloud infrastructure error: ', e)
 		}
+	}
+
+	/**
+	 * The cloud service looks to have been shut down. Forget the known regions, so that we stop trying to connect to them
+	 */
+	#markDiscontinued(): void {
+		this.#cacheTable.set('cloud_servers', {})
+
+		CloudController.availableRegions = {}
+
+		for (const id in this.#regionInstances) {
+			this.#regionInstances[id].destroy()
+			delete this.#regionInstances[id]
+		}
+
+		this.#setState({
+			discontinued: true,
+			regions: [],
+			canActivate: false,
+			authenticating: false,
+		})
 	}
 
 	/**
@@ -442,7 +566,7 @@ export class CloudController {
 	async #handleCloudRegenerateUUID(): Promise<void> {
 		const newUuid = v4()
 		this.#setState({ uuid: newUuid })
-		this.#dbTable.setPrimitive('uuid', newUuid)
+		this.#dbTable.set('uuid', newUuid)
 
 		this.#setState({ cloudActive: false })
 		await delay(1000)
@@ -468,53 +592,50 @@ export class CloudController {
 	 * @param password - the login password
 	 */
 	async #handleCloudLogin(email: string, password: string): Promise<void> {
-		let responseObject: any
-
 		this.#setState({ error: null, authenticating: true })
+
+		let response: CloudResponse
 		try {
-			responseObject = await fetch(CLOUD_URL + '/auth/login', {
+			response = await cloudFetch(CLOUD_URL + '/auth/login', {
 				method: 'POST',
-				headers: {
-					accept: 'application/json',
-					'content-type': 'application/json',
-				},
 				body: JSON.stringify({ email, password }),
-			}).then(async (response) => response.json())
-		} catch (e: any) {
-			if (e.response?.statusCode >= 400 && e.response?.statusCode < 500) {
-				this.#setState({
-					authenticated: false,
-					authenticating: false,
-					error: e.response?.body?.message || 'Invalid email or password',
-				})
-			} else {
-				this.#setState({
-					authenticated: false,
-					authenticating: false,
-					error: 'Could not connect to the cloud',
-				})
-			}
+			})
+		} catch (e) {
+			this.#logger.warn(`Unable to reach cloud login api: ${stringifyError(e)}`)
+			this.#setState({
+				authenticated: false,
+				authenticating: false,
+				error: 'Could not connect to Bitfocus Cloud',
+			})
 			this.destroy()
 			return
 		}
 
-		try {
-			this.#logger.silly('Cloud result: ', responseObject)
-			if (responseObject.token !== undefined) {
-				this.data.token = responseObject.token
-				this.data.user = email
-				this.#dbTable.set('auth', this.data)
-				this.#setState({ authenticated: true, authenticating: false, authenticatedAs: email, error: null })
-				this.#readConnections(this.data.connections)
-			} else {
-				this.#setState({ authenticated: false, authenticating: false, error: responseObject.message })
-				this.destroy()
-			}
-		} catch (e) {
-			this.#logger.error(`Cloud error: ${stringifyError(e)}`)
-			this.#setState({ authenticated: false, authenticating: false, error: JSON.stringify(e) })
-			this.destroy()
+		this.#logger.silly('Cloud result: ', response.status, response.body)
+
+		if (response.ok && typeof response.body?.token === 'string') {
+			this.data.token = response.body.token
+			this.data.user = email
+			this.#dbTable.set('auth', this.data)
+			this.#setState({ authenticated: true, authenticating: false, authenticatedAs: email, error: null })
+			this.#readConnections(this.data.connections)
+			return
 		}
+
+		let error: string
+		if (isGoneResponse(response)) {
+			error = getResponseMessage(response) ?? 'Unable to log in, the Bitfocus Cloud login service could not be found'
+
+			// The service may have been shut down, check the infrastructure to find out
+			this.#handleCloudInfrastructureRefresh().catch(() => null)
+		} else if (response.status >= 500) {
+			error = `Bitfocus Cloud is currently unavailable (HTTP ${response.status}), please try again later`
+		} else {
+			error = getResponseMessage(response) ?? 'Invalid email or password'
+		}
+
+		this.#setState({ authenticated: false, authenticating: false, error })
+		this.destroy()
 	}
 
 	/**
@@ -548,38 +669,16 @@ export class CloudController {
 	async #handleCloudRefresh(token: string): Promise<void> {
 		// For transparency, show the user that we're refreshing
 		this.#setState({ authenticating: true })
+
+		let response: CloudResponse
 		try {
-			const result: any = await fetch(CLOUD_URL + '/refresh', {
+			response = await cloudFetch(CLOUD_URL + '/refresh', {
 				method: 'POST',
 				headers: {
-					accept: 'application/json',
-					'content-type': 'application/json',
 					authorization: `Bearer ${token}`,
 				},
-
 				body: '{}',
-			}).then(async (response) => response.json())
-
-			this.#logger.silly('Cloud result: ', result)
-
-			if (result.token) {
-				this.data.token = result.token
-				this.#dbTable.set('auth', this.data)
-				this.#setState({
-					authenticated: true,
-					authenticatedAs: result.customer?.email,
-					authenticating: false,
-					error: null,
-					cloudActive: this.data.cloudActive,
-				})
-				this.#readConnections(this.data.connections)
-			} else {
-				this.#setState({
-					authenticated: false,
-					authenticating: false,
-					error: 'Cannot refresh login token, please login again.',
-				})
-			}
+			})
 		} catch (e) {
 			this.#logger.error(`Cloud refresh error: ${stringifyError(e)}`)
 			this.#setState({
@@ -590,6 +689,38 @@ export class CloudController {
 			this.destroy()
 			return
 		}
+
+		const result: any = response.body
+		this.#logger.silly('Cloud result: ', response.status, result)
+
+		if (response.ok && typeof result?.token === 'string') {
+			this.data.token = result.token
+			this.#dbTable.set('auth', this.data)
+			this.#setState({
+				authenticated: true,
+				authenticatedAs: result.customer?.email,
+				authenticating: false,
+				error: null,
+				cloudActive: this.data.cloudActive,
+			})
+			this.#readConnections(this.data.connections)
+			return
+		}
+
+		let error: string
+		if (isGoneResponse(response)) {
+			error = 'Cannot refresh login token, the Bitfocus Cloud authentication service could not be found'
+		} else if (response.status >= 500) {
+			error = `Cannot refresh login token, Bitfocus Cloud is currently unavailable (HTTP ${response.status})`
+		} else {
+			error = 'Cannot refresh login token, please login again.'
+		}
+
+		this.#setState({
+			authenticated: false,
+			authenticating: false,
+			error,
+		})
 	}
 
 	/**
@@ -624,10 +755,6 @@ export class CloudController {
 	 * Save region enable state information
 	 */
 	saveConnection(region: string, enabled: boolean): void {
-		if (this.data.connections === undefined) {
-			this.data.connections = {}
-		}
-
 		this.data.connections[region] = enabled
 
 		this.#dbTable.set('auth', this.data)
@@ -721,45 +848,12 @@ export class CloudController {
 	}
 
 	/**
-	 * Get copies of all the current bank styles
-	 */
-	#updateAllBanks(): void {
-		const updateId = v4()
-		const data = this.getBanks()
-		for (let region in this.#regionInstances) {
-			if (!!this.#regionInstances[region]?.socketTransmit) {
-				this.#regionInstances[region].socketTransmit('companion-banks:' + this.state.uuid, {
-					updateId,
-					type: 'full',
-					data,
-				})
-			}
-		}
-	}
-
-	/**
 	 * Store and transmit an updated bank style
 	 * @param location - the location of the control
 	 * @param render
 	 */
 	#updateBank(location: ControlLocation, render: ImageResult): void {
-		const bank = xyToOldBankIndex(location.column, location.row)
-		if (typeof render.style === 'object' && !render.style.cloud && bank) {
-			const updateId = v4()
-			for (let region in this.#regionInstances) {
-				if (!!this.#regionInstances[region]?.socketTransmit) {
-					this.#regionInstances[region].socketTransmit('companion-banks:' + this.state.uuid, {
-						updateId,
-						type: 'single',
-						location,
-						p: this.protocolVersion,
-						page: location.pageNumber, // backwards compatibility, remove in release
-						bank, // backwards compatibility, remove in release
-						data: render.style,
-					})
-				}
-			}
-		}
+		this.#updateBankQueue.queue(formatLocation(location), location, render)
 	}
 }
 
@@ -775,4 +869,5 @@ export interface CloudControllerState {
 	error: null | string
 	cloudActive: boolean
 	canActivate: boolean
+	discontinued: boolean
 }

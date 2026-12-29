@@ -1,30 +1,35 @@
-import { ControlBase } from '../ControlBase.js'
 import debounceFn from 'debounce-fn'
-import type {
-	ControlWithoutActions,
-	ControlWithoutEvents,
-	ControlWithOptions,
-	ControlWithoutActionSets,
-	ControlWithoutPushed,
-	ControlWithoutStyle,
-	ControlWithEntities,
-} from '../IControlFragments.js'
-import { VisitorReferencesUpdater } from '../../Resources/Visitors/ReferencesUpdater.js'
-import { VisitorReferencesCollector } from '../../Resources/Visitors/ReferencesCollector.js'
-import type { ControlDependencies } from '../ControlDependencies.js'
-import { EntityListPoolExpressionVariable } from '../Entities/EntityListPoolExpressionVariable.js'
-import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
-import type { DrawStyleModel } from '@companion-app/shared/Model/StyleModel.js'
-import type {
-	ClientExpressionVariableData,
-	ExpressionVariableModel,
-	ExpressionVariableOptions,
-} from '@companion-app/shared/Model/ExpressionVariableModel.js'
-import jsonPatch from 'fast-json-patch'
-import type { ExpressionVariableNameMap } from '../ExpressionVariableNameMap.js'
+import type z from 'zod'
+import type { ExpressionVariableControlId } from '@companion-app/shared/ControlId.js'
+import { diffObject } from '@companion-app/shared/Diff.js'
 import { isLabelValid } from '@companion-app/shared/Label.js'
-import { BANNED_PROPS } from '@companion-app/shared/Expression/ExpressionResolve.js'
-import type { JsonValue } from 'type-fest'
+import type { NoRuntimeProps } from '@companion-app/shared/Model/Controls.js'
+import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
+import {
+	ExpressionVariableOptionsSchema,
+	type ClientExpressionVariableData,
+	type ExpressionVariableModel,
+	type ExpressionVariableOptions,
+} from '@companion-app/shared/Model/ExpressionVariableModel.js'
+import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
+import { VisitorReferencesCollector } from '../../Resources/Visitors/ReferencesCollector.js'
+import { VisitorReferencesUpdater } from '../../Resources/Visitors/ReferencesUpdater.js'
+import type { ControlPressSource } from '../ButtonPressEvents.js'
+import { ControlBase } from '../ControlBase.js'
+import type { ControlDependencies } from '../ControlDependencies.js'
+import type { ControlEntityListChangeProps } from '../Entities/EntityListPoolBase.js'
+import { EntityListPoolExpressionVariable } from '../Entities/EntityListPoolExpressionVariable.js'
+import type { ExpressionVariableNameMap } from '../ExpressionVariableNameMap.js'
+import type {
+	ControlWithEntities,
+	ControlWithOptions,
+	ControlWithoutActions,
+	ControlWithoutActionSets,
+	ControlWithoutEvents,
+	ControlWithoutLayeredStyle,
+	ControlWithoutPushed,
+} from '../IControlFragments.js'
+import { parseOptionsField } from '../OptionsField.js'
 
 /**
  * Class for an expression variable.
@@ -39,37 +44,31 @@ import type { JsonValue } from 'type-fest'
  * this program.
  */
 export class ControlExpressionVariable
-	extends ControlBase<ExpressionVariableModel>
+	extends ControlBase<ExpressionVariableControlId, ExpressionVariableModel, NoRuntimeProps>
 	implements
 		ControlWithoutActions,
 		ControlWithoutEvents,
 		ControlWithEntities,
-		ControlWithoutStyle,
+		ControlWithoutLayeredStyle,
 		ControlWithoutActionSets,
-		ControlWithOptions,
+		ControlWithOptions<ExpressionVariableOptions>,
 		ControlWithoutPushed
 {
 	readonly type = 'expression-variable'
 
 	readonly supportsActions = false
+	readonly supportsConvert = false
 	readonly supportsEvents = false
 	readonly supportsEntities = true
-	readonly supportsStyle = false
 	readonly supportsLayeredStyle = false
 	readonly supportsActionSets = false
 	readonly supportsOptions = true
 	readonly supportsPushed = false
+	readonly supportsBuildingBlockInputs = false
+
+	readonly optionsSchema: z.ZodType<ExpressionVariableOptions> = ExpressionVariableOptionsSchema
 
 	readonly #expressionVariableNameMap: ExpressionVariableNameMap
-
-	/**
-	 * The defaults options for a trigger
-	 */
-	static DefaultOptions: ExpressionVariableOptions = {
-		variableName: '',
-		description: 'An expression variable',
-		sortOrder: 0,
-	}
 
 	/**
 	 * The last sent expression-variable json object
@@ -84,52 +83,56 @@ export class ControlExpressionVariable
 	readonly entities: EntityListPoolExpressionVariable
 
 	/**
-	 * @param registry - the application core
-	 * @param eventBus - the main trigger event bus
+	 * @param deps - the control dependencies
 	 * @param controlId - id of the control
 	 * @param storage - persisted storage object
-	 * @param isImport - if this is importing a button, not creating at startup
+	 * @param isImport - whether this is an import (or a clone), so its entities need new ids
 	 */
 	constructor(
 		deps: ControlDependencies,
-		expressionVariableNameMap: ExpressionVariableNameMap,
-		controlId: string,
+		controlId: ExpressionVariableControlId,
 		storage: ExpressionVariableModel | null,
 		isImport: boolean
 	) {
 		super(deps, controlId, `Controls/ControlTypes/ExpressionVariable/${controlId}`)
 
-		this.#expressionVariableNameMap = expressionVariableNameMap
+		this.#expressionVariableNameMap = deps.expressionVariableNamesMap
 
 		this.entities = new EntityListPoolExpressionVariable({
 			controlId,
-			commitChange: this.commitChange.bind(this),
-			invalidateControl: this.triggerRedraw.bind(this),
+			reportChange: this.#entityListReportChange.bind(this),
 			instanceDefinitions: deps.instance.definitions,
 			internalModule: deps.internalModule,
 			processManager: deps.instance.processManager,
 			variableValues: deps.variableValues,
 			pageStore: deps.pageStore,
+			renderClock: deps.renderClock,
+			variableDependencies: deps.variableDependencies,
+			getPageVariableEntities: deps.getPageVariableEntities,
+			customActionInstances: deps.customActionInstances,
+			customFeedbackInstances: deps.customFeedbackInstances,
 		})
 
-		this.options = structuredClone(ControlExpressionVariable.DefaultOptions)
+		this.options = this.optionsSchema.parse({})
 
-		if (!storage) {
-			// New control
-
-			// Save the change
-			this.commitChange()
-
-			// Notify interested
-		} else {
+		if (storage) {
 			if (storage.type !== 'expression-variable')
 				throw new Error(`Invalid type given to ControlExpressionVariable: "${storage.type}"`)
 
 			this.options = storage.options || this.options
-			this.entities.loadStorage(storage, true, isImport)
+			this.entities.loadStorage(storage, isImport)
+		}
+	}
 
-			if (isImport) setImmediate(() => this.#postProcessImport())
-			else this.commitChange()
+	#entityListReportChange(options: ControlEntityListChangeProps): void {
+		if (!options.noSave) {
+			this.commitChange(false)
+		}
+
+		// Elements are not relevant for expression variables
+
+		if (options.redraw) {
+			this.triggerInvalidation()
 		}
 	}
 
@@ -161,8 +164,9 @@ export class ControlExpressionVariable
 			this.deps.internalModule,
 			foundConnectionIds,
 			foundConnectionLabels,
-			foundVariables
-		).visitEntities(this.entities.getAllEntities(), [])
+			foundVariables,
+			undefined
+		).visitEntityInstances(this.entities.getAllEntities())
 	}
 
 	/**
@@ -175,16 +179,18 @@ export class ControlExpressionVariable
 	/**
 	 * Convert this control to JSON
 	 * To be sent to the client and written to the db
-	 * @param clone - Whether to return a cloned object
 	 */
-	toJSON(clone = true): ExpressionVariableModel {
-		const obj: ExpressionVariableModel = {
+	toRuntimeJSON(): NoRuntimeProps {
+		return {}
+	}
+
+	toJSON(): ExpressionVariableModel {
+		return {
 			type: this.type,
 			options: this.options,
 			entity: this.entities.getRootEntity()?.asEntityModel(true) || null,
 			localVariables: this.entities.getLocalVariableEntities().map((e) => e.asEntityModel(true)),
 		}
-		return clone ? structuredClone(obj) : obj
 	}
 
 	toClientJSON(): ClientExpressionVariableData {
@@ -205,8 +211,13 @@ export class ControlExpressionVariable
 		const allEntities = this.entities.getAllEntities()
 
 		// Fix up references
-		const changed = new VisitorReferencesUpdater(this.deps.internalModule, { [labelFrom]: labelTo }, undefined)
-			.visitEntities(allEntities, [])
+		const changed = new VisitorReferencesUpdater(
+			this.deps.internalModule,
+			{ [labelFrom]: labelTo },
+			undefined,
+			undefined
+		)
+			.visitEntityInstances(allEntities)
 			.recheckChangedFeedbacks()
 			.hasChanges()
 
@@ -217,27 +228,23 @@ export class ControlExpressionVariable
 	/**
 	 * Update an option field of this control
 	 */
-	optionsSetField(key: string, value: JsonValue | undefined, forceSet?: boolean): boolean {
-		if (!forceSet && (key === 'sortOrder' || key === 'collectionId'))
+	optionsSetField(change: KeyValueChange<ExpressionVariableOptions>, forceSet?: boolean): boolean {
+		if (!forceSet && (change.key === 'sortOrder' || change.key === 'collectionId'))
 			throw new Error('sortOrder cannot be set by the client')
-		if (BANNED_PROPS.has(key)) throw new Error(`Setting option "${key}" is not allowed`)
 
-		// Handle expression variable name changes
-		if (key === 'variableName') {
-			// Make sure the new name is valid
-			if (value != '' && (typeof value !== 'string' || !isLabelValid(value))) {
-				// throw new Error(`Invalid variable name "${stringifyVariableValue(value)}"`)
-				return false
-			}
+		const options = parseOptionsField(this.optionsSchema, this.options, change)
+		if (!options) return false
 
-			const oldVariableName = this.options.variableName
-			this.options[key] = value
+		const oldVariableName = this.options.variableName
+		const newVariableName = options.variableName
+		// Make sure the new name is valid
+		if (change.key === 'variableName' && newVariableName !== '' && !isLabelValid(newVariableName)) return false
 
+		this.options = options
+
+		if (change.key === 'variableName') {
 			// Update the names map through the dependency
-			this.#expressionVariableNameMap.updateExpressionVariableName(this.controlId, oldVariableName, value)
-		} else {
-			// @ts-expect-error mismatch in types
-			this.options[key] = value
+			this.#expressionVariableNameMap.updateExpressionVariableName(this.controlId, oldVariableName, newVariableName)
 		}
 
 		this.commitChange()
@@ -245,14 +252,10 @@ export class ControlExpressionVariable
 		return true
 	}
 
-	/**
-	 * If this control was imported to a running system, do some data cleanup/validation
-	 */
-	#postProcessImport(): void {
+	override start(save: boolean): void {
 		this.entities.resubscribeEntities()
 
-		this.commitChange()
-		this.sendRuntimePropsChange()
+		if (save) this.commitChange()
 	}
 
 	/**
@@ -263,7 +266,7 @@ export class ControlExpressionVariable
 
 		if (this.deps.changeEvents.listenerCount('expressionVariableChange') > 0) {
 			if (this.#lastSentDefinitionJson) {
-				const patch = jsonPatch.compare(this.#lastSentDefinitionJson || {}, newJson || {})
+				const patch = diffObject(this.#lastSentDefinitionJson || {}, newJson || {})
 				if (patch.length > 0) {
 					this.deps.changeEvents.emit('expressionVariableChange', this.controlId, {
 						type: 'update',
@@ -310,9 +313,8 @@ export class ControlExpressionVariable
 
 	/**
 	 * Trigger a recheck of the condition, as something has changed and it might be the 'condition'
-	 * @access protected
 	 */
-	triggerRedraw = debounceFn(
+	triggerInvalidation = debounceFn(
 		() => {
 			const name = this.options.variableName
 			if (!name) return
@@ -321,7 +323,7 @@ export class ControlExpressionVariable
 			if (!this.#expressionVariableNameMap.isExpressionVariableActive(this.controlId)) return
 
 			this.deps.variableValues.setVariableValues('expression', [
-				{ id: name, value: this.entities.getRootEntity()?.getResolvedFeedbackValue() },
+				{ id: name, value: this.entities.getRootEntity()?.getResolvedFeedbackValue(null) },
 			])
 		},
 		{
@@ -332,20 +334,14 @@ export class ControlExpressionVariable
 		}
 	)
 
-	getLastDrawStyle(): DrawStyleModel | null {
-		return null
+	get drawing(): null {
+		return null // Expression variables don't draw
 	}
 
 	/**
 	 * Execute a press of this control
 	 */
-	pressControl(_pressed: boolean, _surfaceId: string | undefined): void {
-		// Nothing to do
-	}
-	getBitmapSize(): { width: number; height: number } | null {
-		return null
-	}
-	onVariablesChanged(_allChangedVariables: ReadonlySet<string>): void {
+	pressControl(_pressed: boolean, _source: ControlPressSource | null): void {
 		// Nothing to do
 	}
 }

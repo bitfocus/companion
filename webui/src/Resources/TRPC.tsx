@@ -1,7 +1,4 @@
-import { createTRPCOptionsProxy } from '@trpc/tanstack-react-query'
-import type { AppRouter } from '../../../companion/lib/UI/TRPC.js' // Type only import the router
-import { createTRPCClient, createWSClient, loggerLink, wsLink } from '@trpc/client'
-import { makeAbsolutePath } from './util.js'
+import * as Sentry from '@sentry/react'
 import {
 	QueryClient,
 	useMutation,
@@ -9,12 +6,16 @@ import {
 	type UseMutationOptions,
 	type UseMutationResult,
 } from '@tanstack/react-query'
+import { createTRPCClient, createWSClient, loggerLink, wsLink } from '@trpc/client'
+import { createTRPCOptionsProxy } from '@trpc/tanstack-react-query'
 import { useMemo } from 'react'
-import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
-import * as Sentry from '@sentry/react'
+import type { AppRouter } from '../../../companion/lib/UI/TRPC.js' // Type only import the router
 
-export type RouterInputs = inferRouterInputs<AppRouter>
-export type RouterOutputs = inferRouterOutputs<AppRouter>
+import { setupConnectionLifecycle } from './ConnectionLifecycle.js'
+import { makeAbsolutePath } from './util.js'
+import { webuiBuildConnectionParams, webuiOutdatedLink } from './WebuiOutdated.js'
+
+export type { AppRouter, RouterInput, RouterOutput } from '../../../companion/lib/UI/TRPC.js' // Type only import the router
 
 export const queryClient = new QueryClient()
 
@@ -22,27 +23,66 @@ export const queryClient = new QueryClient()
 let trpcUrl = window.location.origin + makeAbsolutePath(`/trpc`)
 if (trpcUrl.startsWith('http')) trpcUrl = 'ws' + trpcUrl.slice(4)
 
+const WS_CONNECT_TIMEOUT_MS = 10_000
+
+/**
+ * WebSocket subclass that self-aborts if the connection handshake does not
+ * complete within a timeout. Works around Safari/iOS leaving sockets in
+ * CONNECTING forever (no open/error event), which permanently wedges the
+ * trpc ws client's reconnect loop (it has no connect timeout of its own).
+ * Verified against @trpc/client 11.17.0.
+ */
+class WebSocketWithConnectTimeout extends WebSocket {
+	constructor(url: string | URL, protocols?: string | string[]) {
+		super(url, protocols)
+
+		const timeout = setTimeout(() => {
+			if (this.readyState === WebSocket.CONNECTING) {
+				console.warn('WebSocket connect timed out, aborting')
+				try {
+					this.close()
+				} catch (_e) {
+					// ignore
+				}
+			}
+		}, WS_CONNECT_TIMEOUT_MS)
+
+		const clear = () => clearTimeout(timeout)
+		this.addEventListener('open', clear)
+		this.addEventListener('close', clear)
+		this.addEventListener('error', clear)
+	}
+}
+
 export const trpcWsClient = createWSClient({
 	url: trpcUrl,
+	WebSocket: WebSocketWithConnectTimeout,
+	// Sent ahead of any other message on each socket, so the server can reject calls from a webui of another version
+	connectionParams: webuiBuildConnectionParams(),
 	keepAlive: {
 		enabled: true,
+		// The backend can be busy for several seconds at a time (eg a large import on a Raspberry Pi), during
+		// which it can't answer the ping. The default 1s would drop (and reload) the UI part way through.
+		pongTimeoutMs: 30000,
 	},
-	onError: (error) => {
-		// This is probably pretty noisy, but there are some issues around here that need debugging
-		Sentry.captureException(error, { tags: { area: 'trpc-ws-client' } })
+	onError: (evt) => {
+		// The connection drops whenever companion restarts or the machine sleeps, so this is kept as context for other
+		// errors rather than reported
+		Sentry.addBreadcrumb({
+			category: 'trpc-ws-client',
+			level: 'warning',
+			message: `WebSocket ${evt?.type ?? 'error'}`,
+		})
 	},
 })
 
-// Close the WebSocket connection when the page is unloading to prevent wasteful reconnection attempts
-window.addEventListener('beforeunload', () => {
-	trpcWsClient.close().catch((err) => {
-		console.error('Error closing TRPC WebSocket client on unload:', err)
-	})
-})
+// Close the WebSocket connection on real unloads, and recover it after bfcache restores
+setupConnectionLifecycle(trpcWsClient)
 
 export const trpcClient = createTRPCClient<AppRouter>({
 	links: [
-		loggerLink(),
+		...(import.meta.env.DEV && import.meta.env.MODE !== 'test' ? [loggerLink()] : []), // Enable logger in debug, but not in tests
+		webuiOutdatedLink<AppRouter>(),
 		wsLink({
 			client: trpcWsClient,
 		}),

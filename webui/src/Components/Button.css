@@ -1,0 +1,420 @@
+/* Neutral action chrome. Selection, disabled and busy are states, not action colours. */
+.button {
+	--btn-padding-x: 0.75rem;
+	--btn-padding-y: 0.375rem;
+	--btn-font-size: 0.9rem;
+	--btn-font-weight: 400;
+	--btn-line-height: 1.5;
+	--btn-border-width: 1px;
+	--btn-border-radius: 0.375rem;
+	--btn-color: var(--color-action-text);
+	--btn-bg: var(--color-action-bg);
+	--btn-border-color: var(--color-action-border);
+	--btn-hover-color: var(--btn-color);
+	--btn-hover-bg: var(--color-action-hover);
+	--btn-hover-border-color: var(--color-action-border-hover);
+	--btn-active-color: var(--btn-color);
+	--btn-active-bg: var(--color-action-pressed);
+	--btn-active-border-color: var(--color-action-border-hover);
+	--btn-disabled-bg: var(--color-action-disabled-bg);
+	--btn-disabled-border-color: var(--color-action-disabled-border);
+
+	display: inline-block;
+	padding: var(--btn-padding-y) var(--btn-padding-x);
+	font-size: var(--btn-font-size);
+	font-weight: var(--btn-font-weight);
+	line-height: var(--btn-line-height);
+	color: var(--btn-color);
+	text-align: center;
+	text-decoration: none;
+	vertical-align: middle;
+	cursor: pointer;
+	user-select: none;
+	border: var(--btn-border-width) solid var(--btn-border-color);
+	border-radius: var(--btn-border-radius);
+	background-color: var(--btn-bg);
+	transition:
+		color 0.15s ease-in-out,
+		background-color 0.15s ease-in-out,
+		border-color 0.15s ease-in-out;
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
+
+	&:hover {
+		color: var(--btn-hover-color);
+		background-color: var(--btn-hover-bg);
+		border-color: var(--btn-hover-border-color);
+	}
+
+	&:active {
+		color: var(--btn-active-color);
+		background-color: var(--btn-active-bg);
+		border-color: var(--btn-active-border-color);
+	}
+
+	/* A persistent toggle/selection is deliberately lighter than a primary commitment. */
+	&.active,
+	&[aria-pressed='true'] {
+		color: var(--color-selection-text);
+		background-color: var(--color-selection-bg);
+		border-color: var(--color-selection-border);
+		box-shadow: inset 0 0 0 1px var(--color-selection-border);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--color-action-focus);
+		outline-offset: 2px;
+	}
+
+	&:disabled,
+	&.disabled,
+	&[aria-disabled='true'] {
+		color: var(--color-action-disabled-text);
+		pointer-events: none;
+		background-color: var(--btn-disabled-bg);
+		border-color: var(--btn-disabled-border-color);
+		box-shadow: none;
+		opacity: 1;
+
+		/* A disabled selection still shows which option is in effect */
+		&.active,
+		&[aria-pressed='true'] {
+			background-color: var(--color-selection-bg);
+			border-color: var(--color-selection-border);
+			box-shadow: inset 0 0 0 1px var(--color-selection-border);
+		}
+
+		/* Busy is unavailable for another invocation, but its progress must stay readable. */
+		&[aria-busy='true'] {
+			color: var(--color-action-text);
+		}
+	}
+}
+
+.button.disabled.with-tooltip {
+	cursor: inherit;
+	pointer-events: inherit;
+}
+
+.button-sm {
+	--btn-padding-y: 0.25rem;
+	--btn-padding-x: 0.5rem;
+	--btn-font-size: 0.75rem;
+	--btn-border-radius: 0.25rem;
+}
+
+.button-lg {
+	--btn-padding-y: 0.5rem;
+	--btn-padding-x: 1rem;
+	--btn-font-size: 1.25rem;
+	--btn-border-radius: 0.5rem;
+}
+
+.button-primary {
+	--btn-color: var(--color-action-on-primary);
+	--btn-bg: var(--color-action-primary);
+	--btn-border-color: var(--color-action-primary);
+	--btn-hover-bg: var(--color-action-primary-hover);
+	--btn-hover-border-color: var(--color-action-primary-hover);
+	--btn-active-bg: var(--color-action-primary-pressed);
+	--btn-active-border-color: var(--color-action-primary-pressed);
+}
+
+.button-danger {
+	--btn-color: var(--color-on-dark);
+	--btn-bg: var(--color-danger);
+	--btn-border-color: var(--color-danger);
+	--btn-hover-bg: var(--color-action-danger-hover-solid);
+	--btn-hover-border-color: var(--color-action-danger-hover-solid);
+	--btn-active-bg: var(--color-action-danger-pressed-solid);
+	--btn-active-border-color: var(--color-action-danger-pressed-solid);
+}
+
+.button-outline,
+.button-outline-primary,
+.button-outline-secondary {
+	--btn-bg: transparent;
+	--btn-disabled-bg: transparent;
+}
+
+.button-ghost,
+.button-ghost-primary,
+.button-ghost-secondary {
+	--btn-bg: transparent;
+	--btn-border-color: transparent;
+	--btn-hover-border-color: transparent;
+	--btn-active-border-color: transparent;
+	--btn-disabled-bg: transparent;
+	--btn-disabled-border-color: transparent;
+}
+
+.button-outline-danger,
+.button-ghost-danger {
+	--btn-color: var(--color-action-danger-text);
+	--btn-bg: transparent;
+	--btn-border-color: var(--color-action-danger-text);
+	--btn-hover-bg: var(--color-action-danger-hover);
+	--btn-hover-border-color: var(--color-action-danger-text);
+	--btn-active-bg: var(--color-action-danger-pressed);
+	--btn-active-border-color: var(--color-action-danger-text);
+	--btn-disabled-bg: transparent;
+}
+
+.button-ghost-danger {
+	--btn-border-color: transparent;
+	--btn-hover-border-color: transparent;
+	--btn-active-border-color: transparent;
+	--btn-disabled-border-color: transparent;
+}
+
+/* Inline controls inherit the surrounding text without changing its metrics. */
+.button-inline {
+	--btn-padding-x: 0.3rem;
+	--btn-padding-y: 0;
+	--btn-border-width: 0;
+	--btn-border-radius: 0;
+	--btn-font-size: inherit;
+	--btn-line-height: inherit;
+	--btn-color: inherit;
+	--btn-bg: transparent;
+	--btn-hover-bg: transparent;
+	--btn-active-bg: transparent;
+	--btn-disabled-bg: transparent;
+	vertical-align: baseline;
+}
+
+/* An icon-only control: a square that only shows a ground on hover. */
+.button-icon {
+	--btn-icon-size: 1.75rem;
+	--btn-padding-x: 0;
+	--btn-padding-y: 0;
+	--btn-border-width: 0;
+	--btn-border-radius: 0.5rem;
+	--btn-line-height: 1;
+	--btn-bg: transparent;
+	--btn-hover-color: var(--color-body-text);
+	--btn-hover-bg: var(--color-surface-muted);
+	--btn-disabled-bg: transparent;
+
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: var(--btn-icon-size);
+	height: var(--btn-icon-size);
+
+	&.button-sm {
+		--btn-icon-size: 1.5rem;
+		--btn-border-radius: 0.375rem;
+	}
+}
+
+/* A standalone toolbar toggle (log-level filters and the like). Active takes the selection colours,
+   or a status tone when the button also carries a `.pill-tone-*` class. */
+.button-pill {
+	--btn-padding-y: 0.375rem;
+	--btn-padding-x: 0.75rem;
+	--btn-font-size: 0.75rem;
+	--btn-font-weight: 500;
+	--btn-border-radius: 0.5rem;
+	--btn-bg: var(--color-surface);
+	--btn-border-color: var(--color-border);
+	--btn-hover-color: var(--color-body-text);
+	--btn-hover-bg: var(--color-surface-hover);
+	--btn-hover-border-color: var(--color-border-hover);
+
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	flex-shrink: 0;
+	white-space: nowrap;
+
+	&.button-sm {
+		--btn-padding-y: 0.3125rem;
+		--btn-padding-x: 0.625rem;
+		--btn-border-radius: 0.5rem;
+	}
+
+	&.active,
+	&[aria-pressed='true'] {
+		font-weight: 600;
+	}
+
+	&:is(.pill-tone-error, .pill-tone-warning, .pill-tone-info, .pill-tone-neutral, .pill-tone-media):is(
+			.active,
+			[aria-pressed='true']
+		) {
+		color: var(--pill-text);
+		background-color: color-mix(in srgb, var(--pill-fill) 15%, transparent);
+		border-color: color-mix(in srgb, var(--pill-fill) 35%, transparent);
+		box-shadow: none;
+	}
+}
+
+.pill-tone-error {
+	--pill-fill: var(--color-tone-error-fill);
+	--pill-text: var(--color-tone-error-text);
+}
+
+.pill-tone-warning {
+	--pill-fill: var(--color-tone-warning-fill);
+	--pill-text: var(--color-tone-warning-text);
+}
+
+.pill-tone-info {
+	--pill-fill: var(--color-tone-info-fill);
+	--pill-text: var(--color-tone-info-text);
+}
+
+.pill-tone-neutral {
+	--pill-fill: var(--color-tone-neutral-fill);
+	--pill-text: var(--color-tone-neutral-text);
+}
+
+.pill-tone-media {
+	--pill-fill: var(--color-tone-media-fill);
+	--pill-text: var(--color-tone-media-text);
+}
+
+/* One option in a row of filters: borderless and fully rounded, outlined only once selected. */
+.button-filter {
+	--btn-padding-y: 0.25rem;
+	--btn-padding-x: 0.625rem;
+	--btn-font-size: 0.75rem;
+	--btn-font-weight: 500;
+	--btn-border-radius: 9999px;
+	--btn-bg: transparent;
+	--btn-border-color: transparent;
+	--btn-hover-color: var(--color-body-text);
+	--btn-hover-bg: color-mix(in srgb, var(--color-secondary) 20%, transparent);
+	--btn-hover-border-color: transparent;
+	--btn-active-border-color: transparent;
+	--btn-disabled-bg: transparent;
+	--btn-disabled-border-color: transparent;
+
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	white-space: nowrap;
+
+	&.active,
+	&[aria-pressed='true'] {
+		font-weight: 600;
+	}
+}
+
+/* ---- Button Group ---- */
+
+/* base-ui inserts invisible focus-guard spans before and after a popup trigger while its popup is
+   open, so first/last in a group must be determined ignoring those elements. */
+
+.button-group,
+.button-group-vertical {
+	position: relative;
+	display: inline-flex;
+	vertical-align: middle;
+
+	> .button {
+		position: relative;
+		flex: 1 1 auto;
+
+		&:hover,
+		&:focus,
+		&:active,
+		&.active {
+			z-index: 1;
+		}
+	}
+}
+
+.button-group {
+	border-radius: 0.375rem;
+
+	> :not(:nth-child(1 of :not([data-base-ui-focus-guard]))) > .button,
+	> .button:not(:nth-child(1 of :not([data-base-ui-focus-guard]))) {
+		border-start-start-radius: 0;
+		border-end-start-radius: 0;
+		border-inline-start-color: var(--btn-border-color);
+	}
+
+	> :not(:nth-last-child(1 of :not([data-base-ui-focus-guard]))) > .button,
+	> .button:not(:nth-last-child(1 of :not([data-base-ui-focus-guard]))):not(.dropdown-toggle) {
+		border-start-end-radius: 0;
+		border-end-end-radius: 0;
+		border-inline-end-width: 0;
+	}
+}
+
+.button-group-vertical {
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+
+	> .button,
+	> .button-group {
+		width: 100%;
+	}
+
+	> :not(:nth-child(1 of :not([data-base-ui-focus-guard]))) > .button,
+	> .button:not(:nth-child(1 of :not([data-base-ui-focus-guard]))) {
+		border-start-start-radius: 0;
+		border-start-end-radius: 0;
+		border-block-start-color: var(--btn-border-color);
+	}
+
+	> :not(:nth-last-child(1 of :not([data-base-ui-focus-guard]))) > .button,
+	> .button:not(:nth-last-child(1 of :not([data-base-ui-focus-guard]))) {
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
+		border-block-end-width: 0;
+	}
+}
+
+.table-header-buttons {
+	float: right;
+	margin: 0;
+
+	button {
+		padding: 1px 5px;
+		opacity: 1;
+
+		&.active {
+			opacity: 1;
+		}
+
+		&.button-secondary {
+			background-color: var(--color-action-bg);
+			color: var(--color-action-text);
+		}
+	}
+}
+
+/* ── Buttons & button groups ──────────────────────────────────────────────── */
+.action-buttons {
+	text-align: center;
+
+	/* make compact */
+	width: 1px;
+
+	.button {
+		text-transform: uppercase;
+
+		padding: 4px;
+	}
+}
+
+.button-group {
+	.switch-input {
+		margin-top: 0.3rem;
+	}
+}
+
+/* Context-help / inline buttons in an <h4>/<h5> heading. Here (components layer) rather than
+   common.css (app-base) so it wins over .button's own display/padding. */
+.button-inline .button {
+	display: inline-flex;
+	align-items: center;
+	padding-left: 0.75em;
+}

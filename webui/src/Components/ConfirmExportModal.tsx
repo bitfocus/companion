@@ -1,141 +1,169 @@
-import {
-	CButton,
-	CCol,
-	CForm,
-	CFormLabel,
-	CFormSwitch,
-	CModal,
-	CModalBody,
-	CModalFooter,
-	CModalHeader,
-} from '@coreui/react'
-import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState, useContext } from 'react'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons'
-import { ExportFormatDefault, SelectExportFormat } from '~/ImportExport/ExportFormat.js'
-import { MenuPortalContext } from './MenuPortalContext.js'
-import { windowLinkOpen } from '~/Helpers/Window.js'
-import { TextInputField } from './TextInputField.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import { observer } from 'mobx-react-lite'
-import { InlineHelp } from './InlineHelp.js'
+import { forwardRef, useCallback, useContext, useId, useImperativeHandle, useRef, useState } from 'react'
+import { ExportFormatDefault } from '@companion-app/shared/Model/ExportFormat.js'
+import { EXPORT_NOTES_MAX_LENGTH, type ClientExportTarget } from '@companion-app/shared/Model/ImportExport.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { assertNever } from '@companion-app/shared/Util.js'
+import { Button } from '~/Components/Button'
+import { Form, FormLabel } from '~/Components/Form.js'
+import { Grid } from '~/Components/Grid'
+import { Modal } from '~/Components/Modal'
+import { SelectExportFormat } from '~/ImportExport/ExportFormat.js'
+import { useExportDownload } from '~/ImportExport/useExportDownload.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { InlineHelpIcon } from './InlineHelp.js'
+import { SwitchInputField } from './SwitchInputField.js'
+import { TextInputField } from './TextInputField.js'
+
+/** What to export; whether to include secrets is chosen in the modal */
+export type ConfirmExportTarget = DistributiveOmit<Exclude<ClientExportTarget, { type: 'custom' }>, 'includeSecrets'>
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 
 export interface ConfirmExportModalRef {
-	show(url: string): void
-}
-
-interface ConfirmExportModalProps {
-	title?: string
+	show(target: ConfirmExportTarget): void
 }
 
 export const ConfirmExportModal = observer(
-	forwardRef<ConfirmExportModalRef, ConfirmExportModalProps>(function ConfirmExportModal(props, ref) {
-		const { userConfig } = useContext(RootAppStoreContext)
+	forwardRef<ConfirmExportModalRef>(function ConfirmExportModal(_props, ref) {
+		const { userConfig, notifier } = useContext(RootAppStoreContext)
 
-		const [data, setData] = useState<string | null>(null)
+		const defaultExportFormat = userConfig.properties?.default_export_format ?? ExportFormatDefault
+
+		const [target, setTarget] = useState<ConfirmExportTarget | null>(null)
 		const [show, setShow] = useState(false)
-		const [format, setFormat] = useState(ExportFormatDefault)
+		const [format, setFormat] = useState(defaultExportFormat)
 		const [filename, setFilename] = useState<string>('')
 		const [includeSecrets, setIncludeSecrets] = useState<boolean>(true)
+		const [notes, setNotes] = useState<string>('')
+		const notesValid = notes.length <= EXPORT_NOTES_MAX_LENGTH
 
 		const buttonRef = useRef<HTMLButtonElement>(null)
 
-		const buttonFocus = () => {
-			setTimeout(() => {
-				if (buttonRef.current) {
-					buttonRef.current.focus()
-				}
-			}, 500)
-		}
-
-		const doClose = useCallback(() => {
-			setShow(false)
-
-			// Delay clearing the data so the modal can animate out
-			setTimeout(() => {
-				setData(null)
-			}, 1500)
-		}, [])
+		const exportDownload = useExportDownload()
 		const doAction = useCallback(() => {
-			setData(null)
-			setShow(false)
+			if (!target || !notesValid) return
 
-			if (data) {
-				const url = new URL(data, window.location.origin)
-				url.searchParams.set('format', format)
-				url.searchParams.set('filename', filename)
-				url.searchParams.set('includeSecrets', includeSecrets ? 'true' : 'false')
-
-				windowLinkOpen({ href: url.toString() })
-			}
-		}, [data, format, filename, includeSecrets])
+			exportDownload({
+				target: { ...target, includeSecrets },
+				output: { format, filename, notes },
+			})
+				.then(() => setShow(false))
+				.catch((e) => {
+					notifier.show('Export failed', stringifyError(e), 10000)
+				})
+		}, [exportDownload, notifier, target, format, filename, includeSecrets, notes, notesValid])
 
 		const defaultExportFilename = userConfig.properties?.default_export_filename ?? ''
 		useImperativeHandle(
 			ref,
 			() => ({
-				show(url) {
-					setData(url)
+				show(target) {
+					setTarget(target)
 					setShow(true)
 
-					// Reset to default filename each time modal is opened
+					// Reset to defaults each time modal is opened
+					setFormat(defaultExportFormat)
 					setFilename(String(defaultExportFilename))
 					setIncludeSecrets(true)
-
-					// Focus the button asap. It also gets focused once the open is complete
-					setTimeout(buttonFocus, 50)
+					setNotes('')
 				},
 			}),
-			[defaultExportFilename]
+			[defaultExportFilename, defaultExportFormat]
 		)
 
-		const [modalRef, setModalRef] = useState<HTMLDivElement | null>(null)
+		const exportFormatId = useId()
+		const exportNameId = useId()
+		const exportSecretsId = useId()
+		const exportNotesId = useId()
+
+		const onOpenChangeComplete = useCallback((open: boolean) => {
+			// Clear data
+			if (!open) setTarget(null)
+		}, [])
 
 		return (
-			<CModal ref={setModalRef} visible={show} onClose={doClose} onShow={buttonFocus}>
-				<MenuPortalContext.Provider value={modalRef}>
-					<CModalHeader closeButton>
-						<h5>{props.title}</h5>
-					</CModalHeader>
-					<CModalBody>
-						<CForm className="row g-3" onSubmit={doAction}>
-							<CFormLabel htmlFor="colFormLabelSm" className="col-sm-4 col-form-label col-form-label-sm">
-								File format
-							</CFormLabel>
-							<CCol sm={8}>
-								<SelectExportFormat value={format} setValue={setFormat} />
-							</CCol>
-							<CFormLabel htmlFor="colFormLabelSm" className="col-sm-4 col-form-label col-form-label-sm">
-								File name
-							</CFormLabel>
-							<CCol sm={8}>
-								<TextInputField value={filename} setValue={setFilename} useVariables={true} />
-							</CCol>
-							<CFormLabel className="col-sm-4 col-form-label col-form-label-sm">
-								Include secrets
-								<InlineHelp help="Some connections have secret values that can be omitted from the export. Not all modules are compatible with this">
-									<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-								</InlineHelp>
-							</CFormLabel>
-							<CCol sm={8} className="d-flex align-items-center">
-								<CFormSwitch
-									id="export_include_secrets"
-									checked={includeSecrets}
-									onChange={(e) => setIncludeSecrets(e.currentTarget.checked)}
-								/>
-							</CCol>
-						</CForm>
-					</CModalBody>
-					<CModalFooter>
-						<CButton color="secondary" onClick={doClose}>
-							Cancel
-						</CButton>
-						<CButton ref={buttonRef} color="primary" onClick={doAction}>
-							Export
-						</CButton>
-					</CModalFooter>
-				</MenuPortalContext.Provider>
-			</CModal>
+			<Modal.Root open={show} onOpenChange={setShow} onOpenChangeComplete={onOpenChangeComplete}>
+				<Modal.Portal>
+					<Modal.Backdrop />
+					<Modal.Viewport>
+						<Modal.Popup initialFocus={buttonRef}>
+							<Modal.Header closeButton>
+								<Modal.Title>{target ? getExportTitle(target) : 'Export'}</Modal.Title>
+							</Modal.Header>
+							<Modal.Body>
+								<Form row className="gap-4" onSubmit={doAction}>
+									<FormLabel htmlFor={exportFormatId} sm={4} column="sm">
+										File format
+									</FormLabel>
+									<Grid.Col sm={8}>
+										<SelectExportFormat id={exportFormatId} value={format} setValue={setFormat} />
+									</Grid.Col>
+
+									<FormLabel htmlFor={exportNameId} sm={4} column="sm">
+										File name
+									</FormLabel>
+									<Grid.Col sm={8}>
+										<TextInputField
+											id={exportNameId}
+											value={filename}
+											setValue={setFilename}
+											useVariables
+											immediateValue
+										/>
+									</Grid.Col>
+
+									<FormLabel htmlFor={exportSecretsId} sm={4} column="sm">
+										Include secrets
+										<InlineHelpIcon className="ms-1">
+											Some connections have secret values that can be omitted from the export. Not all modules are
+											compatible with this
+										</InlineHelpIcon>
+									</FormLabel>
+									<Grid.Col sm={8} className="flex items-center">
+										<SwitchInputField id={exportSecretsId} value={includeSecrets} setValue={setIncludeSecrets} />
+									</Grid.Col>
+
+									<FormLabel htmlFor={exportNotesId} sm={4} column="sm">
+										Notes
+										<InlineHelpIcon className="ms-1">Shown to whoever imports this file</InlineHelpIcon>
+									</FormLabel>
+									<Grid.Col sm={8}>
+										<TextInputField
+											id={exportNotesId}
+											value={notes}
+											setValue={setNotes}
+											checkValid={() => (notesValid ? undefined : false)}
+											placeholder="Optional. Describe what changed"
+											multiline
+											immediateValue
+										/>
+									</Grid.Col>
+								</Form>
+							</Modal.Body>
+							<Modal.Footer>
+								<Modal.Close>Cancel</Modal.Close>
+								<Button ref={buttonRef} color="primary" onClick={doAction} disabled={!notesValid}>
+									Export
+								</Button>
+							</Modal.Footer>
+						</Modal.Popup>
+					</Modal.Viewport>
+				</Modal.Portal>
+			</Modal.Root>
 		)
 	})
 )
+
+function getExportTitle(target: ConfirmExportTarget): string {
+	switch (target.type) {
+		case 'page':
+			return `Export Page ${target.pageNumber}`
+		case 'triggers':
+			return 'Export Triggers'
+		case 'trigger':
+			return 'Export Trigger'
+		default:
+			assertNever(target)
+			return 'Export'
+	}
+}

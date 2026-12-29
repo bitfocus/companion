@@ -1,0 +1,291 @@
+@import '../../breakpoints.css';
+
+/* dnd-kit sortable feedback for event rows (which use optimistic sorting, so the dragged row renders
+   in the top-layer popover). No `filter: blur()` - a filter on a popover element breaks its rendering. */
+.entity-row {
+	&[data-dnd-placeholder] {
+		opacity: 0.4;
+	}
+
+	/* Native-dragged event rows ([data-dnd-dragging]) and the entity DragOverlay preview clone
+	   (.dnd-drag-preview) share the same lifted look: a solid background, a drop shadow, and an inset
+	   outline (negative offset so it doesn't shift surrounding elements). */
+	&[data-dnd-dragging],
+	&.dnd-drag-preview {
+		background-color: var(--color-surface);
+		box-shadow: 0 4px 12px var(--color-shadow-30);
+		outline: 2px solid var(--color-shadow-50);
+		outline-offset: -2px;
+
+		/* On the lifted/floating feedback the reorder handle's grey background reads as an odd stripe
+		   against the lifted card - blend it in so the floating row looks like one clean surface. */
+		.entity-row-reorder {
+			background-color: transparent;
+		}
+	}
+
+	/* Entities have no drag clone in the list (the preview is a DragOverlay), so the in-place source row
+	   is just dimmed while it reorders on hover. */
+	&.entity-row-grabbing {
+		opacity: 0.4;
+	}
+}
+
+/* Compact square-ish controls beside an entity list's title, wherever the list is hosted */
+.entity-editor-heading-actions .button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.75rem;
+	height: 1.75rem;
+	padding: 0.25rem;
+	border-radius: 0.375rem;
+}
+
+.entity-list {
+	background-color: transparent;
+	padding: 0;
+
+	/* Entity list - modern cards with crisp border */
+	.entity-row {
+		background-color: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: 0.75rem;
+		box-shadow: none;
+		margin-bottom: 0.5rem;
+		display: flex;
+		flex-direction: row;
+		align-items: stretch;
+		width: 100%;
+		overflow: hidden;
+		transition: border-color 0.15s ease;
+
+		&:hover {
+			border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+
+			.cell-controls {
+				opacity: 1;
+			}
+
+			.entity-row-reorder {
+				opacity: 0.8;
+			}
+		}
+
+		&:last-child {
+			margin-bottom: 0;
+		}
+	}
+
+	.entity-row-reorder {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0 0.4rem 0 0.65rem;
+		cursor: grab;
+		flex-shrink: 0;
+		background-color: transparent;
+		color: var(--color-muted);
+		opacity: 0.35;
+		transition:
+			opacity 0.15s ease,
+			color 0.15s ease;
+
+		&:hover {
+			opacity: 1;
+			color: var(--color-primary-text);
+		}
+
+		&:active {
+			cursor: grabbing;
+		}
+	}
+
+	.cell-controls {
+		opacity: 0.65;
+		transition: opacity 0.15s ease;
+	}
+
+	.entity-row-content {
+		flex: 1;
+		padding: 0.625rem 0.875rem;
+		min-width: 0;
+
+		/* Direct children only, so a collapsed row nested in an expanded group doesn't match */
+		&:has(> .editor-grid) > .editor-grid-header {
+			padding-bottom: 0.5rem;
+			margin-bottom: 0.5rem;
+			border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
+		}
+	}
+
+	.entity-row.entity-disabled {
+		opacity: 0.6;
+		background-color: var(--color-surface-muted);
+
+		.cell-name,
+		.form-label {
+			color: var(--color-text-disabled);
+		}
+	}
+
+	.entitylist-dropzone {
+		background-color: var(--color-surface-muted);
+		border-radius: 0.75rem;
+		margin-top: 0.35rem;
+
+		p {
+			border: 2px dashed var(--color-border);
+			border-radius: 0.75rem;
+			text-align: center;
+			margin: 0;
+			padding: 0.75rem;
+			color: var(--color-muted);
+			font-size: 0.75rem;
+			font-weight: 500;
+		}
+	}
+
+	.editor-grid-header {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		min-width: 0;
+		gap: 0.5rem;
+
+		.cell-name {
+			flex-grow: 1;
+			min-width: 0;
+			font-weight: 600;
+			font-size: 0.8125rem;
+			align-self: center;
+			overflow-wrap: anywhere;
+			overflow: hidden;
+
+			input {
+				font-weight: 600;
+				margin-bottom: 0;
+			}
+
+			/* A collapsed local variable shows its name alongside a compact preview of its current value */
+			.cell-name-local-variable {
+				display: flex;
+				flex-direction: row;
+				align-items: center;
+				gap: 0.5rem;
+				min-width: 0;
+
+				.cell-name-local-variable-label {
+					/* Fixed-basis column so the value previews line up across rows. A name longer than the
+					   column is truncated with an ellipsis (full text on hover) rather than overflowing, and
+					   the column shrinks gracefully when the panel is too narrow to fit it. */
+					flex: 0 1 14rem;
+					min-width: 0;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					white-space: nowrap;
+				}
+
+				.cell-name-local-variable-value {
+					/* Takes the remaining space; clips its own overflow so a long value can't slide under
+					   the controls on a narrow panel */
+					flex: 1 1 auto;
+					min-width: 0;
+					overflow: hidden;
+				}
+			}
+		}
+		.cell-controls {
+			text-align: right;
+			align-self: center;
+			/* Never shrink the buttons - otherwise they get squeezed and overlap the name/value */
+			flex-shrink: 0;
+		}
+	}
+	.editor-grid {
+		display: flex;
+		flex-direction: column;
+
+		.entity-cells-wrapper {
+			display: flex;
+			flex-direction: row;
+			column-gap: 0.5rem;
+
+			> * {
+				/* Avoid blowout when content is too wide */
+				min-width: 0;
+			}
+		}
+
+		.cell-name {
+			font-weight: bold;
+		}
+
+		.cell-description {
+			display: flex;
+
+			margin-top: 0;
+			margin-bottom: 0.5rem;
+
+			.name {
+				font-weight: bold;
+				margin-bottom: 0;
+			}
+
+			.description {
+				color: var(--color-text-secondary);
+				line-height: 1.25em;
+				font-size: 12px;
+				/* margin-bottom: 10px; */
+			}
+		}
+
+		.cell-button-preview {
+			align-content: center;
+			flex-shrink: 0;
+
+			.button-control {
+				padding: 0;
+
+				&.fixed-72 .button-border {
+					@media (--bp-xl-up) and (--bp-xxl-down), (--bp-md-down) {
+						width: 48px;
+						height: 48px;
+					}
+				}
+			}
+		}
+
+		.cell-children {
+			margin-top: 0.625rem;
+			padding-left: 0.875rem;
+			border-left: 2px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+			margin-left: 0.25rem;
+			display: flex;
+			flex-direction: column;
+			gap: 0.5rem;
+
+			h4 {
+				margin-top: 0 !important;
+				font-size: 0.8125rem;
+				font-weight: 600;
+				color: var(--color-text-secondary);
+				text-transform: uppercase;
+				letter-spacing: 0.05em;
+			}
+
+			> form:not(:first-child) {
+				margin-top: 0.5rem;
+			}
+		}
+	}
+}
+
+/* The entity DragOverlay reuses `.entity-list` so the cloned drag preview row inherits its styling, but
+   that overlay element is always in the DOM (empty when idle, floating during a drag). Drop the list's
+   page padding/background on it so it adds no height at the document root and shows no grey box behind
+   the floating preview. */
+.entity-list[data-dnd-overlay] {
+	padding: 0;
+	background-color: transparent;
+}

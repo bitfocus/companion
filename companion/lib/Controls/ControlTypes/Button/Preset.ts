@@ -1,30 +1,35 @@
-import { ButtonControlBase } from './Base.js'
-import { VisitorReferencesUpdater } from '../../../Resources/Visitors/ReferencesUpdater.js'
+import { CreatePresetControlId, type PresetControlId } from '@companion-app/shared/ControlId.js'
+import {
+	LayeredButtonOptionsSchema,
+	type ButtonStatus,
+	type LayeredButtonOptions,
+	type NormalButtonRuntimeProps,
+	type PresetButtonModel,
+} from '@companion-app/shared/Model/ButtonModel.js'
+import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
+import {
+	ButtonGraphicsElementUsage,
+	type ButtonStyleProperties,
+	type CompositeElementOptionKey,
+} from '@companion-app/shared/Model/StyleModel.js'
+import type { ImageResult } from '../../../Graphics/ImageResult.js'
 import { VisitorReferencesCollector } from '../../../Resources/Visitors/ReferencesCollector.js'
+import { VisitorReferencesUpdater } from '../../../Resources/Visitors/ReferencesUpdater.js'
+import { ControlBase } from '../../ControlBase.js'
+import type { ControlDependencies } from '../../ControlDependencies.js'
+import type { ControlEntityListChangeProps } from '../../Entities/EntityListPoolBase.js'
+import { ControlEntityListPoolButton } from '../../Entities/EntityListPoolButton.js'
 import type {
-	ControlWithoutActionSets,
-	ControlWithoutActions,
-	ControlWithStyle,
-	ControlWithoutEvents,
 	ControlWithEntities,
+	ControlWithLayeredStyle,
+	ControlWithoutActions,
+	ControlWithoutActionSets,
+	ControlWithoutConvert,
+	ControlWithoutEvents,
 	ControlWithoutOptions,
 	ControlWithoutPushed,
 } from '../../IControlFragments.js'
-import type {
-	PresetButtonModel,
-	NormalButtonOptions,
-	NormalButtonRuntimeProps,
-	ButtonStatus,
-} from '@companion-app/shared/Model/ButtonModel.js'
-import type { ButtonStyleProperties, DrawStyleButtonModel } from '@companion-app/shared/Model/StyleModel.js'
-import type { ControlDependencies } from '../../ControlDependencies.js'
-import { GetButtonBitmapSize } from '../../../Resources/Util.js'
-import { ControlButtonNormal } from './Normal.js'
-import type { ImageResult } from '../../../Graphics/ImageResult.js'
-import { CreatePresetControlId } from '@companion-app/shared/ControlId.js'
-import { ControlBase } from '../../ControlBase.js'
-import { ControlEntityListPoolButton } from '../../Entities/EntityListPoolButton.js'
-import { parseVariablesInButtonStyle } from './Util.js'
+import { LayeredButtonDrawer } from './LayeredButtonDrawer.js'
 
 /**
  * Class for the preset button control.
@@ -39,28 +44,41 @@ import { parseVariablesInButtonStyle } from './Util.js'
  * this program.
  */
 export class ControlButtonPreset
-	extends ControlBase<PresetButtonModel>
+	extends ControlBase<PresetControlId, PresetButtonModel, NormalButtonRuntimeProps>
 	implements
-		ControlWithStyle,
+		ControlWithLayeredStyle,
 		ControlWithoutActions,
 		ControlWithoutEvents,
 		ControlWithoutActionSets,
 		ControlWithEntities,
 		ControlWithoutOptions,
-		ControlWithoutPushed
+		ControlWithoutPushed,
+		ControlWithoutConvert
 {
 	readonly type = 'preset:button'
 
 	readonly supportsActions = false
 	readonly supportsEvents = false
 	readonly supportsActionSets = false
-	readonly supportsStyle = true
-	readonly supportsLayeredStyle = false
+	readonly supportsLayeredStyle = true
 	readonly supportsEntities = true
 	readonly supportsOptions = false
 	readonly supportsPushed = false
+	readonly supportsBuildingBlockInputs = false
+	readonly supportsConvert = false
 
 	readonly entities: ControlEntityListPoolButton
+	// Drawn from its definition, so its elements can't be edited
+	readonly elementTree = null
+
+	readonly #drawing: LayeredButtonDrawer
+	override get drawing(): LayeredButtonDrawer {
+		return this.#drawing
+	}
+
+	protected triggerInvalidation = (): void => {
+		this.#drawing.invalidate()
+	}
 
 	/**
 	 * The current status of this button
@@ -70,29 +88,23 @@ export class ControlButtonPreset
 	/**
 	 * The config of this button
 	 */
-	options!: NormalButtonOptions
-
-	/**
-	 * The variables referenced in the last draw. Whenever one of these changes, a redraw should be performed
-	 */
-	#lastDrawVariables: ReadonlySet<string> | null = null
-
-	/**
-	 * The base style without feedbacks applied
-	 */
-	#baseStyle: ButtonStyleProperties = structuredClone(ControlButtonNormal.DefaultStyle)
+	options!: LayeredButtonOptions
 
 	readonly #connectionId: string
 	readonly #presetId: string
+
+	/**
+	 * The checksum of the source preset the cached data was last resolved from (carried on the model itself, so
+	 * it always matches the cached data). Used to ignore `updatePresets` events that don't actually change our
+	 * preset, so we don't needlessly re-subscribe the preview's feedbacks (and flicker) on every re-report of
+	 * identical presets.
+	 */
+	#lastPresetChecksum: string | null = null
 
 	#lastRender: ImageResult | null = null
 
 	get lastRender(): ImageResult | null {
 		return this.#lastRender
-	}
-
-	get baseStyle(): ButtonStyleProperties {
-		return this.#baseStyle
 	}
 
 	constructor(
@@ -111,30 +123,36 @@ export class ControlButtonPreset
 		this.entities = new ControlEntityListPoolButton(
 			{
 				controlId,
-				commitChange: this.commitChange.bind(this),
-				invalidateControl: this.triggerRedraw.bind(this),
+				reportChange: this.#entityListReportChange.bind(this),
 				instanceDefinitions: deps.instance.definitions,
 				internalModule: deps.internalModule,
 				processManager: deps.instance.processManager,
 				variableValues: deps.variableValues,
 				pageStore: deps.pageStore,
+				renderClock: deps.renderClock,
+				variableDependencies: deps.variableDependencies,
+				getPageVariableEntities: deps.getPageVariableEntities,
+				customActionInstances: deps.customActionInstances,
+				customFeedbackInstances: deps.customFeedbackInstances,
 			},
 			this.sendRuntimePropsChange.bind(this),
-			(expression, requiredType, injectedVariableValues) =>
-				deps.variableValues
-					.createVariablesAndExpressionParser(
-						deps.pageStore.getLocationOfControlId(this.controlId),
-						null, // This doesn't support local variables
-						injectedVariableValues ?? null
-					)
-					.executeExpression(expression, requiredType)
+			false,
+			// A preset is drawn from its definition, which has no inputs
+			() => null
 		)
 
-		this.options = {
-			...structuredClone(ButtonControlBase.DefaultOptions),
-			rotaryActions: false,
-			stepProgression: 'auto',
-		}
+		this.options = LayeredButtonOptionsSchema.parse({})
+
+		this.#drawing = new LayeredButtonDrawer(deps, controlId, {
+			getButtonStateProps: () => ({
+				pushed: false,
+				stepCurrent: this.entities.getActiveStepIndex() + 1,
+				stepCount: this.entities.getStepIds().length,
+				action_running: false,
+				button_status: this.button_status,
+			}),
+			entities: this.entities,
+		})
 
 		if (storage.type !== 'preset:button')
 			throw new Error(`Invalid type given to ControlButtonPreset: "${storage.type}"`)
@@ -149,6 +167,7 @@ export class ControlButtonPreset
 	 * Prepare this control for deletion
 	 */
 	destroy(): void {
+		this.#drawing.dispose()
 		this.entities.destroy()
 
 		super.destroy()
@@ -157,147 +176,187 @@ export class ControlButtonPreset
 		this.deps.instance.definitions.off('updatePresets', this.#updatePresetDefinition)
 	}
 
-	#updateLastRender = (controlId: string, render: ImageResult): void => {
+	#entityListReportChange(options: ControlEntityListChangeProps): void {
+		if (!options.noSave) {
+			this.commitChange(false)
+		}
+
+		if (options.invalidateAllElements) {
+			this.#drawing.clearCache()
+		} else if (options.changedElementIds) {
+			for (const elementId of options.changedElementIds) {
+				this.#drawing.invalidateElement(elementId)
+			}
+		}
+
+		if (options.redraw || options.changedElementIds || options.invalidateAllElements) {
+			this.triggerInvalidation()
+		}
+	}
+
+	#updateLastRender = (controlId: PresetControlId, render: ImageResult): void => {
 		if (controlId !== this.controlId) return
 		this.#lastRender = render
 	}
 
 	#updatePresetDefinition = (connectionId: string): void => {
 		if (connectionId !== this.#connectionId) return
+
 		const updatedPreset = this.deps.instance.definitions.convertPresetToPreviewControlModel(
 			this.#connectionId,
 			this.#presetId
 		)
 		if (!updatedPreset) return // TODO - clear current preset?
 
+		// Ignore updates that don't actually change our preset (e.g. a module re-reporting identical presets),
+		// so we don't needlessly re-subscribe the preview's feedbacks.
+		if (updatedPreset.checksum !== undefined && updatedPreset.checksum === this.#lastPresetChecksum) return
+
 		this.#applyPresetModel(updatedPreset)
-	}
-
-	#applyPresetModel(storage: PresetButtonModel): void {
-		this.#baseStyle = Object.assign(this.#baseStyle, storage.style || {})
-		this.options = Object.assign(this.options, storage.options || {})
-		this.entities.loadStorage(storage, true, true)
-		this.entities.stepExpressionUpdate(this.options)
-
-		// Ensure control is stored before setup
-		setImmediate(() => this.postProcessImport())
-	}
-
-	/**
-	 * If this control was imported to a running system, do some data cleanup/validation
-	 */
-	protected postProcessImport(): void {
 		this.entities.resubscribeEntities()
 
 		this.commitChange()
 		this.sendRuntimePropsChange()
 	}
 
-	/**
-	 * Get the size of the bitmap render of this control
-	 */
-	getBitmapSize(): { width: number; height: number } | null {
-		return GetButtonBitmapSize(this.deps.userconfig, this.#baseStyle)
+	#applyPresetModel(storage: PresetButtonModel): void {
+		this.#drawing.loadElements(structuredClone(storage.style.layers))
+
+		this.options = Object.assign(this.options, storage.options || {})
+		this.entities.loadStorage(storage, true)
+		this.entities.stepExpressionUpdate(this.options)
+
+		// Baseline the checksum from the model we loaded, so a subsequent identical `updatePresets` is a no-op.
+		this.#lastPresetChecksum = storage.checksum ?? null
 	}
 
-	/**
-	 * Get the complete style object of a button
-	 * @returns the processed style of the button
-	 */
-	getDrawStyle(): DrawStyleButtonModel {
-		const style = this.entities.getUnparsedFeedbackStyle(this.#baseStyle)
+	override start(save: boolean): void {
+		this.entities.resubscribeEntities()
 
-		this.#lastDrawVariables = parseVariablesInButtonStyle(this.logger, this.controlId, this.deps, this.entities, style)
-
-		return {
-			cloud: false,
-			cloud_error: false,
-
-			...structuredClone(style),
-
-			stepCurrent: this.entities.getActiveStepIndex() + 1,
-			stepCount: this.entities.getStepIds().length,
-
-			pushed: false,
-			action_running: false,
-			button_status: this.button_status,
-
-			style: 'button',
-		}
+		if (save) this.commitChange()
 	}
 
 	/**
 	 * Collect the instance ids, labels, and variables referenced by this control
-	 * @param foundConnectionIds - instance ids being referenced
-	 * @param foundConnectionLabels - instance labels being referenced
-	 * @param foundVariables - variables being referenced
 	 */
 	collectReferencedConnectionsAndVariables(
 		foundConnectionIds: Set<string>,
 		foundConnectionLabels: Set<string>,
 		foundVariables: Set<string>
 	): void {
-		new VisitorReferencesCollector(this.deps.internalModule, foundConnectionIds, foundConnectionLabels, foundVariables)
-			.visitButtonDrawStyle(this.#baseStyle)
-			.visitEntities(this.entities.getAllEntities(), [])
+		const collector = new VisitorReferencesCollector(
+			this.deps.internalModule,
+			foundConnectionIds,
+			foundConnectionLabels,
+			foundVariables,
+			undefined
+		)
+		this.#drawing.visit(collector)
+		collector.visitEntityInstances(this.entities.getAllEntities())
 	}
 
 	/**
 	 * Rename a connection for variables used in this control
-	 * @param labelFrom - the old connection short name
-	 * @param labelTo - the new connection short name
 	 */
 	renameVariables(labelFrom: string, labelTo: string): void {
-		const allEntities = this.entities.getAllEntities()
+		const updater = new VisitorReferencesUpdater(
+			this.deps.internalModule,
+			{ [labelFrom]: labelTo },
+			undefined,
+			undefined
+		)
+		this.#drawing.visit(updater)
+		const changed = updater.visitEntityInstances(this.entities.getAllEntities()).recheckChangedFeedbacks().hasChanges()
 
-		// Fix up references
-		const changed = new VisitorReferencesUpdater(this.deps.internalModule, { [labelFrom]: labelTo }, undefined)
-			.visitButtonDrawStyle(this.#baseStyle)
-			.visitEntities(allEntities, [])
-			.recheckChangedFeedbacks()
-			.hasChanges()
+		if (changed) {
+			// Purge all cache, as we don't know what could have changed
+			this.#drawing.clearCache()
+		}
 
 		// redraw if needed and save changes
 		this.commitChange(changed)
 	}
 
 	/**
-	 * Propagate variable changes
-	 * @param allChangedVariables - variables with changes
+	 * Add an element to the layered style
 	 */
-	onVariablesChanged(allChangedVariables: ReadonlySet<string>): void {
-		if (!this.#lastDrawVariables) return
-		if (this.#lastDrawVariables.isDisjointFrom(allChangedVariables)) return
-
-		this.logger.silly('variable changed in button ' + this.controlId)
-		this.triggerRedraw()
+	/**
+	 * Remove an element from the layered style
+	 */
+	/**
+	 * Move an element in the layered style
+	 */
+	/**
+	 * Update the name of an element in the layered style
+	 */
+	/**
+	 * Update the usage of an element in the layered style
+	 */
+	/**
+	 * Pin or unpin a property of an element in the layered style
+	 */
+	/**
+	 * Update an option on an element from the layered style
+	 */
+	/**
+	 * Update several options on an element from the layered style
+	 */
+	/**
+	 * Update the style from legacy properties
+	 */
+	layeredStyleUpdateFromLegacyProperties(_diff: Partial<ButtonStyleProperties>): boolean {
+		throw new Error('ControlButtonPreset does not support mutations')
 	}
 
 	/**
-	 * Update the style fields of this control
-	 * @param diff - config diff to apply
-	 * @returns true if any changes were made
+	 * Get an element from the layered style by ID
 	 */
-	styleSetFields(_diff: Record<string, any>): boolean {
-		throw new Error('ControlButtonPreset does not support mutations')
+	layeredStyleGetElements(): readonly SomeButtonGraphicsElement[] {
+		// Streaming elements is not supported
+		return []
+	}
+
+	layeredStyleSelectedElementIds(): { [usage in ButtonGraphicsElementUsage]: string | undefined } {
+		return {
+			[ButtonGraphicsElementUsage.Automatic]: undefined,
+			[ButtonGraphicsElementUsage.Text]: undefined,
+			[ButtonGraphicsElementUsage.Color]: undefined,
+			[ButtonGraphicsElementUsage.Image]: undefined,
+			[ButtonGraphicsElementUsage.Leds]: undefined,
+		}
+	}
+
+	layeredStyleRenameCompositeOption(
+		_connectionId: string,
+		_elementId: string,
+		_fromKey: CompositeElementOptionKey,
+		_toKey: CompositeElementOptionKey | null
+	): boolean {
+		// A preset is drawn from its definition, which is fixed
+		return false
+	}
+
+	layeredStyleCustomElementInputValues(): null {
+		// Streaming elements is not supported
+		return null
 	}
 
 	/**
 	 * Convert this control to JSON
 	 * To be sent to the client and written to the db
-	 * @param clone - Whether to return a cloned object
 	 */
-	override toJSON(clone = true): PresetButtonModel {
-		const obj: PresetButtonModel = {
+	override toJSON(): PresetButtonModel {
+		return {
 			type: this.type,
-			style: this.#baseStyle,
+			style: {
+				layers: [...this.#drawing.drawElements],
+			},
 			options: this.options,
 			feedbacks: this.entities.getFeedbackEntities(),
 			steps: this.entities.asNormalButtonSteps(),
 			localVariables: this.entities.getLocalVariableEntities().map((ent) => ent.asEntityModel(true)),
+			checksum: this.#lastPresetChecksum ?? undefined,
 		}
-
-		return clone ? structuredClone(obj) : obj
 	}
 
 	/**

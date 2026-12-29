@@ -1,20 +1,23 @@
+import { useMemo, useRef } from 'react'
+import type { JsonValue } from 'type-fest'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import {
 	stringifySocketEntityLocation,
-	type SomeSocketEntityLocation,
 	type EntityModelType,
 	type EntityOwner,
+	type FeedbackEntityStyleOverride,
+	type RawStoreResult,
 	type SomeEntityModel,
+	type SomeSocketEntityLocation,
 } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
-import { useMemo, useRef } from 'react'
-import type { JsonValue } from 'type-fest'
 import type { GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
 
 export interface IEntityEditorService {
 	readonly listId: SomeSocketEntityLocation
-	readonly confirmModal: React.RefObject<GenericConfirmModalRef>
+	readonly confirmModal: React.RefObject<GenericConfirmModalRef | null>
 
 	addEntity: (
 		connectionId: string,
@@ -32,6 +35,7 @@ export interface IEntityEditorService {
 	performDelete: (entityId: string, entityTypeLabel: string) => void
 	performDuplicate: (entityId: string) => void
 	setConnection: (entityId: string, connectionId: string) => void
+	setCustomDefinition: (entityId: string, definitionId: string) => void
 	moveCard: (
 		dragListId: SomeSocketEntityLocation,
 		dragEntityId: string,
@@ -39,14 +43,19 @@ export interface IEntityEditorService {
 		dropIndex: number
 	) => void
 	performLearn: ((entityId: string) => void) | undefined
+	cancelLearn: ((entityId: string) => void) | undefined
 	setEnabled: ((entityId: string, enabled: boolean) => void) | undefined
 	setHeadline: ((entityId: string, headline: string) => void) | undefined
+
+	setRawStoreResult: ((entityId: string, target: RawStoreResult | undefined) => void) | undefined
+	setRawOutputTarget: ((entityId: string, outputId: string, target: RawStoreResult | null) => void) | undefined
 
 	setInverted: (entityId: string, inverted: ExpressionOrValue<boolean>) => void
 	setVariableName: (entityId: string, name: string) => void
 	setVariableValue: (entityId: string, value: VariableValue) => void
-	setSelectedStyleProps: (entityId: string, keys: string[]) => void
-	setStylePropsValue: (entityId: string, key: string, value: any) => void
+
+	replaceStyleOverride: (entityId: string, override: FeedbackEntityStyleOverride) => void
+	removeStyleOverride: (entityId: string, overrideId: string) => void
 }
 
 export interface IEntityEditorActionService {
@@ -54,36 +63,46 @@ export interface IEntityEditorActionService {
 	performDelete: () => void
 	performDuplicate: () => void
 	setConnection: (connectionId: string) => void
+	setCustomDefinition: (definitionId: string) => void
 	performLearn: (() => void) | undefined
+	cancelLearn: (() => void) | undefined
 	setEnabled: ((enabled: boolean) => void) | undefined
 	setHeadline: ((headline: string) => void) | undefined
+
+	setRawStoreResult: ((target: RawStoreResult | undefined) => void) | undefined
+	setRawOutputTarget: ((outputId: string, target: RawStoreResult | null) => void) | undefined
 
 	setInverted: (inverted: ExpressionOrValue<boolean>) => void
 	setVariableName: (name: string) => void
 	setVariableValue: (value: VariableValue) => void
-	setSelectedStyleProps: (keys: string[]) => void
-	setStylePropsValue: (key: string, value: any) => void
+
+	replaceStyleOverride: (override: FeedbackEntityStyleOverride) => void
+	removeStyleOverride: (overrideId: string) => void
 }
 
 export function useControlEntitiesEditorService(
-	controlId: string,
+	controlId: SomeControlId,
 	listId: SomeSocketEntityLocation,
-	confirmModal: React.RefObject<GenericConfirmModalRef>
+	confirmModal: React.RefObject<GenericConfirmModalRef | null>
 ): IEntityEditorService {
 	const addMutation = useMutationExt(trpc.controls.entities.add.mutationOptions())
 	const moveMutation = useMutationExt(trpc.controls.entities.move.mutationOptions())
 	const setOptionMutation = useMutationExt(trpc.controls.entities.setOption.mutationOptions())
 	const setConnectionMutation = useMutationExt(trpc.controls.entities.setConnection.mutationOptions())
+	const setCustomDefinitionMutation = useMutationExt(trpc.controls.entities.setCustomDefinition.mutationOptions())
 	const removeMutation = useMutationExt(trpc.controls.entities.remove.mutationOptions())
 	const duplicateMutation = useMutationExt(trpc.controls.entities.duplicate.mutationOptions())
 	const learnOptionsMutation = useMutationExt(trpc.controls.entities.learnOptions.mutationOptions())
+	const cancelLearnMutation = useMutationExt(trpc.controls.activeLearn.abort.mutationOptions())
 	const setEnabledMutation = useMutationExt(trpc.controls.entities.setEnabled.mutationOptions())
 	const setHeadlineMutation = useMutationExt(trpc.controls.entities.setHeadline.mutationOptions())
 	const setInvertedMutation = useMutationExt(trpc.controls.entities.setInverted.mutationOptions())
-	const setStyleSelectionMutation = useMutationExt(trpc.controls.entities.setStyleSelection.mutationOptions())
-	const setStyleValueMutation = useMutationExt(trpc.controls.entities.setStyleValue.mutationOptions())
+	const setRawStoreResultMutation = useMutationExt(trpc.controls.entities.setRawStoreResult.mutationOptions())
+	const setRawOutputTargetMutation = useMutationExt(trpc.controls.entities.setRawOutputTarget.mutationOptions())
 	const setVariableNameMutation = useMutationExt(trpc.controls.entities.setVariableName.mutationOptions())
 	const setVariableValueMutation = useMutationExt(trpc.controls.entities.setVariableValue.mutationOptions())
+	const replaceStyleOverrideMutation = useMutationExt(trpc.controls.entities.replaceStyleOverride.mutationOptions())
+	const removeStyleOverrideMutation = useMutationExt(trpc.controls.entities.removeStyleOverride.mutationOptions())
 
 	return useMemo(
 		() => ({
@@ -160,6 +179,19 @@ export function useControlEntitiesEditorService(
 					})
 			},
 
+			setCustomDefinition: (entityId: string, definitionId: string) => {
+				setCustomDefinitionMutation
+					.mutateAsync({
+						controlId,
+						entityLocation: listId,
+						entityId,
+						definitionId,
+					})
+					.catch((e) => {
+						console.error('Failed to set control entity custom definition', e)
+					})
+			},
+
 			performDelete: (entityId: string, entityTypeLabel: string) => {
 				confirmModal.current?.show(`Delete ${entityTypeLabel}`, `Delete ${entityTypeLabel}?`, 'Delete', () => {
 					removeMutation
@@ -196,6 +228,12 @@ export function useControlEntitiesEditorService(
 					.catch((e) => {
 						console.error('Failed to learn control entity values', e)
 					})
+			},
+
+			cancelLearn: (entityId: string) => {
+				cancelLearnMutation.mutateAsync({ id: entityId }).catch((e) => {
+					console.error('Failed to cancel learning control entity values', e)
+				})
 			},
 
 			setEnabled: (entityId: string, enabled: boolean) => {
@@ -236,6 +274,27 @@ export function useControlEntitiesEditorService(
 					})
 			},
 
+			setRawStoreResult: (entityId: string, target: RawStoreResult | undefined) => {
+				setRawStoreResultMutation
+					.mutateAsync({
+						controlId,
+						entityLocation: listId,
+						entityId,
+						target,
+					})
+					.catch((e) => {
+						console.error('Failed to set store action result target', e)
+					})
+			},
+
+			setRawOutputTarget: (entityId: string, outputId: string, target: RawStoreResult | null) => {
+				setRawOutputTargetMutation
+					.mutateAsync({ controlId, entityLocation: listId, entityId, outputId, target })
+					.catch((e) => {
+						console.error('Failed to set the target of an output', e)
+					})
+			},
+
 			setVariableName: (entityId: string, name: string) => {
 				setVariableNameMutation
 					.mutateAsync({
@@ -261,30 +320,28 @@ export function useControlEntitiesEditorService(
 					})
 			},
 
-			setSelectedStyleProps: (entityId: string, selected: string[]) => {
-				setStyleSelectionMutation
+			replaceStyleOverride: (entityId: string, override: FeedbackEntityStyleOverride) => {
+				replaceStyleOverrideMutation
 					.mutateAsync({
 						controlId,
 						entityLocation: listId,
 						entityId,
-						selected,
+						override,
 					})
 					.catch((e) => {
-						console.error('Failed to set entity style selected props', e)
+						console.error('Failed to replace style override', e)
 					})
 			},
-
-			setStylePropsValue: (entityId: string, key: string, value: any) => {
-				setStyleValueMutation
+			removeStyleOverride: (entityId: string, overrideId: string) => {
+				removeStyleOverrideMutation
 					.mutateAsync({
 						controlId,
 						entityLocation: listId,
 						entityId,
-						key,
-						value,
+						overrideId,
 					})
 					.catch((e) => {
-						console.error('Failed to set entity style value', e)
+						console.error('Failed to remove style override', e)
 					})
 			},
 		}),
@@ -294,20 +351,23 @@ export function useControlEntitiesEditorService(
 			moveMutation,
 			setOptionMutation,
 			setConnectionMutation,
+			setCustomDefinitionMutation,
 			removeMutation,
 			duplicateMutation,
 			learnOptionsMutation,
+			cancelLearnMutation,
 			setEnabledMutation,
 			setHeadlineMutation,
 			setInvertedMutation,
-			setStyleSelectionMutation,
-			setStyleValueMutation,
+			setRawOutputTargetMutation,
 			setVariableNameMutation,
 			setVariableValueMutation,
+			replaceStyleOverrideMutation,
+			removeStyleOverrideMutation,
 
 			confirmModal,
 			controlId,
-			// eslint-disable-next-line react-hooks/exhaustive-deps
+			// eslint-disable-next-line react-hooks/use-memo, react-hooks/exhaustive-deps
 			stringifySocketEntityLocation(listId),
 		]
 	)
@@ -318,7 +378,7 @@ export function useControlEntityService(
 	entity: SomeEntityModel,
 	entityTypeLabel: string
 ): IEntityEditorActionService {
-	const entityRef = useRef<SomeEntityModel>()
+	const entityRef = useRef<SomeEntityModel>(entity)
 	entityRef.current = entity
 
 	const entityId = entity.id
@@ -330,18 +390,28 @@ export function useControlEntityService(
 			performDelete: () => serviceFactory.performDelete(entityId, entityTypeLabel),
 			performDuplicate: () => serviceFactory.performDuplicate(entityId),
 			setConnection: (connectionId: string) => serviceFactory.setConnection(entityId, connectionId),
+			setCustomDefinition: (definitionId: string) => serviceFactory.setCustomDefinition(entityId, definitionId),
 			performLearn: serviceFactory.performLearn ? () => serviceFactory.performLearn?.(entityId) : undefined,
+			cancelLearn: serviceFactory.cancelLearn ? () => serviceFactory.cancelLearn?.(entityId) : undefined,
 			setEnabled: serviceFactory.setEnabled
 				? (enabled: boolean) => serviceFactory.setEnabled?.(entityId, enabled)
 				: undefined,
 			setHeadline: serviceFactory.setHeadline
 				? (headline: string) => serviceFactory.setHeadline?.(entityId, headline)
 				: undefined,
+			setRawStoreResult: serviceFactory.setRawStoreResult
+				? (target: RawStoreResult | undefined) => serviceFactory.setRawStoreResult?.(entityId, target)
+				: undefined,
+			setRawOutputTarget: serviceFactory.setRawOutputTarget
+				? (outputId: string, target: RawStoreResult | null) =>
+						serviceFactory.setRawOutputTarget?.(entityId, outputId, target)
+				: undefined,
 			setInverted: (inverted: ExpressionOrValue<boolean>) => serviceFactory.setInverted(entityId, inverted),
 			setVariableName: (name: string) => serviceFactory.setVariableName(entityId, name),
 			setVariableValue: (value: VariableValue) => serviceFactory.setVariableValue(entityId, value),
-			setSelectedStyleProps: (keys: string[]) => serviceFactory.setSelectedStyleProps(entityId, keys),
-			setStylePropsValue: (key: string, value: any) => serviceFactory.setStylePropsValue(entityId, key, value),
+			replaceStyleOverride: (override: FeedbackEntityStyleOverride) =>
+				serviceFactory.replaceStyleOverride(entityId, override),
+			removeStyleOverride: (overrideId: string) => serviceFactory.removeStyleOverride(entityId, overrideId),
 		}),
 		[serviceFactory, entityId, entityTypeLabel]
 	)

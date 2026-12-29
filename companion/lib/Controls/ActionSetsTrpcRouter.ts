@@ -1,14 +1,27 @@
 import z from 'zod'
+import { zodSomeControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
+import { ControlEventsActionSetIdSchema } from '@companion-app/shared/Model/ActionModel.js'
 import { publicProcedure, router } from '../UI/TRPC.js'
+import type { ControlActionSetAndStepsEditor } from './Entities/ControlActionSetAndStepsManager.js'
 import type { SomeControl } from './IControlFragments.js'
 
+/**
+ * Resolve a control to its editable step/action-set surface, or throw. Narrows the step union on its
+ * `isEditable` discriminant - read-only controls (e.g. a preset reference) keep the runtime-only surface and
+ * lack the mutators, so this is where the structural step/action-set edits are gated.
+ */
+function getEditableActionSets(control: SomeControl): ControlActionSetAndStepsEditor {
+	if (control.supportsActionSets && control.actionSets.isEditable) return control.actionSets
+	throw new Error(`Control "${control.controlId}" does not support this operation`)
+}
+
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
-export function createActionSetsTrpcRouter(controlsMap: Map<string, SomeControl<any>>) {
+export function createActionSetsTrpcRouter(controlsMap: Map<SomeControlId, SomeControl>) {
 	return router({
 		add: publicProcedure
 			.input(
 				z.object({
-					controlId: z.string(),
+					controlId: zodSomeControlId,
 					stepId: z.string(),
 				})
 			)
@@ -16,17 +29,13 @@ export function createActionSetsTrpcRouter(controlsMap: Map<string, SomeControl<
 				const control = controlsMap.get(input.controlId)
 				if (!control) return false
 
-				if (control.supportsActionSets) {
-					return control.actionSets.actionSetAdd(input.stepId)
-				} else {
-					throw new Error(`Control "${input.controlId}" does not support this operation`)
-				}
+				return getEditableActionSets(control).actionSetAdd(input.stepId)
 			}),
 
 		remove: publicProcedure
 			.input(
 				z.object({
-					controlId: z.string(),
+					controlId: zodSomeControlId,
 					stepId: z.string(),
 					setId: z.number(),
 				})
@@ -35,17 +44,13 @@ export function createActionSetsTrpcRouter(controlsMap: Map<string, SomeControl<
 				const control = controlsMap.get(input.controlId)
 				if (!control) return false
 
-				if (control.supportsActionSets) {
-					return control.actionSets.actionSetRemove(input.stepId, input.setId)
-				} else {
-					throw new Error(`Control "${input.controlId}" does not support this operation`)
-				}
+				return getEditableActionSets(control).actionSetRemove(input.stepId, input.setId)
 			}),
 
 		rename: publicProcedure
 			.input(
 				z.object({
-					controlId: z.string(),
+					controlId: zodSomeControlId,
 					stepId: z.string(),
 					oldSetId: z.number(),
 					newSetId: z.number(),
@@ -55,17 +60,13 @@ export function createActionSetsTrpcRouter(controlsMap: Map<string, SomeControl<
 				const control = controlsMap.get(input.controlId)
 				if (!control) return false
 
-				if (control.supportsActionSets) {
-					return control.actionSets.actionSetRename(input.stepId, input.oldSetId, input.newSetId)
-				} else {
-					throw new Error(`Control "${input.controlId}" does not support this operation`)
-				}
+				return getEditableActionSets(control).actionSetRename(input.stepId, input.oldSetId, input.newSetId)
 			}),
 
 		setRunWhileHeld: publicProcedure
 			.input(
 				z.object({
-					controlId: z.string(),
+					controlId: zodSomeControlId,
 					stepId: z.string(),
 					setId: z.number(),
 					runWhileHeld: z.boolean(),
@@ -75,11 +76,23 @@ export function createActionSetsTrpcRouter(controlsMap: Map<string, SomeControl<
 				const control = controlsMap.get(input.controlId)
 				if (!control) return false
 
-				if (control.supportsActionSets) {
-					return control.actionSets.actionSetRunWhileHeld(input.stepId, input.setId, input.runWhileHeld)
-				} else {
-					throw new Error(`Control "${input.controlId}" does not support this operation`)
-				}
+				return getEditableActionSets(control).actionSetRunWhileHeld(input.stepId, input.setId, input.runWhileHeld)
+			}),
+
+		setControlEvents: publicProcedure
+			.input(
+				z.object({
+					controlId: zodSomeControlId,
+					stepId: z.string(),
+					setId: ControlEventsActionSetIdSchema,
+					enabled: z.boolean(),
+				})
+			)
+			.mutation(async ({ input }) => {
+				const control = controlsMap.get(input.controlId)
+				if (!control) return false
+
+				return getEditableActionSets(control).actionSetControlEvents(input.stepId, input.setId, input.enabled)
 			}),
 	})
 }

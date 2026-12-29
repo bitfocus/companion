@@ -1,24 +1,26 @@
+import { EventEmitter } from 'node:events'
 import { nanoid } from 'nanoid'
-import jsonPatch from 'fast-json-patch'
-import { clamp } from '../Resources/Util.js'
-import LogController from '../Log/Controller.js'
-import { EventEmitter } from 'events'
-import type { InstanceController } from './Controller.js'
-import type { IControlStore } from '../Controls/IControlStore.js'
+import z from 'zod'
+import { zodSomeControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
+import { diffObject } from '@companion-app/shared/Diff.js'
+import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
+import type { ActionSetId } from '@companion-app/shared/Model/ActionModel.js'
 import type {
 	RecordActionEntityModel,
 	RecordSessionInfo,
 	RecordSessionListInfo,
 	RecordSessionUpdate,
 } from '@companion-app/shared/Model/ActionRecorderModel.js'
-import type { ActionSetId } from '@companion-app/shared/Model/ActionModel.js'
 import { EntityModelType, type SomeSocketEntityLocation } from '@companion-app/shared/Model/EntityModel.js'
-import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
-import z from 'zod'
 import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
-import type { CompanionOptionValues } from '@companion-module/host'
 import { ExpressionOrJsonValueSchema, optionsObjectToExpressionOptions } from '@companion-app/shared/Model/Options.js'
-import { BANNED_PROPS } from '@companion-app/shared/Expression/ExpressionResolve.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import type { CompanionOptionValues } from '@companion-module/host'
+import type { IControlStore } from '../Controls/IControlStore.js'
+import LogController from '../Log/Controller.js'
+import { clamp } from '../Resources/Util.js'
+import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
+import type { InstanceController } from './Controller.js'
 
 export interface ActionRecorderEvents {
 	sessions_changed: [sessionIds: string[]]
@@ -239,6 +241,8 @@ export class ActionRecorder extends EventEmitter<ActionRecorderEvents> {
 								if (!action.options) action.options = {}
 								if (BANNED_PROPS.has(input.key)) throw new Error(`Setting option "${input.key}" is not allowed`)
 
+								action.options[input.key] = input.value
+
 								this.commitChanges([input.sessionId])
 							}
 						}),
@@ -263,7 +267,7 @@ export class ActionRecorder extends EventEmitter<ActionRecorderEvents> {
 					.input(
 						z.object({
 							sessionId: z.string(),
-							controlId: z.string(),
+							controlId: zodSomeControlId,
 							stepId: z.string(),
 							setId: z.union([z.enum(['down', 'up', 'rotate_left', 'rotate_right']), z.number()]),
 							mode: z.enum(['replace', 'append']),
@@ -295,10 +299,7 @@ export class ActionRecorder extends EventEmitter<ActionRecorderEvents> {
 
 				if (this.#updateEvents.listenerCount(eventName) > 0) {
 					if (this.#lastSentSessionInfoJsons[sessionId] && newSessionBlob) {
-						const patch = jsonPatch.compare<RecordSessionInfo>(
-							this.#lastSentSessionInfoJsons[sessionId],
-							newSessionBlob
-						)
+						const patch = diffObject<RecordSessionInfo>(this.#lastSentSessionInfoJsons[sessionId], newSessionBlob)
 						if (patch.length > 0) {
 							this.#updateEvents.emit(eventName, {
 								type: 'patch',
@@ -393,6 +394,8 @@ export class ActionRecorder extends EventEmitter<ActionRecorderEvents> {
 				const newIds = this.#currentSession.connectionIds.filter((id) => id !== connectionId)
 
 				if (newIds.length !== this.#currentSession.connectionIds.length) {
+					this.#currentSession.connectionIds = newIds
+
 					this.commitChanges([this.#currentSession.id])
 				}
 			}
@@ -477,26 +480,20 @@ export class ActionRecorder extends EventEmitter<ActionRecorderEvents> {
 	/**
 	 * Save the recorded actions to a control
 	 */
-	saveToControlId(controlId: string, stepId: string, setId: ActionSetId, mode: 'replace' | 'append'): void {
+	saveToControlId(controlId: SomeControlId, stepId: string, setId: ActionSetId, mode: 'replace' | 'append'): void {
 		if (mode !== 'replace' && mode !== 'append') throw new Error(`Invalid mode: ${mode}`)
 
 		const control = this.#controlStore.getControl(controlId)
 		if (!control) throw new Error(`Unknown control: ${controlId}`)
 
+		const editableEntities = control.supportsEntities && control.entities.isEditable ? control.entities : null
+		if (!editableEntities) throw new Error('Not supported by control')
+		const listId: SomeSocketEntityLocation = control.type === 'trigger' ? 'trigger_actions' : { stepId, setId }
+
 		if (mode === 'append') {
-			if (control.supportsEntities) {
-				if (!control.entities.entityAdd({ stepId, setId }, null, ...this.#currentSession.actions))
-					throw new Error('Unknown set')
-			} else {
-				throw new Error('Not supported by control')
-			}
+			if (!editableEntities.entityAdd(listId, null, ...this.#currentSession.actions)) throw new Error('Unknown set')
 		} else {
-			if (control.supportsEntities) {
-				const listId: SomeSocketEntityLocation = { stepId, setId }
-				if (!control.entities.entityReplaceAll(listId, this.#currentSession.actions)) throw new Error('Unknown set')
-			} else {
-				throw new Error('Not supported by control')
-			}
+			if (!editableEntities.entityReplaceAll(listId, this.#currentSession.actions)) throw new Error('Unknown set')
 		}
 
 		this.destroySession(true)
@@ -547,8 +544,8 @@ export class ActionRecorder extends EventEmitter<ActionRecorderEvents> {
 			const connection = this.#instanceController.processManager.getConnectionChild(connectionId)
 			if (connection) {
 				ps.push(
-					connection.startStopRecordingActions(true).catch((e) => {
-						this.#logger.warn(`Failed to start recording for "${connectionId}": ${e}`)
+					connection.startStopRecordingActions(true).catch((e: unknown) => {
+						this.#logger.warn(`Failed to start recording for "${connectionId}": ${stringifyError(e)}`)
 					})
 				)
 			}
@@ -560,8 +557,8 @@ export class ActionRecorder extends EventEmitter<ActionRecorderEvents> {
 				const connection = this.#instanceController.processManager.getConnectionChild(connectionId)
 				if (connection) {
 					ps.push(
-						connection.startStopRecordingActions(false).catch((e) => {
-							this.#logger.warn(`Failed to stop recording for "${connectionId}": ${e}`)
+						connection.startStopRecordingActions(false).catch((e: unknown) => {
+							this.#logger.warn(`Failed to stop recording for "${connectionId}": ${stringifyError(e)}`)
 						})
 					)
 				}
@@ -571,8 +568,8 @@ export class ActionRecorder extends EventEmitter<ActionRecorderEvents> {
 		this.#currentlyRecordingConnectionIds = targetRecordingConnectionIds
 
 		// Wait for them all to be synced
-		Promise.all(ps).catch((e) => {
-			this.#logger.error(`Failed to syncRecording: ${e}`)
+		Promise.all(ps).catch((e: unknown) => {
+			this.#logger.error(`Failed to syncRecording: ${stringifyError(e)}`)
 		})
 	}
 }

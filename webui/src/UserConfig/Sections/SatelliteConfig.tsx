@@ -1,41 +1,24 @@
-import React from 'react'
-import { CAlert } from '@coreui/react'
 import { observer } from 'mobx-react-lite'
-import { InlineHelp } from '~/Components/InlineHelp.js'
-import { UserConfigHeadingRow } from '../Components/UserConfigHeadingRow.js'
+import { StaticAlert } from '~/Components/Alert.js'
 import type { UserConfigProps } from '../Components/Common.js'
-import { UserConfigStaticTextRow } from '../Components/UserConfigStaticTextRow.js'
-import { UserConfigSwitchRow } from '../Components/UserConfigSwitchRow.js'
+import { ConfigStaticField, ConfigSwitchField } from '../Components/ConfigFieldRows.js'
 
 export const SatelliteConfig = observer(function SatelliteConfig(props: UserConfigProps) {
 	return (
 		<>
-			<UserConfigHeadingRow label="Satellite" />
-
-			<UserConfigStaticTextRow
-				label={<InlineHelp help="You can't change this value.">Satellite TCP Listen Port</InlineHelp>}
-				text={16622}
-			/>
-
-			<UserConfigStaticTextRow
-				label={<InlineHelp help="You can't change this value.">Satellite Websocket Listen Port</InlineHelp>}
-				text={16623}
-			/>
-
-			<UserConfigSwitchRow
+			<ConfigStaticField label="TCP Port" value={16622} help="This port is fixed." />
+			<ConfigStaticField label="WebSocket Port" value={16623} help="This port is fixed." />
+			<ConfigSwitchField
 				userConfig={props}
-				label="Enable Button Subscriptions API"
+				label="Button Subscriptions API"
 				field="satellite_subscriptions_enabled"
+				help={
+					<StaticAlert color="warning" className="mb-0">
+						Required for full functionality from the Elgato plugin, but it allows any satellite client to bypass the
+						pincode/page system and interact with any button within Companion.
+					</StaticAlert>
+				}
 			/>
-
-			<tr>
-				<td colSpan={3}>
-					<CAlert color="warning">
-						The Subscriptions API is required for full functionality from the Elgato plugin, but enabling it allows any
-						satellite client to bypass the pincode/page system and interact with any button within Companion
-					</CAlert>
-				</td>
-			</tr>
 		</>
 	)
 })

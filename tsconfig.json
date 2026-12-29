@@ -2,11 +2,14 @@
 	"files": [],
 	"references": [
 		{ "path": "./tsconfig.vitest.json" },
-		{ "path": "./tsconfig.tools.json" },
+		{ "path": "./tools" },
 		{ "path": "./companion" },
 		{ "path": "./shared-lib" },
+		{ "path": "./satellite-protocol" },
+		{ "path": "./config-tool" },
 		{ "path": "./webui" },
 		{ "path": "./launcher-ui" },
+		{ "path": "./launcher" },
 		{ "path": "./docs" }
 	]
 }

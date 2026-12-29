@@ -1,0 +1,6075 @@
+{
+	"components": {
+		"parameters": {},
+		"schemas": {
+			"Connection": {
+				"properties": {
+					"config": {
+						"additionalProperties": {
+							"nullable": true
+						},
+						"description": "Non-secret connection configuration values.",
+						"type": "object"
+					},
+					"enabled": {
+						"description": "Whether the connection is enabled and allowed to run.",
+						"example": true,
+						"type": "boolean"
+					},
+					"id": {
+						"description": "Unique connection instance id.",
+						"example": "KJA1isEECHRDBTFjx-7tf",
+						"type": "string"
+					},
+					"label": {
+						"description": "Display name shown for the connection in Companion.",
+						"example": "ATEM",
+						"type": "string"
+					},
+					"moduleId": {
+						"description": "Connection module id, such as \"bmd-atem\" or \"obs-websocket\".",
+						"example": "bmd-atem",
+						"type": "string"
+					},
+					"moduleVersionId": {
+						"description": "Module version id used by this connection, such as \"1.2.0\". Null means the newest compatible stable version is selected automatically, and may be returned while that version is being installed.",
+						"example": "1.2.0",
+						"nullable": true,
+						"type": "string"
+					},
+					"secrets": {
+						"additionalProperties": {
+							"nullable": true
+						},
+						"description": "Secret connection configuration values.",
+						"type": "object"
+					},
+					"status": {
+						"description": "Latest runtime status reported by the connection.",
+						"example": {
+							"category": "ok",
+							"level": "info",
+							"message": "Connected"
+						},
+						"nullable": true,
+						"properties": {
+							"category": {
+								"description": "Status category reported by the connection module.",
+								"example": "ok",
+								"nullable": true,
+								"type": "string"
+							},
+							"level": {
+								"description": "Severity level of the current connection status.",
+								"example": "info",
+								"nullable": true,
+								"type": "string"
+							},
+							"message": {
+								"description": "Human-readable status message from the connection module.",
+								"example": "Connected",
+								"nullable": true,
+								"type": "string"
+							}
+						},
+						"required": ["category", "level", "message"],
+						"type": "object"
+					},
+					"updatePolicy": {
+						"description": "Module version update policy for this connection.",
+						"enum": ["manual", "stable", "beta"],
+						"example": "stable",
+						"type": "string"
+					}
+				},
+				"required": ["id", "label", "moduleId", "moduleVersionId", "updatePolicy", "enabled", "status"],
+				"type": "object"
+			},
+			"ConnectionConfigField": {
+				"oneOf": [
+					{
+						"additionalProperties": {
+							"nullable": true
+						},
+						"properties": {
+							"description": {
+								"description": "Longer help text for the config field.",
+								"type": "string"
+							},
+							"id": {
+								"description": "Config field id used as the key in config or secrets objects.",
+								"example": "host",
+								"type": "string"
+							},
+							"label": {
+								"description": "Display label for the config field.",
+								"example": "Host",
+								"type": "string"
+							},
+							"tooltip": {
+								"description": "Short help text shown for the config field.",
+								"example": "Target switcher IP",
+								"type": "string"
+							},
+							"type": {
+								"description": "Bonjour device selector field.",
+								"enum": ["bonjour-device"],
+								"type": "string"
+							}
+						},
+						"required": ["id", "label", "type"],
+						"type": "object"
+					},
+					{
+						"additionalProperties": {
+							"nullable": true
+						},
+						"properties": {
+							"default": {
+								"description": "Default secret text value.",
+								"type": "string"
+							},
+							"description": {
+								"description": "Longer help text for the config field.",
+								"type": "string"
+							},
+							"id": {
+								"description": "Config field id used as the key in config or secrets objects.",
+								"example": "host",
+								"type": "string"
+							},
+							"label": {
+								"description": "Display label for the config field.",
+								"example": "Host",
+								"type": "string"
+							},
+							"minLength": {
+								"description": "Minimum string length allowed.",
+								"type": "number"
+							},
+							"regex": {
+								"description": "Regular expression that string values must match.",
+								"type": "string"
+							},
+							"tooltip": {
+								"description": "Short help text shown for the config field.",
+								"example": "Target switcher IP",
+								"type": "string"
+							},
+							"type": {
+								"description": "Secret text field. Values for this field belong in secrets.",
+								"enum": ["secret-text"],
+								"type": "string"
+							}
+						},
+						"required": ["id", "label", "type"],
+						"type": "object"
+					},
+					{
+						"additionalProperties": {
+							"nullable": true
+						},
+						"properties": {
+							"description": {
+								"description": "Longer help text for the config field.",
+								"type": "string"
+							},
+							"id": {
+								"description": "Config field id used as the key in config or secrets objects.",
+								"example": "host",
+								"type": "string"
+							},
+							"label": {
+								"description": "Display label for the config field.",
+								"example": "Host",
+								"type": "string"
+							},
+							"tooltip": {
+								"description": "Short help text shown for the config field.",
+								"example": "Target switcher IP",
+								"type": "string"
+							},
+							"type": {
+								"description": "Read-only text shown alongside other config fields.",
+								"enum": ["static-text"],
+								"type": "string"
+							},
+							"value": {
+								"description": "Static text content to display.",
+								"example": "Network settings",
+								"type": "string"
+							}
+						},
+						"required": ["id", "label", "type", "value"],
+						"type": "object"
+					},
+					{
+						"additionalProperties": {
+							"nullable": true
+						},
+						"properties": {
+							"default": {
+								"description": "Default text value.",
+								"example": "",
+								"type": "string"
+							},
+							"description": {
+								"description": "Longer help text for the config field.",
+								"type": "string"
+							},
+							"id": {
+								"description": "Config field id used as the key in config or secrets objects.",
+								"example": "host",
+								"type": "string"
+							},
+							"label": {
+								"description": "Display label for the config field.",
+								"example": "Host",
+								"type": "string"
+							},
+							"minLength": {
+								"description": "Minimum string length allowed.",
+								"type": "number"
+							},
+							"multiline": {
+								"description": "Whether the text field supports multiple lines.",
+								"type": "boolean"
+							},
+							"placeholder": {
+								"description": "Placeholder text shown for empty text fields.",
+								"type": "string"
+							},
+							"regex": {
+								"description": "Regular expression that string values must match.",
+								"type": "string"
+							},
+							"tooltip": {
+								"description": "Short help text shown for the config field.",
+								"example": "Target switcher IP",
+								"type": "string"
+							},
+							"type": {
+								"description": "Plain text input field.",
+								"enum": ["textinput"],
+								"type": "string"
+							}
+						},
+						"required": ["id", "label", "type"],
+						"type": "object"
+					},
+					{
+						"additionalProperties": {
+							"nullable": true
+						},
+						"properties": {
+							"default": {
+								"description": "Default checked state.",
+								"example": false,
+								"type": "boolean"
+							},
+							"description": {
+								"description": "Longer help text for the config field.",
+								"type": "string"
+							},
+							"id": {
+								"description": "Config field id used as the key in config or secrets objects.",
+								"example": "host",
+								"type": "string"
+							},
+							"label": {
+								"description": "Display label for the config field.",
+								"example": "Host",
+								"type": "string"
+							},
+							"tooltip": {
+								"description": "Short help text shown for the config field.",
+								"example": "Target switcher IP",
+								"type": "string"
+							},
+							"type": {
+								"description": "Boolean checkbox field.",
+								"enum": ["checkbox"],
+								"type": "string"
+							}
+						},
+						"required": ["id", "label", "type"],
+						"type": "object"
+					},
+					{
+						"additionalProperties": {
+							"nullable": true
+						},
+						"properties": {
+							"default": {
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"type": "number"
+									}
+								],
+								"description": "Default color value."
+							},
+							"description": {
+								"description": "Longer help text for the config field.",
+								"type": "string"
+							},
+							"enableAlpha": {
+								"description": "Whether color values include an alpha channel.",
+								"type": "boolean"
+							},
+							"id": {
+								"description": "Config field id used as the key in config or secrets objects.",
+								"example": "host",
+								"type": "string"
+							},
+							"label": {
+								"description": "Display label for the config field.",
+								"example": "Host",
+								"type": "string"
+							},
+							"returnType": {
+								"description": "Value type returned by the field.",
+								"enum": ["string", "number"],
+								"type": "string"
+							},
+							"tooltip": {
+								"description": "Short help text shown for the config field.",
+								"example": "Target switcher IP",
+								"type": "string"
+							},
+							"type": {
+								"description": "Color picker field.",
+								"enum": ["colorpicker"],
+								"type": "string"
+							}
+						},
+						"required": ["id", "label", "type"],
+						"type": "object"
+					},
+					{
+						"additionalProperties": {
+							"nullable": true
+						},
+						"properties": {
+							"default": {
+								"description": "Default numeric value.",
+								"example": 10,
+								"type": "number"
+							},
+							"description": {
+								"description": "Longer help text for the config field.",
+								"type": "string"
+							},
+							"id": {
+								"description": "Config field id used as the key in config or secrets objects.",
+								"example": "host",
+								"type": "string"
+							},
+							"label": {
+								"description": "Display label for the config field.",
+								"example": "Host",
+								"type": "string"
+							},
+							"max": {
+								"description": "Maximum numeric value allowed.",
+								"type": "number"
+							},
+							"min": {
+								"description": "Minimum numeric value allowed.",
+								"type": "number"
+							},
+							"range": {
+								"description": "Whether the field is shown as a range slider.",
+								"type": "boolean"
+							},
+							"step": {
+								"description": "Numeric step size.",
+								"type": "number"
+							},
+							"tooltip": {
+								"description": "Short help text shown for the config field.",
+								"example": "Target switcher IP",
+								"type": "string"
+							},
+							"type": {
+								"description": "Numeric input field.",
+								"enum": ["number"],
+								"type": "string"
+							}
+						},
+						"required": ["id", "label", "type"],
+						"type": "object"
+					},
+					{
+						"additionalProperties": {
+							"nullable": true
+						},
+						"properties": {
+							"allowCustom": {
+								"description": "Whether custom values outside the choices list are allowed.",
+								"type": "boolean"
+							},
+							"choices": {
+								"description": "Allowed choices for the dropdown.",
+								"items": {
+									"properties": {
+										"id": {
+											"anyOf": [
+												{
+													"type": "string"
+												},
+												{
+													"type": "number"
+												}
+											],
+											"description": "Choice value sent in connection config.",
+											"example": "auto"
+										},
+										"label": {
+											"description": "Display label for the choice.",
+											"example": "Auto",
+											"type": "string"
+										}
+									},
+									"required": ["id", "label"],
+									"type": "object"
+								},
+								"type": "array"
+							},
+							"default": {
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"type": "number"
+									}
+								],
+								"description": "Default selected choice id.",
+								"example": "auto"
+							},
+							"description": {
+								"description": "Longer help text for the config field.",
+								"type": "string"
+							},
+							"id": {
+								"description": "Config field id used as the key in config or secrets objects.",
+								"example": "host",
+								"type": "string"
+							},
+							"label": {
+								"description": "Display label for the config field.",
+								"example": "Host",
+								"type": "string"
+							},
+							"regex": {
+								"description": "Regular expression that custom string values must match.",
+								"type": "string"
+							},
+							"tooltip": {
+								"description": "Short help text shown for the config field.",
+								"example": "Target switcher IP",
+								"type": "string"
+							},
+							"type": {
+								"description": "Single-select dropdown field.",
+								"enum": ["dropdown"],
+								"type": "string"
+							}
+						},
+						"required": ["id", "label", "type", "choices"],
+						"type": "object"
+					},
+					{
+						"additionalProperties": {
+							"nullable": true
+						},
+						"properties": {
+							"allowCustom": {
+								"description": "Whether custom values outside the choices list are allowed.",
+								"type": "boolean"
+							},
+							"choices": {
+								"description": "Allowed choices for the dropdown.",
+								"items": {
+									"properties": {
+										"id": {
+											"anyOf": [
+												{
+													"type": "string"
+												},
+												{
+													"type": "number"
+												}
+											],
+											"description": "Choice value sent in connection config.",
+											"example": "auto"
+										},
+										"label": {
+											"description": "Display label for the choice.",
+											"example": "Auto",
+											"type": "string"
+										}
+									},
+									"required": ["id", "label"],
+									"type": "object"
+								},
+								"type": "array"
+							},
+							"default": {
+								"description": "Default selected choice ids.",
+								"items": {
+									"anyOf": [
+										{
+											"type": "string"
+										},
+										{
+											"type": "number"
+										}
+									]
+								},
+								"type": "array"
+							},
+							"description": {
+								"description": "Longer help text for the config field.",
+								"type": "string"
+							},
+							"id": {
+								"description": "Config field id used as the key in config or secrets objects.",
+								"example": "host",
+								"type": "string"
+							},
+							"label": {
+								"description": "Display label for the config field.",
+								"example": "Host",
+								"type": "string"
+							},
+							"maxSelection": {
+								"description": "Maximum number of choices that can be selected.",
+								"type": "number"
+							},
+							"minSelection": {
+								"description": "Minimum number of choices that must be selected.",
+								"type": "number"
+							},
+							"regex": {
+								"description": "Regular expression that custom string values must match.",
+								"type": "string"
+							},
+							"tooltip": {
+								"description": "Short help text shown for the config field.",
+								"example": "Target switcher IP",
+								"type": "string"
+							},
+							"type": {
+								"description": "Multi-select dropdown field.",
+								"enum": ["multidropdown"],
+								"type": "string"
+							}
+						},
+						"required": ["id", "label", "type", "choices"],
+						"type": "object"
+					}
+				]
+			},
+			"ConnectionTreeCollection": {
+				"properties": {
+					"children": {
+						"description": "Nested collections, in their current display order.",
+						"items": {
+							"$ref": "#/components/schemas/ConnectionTreeCollection"
+						},
+						"type": "array"
+					},
+					"connections": {
+						"description": "Connections in this collection, in their current display order.",
+						"items": {
+							"$ref": "#/components/schemas/Connection"
+						},
+						"type": "array"
+					},
+					"enabled": {
+						"description": "Whether connections in this collection are enabled.",
+						"type": "boolean"
+					},
+					"id": {
+						"description": "Unique connection collection id.",
+						"type": "string"
+					},
+					"label": {
+						"description": "Display name of the collection.",
+						"type": "string"
+					}
+				},
+				"required": ["id", "label", "enabled", "connections", "children"],
+				"type": "object"
+			},
+			"ImageLibraryImage": {
+				"example": {
+					"backgroundColor": "rgba(0, 0, 0, 0)",
+					"createdAt": 1767225600000,
+					"description": "Company logo",
+					"mimeType": "image/png",
+					"modifiedAt": 1767225600000,
+					"name": "logo",
+					"originalSize": 24512,
+					"previewSize": 3120,
+					"revision": "3f786850e387550fdab836ed7e6dc881de23001b",
+					"urls": {
+						"original": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+						"preview": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b"
+					},
+					"variable": "$(image:logo)"
+				},
+				"properties": {
+					"backgroundColor": {
+						"description": "CSS color shown behind the image when previewing it in the UI.",
+						"example": "rgba(0, 0, 0, 0)",
+						"type": "string"
+					},
+					"createdAt": {
+						"description": "Time the image was created, in milliseconds since the epoch.",
+						"example": 1767225600000,
+						"type": "number"
+					},
+					"description": {
+						"description": "Description of the image.",
+						"example": "Company logo",
+						"type": "string"
+					},
+					"mimeType": {
+						"description": "Content type of the uploaded image, or null if no image data has been uploaded yet.",
+						"example": "image/png",
+						"nullable": true,
+						"type": "string"
+					},
+					"modifiedAt": {
+						"description": "Time the image data was last replaced, in milliseconds since the epoch. Editing the details of the image does not change this.",
+						"example": 1767225600000,
+						"type": "number"
+					},
+					"name": {
+						"description": "Unique name of the image. Only letters, numbers, underscores and dashes.",
+						"example": "logo",
+						"type": "string"
+					},
+					"originalSize": {
+						"description": "Size of the uploaded image in bytes.",
+						"example": 24512,
+						"type": "number"
+					},
+					"previewSize": {
+						"description": "Size of the preview image in bytes.",
+						"example": 3120,
+						"type": "number"
+					},
+					"revision": {
+						"description": "Opaque identifier of the current image data, which changes whenever the data is replaced, or null if no image data has been uploaded yet.",
+						"example": "3f786850e387550fdab836ed7e6dc881de23001b",
+						"nullable": true,
+						"type": "string"
+					},
+					"urls": {
+						"description": "URLs to fetch the image data from, or null if no image data has been uploaded yet. These include the revision, so can be cached indefinitely.",
+						"nullable": true,
+						"properties": {
+							"original": {
+								"description": "URL of the image as uploaded. Changes whenever the image data changes.",
+								"example": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+								"type": "string"
+							},
+							"preview": {
+								"description": "URL of a small WebP preview of the image. Changes whenever the image data changes.",
+								"example": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b",
+								"type": "string"
+							}
+						},
+						"required": ["original", "preview"],
+						"type": "object"
+					},
+					"variable": {
+						"description": "Variable to use in a button to reference this image.",
+						"example": "$(image:logo)",
+						"type": "string"
+					}
+				},
+				"required": [
+					"name",
+					"description",
+					"variable",
+					"mimeType",
+					"originalSize",
+					"previewSize",
+					"revision",
+					"urls",
+					"backgroundColor",
+					"createdAt",
+					"modifiedAt"
+				],
+				"type": "object"
+			}
+		},
+		"securitySchemes": {
+			"bearerAuth": {
+				"description": "API token.",
+				"scheme": "bearer",
+				"type": "http"
+			}
+		}
+	},
+	"info": {
+		"description": "REST API for programmatic configuration management of Bitfocus Companion.",
+		"title": "Bitfocus Companion REST API",
+		"version": "0.0.0-stable-contract"
+	},
+	"openapi": "3.0.3",
+	"paths": {
+		"/connections/v1": {
+			"get": {
+				"description": "Returns all connections with their current status. Use query parameters to include config and secrets.",
+				"parameters": [
+					{
+						"description": "Include connection config in response",
+						"in": "query",
+						"name": "include_config",
+						"required": false,
+						"schema": {
+							"description": "Include connection config in response",
+							"enum": ["true", "false"],
+							"example": "true",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Include connection secrets in response (requires include_config=true)",
+						"in": "query",
+						"name": "include_secrets",
+						"required": false,
+						"schema": {
+							"description": "Include connection secrets in response (requires include_config=true)",
+							"enum": ["true", "false"],
+							"example": "false",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": [
+										{
+											"config": {
+												"bonjourHost": null,
+												"enableCameraControl": true,
+												"fadeFps": 10,
+												"host": "10.50.0.20",
+												"modelID": 0,
+												"pollTimecode": false,
+												"presets": 0
+											},
+											"enabled": true,
+											"id": "KJA1isEECHRDBTFjx-7tf",
+											"label": "ATEM",
+											"moduleId": "bmd-atem",
+											"moduleVersionId": "1.2.0",
+											"secrets": {},
+											"status": {
+												"category": "ok",
+												"level": "info",
+												"message": "Connected"
+											},
+											"updatePolicy": "stable"
+										}
+									],
+									"meta": {
+										"limit": 1,
+										"offset": 0,
+										"total": 1
+									}
+								},
+								"schema": {
+									"properties": {
+										"data": {
+											"items": {
+												"$ref": "#/components/schemas/Connection"
+											},
+											"type": "array"
+										},
+										"meta": {
+											"example": {
+												"limit": 100,
+												"offset": 0,
+												"total": 1
+											},
+											"properties": {
+												"limit": {
+													"description": "Maximum number of resources returned by this response.",
+													"example": 100,
+													"type": "number"
+												},
+												"offset": {
+													"description": "Number of resources skipped before this response.",
+													"example": 0,
+													"type": "number"
+												},
+												"total": {
+													"description": "Total number of resources available.",
+													"example": 1,
+													"type": "number"
+												}
+											},
+											"required": ["total", "limit", "offset"],
+											"type": "object"
+										}
+									},
+									"required": ["data", "meta"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "List of connections"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["connections", "read"]
+					}
+				],
+				"summary": "List all connections",
+				"tags": ["Connections"]
+			},
+			"post": {
+				"description": "Create a new connection instance for a given connection module id. If the module is not installed, Companion queues installation of the latest compatible stable version by default.",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"example": {
+								"disabled": false,
+								"label": "ATEM",
+								"moduleId": "bmd-atem",
+								"updatePolicy": "stable",
+								"versionId": null
+							},
+							"schema": {
+								"additionalProperties": false,
+								"properties": {
+									"disabled": {
+										"default": false,
+										"description": "Whether the new connection should be created disabled.",
+										"example": false,
+										"type": "boolean"
+									},
+									"label": {
+										"description": "Display name for the new connection.",
+										"example": "ATEM",
+										"type": "string"
+									},
+									"moduleId": {
+										"description": "Connection module id to create, such as \"bmd-atem\" or \"obs-websocket\".",
+										"example": "bmd-atem",
+										"type": "string"
+									},
+									"updatePolicy": {
+										"default": "stable",
+										"description": "Module version update policy for the new connection.",
+										"enum": ["manual", "stable", "beta"],
+										"example": "stable",
+										"type": "string"
+									},
+									"versionId": {
+										"default": null,
+										"description": "Specific module version to use. Omit or use null to use the newest compatible stable version. If the module is not installed, Companion queues installation of that version.",
+										"example": null,
+										"minLength": 1,
+										"nullable": true,
+										"type": "string"
+									}
+								},
+								"required": ["moduleId", "label"],
+								"type": "object"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"id": "KJA1isEECHRDBTFjx-7tf"
+									}
+								},
+								"schema": {
+									"properties": {
+										"data": {
+											"properties": {
+												"id": {
+													"description": "Unique connection instance id.",
+													"example": "KJA1isEECHRDBTFjx-7tf",
+													"type": "string"
+												}
+											},
+											"required": ["id"],
+											"type": "object"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Connection created"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["connections", "write"]
+					}
+				],
+				"summary": "Create a connection",
+				"tags": ["Connections"]
+			}
+		},
+		"/connections/v1/{connectionId}": {
+			"delete": {
+				"description": "Delete a connection and all its associated configuration.",
+				"parameters": [
+					{
+						"description": "Connection instance id, as returned by the list or create connection endpoints.",
+						"in": "path",
+						"name": "connectionId",
+						"required": true,
+						"schema": {
+							"description": "Connection instance id, as returned by the list or create connection endpoints.",
+							"example": "KJA1isEECHRDBTFjx-7tf",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Connection deleted"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["connections", "write"]
+					}
+				],
+				"summary": "Delete a connection",
+				"tags": ["Connections"]
+			},
+			"get": {
+				"description": "Returns a single connection by ID with its configuration and current status.",
+				"parameters": [
+					{
+						"description": "Connection instance id, as returned by the list or create connection endpoints.",
+						"in": "path",
+						"name": "connectionId",
+						"required": true,
+						"schema": {
+							"description": "Connection instance id, as returned by the list or create connection endpoints.",
+							"example": "KJA1isEECHRDBTFjx-7tf",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Include connection secrets in response",
+						"in": "query",
+						"name": "include_secrets",
+						"required": false,
+						"schema": {
+							"description": "Include connection secrets in response",
+							"enum": ["true", "false"],
+							"example": "false",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"config": {
+											"bonjourHost": null,
+											"enableCameraControl": true,
+											"fadeFps": 10,
+											"host": "10.50.0.20",
+											"modelID": 0,
+											"pollTimecode": false,
+											"presets": 0
+										},
+										"enabled": true,
+										"id": "KJA1isEECHRDBTFjx-7tf",
+										"label": "ATEM",
+										"moduleId": "bmd-atem",
+										"moduleVersionId": "1.2.0",
+										"secrets": {},
+										"status": {
+											"category": "ok",
+											"level": "info",
+											"message": "Connected"
+										},
+										"updatePolicy": "stable"
+									}
+								},
+								"schema": {
+									"properties": {
+										"data": {
+											"$ref": "#/components/schemas/Connection"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Connection details"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["connections", "read"]
+					}
+				],
+				"summary": "Get a connection",
+				"tags": ["Connections"]
+			},
+			"patch": {
+				"description": "Partially update a connection. Only send the fields you want to change.",
+				"parameters": [
+					{
+						"description": "Connection instance id, as returned by the list or create connection endpoints.",
+						"in": "path",
+						"name": "connectionId",
+						"required": true,
+						"schema": {
+							"description": "Connection instance id, as returned by the list or create connection endpoints.",
+							"example": "KJA1isEECHRDBTFjx-7tf",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"example": {
+								"config": {
+									"fadeFps": 10,
+									"host": "10.50.0.20"
+								},
+								"disabled": false,
+								"label": "ATEM Program",
+								"secrets": {},
+								"updatePolicy": "manual",
+								"versionId": "1.2.0"
+							},
+							"schema": {
+								"additionalProperties": false,
+								"properties": {
+									"config": {
+										"additionalProperties": {
+											"nullable": true
+										},
+										"description": "Non-secret config values to merge into the connection config.",
+										"example": {
+											"fadeFps": 10,
+											"host": "10.50.0.20"
+										},
+										"type": "object"
+									},
+									"disabled": {
+										"description": "Set true to disable the connection, or false to enable it.",
+										"example": false,
+										"type": "boolean"
+									},
+									"label": {
+										"description": "New display name for the connection.",
+										"example": "ATEM Program",
+										"type": "string"
+									},
+									"secrets": {
+										"additionalProperties": {
+											"nullable": true
+										},
+										"description": "Secret config values to merge into the connection secrets.",
+										"example": {},
+										"type": "object"
+									},
+									"updatePolicy": {
+										"description": "Module version update policy to apply.",
+										"enum": ["manual", "stable", "beta"],
+										"example": "manual",
+										"type": "string"
+									},
+									"versionId": {
+										"description": "Specific module version to use, such as \"1.2.0\". Omit to leave the current version unchanged. Use null to switch to the newest compatible stable version.",
+										"example": "1.2.0",
+										"minLength": 1,
+										"nullable": true,
+										"type": "string"
+									}
+								},
+								"type": "object"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"config": {
+											"bonjourHost": null,
+											"enableCameraControl": true,
+											"fadeFps": 10,
+											"host": "10.50.0.20",
+											"modelID": 0,
+											"pollTimecode": false,
+											"presets": 0
+										},
+										"enabled": true,
+										"id": "KJA1isEECHRDBTFjx-7tf",
+										"label": "ATEM Program",
+										"moduleId": "bmd-atem",
+										"moduleVersionId": "1.2.0",
+										"secrets": {},
+										"status": {
+											"category": "ok",
+											"level": "info",
+											"message": "Connected"
+										},
+										"updatePolicy": "manual"
+									}
+								},
+								"schema": {
+									"properties": {
+										"data": {
+											"$ref": "#/components/schemas/Connection"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Updated connection"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["connections", "write"]
+					}
+				],
+				"summary": "Update a connection",
+				"tags": ["Connections"]
+			}
+		},
+		"/connections/v1/{connectionId}/config-fields": {
+			"get": {
+				"description": "Returns the config field definitions for a connection module, including field types, constraints, and available options. The connection must be running.",
+				"parameters": [
+					{
+						"description": "Connection instance id, as returned by the list or create connection endpoints.",
+						"in": "path",
+						"name": "connectionId",
+						"required": true,
+						"schema": {
+							"description": "Connection instance id, as returned by the list or create connection endpoints.",
+							"example": "KJA1isEECHRDBTFjx-7tf",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": [
+										{
+											"id": "bonjourHost",
+											"label": "Device",
+											"type": "bonjour-device"
+										},
+										{
+											"default": "",
+											"id": "host",
+											"label": "Target IP",
+											"regex": "/^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/",
+											"type": "textinput"
+										},
+										{
+											"choices": [
+												{
+													"id": 0,
+													"label": "Auto Detect"
+												},
+												{
+													"id": 33,
+													"label": "Mini Extreme ISO G2"
+												}
+											],
+											"default": 0,
+											"id": "modelID",
+											"label": "Model",
+											"type": "dropdown"
+										},
+										{
+											"default": 10,
+											"id": "fadeFps",
+											"label": "Framerate for fades",
+											"max": 60,
+											"min": 5,
+											"step": 1,
+											"tooltip": "Higher is smoother, but has higher impact on system performance",
+											"type": "number"
+										},
+										{
+											"default": false,
+											"id": "enableCameraControl",
+											"label": "Enable Camera Control",
+											"type": "checkbox"
+										}
+									]
+								},
+								"schema": {
+									"properties": {
+										"data": {
+											"items": {
+												"$ref": "#/components/schemas/ConnectionConfigField"
+											},
+											"type": "array"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Config field definitions"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					},
+					"409": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Connection is not running"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["connections", "read"]
+					}
+				],
+				"summary": "Get connection config field definitions",
+				"tags": ["Connections"]
+			}
+		},
+		"/connections/v1/{connectionId}/restart": {
+			"post": {
+				"description": "Force-restart the connection process. Fails if the connection is disabled.",
+				"parameters": [
+					{
+						"description": "Connection instance id, as returned by the list or create connection endpoints.",
+						"in": "path",
+						"name": "connectionId",
+						"required": true,
+						"schema": {
+							"description": "Connection instance id, as returned by the list or create connection endpoints.",
+							"example": "KJA1isEECHRDBTFjx-7tf",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"id": "KJA1isEECHRDBTFjx-7tf",
+										"message": "Restart triggered"
+									}
+								},
+								"schema": {
+									"properties": {
+										"data": {
+											"properties": {
+												"id": {
+													"description": "Connection instance id that was restarted.",
+													"example": "KJA1isEECHRDBTFjx-7tf",
+													"type": "string"
+												},
+												"message": {
+													"description": "Confirmation message for the restart request.",
+													"example": "Restart triggered",
+													"type": "string"
+												}
+											},
+											"required": ["id", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Restart triggered"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					},
+					"409": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Connection is inactive"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["connections", "write"]
+					}
+				],
+				"summary": "Restart a connection",
+				"tags": ["Connections"]
+			}
+		},
+		"/connections/v1/move": {
+			"patch": {
+				"description": "Moves connections atomically. Operations are evaluated in request order against the result of preceding operations.",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"example": {
+								"moves": [
+									{
+										"collectionId": "production",
+										"connectionId": "KJA1isEECHRDBTFjx-7tf",
+										"position": 0
+									},
+									{
+										"collectionId": null,
+										"connectionId": "XhA2fsEECHRDQPKjx-8ug",
+										"position": 1
+									}
+								]
+							},
+							"schema": {
+								"additionalProperties": false,
+								"properties": {
+									"moves": {
+										"description": "Moves to evaluate sequentially and persist atomically.",
+										"items": {
+											"additionalProperties": false,
+											"properties": {
+												"collectionId": {
+													"description": "Destination collection id, null for the ungrouped root, or omit to keep the current collection.",
+													"nullable": true,
+													"type": "string"
+												},
+												"connectionId": {
+													"description": "Connection instance id to move.",
+													"type": "string"
+												},
+												"position": {
+													"description": "Zero-based insertion index in the destination after removing the moved connection.",
+													"minimum": 0,
+													"type": "integer"
+												}
+											},
+											"required": ["connectionId", "position"],
+											"type": "object"
+										},
+										"minItems": 1,
+										"type": "array"
+									}
+								},
+								"required": ["moves"],
+								"type": "object"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "Connections moved"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["connections", "write"]
+					}
+				],
+				"summary": "Move connections",
+				"tags": ["Connections"]
+			}
+		},
+		"/connections/v1/tree": {
+			"get": {
+				"description": "Returns all connections grouped into the complete collection hierarchy. Array order represents the current display order.",
+				"parameters": [
+					{
+						"description": "Include connection config in response",
+						"in": "query",
+						"name": "include_config",
+						"required": false,
+						"schema": {
+							"description": "Include connection config in response",
+							"enum": ["true", "false"],
+							"example": "true",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Include connection secrets in response (requires include_config=true)",
+						"in": "query",
+						"name": "include_secrets",
+						"required": false,
+						"schema": {
+							"description": "Include connection secrets in response (requires include_config=true)",
+							"enum": ["true", "false"],
+							"example": "false",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"collections": [
+											{
+												"children": [],
+												"connections": [
+													{
+														"config": {
+															"bonjourHost": null,
+															"enableCameraControl": true,
+															"fadeFps": 10,
+															"host": "10.50.0.20",
+															"modelID": 0,
+															"pollTimecode": false,
+															"presets": 0
+														},
+														"enabled": true,
+														"id": "KJA1isEECHRDBTFjx-7tf",
+														"label": "ATEM",
+														"moduleId": "bmd-atem",
+														"moduleVersionId": "1.2.0",
+														"secrets": {},
+														"status": {
+															"category": "ok",
+															"level": "info",
+															"message": "Connected"
+														},
+														"updatePolicy": "stable"
+													}
+												],
+												"enabled": true,
+												"id": "production",
+												"label": "Production"
+											}
+										],
+										"connections": []
+									}
+								},
+								"schema": {
+									"properties": {
+										"data": {
+											"properties": {
+												"collections": {
+													"description": "Root collections, in their current display order.",
+													"items": {
+														"$ref": "#/components/schemas/ConnectionTreeCollection"
+													},
+													"type": "array"
+												},
+												"connections": {
+													"description": "Ungrouped connections at the root, in their current display order.",
+													"items": {
+														"$ref": "#/components/schemas/Connection"
+													},
+													"type": "array"
+												}
+											},
+											"required": ["connections", "collections"],
+											"type": "object"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Connection arrangement"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["connections", "read"]
+					}
+				],
+				"summary": "Get the connection arrangement",
+				"tags": ["Connections"]
+			}
+		},
+		"/image-library/v1": {
+			"get": {
+				"description": "Returns every image in the image library, sorted by name.",
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": [
+										{
+											"backgroundColor": "rgba(0, 0, 0, 0)",
+											"createdAt": 1767225600000,
+											"description": "Company logo",
+											"mimeType": "image/png",
+											"modifiedAt": 1767225600000,
+											"name": "logo",
+											"originalSize": 24512,
+											"previewSize": 3120,
+											"revision": "3f786850e387550fdab836ed7e6dc881de23001b",
+											"urls": {
+												"original": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+												"preview": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b"
+											},
+											"variable": "$(image:logo)"
+										}
+									],
+									"meta": {
+										"limit": 1,
+										"offset": 0,
+										"total": 1
+									}
+								},
+								"schema": {
+									"example": {
+										"data": [
+											{
+												"backgroundColor": "rgba(0, 0, 0, 0)",
+												"createdAt": 1767225600000,
+												"description": "Company logo",
+												"mimeType": "image/png",
+												"modifiedAt": 1767225600000,
+												"name": "logo",
+												"originalSize": 24512,
+												"previewSize": 3120,
+												"revision": "3f786850e387550fdab836ed7e6dc881de23001b",
+												"urls": {
+													"original": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+													"preview": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b"
+												},
+												"variable": "$(image:logo)"
+											}
+										],
+										"meta": {
+											"limit": 100,
+											"offset": 0,
+											"total": 1
+										}
+									},
+									"properties": {
+										"data": {
+											"items": {
+												"$ref": "#/components/schemas/ImageLibraryImage"
+											},
+											"type": "array"
+										},
+										"meta": {
+											"example": {
+												"limit": 100,
+												"offset": 0,
+												"total": 1
+											},
+											"properties": {
+												"limit": {
+													"description": "Maximum number of resources returned by this response.",
+													"example": 100,
+													"type": "number"
+												},
+												"offset": {
+													"description": "Number of resources skipped before this response.",
+													"example": 0,
+													"type": "number"
+												},
+												"total": {
+													"description": "Total number of resources available.",
+													"example": 1,
+													"type": "number"
+												}
+											},
+											"required": ["total", "limit", "offset"],
+											"type": "object"
+										}
+									},
+									"required": ["data", "meta"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "List of images"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["read"]
+					}
+				],
+				"summary": "List all images",
+				"tags": ["Image Library"]
+			},
+			"post": {
+				"description": "Create a new, empty image. Upload its data with the set image data endpoint. The name is sanitised, so check the name in the response.",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"example": {
+								"description": "Company logo",
+								"name": "logo"
+							},
+							"schema": {
+								"additionalProperties": false,
+								"properties": {
+									"description": {
+										"description": "Description of the image.",
+										"example": "Company logo",
+										"type": "string"
+									},
+									"name": {
+										"description": "Name for the image. Characters other than letters, numbers, underscores and dashes are replaced with underscores.",
+										"example": "logo",
+										"minLength": 1,
+										"type": "string"
+									}
+								},
+								"required": ["name"],
+								"type": "object"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"backgroundColor": "rgba(0, 0, 0, 0)",
+										"createdAt": 1767225600000,
+										"description": "Company logo",
+										"mimeType": null,
+										"modifiedAt": 1767225600000,
+										"name": "logo",
+										"originalSize": 0,
+										"previewSize": 0,
+										"revision": null,
+										"urls": null,
+										"variable": "$(image:logo)"
+									}
+								},
+								"schema": {
+									"example": {
+										"data": {
+											"backgroundColor": "rgba(0, 0, 0, 0)",
+											"createdAt": 1767225600000,
+											"description": "Company logo",
+											"mimeType": "image/png",
+											"modifiedAt": 1767225600000,
+											"name": "logo",
+											"originalSize": 24512,
+											"previewSize": 3120,
+											"revision": "3f786850e387550fdab836ed7e6dc881de23001b",
+											"urls": {
+												"original": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+												"preview": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b"
+											},
+											"variable": "$(image:logo)"
+										}
+									},
+									"properties": {
+										"data": {
+											"$ref": "#/components/schemas/ImageLibraryImage"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Image created"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					},
+					"409": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "An image with that name already exists"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["write"]
+					}
+				],
+				"summary": "Create an image",
+				"tags": ["Image Library"]
+			}
+		},
+		"/image-library/v1/{imageName}": {
+			"delete": {
+				"description": "Delete an image. Buttons using it will no longer show it.",
+				"parameters": [
+					{
+						"description": "Image name, as returned by the list images endpoint.",
+						"in": "path",
+						"name": "imageName",
+						"required": true,
+						"schema": {
+							"description": "Image name, as returned by the list images endpoint.",
+							"example": "logo",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Image deleted"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["write"]
+					}
+				],
+				"summary": "Delete an image",
+				"tags": ["Image Library"]
+			},
+			"get": {
+				"description": "Returns the details of a single image. Fetch the image itself from one of its urls.",
+				"parameters": [
+					{
+						"description": "Image name, as returned by the list images endpoint.",
+						"in": "path",
+						"name": "imageName",
+						"required": true,
+						"schema": {
+							"description": "Image name, as returned by the list images endpoint.",
+							"example": "logo",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"backgroundColor": "rgba(0, 0, 0, 0)",
+										"createdAt": 1767225600000,
+										"description": "Company logo",
+										"mimeType": "image/png",
+										"modifiedAt": 1767225600000,
+										"name": "logo",
+										"originalSize": 24512,
+										"previewSize": 3120,
+										"revision": "3f786850e387550fdab836ed7e6dc881de23001b",
+										"urls": {
+											"original": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+											"preview": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b"
+										},
+										"variable": "$(image:logo)"
+									}
+								},
+								"schema": {
+									"example": {
+										"data": {
+											"backgroundColor": "rgba(0, 0, 0, 0)",
+											"createdAt": 1767225600000,
+											"description": "Company logo",
+											"mimeType": "image/png",
+											"modifiedAt": 1767225600000,
+											"name": "logo",
+											"originalSize": 24512,
+											"previewSize": 3120,
+											"revision": "3f786850e387550fdab836ed7e6dc881de23001b",
+											"urls": {
+												"original": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+												"preview": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b"
+											},
+											"variable": "$(image:logo)"
+										}
+									},
+									"properties": {
+										"data": {
+											"$ref": "#/components/schemas/ImageLibraryImage"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "The requested image"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["read"]
+					}
+				],
+				"summary": "Get an image",
+				"tags": ["Image Library"]
+			},
+			"patch": {
+				"description": "Update the details of an image. Renaming an image changes its variable, so buttons using the old name will no longer show it.",
+				"parameters": [
+					{
+						"description": "Image name, as returned by the list images endpoint.",
+						"in": "path",
+						"name": "imageName",
+						"required": true,
+						"schema": {
+							"description": "Image name, as returned by the list images endpoint.",
+							"example": "logo",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"example": {
+								"description": "Company logo"
+							},
+							"schema": {
+								"additionalProperties": false,
+								"properties": {
+									"backgroundColor": {
+										"description": "CSS color shown behind the image when previewing it in the UI.",
+										"example": "#000000",
+										"type": "string"
+									},
+									"description": {
+										"description": "Description of the image.",
+										"example": "Company logo",
+										"type": "string"
+									},
+									"name": {
+										"description": "Name for the image. Characters other than letters, numbers, underscores and dashes are replaced with underscores.",
+										"example": "new_logo",
+										"minLength": 1,
+										"type": "string"
+									}
+								},
+								"type": "object"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"backgroundColor": "rgba(0, 0, 0, 0)",
+										"createdAt": 1767225600000,
+										"description": "Company logo",
+										"mimeType": "image/png",
+										"modifiedAt": 1767225600000,
+										"name": "logo",
+										"originalSize": 24512,
+										"previewSize": 3120,
+										"revision": "3f786850e387550fdab836ed7e6dc881de23001b",
+										"urls": {
+											"original": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+											"preview": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b"
+										},
+										"variable": "$(image:logo)"
+									}
+								},
+								"schema": {
+									"example": {
+										"data": {
+											"backgroundColor": "rgba(0, 0, 0, 0)",
+											"createdAt": 1767225600000,
+											"description": "Company logo",
+											"mimeType": "image/png",
+											"modifiedAt": 1767225600000,
+											"name": "logo",
+											"originalSize": 24512,
+											"previewSize": 3120,
+											"revision": "3f786850e387550fdab836ed7e6dc881de23001b",
+											"urls": {
+												"original": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+												"preview": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b"
+											},
+											"variable": "$(image:logo)"
+										}
+									},
+									"properties": {
+										"data": {
+											"$ref": "#/components/schemas/ImageLibraryImage"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Updated image"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					},
+					"409": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "An image with that name already exists"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["write"]
+					}
+				],
+				"summary": "Update an image",
+				"tags": ["Image Library"]
+			}
+		},
+		"/image-library/v1/{imageName}/data": {
+			"put": {
+				"description": "Replace the image data with the raw image file in the request body. Buttons using the image update to show the new image.",
+				"parameters": [
+					{
+						"description": "Image name, as returned by the list images endpoint.",
+						"in": "path",
+						"name": "imageName",
+						"required": true,
+						"schema": {
+							"description": "Image name, as returned by the list images endpoint.",
+							"example": "logo",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"image/gif": {
+							"schema": {
+								"format": "binary",
+								"type": "string"
+							}
+						},
+						"image/jpeg": {
+							"schema": {
+								"format": "binary",
+								"type": "string"
+							}
+						},
+						"image/png": {
+							"schema": {
+								"format": "binary",
+								"type": "string"
+							}
+						},
+						"image/svg+xml": {
+							"schema": {
+								"format": "binary",
+								"type": "string"
+							}
+						},
+						"image/webp": {
+							"schema": {
+								"format": "binary",
+								"type": "string"
+							}
+						}
+					},
+					"description": "The raw image file, with a Content-Type matching its format. At most 7863296 bytes.",
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"backgroundColor": "rgba(0, 0, 0, 0)",
+										"createdAt": 1767225600000,
+										"description": "Company logo",
+										"mimeType": "image/png",
+										"modifiedAt": 1767225600000,
+										"name": "logo",
+										"originalSize": 24512,
+										"previewSize": 3120,
+										"revision": "3f786850e387550fdab836ed7e6dc881de23001b",
+										"urls": {
+											"original": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+											"preview": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b"
+										},
+										"variable": "$(image:logo)"
+									}
+								},
+								"schema": {
+									"example": {
+										"data": {
+											"backgroundColor": "rgba(0, 0, 0, 0)",
+											"createdAt": 1767225600000,
+											"description": "Company logo",
+											"mimeType": "image/png",
+											"modifiedAt": 1767225600000,
+											"name": "logo",
+											"originalSize": 24512,
+											"previewSize": 3120,
+											"revision": "3f786850e387550fdab836ed7e6dc881de23001b",
+											"urls": {
+												"original": "/api/v2/image-library/v1/logo/data/original/3f786850e387550fdab836ed7e6dc881de23001b",
+												"preview": "/api/v2/image-library/v1/logo/data/preview/3f786850e387550fdab836ed7e6dc881de23001b"
+											},
+											"variable": "$(image:logo)"
+										}
+									},
+									"properties": {
+										"data": {
+											"$ref": "#/components/schemas/ImageLibraryImage"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Updated image"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					},
+					"413": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Image is too large"
+					},
+					"415": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unsupported image type"
+					},
+					"422": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Image could not be decoded"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["write"]
+					}
+				],
+				"summary": "Set image data",
+				"tags": ["Image Library"]
+			}
+		},
+		"/image-library/v1/{imageName}/data/{variant}/{revision}": {
+			"get": {
+				"description": "Returns the raw image. Use the urls from the image rather than building this path: they contain the revision of the current data, so can be cached indefinitely. Once the image data changes, the old urls return 404.",
+				"parameters": [
+					{
+						"description": "Image name, as returned by the list images endpoint.",
+						"in": "path",
+						"name": "imageName",
+						"required": true,
+						"schema": {
+							"description": "Image name, as returned by the list images endpoint.",
+							"example": "logo",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Which version of the image to fetch. The preview is a small WebP thumbnail.",
+						"in": "path",
+						"name": "variant",
+						"required": true,
+						"schema": {
+							"description": "Which version of the image to fetch. The preview is a small WebP thumbnail.",
+							"enum": ["original", "preview"],
+							"example": "original",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Revision of the image data, as included in the image urls.",
+						"in": "path",
+						"name": "revision",
+						"required": true,
+						"schema": {
+							"description": "Revision of the image data, as included in the image urls.",
+							"example": "3f786850e387550fdab836ed7e6dc881de23001b",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"image/gif": {
+								"schema": {
+									"format": "binary",
+									"type": "string"
+								}
+							},
+							"image/jpeg": {
+								"schema": {
+									"format": "binary",
+									"type": "string"
+								}
+							},
+							"image/png": {
+								"schema": {
+									"format": "binary",
+									"type": "string"
+								}
+							},
+							"image/svg+xml": {
+								"schema": {
+									"format": "binary",
+									"type": "string"
+								}
+							},
+							"image/webp": {
+								"schema": {
+									"format": "binary",
+									"type": "string"
+								}
+							}
+						},
+						"description": "The image"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["read"]
+					}
+				],
+				"summary": "Get image data",
+				"tags": ["Image Library"]
+			}
+		},
+		"/surfaces/v1": {
+			"get": {
+				"description": "Returns all known surfaces, connected or not, with their current state.",
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": [
+										{
+											"brightness": 80,
+											"displayName": "Front of house (streamdeck:1A2B3C4D)",
+											"groupId": "streamdeck:1A2B3C4D",
+											"id": "streamdeck:1A2B3C4D",
+											"integrationType": "elgato-stream-deck",
+											"isConnected": true,
+											"name": "Front of house",
+											"page": {
+												"id": "ggmHXCUQ0RRXUwEr8HHtQ",
+												"name": "Main",
+												"number": 1
+											},
+											"size": {
+												"columns": 8,
+												"rows": 4
+											},
+											"type": "Elgato Stream Deck XL"
+										}
+									],
+									"meta": {
+										"limit": 1,
+										"offset": 0,
+										"total": 1
+									}
+								},
+								"schema": {
+									"example": {
+										"data": [
+											{
+												"brightness": 80,
+												"displayName": "Front of house (streamdeck:1A2B3C4D)",
+												"groupId": "streamdeck:1A2B3C4D",
+												"id": "streamdeck:1A2B3C4D",
+												"integrationType": "elgato-stream-deck",
+												"isConnected": true,
+												"name": "Front of house",
+												"page": {
+													"id": "ggmHXCUQ0RRXUwEr8HHtQ",
+													"name": "Main",
+													"number": 1
+												},
+												"size": {
+													"columns": 8,
+													"rows": 4
+												},
+												"type": "Elgato Stream Deck XL"
+											}
+										],
+										"meta": {
+											"limit": 100,
+											"offset": 0,
+											"total": 1
+										}
+									},
+									"properties": {
+										"data": {
+											"items": {
+												"example": {
+													"brightness": 80,
+													"displayName": "Front of house (streamdeck:1A2B3C4D)",
+													"groupId": "streamdeck:1A2B3C4D",
+													"id": "streamdeck:1A2B3C4D",
+													"integrationType": "elgato-stream-deck",
+													"isConnected": true,
+													"name": "Front of house",
+													"page": {
+														"id": "ggmHXCUQ0RRXUwEr8HHtQ",
+														"name": "Main",
+														"number": 1
+													},
+													"size": {
+														"columns": 8,
+														"rows": 4
+													},
+													"type": "Elgato Stream Deck XL"
+												},
+												"properties": {
+													"brightness": {
+														"description": "Brightness of the surface in percent, or null if it is not set in the surface config.",
+														"example": 80,
+														"nullable": true,
+														"type": "number"
+													},
+													"displayName": {
+														"description": "Name shown for the surface in the Companion UI.",
+														"example": "Front of house (streamdeck:1A2B3C4D)",
+														"type": "string"
+													},
+													"groupId": {
+														"description": "Id of the surface group the surface belongs to. Note: if not part of a group, this will typically be the same as the id.",
+														"type": "string"
+													},
+													"id": {
+														"description": "Unique surface id.",
+														"example": "streamdeck:1A2B3C4D",
+														"type": "string"
+													},
+													"integrationType": {
+														"description": "Integration the surface is connected through.",
+														"example": "elgato-stream-deck",
+														"type": "string"
+													},
+													"isConnected": {
+														"description": "Whether the surface is currently connected.",
+														"example": true,
+														"type": "boolean"
+													},
+													"name": {
+														"description": "Name given to the surface in Companion.",
+														"example": "Front of house",
+														"type": "string"
+													},
+													"page": {
+														"description": "Page the surface is currently showing, or null if it is not showing one.",
+														"nullable": true,
+														"properties": {
+															"id": {
+																"description": "Unique page id.",
+																"example": "ggmHXCUQ0RRXUwEr8HHtQ",
+																"type": "string"
+															},
+															"name": {
+																"description": "Display name of the page.",
+																"example": "Main",
+																"nullable": true,
+																"type": "string"
+															},
+															"number": {
+																"description": "Position of the page in the page list, or null if the page is no longer in the list.",
+																"example": 1,
+																"nullable": true,
+																"type": "number"
+															}
+														},
+														"required": ["id", "number", "name"],
+														"type": "object"
+													},
+													"size": {
+														"description": "Button grid size of the surface, if known.",
+														"nullable": true,
+														"properties": {
+															"columns": {
+																"description": "Number of button columns on the surface.",
+																"example": 8,
+																"type": "number"
+															},
+															"rows": {
+																"description": "Number of button rows on the surface.",
+																"example": 4,
+																"type": "number"
+															}
+														},
+														"required": ["rows", "columns"],
+														"type": "object"
+													},
+													"type": {
+														"description": "Model of the surface, as reported by the integration.",
+														"example": "Elgato Stream Deck XL",
+														"type": "string"
+													}
+												},
+												"required": [
+													"id",
+													"type",
+													"integrationType",
+													"name",
+													"displayName",
+													"isConnected",
+													"size",
+													"brightness",
+													"page",
+													"groupId"
+												],
+												"type": "object"
+											},
+											"type": "array"
+										},
+										"meta": {
+											"example": {
+												"limit": 100,
+												"offset": 0,
+												"total": 1
+											},
+											"properties": {
+												"limit": {
+													"description": "Maximum number of resources returned by this response.",
+													"example": 100,
+													"type": "number"
+												},
+												"offset": {
+													"description": "Number of resources skipped before this response.",
+													"example": 0,
+													"type": "number"
+												},
+												"total": {
+													"description": "Total number of resources available.",
+													"example": 1,
+													"type": "number"
+												}
+											},
+											"required": ["total", "limit", "offset"],
+											"type": "object"
+										}
+									},
+									"required": ["data", "meta"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "List of surfaces"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["read"]
+					}
+				],
+				"summary": "List all surfaces",
+				"tags": ["Surfaces"]
+			}
+		},
+		"/surfaces/v1/{surfaceId}": {
+			"get": {
+				"description": "Returns a single surface by id, connected or not, with its current state.",
+				"parameters": [
+					{
+						"description": "Surface id, as returned by the list surfaces endpoint.",
+						"in": "path",
+						"name": "surfaceId",
+						"required": true,
+						"schema": {
+							"description": "Surface id, as returned by the list surfaces endpoint.",
+							"example": "streamdeck:1A2B3C4D",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"brightness": 80,
+										"displayName": "Front of house (streamdeck:1A2B3C4D)",
+										"groupId": "streamdeck:1A2B3C4D",
+										"id": "streamdeck:1A2B3C4D",
+										"integrationType": "elgato-stream-deck",
+										"isConnected": true,
+										"name": "Front of house",
+										"page": {
+											"id": "ggmHXCUQ0RRXUwEr8HHtQ",
+											"name": "Main",
+											"number": 1
+										},
+										"size": {
+											"columns": 8,
+											"rows": 4
+										},
+										"type": "Elgato Stream Deck XL"
+									}
+								},
+								"schema": {
+									"example": {
+										"data": {
+											"brightness": 80,
+											"displayName": "Front of house (streamdeck:1A2B3C4D)",
+											"groupId": "streamdeck:1A2B3C4D",
+											"id": "streamdeck:1A2B3C4D",
+											"integrationType": "elgato-stream-deck",
+											"isConnected": true,
+											"name": "Front of house",
+											"page": {
+												"id": "ggmHXCUQ0RRXUwEr8HHtQ",
+												"name": "Main",
+												"number": 1
+											},
+											"size": {
+												"columns": 8,
+												"rows": 4
+											},
+											"type": "Elgato Stream Deck XL"
+										}
+									},
+									"properties": {
+										"data": {
+											"example": {
+												"brightness": 80,
+												"displayName": "Front of house (streamdeck:1A2B3C4D)",
+												"groupId": "streamdeck:1A2B3C4D",
+												"id": "streamdeck:1A2B3C4D",
+												"integrationType": "elgato-stream-deck",
+												"isConnected": true,
+												"name": "Front of house",
+												"page": {
+													"id": "ggmHXCUQ0RRXUwEr8HHtQ",
+													"name": "Main",
+													"number": 1
+												},
+												"size": {
+													"columns": 8,
+													"rows": 4
+												},
+												"type": "Elgato Stream Deck XL"
+											},
+											"properties": {
+												"brightness": {
+													"description": "Brightness of the surface in percent, or null if it is not set in the surface config.",
+													"example": 80,
+													"nullable": true,
+													"type": "number"
+												},
+												"displayName": {
+													"description": "Name shown for the surface in the Companion UI.",
+													"example": "Front of house (streamdeck:1A2B3C4D)",
+													"type": "string"
+												},
+												"groupId": {
+													"description": "Id of the surface group the surface belongs to. Note: if not part of a group, this will typically be the same as the id.",
+													"type": "string"
+												},
+												"id": {
+													"description": "Unique surface id.",
+													"example": "streamdeck:1A2B3C4D",
+													"type": "string"
+												},
+												"integrationType": {
+													"description": "Integration the surface is connected through.",
+													"example": "elgato-stream-deck",
+													"type": "string"
+												},
+												"isConnected": {
+													"description": "Whether the surface is currently connected.",
+													"example": true,
+													"type": "boolean"
+												},
+												"name": {
+													"description": "Name given to the surface in Companion.",
+													"example": "Front of house",
+													"type": "string"
+												},
+												"page": {
+													"description": "Page the surface is currently showing, or null if it is not showing one.",
+													"nullable": true,
+													"properties": {
+														"id": {
+															"description": "Unique page id.",
+															"example": "ggmHXCUQ0RRXUwEr8HHtQ",
+															"type": "string"
+														},
+														"name": {
+															"description": "Display name of the page.",
+															"example": "Main",
+															"nullable": true,
+															"type": "string"
+														},
+														"number": {
+															"description": "Position of the page in the page list, or null if the page is no longer in the list.",
+															"example": 1,
+															"nullable": true,
+															"type": "number"
+														}
+													},
+													"required": ["id", "number", "name"],
+													"type": "object"
+												},
+												"size": {
+													"description": "Button grid size of the surface, if known.",
+													"nullable": true,
+													"properties": {
+														"columns": {
+															"description": "Number of button columns on the surface.",
+															"example": 8,
+															"type": "number"
+														},
+														"rows": {
+															"description": "Number of button rows on the surface.",
+															"example": 4,
+															"type": "number"
+														}
+													},
+													"required": ["rows", "columns"],
+													"type": "object"
+												},
+												"type": {
+													"description": "Model of the surface, as reported by the integration.",
+													"example": "Elgato Stream Deck XL",
+													"type": "string"
+												}
+											},
+											"required": [
+												"id",
+												"type",
+												"integrationType",
+												"name",
+												"displayName",
+												"isConnected",
+												"size",
+												"brightness",
+												"page",
+												"groupId"
+											],
+											"type": "object"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "The requested surface"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["read"]
+					}
+				],
+				"summary": "Get a surface",
+				"tags": ["Surfaces"]
+			},
+			"patch": {
+				"description": "Update a connected surface. Currently only the brightness can be changed.",
+				"parameters": [
+					{
+						"description": "Surface id, as returned by the list surfaces endpoint.",
+						"in": "path",
+						"name": "surfaceId",
+						"required": true,
+						"schema": {
+							"description": "Surface id, as returned by the list surfaces endpoint.",
+							"example": "streamdeck:1A2B3C4D",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"example": {
+								"brightness": 50
+							},
+							"schema": {
+								"additionalProperties": false,
+								"properties": {
+									"brightness": {
+										"description": "Brightness to apply to the surface, in percent.",
+										"example": 50,
+										"maximum": 100,
+										"minimum": 0,
+										"type": "integer"
+									}
+								},
+								"required": ["brightness"],
+								"type": "object"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"example": {
+									"data": {
+										"brightness": 50,
+										"displayName": "Front of house (streamdeck:1A2B3C4D)",
+										"groupId": "streamdeck:1A2B3C4D",
+										"id": "streamdeck:1A2B3C4D",
+										"integrationType": "elgato-stream-deck",
+										"isConnected": true,
+										"name": "Front of house",
+										"page": {
+											"id": "ggmHXCUQ0RRXUwEr8HHtQ",
+											"name": "Main",
+											"number": 1
+										},
+										"size": {
+											"columns": 8,
+											"rows": 4
+										},
+										"type": "Elgato Stream Deck XL"
+									}
+								},
+								"schema": {
+									"example": {
+										"data": {
+											"brightness": 80,
+											"displayName": "Front of house (streamdeck:1A2B3C4D)",
+											"groupId": "streamdeck:1A2B3C4D",
+											"id": "streamdeck:1A2B3C4D",
+											"integrationType": "elgato-stream-deck",
+											"isConnected": true,
+											"name": "Front of house",
+											"page": {
+												"id": "ggmHXCUQ0RRXUwEr8HHtQ",
+												"name": "Main",
+												"number": 1
+											},
+											"size": {
+												"columns": 8,
+												"rows": 4
+											},
+											"type": "Elgato Stream Deck XL"
+										}
+									},
+									"properties": {
+										"data": {
+											"example": {
+												"brightness": 80,
+												"displayName": "Front of house (streamdeck:1A2B3C4D)",
+												"groupId": "streamdeck:1A2B3C4D",
+												"id": "streamdeck:1A2B3C4D",
+												"integrationType": "elgato-stream-deck",
+												"isConnected": true,
+												"name": "Front of house",
+												"page": {
+													"id": "ggmHXCUQ0RRXUwEr8HHtQ",
+													"name": "Main",
+													"number": 1
+												},
+												"size": {
+													"columns": 8,
+													"rows": 4
+												},
+												"type": "Elgato Stream Deck XL"
+											},
+											"properties": {
+												"brightness": {
+													"description": "Brightness of the surface in percent, or null if it is not set in the surface config.",
+													"example": 80,
+													"nullable": true,
+													"type": "number"
+												},
+												"displayName": {
+													"description": "Name shown for the surface in the Companion UI.",
+													"example": "Front of house (streamdeck:1A2B3C4D)",
+													"type": "string"
+												},
+												"groupId": {
+													"description": "Id of the surface group the surface belongs to. Note: if not part of a group, this will typically be the same as the id.",
+													"type": "string"
+												},
+												"id": {
+													"description": "Unique surface id.",
+													"example": "streamdeck:1A2B3C4D",
+													"type": "string"
+												},
+												"integrationType": {
+													"description": "Integration the surface is connected through.",
+													"example": "elgato-stream-deck",
+													"type": "string"
+												},
+												"isConnected": {
+													"description": "Whether the surface is currently connected.",
+													"example": true,
+													"type": "boolean"
+												},
+												"name": {
+													"description": "Name given to the surface in Companion.",
+													"example": "Front of house",
+													"type": "string"
+												},
+												"page": {
+													"description": "Page the surface is currently showing, or null if it is not showing one.",
+													"nullable": true,
+													"properties": {
+														"id": {
+															"description": "Unique page id.",
+															"example": "ggmHXCUQ0RRXUwEr8HHtQ",
+															"type": "string"
+														},
+														"name": {
+															"description": "Display name of the page.",
+															"example": "Main",
+															"nullable": true,
+															"type": "string"
+														},
+														"number": {
+															"description": "Position of the page in the page list, or null if the page is no longer in the list.",
+															"example": 1,
+															"nullable": true,
+															"type": "number"
+														}
+													},
+													"required": ["id", "number", "name"],
+													"type": "object"
+												},
+												"size": {
+													"description": "Button grid size of the surface, if known.",
+													"nullable": true,
+													"properties": {
+														"columns": {
+															"description": "Number of button columns on the surface.",
+															"example": 8,
+															"type": "number"
+														},
+														"rows": {
+															"description": "Number of button rows on the surface.",
+															"example": 4,
+															"type": "number"
+														}
+													},
+													"required": ["rows", "columns"],
+													"type": "object"
+												},
+												"type": {
+													"description": "Model of the surface, as reported by the integration.",
+													"example": "Elgato Stream Deck XL",
+													"type": "string"
+												}
+											},
+											"required": [
+												"id",
+												"type",
+												"integrationType",
+												"name",
+												"displayName",
+												"isConnected",
+												"size",
+												"brightness",
+												"page",
+												"groupId"
+											],
+											"type": "object"
+										}
+									},
+									"required": ["data"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Updated surface"
+					},
+					"400": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Bad request"
+					},
+					"401": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Not found"
+					},
+					"409": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"example": {
+										"error": {
+											"code": "unauthorized",
+											"message": "Missing bearer token"
+										}
+									},
+									"properties": {
+										"error": {
+											"properties": {
+												"code": {
+													"description": "Machine-readable error code.",
+													"example": "unauthorized",
+													"type": "string"
+												},
+												"details": {
+													"description": "Additional structured details about the error.",
+													"nullable": true
+												},
+												"message": {
+													"description": "Human-readable error message.",
+													"example": "Missing bearer token",
+													"type": "string"
+												}
+											},
+											"required": ["code", "message"],
+											"type": "object"
+										}
+									},
+									"required": ["error"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "Surface is not connected"
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": ["write"]
+					}
+				],
+				"summary": "Update a surface",
+				"tags": ["Surfaces"]
+			}
+		}
+	},
+	"security": [
+		{
+			"bearerAuth": []
+		}
+	],
+	"servers": [
+		{
+			"description": "REST API (resources versioned independently)",
+			"url": "/api/v2"
+		}
+	]
+}

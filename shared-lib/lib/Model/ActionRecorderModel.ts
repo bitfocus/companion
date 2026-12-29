@@ -1,5 +1,5 @@
+import type { ObjectPatch } from '../Diff.js'
 import type { ActionEntityModel } from './EntityModel.js'
-import type jsonPatch from 'fast-json-patch'
 
 export interface RecordSessionInfo {
 	id: string
@@ -23,9 +23,9 @@ export type RecordSessionUpdate =
 	  }
 	| {
 			type: 'patch'
-			patch: jsonPatch.Operation<RecordSessionInfo>[]
+			patch: ObjectPatch<RecordSessionInfo>
 	  }
 	| {
 			type: 'remove'
-			// patch: jsonPatch.Operation<RecordSessionInfo>[]
+			// patch: ObjectPatch<RecordSessionInfo>
 	  }

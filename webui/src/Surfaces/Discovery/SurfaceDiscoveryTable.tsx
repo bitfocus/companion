@@ -1,26 +1,26 @@
+import { faCheck, faPlus, faSearch } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { useNavigate } from '@tanstack/react-router'
+import { toJS } from 'mobx'
+import { observer } from 'mobx-react-lite'
+import { useCallback, useContext, useRef } from 'react'
+import { ParseExpression, ResolveExpression } from '@companion-app/shared/Expressions.js'
 import type {
 	ClientDiscoveredSurfaceInfoPlugin,
 	ClientDiscoveredSurfaceInfoSatellite,
 } from '@companion-app/shared/Model/Surfaces.js'
-import React, { useCallback, useContext, useRef } from 'react'
-import { assertNever, useComputed } from '~/Resources/util.js'
-import { CButton, CButtonGroup } from '@coreui/react'
-import { faCheck, faPlus, faSearch } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { SetupSatelliteModal, type SetupSatelliteModalRef } from './SetupSatelliteModal.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { Button } from '~/Components/Button'
 import { NonIdealState } from '~/Components/NonIdealState.js'
-import { observer } from 'mobx-react-lite'
+import { Table } from '~/Components/Table.js'
+import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { assertNever, useComputed } from '~/Resources/util.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { SetupSatelliteModal, type SetupSatelliteModalRef } from './SetupSatelliteModal.js'
 import { useSurfaceDiscoveryContext } from './SurfaceDiscoveryContext.js'
-import { useNavigate } from '@tanstack/react-router'
-import { ParseExpression } from '@companion-app/shared/Expression/ExpressionParse.js'
-import { ResolveExpression } from '@companion-app/shared/Expression/ExpressionResolve.js'
-import { ExpressionFunctions } from '@companion-app/shared/Expression/ExpressionFunctions.js'
-import { toJS } from 'mobx'
 
 export const SurfaceDiscoveryTable = observer(function SurfaceDiscoveryTable() {
-	const { notifier } = useContext(RootAppStoreContext)
+	const handleError = useMutationErrorHandler()
 	const navigate = useNavigate()
 
 	const { discoveredSurfaces } = useSurfaceDiscoveryContext()
@@ -39,26 +39,19 @@ export const SurfaceDiscoveryTable = observer(function SurfaceDiscoveryTable() {
 					instanceId: surfaceInfo.instanceId,
 					connectionId: surfaceInfo.id,
 				})
-				.then((res) => {
-					if (!res.ok) {
-						notifier.show('Failed to setup connection', res.error ?? 'Unknown error')
-					} else {
-						void navigate({ to: '/surfaces/remote/$connectionId', params: { connectionId: res.id } })
-					}
-					console.log('added plugin surface', surfaceInfo)
+				.then((id) => {
+					void navigate({ to: '/surfaces/remote/$connectionId', params: { connectionId: id } })
 				})
-				.catch((e) => {
-					console.error('Failed to add plugin surface: ', e)
-				})
+				.catch(handleError('Failed to setup connection'))
 		},
-		[addRemotePluginSurfaceMutation, navigate, notifier]
+		[addRemotePluginSurfaceMutation, navigate, handleError]
 	)
 
 	return (
 		<>
 			<SetupSatelliteModal ref={setupSatelliteRef} />
 
-			<table className="table table-responsive-sm">
+			<Table>
 				<thead>
 					<tr>
 						<th>Name</th>
@@ -88,7 +81,7 @@ export const SurfaceDiscoveryTable = observer(function SurfaceDiscoveryTable() {
 						</tr>
 					)}
 				</tbody>
-			</table>
+			</Table>
 		</>
 	)
 })
@@ -112,9 +105,9 @@ function SatelliteRow({ surfaceInfo, showSetupSatellite }: SatelliteRowProps) {
 	return (
 		<tr>
 			<td>
-				<div className="flex flex-column">
+				<div className="flex flex-col">
 					<b>{surfaceInfo.name}</b>
-					<span className="auto-ellipsis" title="Companion Satellite">
+					<span className="truncate" title="Companion Satellite">
 						Companion Satellite
 					</span>
 				</div>
@@ -126,7 +119,7 @@ function SatelliteRow({ surfaceInfo, showSetupSatellite }: SatelliteRowProps) {
 					const linkAddress = address.includes(':') ? `[${address}]` : address
 
 					return (
-						<p key={address} className="p-no-margin">
+						<p key={address} className="m-0">
 							{surfaceInfo.apiEnabled ? (
 								<a href={`http://${linkAddress}:${surfaceInfo.port}`} target="_blank">
 									{address}
@@ -139,11 +132,9 @@ function SatelliteRow({ surfaceInfo, showSetupSatellite }: SatelliteRowProps) {
 				})}
 			</td>
 			<td>
-				<CButtonGroup>
-					<CButton onClick={() => showSetupSatellite(surfaceInfo)} title="Setup">
-						<FontAwesomeIcon icon={faPlus} /> Setup
-					</CButton>
-				</CButtonGroup>
+				<Button color="primary" size="sm" onClick={() => showSetupSatellite(surfaceInfo)} title="Setup Satellite">
+					<FontAwesomeIcon icon={faPlus} className="me-1.5" /> Setup
+				</Button>
 			</td>
 		</tr>
 	)
@@ -167,9 +158,12 @@ const PluginSurfaceRow = observer(function PluginSurfaceRow({ surfaceInfo, addCo
 			const expression = ParseExpression(instanceInfo.remoteConfigMatches)
 			const doesMatch = (otherConfig: Record<string, any>) => {
 				try {
-					const val = ResolveExpression(
-						expression,
-						(props) => {
+					const val = ResolveExpression(expression, {
+						// Config-match expressions should be trivial - keep the budget tight
+						maxOperations: 1000,
+						maxCallDepth: 16,
+
+						getVariableValue: (props) => {
 							if (props.label === 'objA') {
 								return toJS(surfaceInfo.config[props.name])
 							} else if (props.label === 'objB') {
@@ -178,8 +172,12 @@ const PluginSurfaceRow = observer(function PluginSurfaceRow({ surfaceInfo, addCo
 								throw new Error(`Unknown variable "${props.variableId}"`)
 							}
 						},
-						ExpressionFunctions
-					)
+						parseVariables: null, // Not supported here
+						blink: undefined, // Not supported here
+						oscillate: undefined, // Not supported here
+
+						defaultTimezone: undefined, // no timezone context
+					})
 					return !!val && val !== 'false' && val !== '0'
 				} catch (e) {
 					console.error('Failed to resolve expression', e)
@@ -204,28 +202,26 @@ const PluginSurfaceRow = observer(function PluginSurfaceRow({ surfaceInfo, addCo
 	return (
 		<tr>
 			<td>
-				<div className="flex flex-column">
+				<div className="flex flex-col">
 					<b>{surfaceInfo.name}</b>
-					<span className="auto-ellipsis" title={surfaceInfo.description}>
+					<span className="truncate" title={surfaceInfo.description}>
 						{surfaceInfo.description}
 					</span>
 				</div>
 			</td>
 			<td>
-				<p className="p-no-margin">{surfaceInfo.address ?? '-'}</p>
+				<p className="m-0">{surfaceInfo.address ?? '-'}</p>
 			</td>
 			<td>
-				<CButtonGroup>
-					{isAlreadyAdded ? (
-						<CButton title={'Already added'} className="btn-undefined" disabled>
-							<FontAwesomeIcon icon={faCheck} /> Already added
-						</CButton>
-					) : (
-						<CButton onClick={() => addConnection(surfaceInfo)} title="Add Connection" className="btn-undefined">
-							<FontAwesomeIcon icon={faPlus} /> Add Connection
-						</CButton>
-					)}
-				</CButtonGroup>
+				{isAlreadyAdded ? (
+					<Button size="sm" variant="outline" title="Already added" disabled>
+						<FontAwesomeIcon icon={faCheck} className="me-1.5" /> Already added
+					</Button>
+				) : (
+					<Button color="primary" size="sm" onClick={() => addConnection(surfaceInfo)} title="Add Connection">
+						<FontAwesomeIcon icon={faPlus} className="me-1.5" /> Add Connection
+					</Button>
+				)}
 			</td>
 		</tr>
 	)

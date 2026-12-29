@@ -1,0 +1,71 @@
+@charset "UTF-8";
+
+/*
+  Cascade layers, low -> high priority. The order is declared in index.html's <head>, and again in
+  .storybook/preview-head.html (not here — the prod build injects this file late, so an in-CSS @layer
+  statement loses). Keep those lists in sync.
+    theme          Tailwind design tokens (@theme).
+    tw-base        Tailwind Preflight, the reset we are migrating towards. Enabled but currently
+                   masked: every declaration it introduces is overridden by the `base` layer above
+                   (see the "Preflight neutralizers" section in base.css), so turning it on has no
+                   visual effect today. As the base is replaced piece by piece, the corresponding
+                   neutralizers are removed and Preflight takes over underneath.
+    base           First-party, element-only base styles layered on top of Preflight (base.css). Holds
+                   the app's deliberate element defaults (still derived from the CoreUI/Bootstrap
+                   reboot for now). Element selectors only — no class rules.
+    layout-grid    The 12-column layout grid: `.row` and `.page-container` (layout-grid.css). Below
+                   app-base so a page can retune the grid, and below utilities so a plain `gap-2`/`px-4`
+                   wins over its default gutter without !important.
+    app-base       Global app chrome / resets (common.css, nav.css, layout.css, …) that anything above
+                   may override.
+    components     Reusable design-system components (src/Components/**).
+    features       Page/feature CSS (everything else). Above `components` so a page can override a
+                   shared component's defaults in-context without specificity fights or !important.
+    utilities      Tailwind utilities; sit above everything so a plain `p-3`/`flex`/`px-4`/`pt-0` wins
+                   over app CSS, the reset and the grid without needing !important.
+  App CSS is assigned to app-base/components/features by path at build time (postcss-wrap-layer.mjs).
+  CoreUI's own generated utilities are `cui-`-prefixed, unlayered and !important, and sit at the very
+  top during the migration.
+*/
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(tw-base);
+@import './base.css' layer(base);
+@import './layout-grid.css' layer(layout-grid);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import './theme-tokens.css';
+@import './fonts.css';
+
+/* `Grid.Col` builds these by interpolation, so the source scanner cannot find them — safelist them
+   here. `col-start-*` starts at 2 because an offset of 0 emits `col-start-auto`. */
+@source inline("{,sm:,md:,lg:,xl:,2xl:}col-span-{1..12}");
+@source inline("{,sm:,md:,lg:,xl:,2xl:}col-start-{2..12}");
+@source inline("{,sm:,md:,lg:,xl:,2xl:}col-start-auto");
+@source inline("grid-cols-{1..12}");
+
+/* `dark:` for the rare one-off that a token can't express. Prefer a token: it carries a value for every theme. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme static {
+	/* Align Tailwind's responsive breakpoints with the CoreUI grid breakpoints we use everywhere else
+	   (mirrored by the @custom-media in breakpoints.css), so `sm:`/`lg:`/… match `@media (--bp-*)`. */
+	--breakpoint-sm: 576px;
+	--breakpoint-md: 768px;
+	--breakpoint-lg: 992px;
+	--breakpoint-xl: 1200px;
+	--breakpoint-2xl: 1400px;
+}
+
+/* Non-colour sizing tokens. Deliberately in a plain :root rather than @theme, so they don't
+   regenerate Tailwind's rounded-border utility scales. Values inherited from CoreUI's defaults. */
+:root {
+	--radius: 0.375rem;
+	--radius-sm: 0.25rem;
+	--radius-lg: 0.5rem;
+	--border-width: 1px;
+}
+
+
+@source '../index.html';
+@source './**/*.{ts,tsx}';
+@source not './**/*.{test,spec}.{ts,tsx}';
+@source not './**/__tests__/**';

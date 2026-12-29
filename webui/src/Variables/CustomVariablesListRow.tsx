@@ -1,128 +1,76 @@
-import React, { useCallback } from 'react'
-import { CButton, CButtonGroup, CCol, CForm, CFormLabel, CRow } from '@coreui/react'
-import { PreventDefaultHandler } from '~/Resources/util.js'
-import { CopyToClipboard } from 'react-copy-to-clipboard'
+import { faTrash } from '@fortawesome/free-solid-svg-icons'
+import '../Components/VariablesTable.css'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faCompressArrowsAlt, faCopy, faExpandArrowsAlt, faTrash } from '@fortawesome/free-solid-svg-icons'
-import { TextInputField } from '~/Components/TextInputField.js'
-import { CheckboxInputField } from '~/Components/CheckboxInputField.js'
-import { usePanelCollapseHelperContext } from '~/Helpers/CollapseHelper.js'
-import { observer } from 'mobx-react-lite'
 import classNames from 'classnames'
-import VariableInputGroup from '~/Components/VariableInputGroup.js'
+import { observer } from 'mobx-react-lite'
+import { useCallback } from 'react'
+import { Button, ButtonGroup } from '~/Components/Button.js'
+import { CopyButton } from '~/Components/CopyButton'
 import { VariableValueDisplay } from '~/Components/VariableValueDisplay.js'
-import { useCustomVariablesTableContext } from './CustomVariablesTableContext'
+import { useActivateOnKey } from '~/Hooks/useActivateOnKey.js'
 import type { CustomVariableDefinitionExt } from './CustomVariablesList'
-import { InlineHelp } from '~/Components/InlineHelp'
+import { useCustomVariablesTableContext } from './CustomVariablesTableContext'
 
 interface CustomVariableRowProps {
 	info: CustomVariableDefinitionExt
 }
 
 export const CustomVariableRow = observer(function CustomVariableRow({ info }: CustomVariableRowProps) {
-	const fullname = `custom:${info.id}`
+	const fullname = `$(custom:${info.id})`
 
-	const { customVariablesApi, customVariableValues } = useCustomVariablesTableContext()
-	const panelCollapseHelper = usePanelCollapseHelperContext()
+	const tableContext = useCustomVariablesTableContext()
+	const isSelected = tableContext.selectedVariableId === info.id
 
-	const doCollapse = useCallback(
-		() => panelCollapseHelper.setPanelCollapsed(info.id, true),
-		[panelCollapseHelper, info.id]
+	const value = tableContext.customVariableValues.get(info.id)
+
+	const doEdit = useCallback(
+		(e: React.MouseEvent) => {
+			// The row's own buttons (copy, delete) shouldn't also open the editor
+			if ((e.target as HTMLElement).closest('button, a')) return
+			tableContext.selectCustomVariable(info.id)
+		},
+		[tableContext, info.id]
 	)
-	const doExpand = useCallback(
-		() => panelCollapseHelper.setPanelCollapsed(info.id, false),
-		[panelCollapseHelper, info.id]
+	const doEditKey = useActivateOnKey(
+		useCallback(() => tableContext.selectCustomVariable(info.id), [tableContext, info.id])
 	)
-	// Don't consider the collection as the parent, as the contents doesn't want to follow the collapse state of the collection
-	const isCollapsed = panelCollapseHelper.isPanelCollapsed(null, info.id)
 
-	const value = customVariableValues.get(info.id)
+	const doDelete = useCallback(
+		() => tableContext.customVariablesApi.doDelete(info.id),
+		[tableContext.customVariablesApi, info.id]
+	)
 
 	return (
-		<div className="editor-grid">
-			<div className="cell-header">
-				<div className={classNames('cell-header-item', !isCollapsed && 'span-2')}>
-					<span className="variable-style">$({fullname})</span>
-					<CopyToClipboard text={`$(${fullname})`} onCopy={customVariablesApi.onCopied}>
-						<CButton size="sm" title="Copy variable name">
-							<FontAwesomeIcon icon={faCopy} color="#d50215" />
-						</CButton>
-					</CopyToClipboard>
-				</div>
-				{isCollapsed && (
-					<div className="cell-header-item grow">
-						<VariableValueDisplay value={value} onCopied={customVariablesApi.onCopied} />
-					</div>
-				)}
-				<div className="cell-header-item">
-					<CButtonGroup style={{ float: 'inline-end' }}>
-						{isCollapsed ? (
-							<CButton onClick={doExpand} size="sm" title="Expand variable view">
-								<FontAwesomeIcon icon={faExpandArrowsAlt} />
-							</CButton>
-						) : (
-							<CButton onClick={doCollapse} size="sm" title="Collapse variable view">
-								<FontAwesomeIcon icon={faCompressArrowsAlt} />
-							</CButton>
-						)}
-
-						<CButton onClick={() => customVariablesApi.doDelete(info.id)} size="sm" title="Delete custom variable">
-							<FontAwesomeIcon icon={faTrash} />
-						</CButton>
-					</CButtonGroup>
-				</div>
-			</div>
-			{isCollapsed ? (
-				<>
-					<div className="variable-description">{info.description}</div>
-				</>
-			) : (
-				<>
-					<CForm onSubmit={PreventDefaultHandler} className="cell-fields">
-						<div>
-							<InlineHelp help="If enabled, variable value will be saved and restored when Companion restarts.">
-								<CFormLabel>Persist value</CFormLabel>
-							</InlineHelp>
-							<CheckboxInputField
-								value={info.persistCurrentValue}
-								setValue={(val) => customVariablesApi.setPersistenceValue(info.id, val)}
-								inline={true}
-							/>
-						</div>
-						<CRow>
-							<CFormLabel htmlFor="colFormDescription" className="col-sm-3 align-right">
-								Description:
-							</CFormLabel>
-							<CCol sm={9}>
-								<TextInputField
-									value={info.description}
-									setValue={(description) => customVariablesApi.setDescription(info.id, description)}
-									style={{ marginBottom: '0.5rem' }}
-								/>
-							</CCol>
-
-							<CFormLabel htmlFor="colFormCurrentValue" className="col-sm-3 align-right">
-								Current value:
-							</CFormLabel>
-							<CCol sm={9}>
-								<VariableInputGroup value={value} name={info.id} setCurrentValue={customVariablesApi.setCurrentValue} />
-							</CCol>
-
-							<CFormLabel htmlFor="colFormStartupValue" className="col-sm-3 align-right">
-								Startup value:
-							</CFormLabel>
-							<CCol sm={9}>
-								<VariableInputGroup
-									disabled={!!info.persistCurrentValue}
-									value={info.defaultValue}
-									name={info.id}
-									setCurrentValue={customVariablesApi.setStartupValue}
-								/>
-							</CCol>
-						</CRow>
-					</CForm>
-				</>
+		<div
+			role="button"
+			tabIndex={0}
+			onClick={doEdit}
+			onKeyDown={doEditKey}
+			className={classNames(
+				'list-row flex flex-row items-center gap-3 py-2 pe-3',
+				isSelected ? 'list-row-selected' : 'hover:bg-surface-muted/50'
 			)}
+		>
+			<div className="flex flex-col grow min-w-0">
+				<span className="variable-style flex items-center gap-1.5 truncate">
+					<span>{fullname}</span>
+					<CopyButton size="sm" title="Copy variable name" color="primary" variant="ghost" text={fullname} />
+				</span>
+
+				{info.description ? <span className="text-xs text-muted truncate">{info.description}</span> : null}
+			</div>
+
+			<div className="shrink min-w-0 basis-1/3 text-xs">
+				<VariableValueDisplay value={value} compact />
+			</div>
+
+			<div className="shrink-0 flex items-center gap-1">
+				<ButtonGroup>
+					<Button color="danger" size="sm" onClick={doDelete} title="Delete" variant="ghost">
+						<FontAwesomeIcon icon={faTrash} />
+					</Button>
+				</ButtonGroup>
+			</div>
 		</div>
 	)
 })

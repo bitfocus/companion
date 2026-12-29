@@ -1,14 +1,10 @@
-import React, { useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import type { UserConfigProps } from '../Components/Common.js'
 import { UserConfigHeadingRow } from '../Components/UserConfigHeadingRow.js'
 import { UserConfigSwitchRow } from '../Components/UserConfigSwitchRow.js'
-import { CButton } from '@coreui/react'
 import { UsageDataModal } from '../UsageDataModal.js'
 
 export const DataCollectionConfig = observer(function DataCollectionConfig(props: UserConfigProps) {
-	const [showModal, setShowModal] = useState(false)
-
 	return (
 		<>
 			<UserConfigHeadingRow label="Data Collection" />
@@ -34,15 +30,11 @@ export const DataCollectionConfig = observer(function DataCollectionConfig(props
 
 			<tr>
 				<td>View data being collected</td>
-				<td className="text-end">
-					<CButton color="primary" size="sm" onClick={() => setShowModal(true)} className="uc-button">
-						View Data
-					</CButton>
+				<td className="settings-value-end">
+					<UsageDataModal />
 				</td>
-				<td></td>
+				<td />
 			</tr>
-
-			<UsageDataModal show={showModal} onHide={() => setShowModal(false)} />
 		</>
 	)
 })

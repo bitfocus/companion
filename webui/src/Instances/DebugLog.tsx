@@ -1,12 +1,19 @@
-import React, { useCallback, useEffect, useState, memo, useRef, useMemo } from 'react'
-import { CButton, CButtonGroup, CCol, CContainer, CRow } from '@coreui/react'
-import { useVirtualizer } from '@tanstack/react-virtual'
-import { stringify as csvStringify } from 'csv-stringify/sync'
-import { trpc } from '~/Resources/TRPC'
+import { faBug } from '@fortawesome/free-solid-svg-icons'
 import { useSubscription } from '@trpc/tanstack-react-query'
-import { TRPCConnectionStatus, useTRPCConnectionStatus } from '~/Hooks/useTRPCConnectionStatus'
-import { useStickyScroll } from '~/Hooks/useStickyScroll.js'
-import dayjs from 'dayjs'
+import { stringify as csvStringify } from 'csv-stringify/browser/esm/sync'
+import { AlertCircle, AlertTriangle, Bug, FileDown, Info, Play, Square, Terminal, Trash2 } from 'lucide-react'
+import { observer } from 'mobx-react-lite'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
+import type { InstanceStatusEntry } from '@companion-app/shared/Model/InstanceStatus.js'
+import { Button } from '~/Components/Button.js'
+import { LogLine, LogNoticeLine, VirtualLogList } from '~/Components/LogViewer.js'
+import { SearchBox } from '~/Components/SearchBox.js'
+import { safeSetLocalStorage } from '~/Helpers/SafeStorage.js'
+import { InstanceTableStatusCell } from '~/Instances/List/InstanceTableStatusCell.js'
+import { PageHeader } from '~/Layout/PageHeader.js'
+import { trpc } from '~/Resources/TRPC'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 
 interface DebugLogLine {
 	time: number | null
@@ -23,6 +30,14 @@ interface DebugConfig {
 	console: boolean | undefined
 }
 
+const DEBUG_LEVELS = [
+	{ key: 'error', label: 'Error', icon: AlertCircle, toneClass: 'pill-tone-error' },
+	{ key: 'warn', label: 'Warn', icon: AlertTriangle, toneClass: 'pill-tone-warning' },
+	{ key: 'info', label: 'Info', icon: Info, toneClass: 'pill-tone-info' },
+	{ key: 'debug', label: 'Debug', icon: Bug, toneClass: 'pill-tone-neutral' },
+	{ key: 'console', label: 'Console', icon: Terminal, toneClass: 'pill-tone-media' },
+] as const satisfies readonly { key: keyof DebugConfig; label: string; icon: typeof Info; toneClass: string }[]
+
 const LogsOnDiskInfoLine: DebugLogLine = {
 	time: null,
 	source: 'System',
@@ -36,25 +51,88 @@ export interface InstanceDebugLogProps {
 	setEnabled: (enabled: boolean) => void
 }
 
-export function InstanceDebugLog({
+export const InstanceDebugLog = observer(function InstanceDebugLog({
 	instanceId,
 	instanceTypeStr,
 	setEnabled,
 }: InstanceDebugLogProps): React.JSX.Element {
-	const trpcStatus = useTRPCConnectionStatus()
+	const rootAppStore = useContext(RootAppStoreContext)
+	const [connectionInfo, setConnectionInfo] = useState<ClientConnectionConfig | null>(null)
+	const [connectionStatus, setConnectionStatus] = useState<InstanceStatusEntry | null>(null)
+	const [searchQuery, setSearchQuery] = useState('')
+
+	useSubscription(
+		trpc.instances.connections.watch.subscriptionOptions(undefined, {
+			enabled: instanceTypeStr === 'connection',
+			onData: (changes) => {
+				for (const change of changes) {
+					if (change.type === 'init') {
+						if (change.info[instanceId]) {
+							setConnectionInfo(change.info[instanceId])
+						}
+					} else if (change.type === 'update') {
+						if (change.id === instanceId) {
+							setConnectionInfo(change.info)
+						}
+					} else if (change.type === 'remove') {
+						if (change.id === instanceId) {
+							setConnectionInfo(null)
+						}
+					}
+				}
+			},
+		})
+	)
+
+	useSubscription(
+		trpc.instances.surfaces.watch.subscriptionOptions(undefined, {
+			enabled: instanceTypeStr !== 'connection',
+			onData: (changes) => {
+				for (const change of changes) {
+					if (change.type === 'init') {
+						if (change.info[instanceId]) {
+							setConnectionInfo(change.info[instanceId] as unknown as ClientConnectionConfig)
+						}
+					} else if (change.type === 'update') {
+						if (change.id === instanceId) {
+							setConnectionInfo(change.info as unknown as ClientConnectionConfig)
+						}
+					} else if (change.type === 'remove') {
+						if (change.id === instanceId) {
+							setConnectionInfo(null)
+						}
+					}
+				}
+			},
+		})
+	)
+
+	useSubscription(
+		trpc.instances.statuses.watch.subscriptionOptions(undefined, {
+			onData: (data) => {
+				if (!data) return
+				if (data.type === 'init') {
+					if (data.statuses[instanceId]) {
+						setConnectionStatus(data.statuses[instanceId])
+					}
+				} else if (data.type === 'update') {
+					if (data.instanceId === instanceId) {
+						setConnectionStatus(data.status)
+					}
+				} else if (data.type === 'remove') {
+					if (data.instanceId === instanceId) {
+						setConnectionStatus(null)
+					}
+				}
+			},
+		})
+	)
+
+	const isEnabled = connectionInfo ? connectionInfo.enabled !== false : true
+	const label = connectionInfo?.label ?? rootAppStore?.connections?.getInfo(instanceId)?.label ?? instanceId
 
 	// const [loadError, setLoadError]=useState(null)
 	const [linesBuffer, setLinesBuffer] = useState<DebugLogLine[]>([])
-
-	const [isConnected, setIsConnected] = useState(false)
-	useEffect(() => {
-		if (trpcStatus.status === TRPCConnectionStatus.Connected) {
-			setIsConnected(true)
-			setLinesBuffer([])
-		} else {
-			setIsConnected(false)
-		}
-	}, [trpcStatus.status])
 
 	useSubscription(
 		trpc.instances.debugLog.subscriptionOptions(
@@ -86,7 +164,15 @@ export function InstanceDebugLog({
 	}, [])
 
 	const doExportLog = useCallback(() => {
-		const csv = csvStringify(linesBuffer.map((line) => [line.level, line.message]))
+		const csv = csvStringify([
+			['Date', 'Type', 'Source', 'Log'],
+			...linesBuffer.map((line) => [
+				line.time ? new Date(line.time).toISOString() : '',
+				line.level,
+				line.source ?? '',
+				line.message,
+			]),
+		])
 
 		const blob = new Blob([csv], { type: 'text/csv' })
 		const link = document.createElement('a')
@@ -101,13 +187,12 @@ export function InstanceDebugLog({
 		link.remove()
 	}, [linesBuffer])
 
-	const doStopInstance = useCallback(() => setEnabled(false), [setEnabled])
-	const doStartInstance = useCallback(() => setEnabled(true), [setEnabled])
+	const doToggleInstance = useCallback(() => setEnabled(!isEnabled), [isEnabled, setEnabled])
 
 	const [config, setConfig] = useState<DebugConfig>(() => loadConfig(instanceId ?? ''))
 	// Save the config when it changes
 	useEffect(() => {
-		window.localStorage.setItem(`module_debug:${instanceId}`, JSON.stringify(config))
+		safeSetLocalStorage(`module_debug:${instanceId}`, JSON.stringify(config))
 	}, [config, instanceId])
 
 	const doToggleConfig = useCallback((key: keyof DebugConfig) => {
@@ -116,155 +201,113 @@ export function InstanceDebugLog({
 			[key]: !oldConfig[key],
 		}))
 	}, [])
-
-	const doToggleError = useCallback(() => doToggleConfig('error'), [doToggleConfig])
-	const doToggleWarn = useCallback(() => doToggleConfig('warn'), [doToggleConfig])
-	const doToggleInfo = useCallback(() => doToggleConfig('info'), [doToggleConfig])
-	const doToggleDebug = useCallback(() => doToggleConfig('debug'), [doToggleConfig])
-	const doToggleConsole = useCallback(() => doToggleConfig('console'), [doToggleConfig])
+	const counts = useMemo(() => {
+		const result = { error: 0, warn: 0, info: 0, debug: 0, console: 0 }
+		for (const line of linesBuffer) {
+			if (line.level in result) result[line.level as keyof DebugConfig]++
+		}
+		return result
+	}, [linesBuffer])
 
 	return (
-		<CContainer style={{ height: 'calc(100vh - 10px)', padding: '10px', background: '#eee' }}>
-			<div className="log-page">
-				<CRow className="log-debug-buttons">
-					<CCol>
-						<CButtonGroup>
-							<CButton color={isConnected ? 'success' : 'warning'} size="sm" disabled>
-								{isConnected ? 'Connected' : 'Reconnecting'}
-							</CButton>
-						</CButtonGroup>
+		<div className="page-shell bg-app-frame-bg h-screen max-h-screen text-body pt-3">
+			<PageHeader icon={faBug} title={`Debug Log: ${label}`} helpAction="/user-guide/config/connections" />
 
-						<CButtonGroup>
-							<CButton color="danger" size="sm" onClick={doClearLog}>
-								Clear log
-							</CButton>
-							<CButton color="info" size="sm" onClick={doExportLog}>
-								Export log
-							</CButton>
-						</CButtonGroup>
+			{/* Top Controls Bar */}
+			<div className="bg-surface-muted/60 border border-border/80 p-3 rounded-xl flex flex-col gap-3 shrink-0 shadow-xs">
+				<div className="flex items-center justify-between gap-3 flex-wrap">
+					<div className="flex items-center gap-1.5 flex-wrap">
+						<span className="text-xs font-semibold text-body me-1">Filters:</span>
+						{DEBUG_LEVELS.map(({ key, label: levelLabel, icon: Icon, toneClass }) => (
+							<Button
+								key={key}
+								variant="pill"
+								size="sm"
+								className={toneClass}
+								active={!!config[key]}
+								onClick={() => doToggleConfig(key)}
+							>
+								<Icon className="w-3.5 h-3.5" />
+								<span>
+									{levelLabel} ({counts[key]})
+								</span>
+							</Button>
+						))}
+					</div>
 
-						<CButtonGroup>
-							<CButton color="danger" size="sm" onClick={doStopInstance}>
-								Stop {instanceTypeStr}
-							</CButton>
-							<CButton color="success" size="sm" onClick={doStartInstance}>
-								Start {instanceTypeStr}
-							</CButton>
-						</CButtonGroup>
+					<div className="flex items-center gap-2 flex-wrap">
+						<InstanceTableStatusCell isEnabled={isEnabled} status={connectionStatus ?? undefined} />
+						<Button
+							variant="outline"
+							color="danger"
+							size="sm"
+							className="inline-flex items-center gap-1.5"
+							onClick={doClearLog}
+							title="Clear log history"
+						>
+							<Trash2 className="w-3.5 h-3.5" />
+							<span>Clear</span>
+						</Button>
+						<Button
+							variant="outline"
+							size="sm"
+							className="inline-flex items-center gap-1.5"
+							onClick={doExportLog}
+							title="Download log file"
+						>
+							<FileDown className="w-3.5 h-3.5" />
+							<span>Export Log</span>
+						</Button>
+						<Button variant="outline" size="sm" className="inline-flex items-center gap-1.5" onClick={doToggleInstance}>
+							{isEnabled ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+							<span>
+								{isEnabled ? 'Stop' : 'Start'} {instanceTypeStr}
+							</span>
+						</Button>
+					</div>
+				</div>
 
-						<div className="float-right">
-							<CButtonGroup>
-								<CButton color="danger" size="sm" onClick={doToggleError} style={{ opacity: config.error ? 1 : 0.2 }}>
-									Error
-								</CButton>
-								<CButton color="warning" size="sm" onClick={doToggleWarn} style={{ opacity: config.warn ? 1 : 0.2 }}>
-									Warning
-								</CButton>
-								<CButton color="info" size="sm" onClick={doToggleInfo} style={{ opacity: config.info ? 1 : 0.2 }}>
-									Info
-								</CButton>
-								<CButton
-									color="secondary"
-									size="sm"
-									onClick={doToggleDebug}
-									style={{ opacity: config.debug ? 1 : 0.2 }}
-								>
-									Debug
-								</CButton>
-								<CButton
-									color="secondary"
-									size="sm"
-									onClick={doToggleConsole}
-									style={{ opacity: config.console ? 1 : 0.2 }}
-								>
-									Console
-								</CButton>
-							</CButtonGroup>
-						</div>
-					</CCol>
-				</CRow>
-				<CRow className="log-panel">
-					<CCol lg={12} style={{ overflow: 'hidden', height: '100%', width: '100%' }}>
-						<LogPanelContents linesBuffer={linesBuffer} config={config} />
-					</CCol>
-				</CRow>
+				<SearchBox
+					placeholder="Search logs by keyword, source, or message..."
+					filter={searchQuery}
+					setFilter={setSearchQuery}
+				/>
 			</div>
-		</CContainer>
+
+			{/* Log Content Terminal Window */}
+			<div className="flex-1 min-h-0 bg-surface rounded-xl border border-border/80 shadow-xs overflow-hidden flex flex-col p-2">
+				<LogPanelContents linesBuffer={linesBuffer} config={config} searchQuery={searchQuery} />
+			</div>
+		</div>
 	)
-}
+})
 
 interface LogPanelContentsProps {
 	linesBuffer: DebugLogLine[]
 	config: DebugConfig
+	searchQuery: string
 }
 
-function LogPanelContents({ linesBuffer, config }: LogPanelContentsProps) {
-	const parentRef = useRef<HTMLDivElement>(null)
-
+function LogPanelContents({ linesBuffer, config, searchQuery }: LogPanelContentsProps) {
 	const messages = useMemo(() => {
-		return linesBuffer.filter((msg) => msg.level === 'system' || !!config[msg.level as keyof DebugConfig])
-	}, [linesBuffer, config])
-
-	const count = messages.length + 1
-
-	// eslint-disable-next-line react-hooks/incompatible-library
-	const virtualizer = useVirtualizer({
-		count: count,
-		getScrollElement: () => parentRef.current,
-		estimateSize: () => 18,
-		overscan: 5,
-	})
-
-	const onScroll = useStickyScroll(parentRef, virtualizer, count)
-
-	const items = virtualizer.getVirtualItems()
+		const query = searchQuery.toLowerCase()
+		return linesBuffer.filter((msg) => {
+			if (msg.level !== 'system' && !config[msg.level as keyof DebugConfig]) return false
+			return !query || [msg.message, msg.source, msg.level].some((value) => value?.toLowerCase().includes(query))
+		})
+	}, [linesBuffer, config, searchQuery])
 
 	return (
-		<div ref={parentRef} style={{ width: '100%', height: '100%', overflow: 'auto' }} onScroll={onScroll}>
-			<div
-				style={{
-					height: virtualizer.getTotalSize(),
-					width: '100%',
-					position: 'relative',
-				}}
-			>
-				<div
-					style={{
-						position: 'absolute',
-						top: 0,
-						left: 0,
-						width: '100%',
-						transform: `translateY(${items[0]?.start ?? 0}px)`,
-					}}
-				>
-					{items.map((virtualRow) => (
-						<div
-							key={virtualRow.key}
-							data-index={virtualRow.index}
-							ref={virtualizer.measureElement}
-							className={virtualRow.index % 2 ? 'ListItemOdd' : 'ListItemEven'}
-						>
-							<LogLineInner line={virtualRow.index === 0 ? LogsOnDiskInfoLine : messages[virtualRow.index - 1]} />
-						</div>
-					))}
-				</div>
-			</div>
-		</div>
+		<VirtualLogList
+			lines={messages}
+			header={<LogNoticeLine message={LogsOnDiskInfoLine.message} />}
+			renderLine={(line) => <LogLine line={line} timeFormat="HH:mm:ss.SSS" />}
+			estimateSize={28}
+			autoScroll
+			className="w-full h-full overflow-auto font-mono text-xs select-text scrollbar-thin"
+		/>
 	)
 }
-
-interface LogLineInnerProps {
-	line: DebugLogLine
-}
-const LogLineInner = memo(({ line }: LogLineInnerProps) => {
-	const time_format = !line.time ? '                 ' : dayjs(line.time).format('YY.MM.DD HH:mm:ss')
-
-	return (
-		<div className={`log-line log-type-${line.level}`}>
-			{time_format} <strong>{line.source}</strong>: <span className="log-message">{line.message}</span>
-		</div>
-	)
-})
 
 function loadConfig(instanceId: string): DebugConfig {
 	const saveId = `module_debug:${instanceId}`
@@ -284,7 +327,7 @@ function loadConfig(instanceId: string): DebugConfig {
 			console: true,
 		}
 
-		window.localStorage.setItem(saveId, JSON.stringify(config))
+		safeSetLocalStorage(saveId, JSON.stringify(config))
 
 		return config
 	}

@@ -1,21 +1,22 @@
-import {
-	CModalHeader,
-	CModalBody,
-	CForm,
-	CFormLabel,
-	CCol,
-	CFormInput,
-	CFormSwitch,
-	CModalFooter,
-	CButton,
-} from '@coreui/react'
-import React, { forwardRef, useState, useRef, useCallback, useImperativeHandle } from 'react'
-import { CModalExt } from '~/Components/CModalExt.js'
+import { forwardRef, useCallback, useId, useImperativeHandle, useRef, useState } from 'react'
+import { Button } from '~/Components/Button'
+import { CheckboxInputField } from '~/Components/CheckboxInputField.js'
+import { Form, FormLabel } from '~/Components/Form.js'
+import { Grid } from '~/Components/Grid'
+import { Modal } from '~/Components/Modal'
+import { NumberInputField } from '~/Components/NumberInputField.js'
+import { SwitchInputField } from '~/Components/SwitchInputField'
+import { SURFACE_CUE_TOOLTIP } from './SurfaceCueText.js'
 
-type EditDurationCompleteCallback = (duration: number, whileHeld: boolean) => void
+type EditDurationCompleteCallback = (duration: number, whileHeld: boolean, controlEvents: boolean) => void
 
 export interface EditDurationGroupPropertiesModalRef {
-	show(duration: number, whileHeld: boolean, completeCallback: EditDurationCompleteCallback): void
+	show(
+		duration: number,
+		whileHeld: boolean,
+		controlEvents: boolean,
+		completeCallback: EditDurationCompleteCallback
+	): void
 }
 
 export const EditDurationGroupPropertiesModal = forwardRef<EditDurationGroupPropertiesModalRef>(
@@ -25,15 +26,10 @@ export const EditDurationGroupPropertiesModal = forwardRef<EditDurationGroupProp
 
 		const [newDurationValue, setNewDurationValue] = useState<number | null>(null)
 		const [newWhileHeldValue, setNewWhileHeldValue] = useState<boolean | null>(null)
+		const [newControlEventsValue, setNewControlEventsValue] = useState<boolean | null>(null)
 
 		const buttonRef = useRef<HTMLButtonElement>(null)
 
-		const buttonFocus = () => {
-			buttonRef.current?.focus()
-		}
-
-		const doClose = useCallback(() => setShow(false), [])
-		const onClosed = useCallback(() => setData(null), [])
 		const doAction = useCallback(
 			(e: React.FormEvent) => {
 				if (e) e.preventDefault()
@@ -42,83 +38,97 @@ export const EditDurationGroupPropertiesModal = forwardRef<EditDurationGroupProp
 				setShow(false)
 				setNewDurationValue(null)
 				setNewWhileHeldValue(null)
+				setNewControlEventsValue(null)
 
 				// completion callback
 				const cb = data?.[1]
-				if (!cb || newDurationValue === null || newWhileHeldValue === null) return
-				cb(newDurationValue, newWhileHeldValue)
+				if (!cb || newDurationValue === null || newWhileHeldValue === null || newControlEventsValue === null) return
+				cb(newDurationValue, newWhileHeldValue, newControlEventsValue)
 			},
-			[data, newDurationValue, newWhileHeldValue]
+			[data, newDurationValue, newWhileHeldValue, newControlEventsValue]
 		)
 
 		useImperativeHandle(
 			ref,
 			() => ({
-				show(duration, whileHeld, completeCallback) {
+				show(duration, whileHeld, controlEvents, completeCallback) {
 					setNewDurationValue(duration)
 					setNewWhileHeldValue(whileHeld)
+					setNewControlEventsValue(controlEvents)
 					setData([duration, completeCallback])
 					setShow(true)
-
-					// Focus the button asap. It also gets focused once the open is complete
-					setTimeout(buttonFocus, 50)
 				},
 			}),
 			[]
 		)
 
-		const onDurationChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-			setNewDurationValue(Number(e.target.value))
+		const onOpenChangeComplete = useCallback((open: boolean) => {
+			if (!open) setData(null)
 		}, [])
 
-		const onWhileHeldChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-			setNewWhileHeldValue(!!e.target.checked)
-		}, [])
+		const pressDurationFieldId = useId()
+		const whileHeldFieldId = useId()
+		const controlEventsFieldId = useId()
 
 		return (
-			<CModalExt visible={show} onClose={doClose} onClosed={onClosed} onOpened={buttonFocus}>
-				<CModalHeader closeButton>
-					<h5>Change delay group properties</h5>
-				</CModalHeader>
-				<CModalBody>
-					<CForm className="row g-sm-2" onSubmit={doAction}>
-						<CFormLabel htmlFor="colFormPressDuration" className="col-sm-4 col-form-label col-form-label-sm">
-							Press duration
-						</CFormLabel>
-						<CCol sm={8}>
-							<CFormInput
-								name="colFormPressDuration"
-								type="number"
-								value={newDurationValue || ''}
-								min={1}
-								step={1}
-								style={{ color: !newDurationValue || newDurationValue <= 0 ? 'red' : undefined }}
-								onChange={onDurationChange}
-							/>
-						</CCol>
+			<Modal.Root open={show} onOpenChange={setShow} onOpenChangeComplete={onOpenChangeComplete}>
+				<Modal.Portal>
+					<Modal.Backdrop />
+					<Modal.Viewport>
+						<Modal.Popup initialFocus={buttonRef}>
+							<Modal.Header closeButton>
+								<Modal.Title>Change delay group properties</Modal.Title>
+							</Modal.Header>
+							<Modal.Body>
+								<Form row className="sm:gap-2" onSubmit={doAction}>
+									<FormLabel htmlFor={pressDurationFieldId} sm={4} column="sm">
+										Press duration
+									</FormLabel>
+									<Grid.Col sm={8}>
+										<NumberInputField
+											id={pressDurationFieldId}
+											value={newDurationValue ?? undefined}
+											min={1}
+											step={1}
+											checkValid={newDurationValue !== null && newDurationValue > 0}
+											setValue={setNewDurationValue}
+											immediateValue
+										/>
+									</Grid.Col>
 
-						<CFormLabel htmlFor="colFormExecuteWhileHeld" className="col-sm-4 col-form-label col-form-label-sm">
-							Execute while held
-						</CFormLabel>
-						<CCol sm={8}>
-							<CFormSwitch
-								name="colFormExecuteWhileHeld"
-								size="xl"
-								checked={!!newWhileHeldValue}
-								onChange={onWhileHeldChange}
-							/>
-						</CCol>
-					</CForm>
-				</CModalBody>
-				<CModalFooter>
-					<CButton color="secondary" onClick={doClose}>
-						Cancel
-					</CButton>
-					<CButton ref={buttonRef} color="primary" onClick={doAction}>
-						Save
-					</CButton>
-				</CModalFooter>
-			</CModalExt>
+									<FormLabel htmlFor={whileHeldFieldId} sm={4} column="sm">
+										Execute while held
+									</FormLabel>
+									<Grid.Col sm={8}>
+										<SwitchInputField
+											id={whileHeldFieldId}
+											value={!!newWhileHeldValue}
+											setValue={setNewWhileHeldValue}
+										/>
+									</Grid.Col>
+
+									<FormLabel htmlFor={controlEventsFieldId} sm={4} column="sm" title={SURFACE_CUE_TOOLTIP}>
+										Surface cue
+									</FormLabel>
+									<Grid.Col sm={8}>
+										<CheckboxInputField
+											id={controlEventsFieldId}
+											value={!!newControlEventsValue}
+											setValue={setNewControlEventsValue}
+										/>
+									</Grid.Col>
+								</Form>
+							</Modal.Body>
+							<Modal.Footer>
+								<Modal.Close>Cancel</Modal.Close>
+								<Button ref={buttonRef} color="primary" onClick={doAction}>
+									Save
+								</Button>
+							</Modal.Footer>
+						</Modal.Popup>
+					</Modal.Viewport>
+				</Modal.Portal>
+			</Modal.Root>
 		)
 	}
 )

@@ -1,42 +1,58 @@
-import { $, path } from 'zx'
-import fs from 'fs'
-import { Ajv2020 } from 'ajv/dist/2020.js'
-import standaloneCode from 'ajv/dist/standalone/index.js'
-import { compileFromFile } from 'json-schema-to-typescript'
+import fs from 'node:fs'
+import path from 'node:path'
+import prettier from 'prettier'
+import { z } from 'zod'
+import { API_VERSION } from '../satellite-protocol/lib/constants.js'
+import { SatelliteConfigFieldsSchema } from '../satellite-protocol/lib/SatelliteConfigFieldsSchema.js'
+import { SatelliteSurfaceAppearanceSchema } from '../satellite-protocol/lib/SatelliteSurfaceAppearanceSchema.js'
+import { SatelliteSurfaceLayoutSchema } from '../satellite-protocol/lib/SatelliteSurfaceManifestSchema.js'
+import { SATELLITE_FEATURES } from '../satellite-protocol/lib/versions.js'
 
-// Once we drop node18, we can use an import statement instead of a fs readFileSync
-// import schema from '../assets/manifest.schema.json' with { type: 'json' }
-const schemaPath = path.join(import.meta.dirname, '../assets/satellite-surface.schema.json')
-const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'))
+/**
+ * The zod schemas and feature table in satellite-protocol are the source of truth. This generates json documents
+ * from them, so that satellite clients have a machine readable description of the protocol.
+ *
+ * Pass `--check` to verify the committed files are up to date, instead of writing them.
+ */
 
-// The generated code will have a default export:
-// `module.exports = <validateFunctionCode>;module.exports.default = <validateFunctionCode>;`
-const ajv = new Ajv2020({
-	code: { source: true, esm: true },
-	allowMatchingProperties: true, // because of 'default' in stylePresets
-})
-const validate = ajv.compile(schema)
-// @ts-expect-error - TS can't resolve the default export properly with node16 moduleResolution
-let moduleCode = standaloneCode(ajv, validate)
+const checkOnly = process.argv.includes('--check')
 
-// Now you can write the module code to file
-const validatorPath = path.join(import.meta.dirname, '../companion/generated/SatelliteSurfaceSchemaValidator.js')
-fs.writeFileSync(validatorPath, moduleCode)
+const packageAssetsDir = path.join(import.meta.dirname, '../satellite-protocol/assets')
 
-// Format with prettier so that it doesnt bloat git
-$`prettier -w ${validatorPath}`
+// `io: 'input'` ensures unknown properties are not forbidden, so that the schema is forwards compatible
+const surfaceSchema = z.toJSONSchema(SatelliteSurfaceLayoutSchema, { target: 'draft-2020-12', io: 'input' })
+const appearanceSchema = z.toJSONSchema(SatelliteSurfaceAppearanceSchema, { target: 'draft-2020-12', io: 'input' })
+const configFieldsSchema = z.toJSONSchema(SatelliteConfigFieldsSchema, { target: 'draft-2020-12', io: 'input' })
 
-const PrettierConf = JSON.parse(fs.readFileSync(new URL('../.prettierrc', import.meta.url), 'utf8'))
+const outputs: { content: unknown; outputPath: string }[] = [
+	{ content: surfaceSchema, outputPath: path.join(packageAssetsDir, 'satellite-surface.schema.json') },
+	{ content: appearanceSchema, outputPath: path.join(packageAssetsDir, 'satellite-surface-appearance.schema.json') },
+	{ content: configFieldsSchema, outputPath: path.join(packageAssetsDir, 'satellite-config-fields.schema.json') },
+	{
+		content: { apiVersion: API_VERSION, features: SATELLITE_FEATURES },
+		outputPath: path.join(packageAssetsDir, 'satellite-api-features.json'),
+	},
+]
 
-// Now compile to typescript
-const compiledTypescript = await compileFromFile(schemaPath, {
-	additionalProperties: true,
-	style: PrettierConf,
-	enableConstEnums: false,
-})
+const prettierConf = await prettier.resolveConfig(outputs[0].outputPath)
 
-fs.writeFileSync(
-	new URL('../companion/lib/Service/Satellite/SatelliteSurfaceManifestSchema.ts', import.meta.url),
-	compiledTypescript,
-	'utf8'
-)
+let anyOutdated = false
+
+for (const { content, outputPath } of outputs) {
+	const formatted = await prettier.format(JSON.stringify(content), { ...prettierConf, parser: 'json' })
+
+	if (checkOnly) {
+		const current = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8') : ''
+		if (current !== formatted) {
+			anyOutdated = true
+			console.error(`Out of date: ${outputPath}`)
+		}
+	} else {
+		fs.writeFileSync(outputPath, formatted, 'utf8')
+	}
+}
+
+if (anyOutdated) {
+	console.error(`\nRun 'yarn build:satellite-schema' and commit the result.`)
+	process.exit(1)
+}

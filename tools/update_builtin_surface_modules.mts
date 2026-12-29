@@ -1,11 +1,11 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { generateVersionString } from './lib.mts'
-import type { paths as ModuleStoreOpenApiPaths } from '@companion-app/shared/OpenApi/ModuleStore.js'
-import createClient from 'openapi-fetch'
 import pQueue from 'p-queue'
 import pRetry from 'p-retry'
+import { createClient, createConfig } from '@companion-app/shared/OpenApi/ModuleStore/client/index.js'
+import { getCompanionModuleVersions } from '@companion-app/shared/OpenApi/ModuleStore/index.js'
 import { isSurfaceApiVersionCompatible } from '../shared-lib/lib/ModuleApiVersionCheck.js'
+import { generateVersionString } from './lib.mts'
 
 const builtinSurfaceModulesPath = path.join(import.meta.dirname, '../assets/builtin-surface-modules.json')
 
@@ -16,14 +16,18 @@ const baseUrl = process.env.STAGING_MODULE_API
 	: 'https://developer.bitfocus.io/api'
 
 const userAgent = `Companion builtin module scraper ${await generateVersionString()}`
-const ModuleOpenApiClient = createClient<ModuleStoreOpenApiPaths>({
-	baseUrl,
-	headers: {
-		'User-Agent': userAgent,
-	},
-})
+const ModuleOpenApiClient = createClient(
+	createConfig({
+		baseUrl,
+		headers: {
+			'User-Agent': userAgent,
+		},
+	})
+)
 
 console.log('existing modules:\n', existingModules)
+
+const errors: Error[] = []
 
 const moduleQueue = new pQueue({
 	concurrency: 10,
@@ -32,14 +36,11 @@ for (const moduleId of Object.keys(existingModules)) {
 	moduleQueue.add(async () => {
 		await pRetry(
 			async () => {
-				const { data: moduleInfoData, error } = await ModuleOpenApiClient.GET(
-					`/v1/companion/modules/{moduleType}/{moduleName}`,
-					{
-						params: {
-							path: { moduleType: 'surface', moduleName: moduleId },
-						},
-					}
-				)
+				const { data: moduleInfoData, error } = await getCompanionModuleVersions({
+					client: ModuleOpenApiClient,
+					signal: AbortSignal.timeout(10000),
+					path: { moduleType: 'surface', moduleName: moduleId },
+				})
 				if (error) {
 					throw new Error(`Error fetching module ${moduleId}: ${error}`)
 				}
@@ -78,13 +79,19 @@ for (const moduleId of Object.keys(existingModules)) {
 				retries: 3,
 			}
 		).catch((err) => {
-			throw new Error(`Failed to fetch ${moduleId}: ${err}`)
+			errors.push(new Error(`Failed to fetch ${moduleId}: ${err}`))
 		})
 	})
 }
 
 // Wait for all modules to be processed
 await moduleQueue.onIdle()
+
+if (errors.length > 0) {
+	console.error('Errors occurred while fetching modules:')
+	errors.forEach((err) => console.error(err.message))
+	process.exit(1)
+}
 
 console.log('All modules processed')
 

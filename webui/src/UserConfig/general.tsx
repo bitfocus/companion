@@ -1,29 +1,31 @@
-import React, { memo } from 'react'
-import { CCol, CRow } from '@coreui/react'
+import { faCog } from '@fortawesome/free-solid-svg-icons'
 import { observer } from 'mobx-react-lite'
+import { memo } from 'react'
+import { PageHeader } from '~/Layout/PageHeader.js'
+import { PageIntro } from '~/Layout/PageIntro'
+import { SettingsCard } from './Components/SettingsCard.js'
 import { useUserConfigProps } from './Context.js'
+import { AppearanceConfig } from './Sections/AppearanceConfig.js'
 import { CompanionConfig } from './Sections/CompanionConfig.js'
 import { DataCollectionConfig } from './Sections/DataCollection.js'
+import { SettingsNav } from './SettingsNav.js'
 
 export const SettingsGeneralPage = memo(function UserConfig() {
 	return (
-		<CRow className="split-panels">
-			<CCol xl={6} className="primary-panel">
-				<div className="flex-column-layout">
-					<div className="fixed-header">
-						<div className="d-flex justify-content-between">
-							<div>
-								<h4>Settings - Advanced</h4>
-								<p>Settings apply instantaneously, don't worry about it!</p>
-							</div>
-						</div>
-					</div>
-					<div className="scrollable-content">
+		<div className="page-shell">
+			<PageHeader icon={faCog} title="Settings" helpAction="/user-guide/config/settings#general" />
+
+			<div className="page-shell-body">
+				<SettingsNav activeTab="general" />
+
+				<div className="page-scroll">
+					<div className="primary-panel max-w-readable">
+						<PageIntro title="General Settings">Settings take effect automatically as you change them.</PageIntro>
 						<UserConfigTable />
 					</div>
 				</div>
-			</CCol>
-		</CRow>
+			</div>
+		</div>
 	)
 })
 
@@ -32,17 +34,16 @@ const UserConfigTable = observer(function UserConfigTable() {
 	if (!userConfigProps) return null
 
 	return (
-		<>
-			<table className="table table-responsive-sm table-settings">
-				<tbody>
-					<CompanionConfig {...userConfigProps} />
-				</tbody>
-			</table>
-			<table className="table table-responsive-sm table-settings">
-				<tbody>
-					<DataCollectionConfig {...userConfigProps} />
-				</tbody>
-			</table>
-		</>
+		<div className="w-full space-y-4">
+			<SettingsCard>
+				<AppearanceConfig />
+			</SettingsCard>
+			<SettingsCard>
+				<CompanionConfig {...userConfigProps} />
+			</SettingsCard>
+			<SettingsCard>
+				<DataCollectionConfig {...userConfigProps} />
+			</SettingsCard>
+		</div>
 	)
 })

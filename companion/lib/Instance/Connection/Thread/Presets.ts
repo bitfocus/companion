@@ -1,6 +1,17 @@
 import { validateActionSetId } from '@companion-app/shared/ControlId.js'
-import type { ActionStepOptions } from '@companion-app/shared/Model/ActionModel.js'
+import {
+	createEmptyActionSet,
+	createEmptyActionSets,
+	setActionSet,
+	type ActionStepOptions,
+} from '@companion-app/shared/Model/ActionModel.js'
 import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
+import { EntityModelType, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
+import {
+	exprVal,
+	optionsObjectToExpressionOptions,
+	type PresetLocalVariableInputField,
+} from '@companion-app/shared/Model/Options.js'
 import type {
 	PresetDefinition,
 	UIPresetDefinition,
@@ -9,25 +20,28 @@ import type {
 	UIPresetGroupTemplate,
 	UIPresetSection,
 } from '@companion-app/shared/Model/Presets.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import type {
-	CompanionPresetAction,
+	CompanionButtonStepActions,
 	CompanionPresetDefinition,
 	CompanionPresetDefinitions,
 	CompanionPresetGroup,
+	CompanionPresetLocalVariable,
 	CompanionPresetReference,
 	CompanionPresetSection,
 	Complete,
 	ModuleLogger,
-} from '@companion-module/base'
-import { convertActionsDelay, convertPresetFeedbacksToEntities, ConvertPresetStyleToDrawStyle } from './PresetUtils.js'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
-import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
-import { nanoid } from 'nanoid'
-import { exprVal } from '@companion-app/shared/Model/Options.js'
-import { assertNever } from '@companion-app/shared/Util.js'
+	SomePresetActionEntry,
+} from '@companion-module/host'
+import { ConvertLegacyStyleToElements } from '../../../Resources/ConvertLegacyStyleToElements.js'
+import { createStableIdGenerator, type IdGenerator } from '../../../Resources/IdGenerator.js'
+import { translatePresetLocalVariableInputField } from './ConfigFields.js'
+import { convertPresetActionEntries, type PresetEntryConversionContext } from './PresetInternalEntities.js'
+import { ConvertLayeredPresetFeedbacksToEntities, ConvertLayerPresetElements } from './PresetsLayered.js'
+import { convertPresetFeedbacksToEntities, ConvertPresetStyleToDrawStyle } from './PresetUtils.js'
 
 const DefaultStepOptions: Complete<ActionStepOptions> = {
-	runWhileHeld: [],
 	name: undefined,
 }
 
@@ -36,19 +50,40 @@ export function ConvertPresetDefinitions(
 	connectionId: string,
 	connectionUpgradeIndex: number | undefined,
 	rawSections: CompanionPresetSection[],
-	rawPresets: CompanionPresetDefinitions
+	rawPresets: CompanionPresetDefinitions,
+	feedbackAffectedProperties: ReadonlyMap<string, string[] | undefined> | null
 ): {
 	presets: Record<string, PresetDefinition>
 	uiPresets: Record<string, UIPresetSection>
 } {
-	const converter = new PresetDefinitionConverter(logger, connectionId, connectionUpgradeIndex)
+	const converter = new PresetDefinitionConverter(
+		logger,
+		connectionId,
+		connectionUpgradeIndex,
+		feedbackAffectedProperties
+	)
 
 	const uiPresets: Record<string, UIPresetSection> = {}
 
 	try {
 		// Translate all the preset definitions
 		for (const [id, preset] of Object.entries(rawPresets ?? {})) {
-			if (preset) converter.convertPreset(id, preset)
+			if (!preset) continue
+
+			if (preset.type === 'alternatives') {
+				// Try each variant until one is accepted
+				let matched = false
+				for (const variant of preset.variants) {
+					matched = converter.convertPreset(id, variant)
+					if (matched) break
+				}
+
+				if (!matched) {
+					logger.warn(`Found no compatible/valid variant for "${id}"`)
+				}
+			} else {
+				converter.convertPreset(id, preset)
+			}
 		}
 
 		rawSections?.forEach?.((rawSection, i) => {
@@ -91,15 +126,22 @@ class PresetDefinitionConverter {
 	readonly #logger: ModuleLogger
 	readonly #connectionId: string
 	readonly #connectionUpgradeIndex: number | undefined
+	readonly #feedbackAffectedProperties: ReadonlyMap<string, string[] | undefined> | null
 
 	readonly referencedPresetIds = new Set<string>()
 	readonly missingPresetIds = new Set<string>()
 	readonly presetDefinitions: Record<string, PresetDefinition> = {}
 
-	constructor(logger: ModuleLogger, connectionId: string, connectionUpgradeIndex: number | undefined) {
+	constructor(
+		logger: ModuleLogger,
+		connectionId: string,
+		connectionUpgradeIndex: number | undefined,
+		feedbackAffectedProperties: ReadonlyMap<string, string[] | undefined> | null
+	) {
 		this.#logger = logger
 		this.#connectionId = connectionId
 		this.#connectionUpgradeIndex = connectionUpgradeIndex
+		this.#feedbackAffectedProperties = feedbackAffectedProperties
 	}
 
 	convertSection(section: CompanionPresetSection, i: number): UIPresetSection | null {
@@ -123,6 +165,8 @@ class PresetDefinitionConverter {
 				}
 
 				const convertedGroups = presetGroups.map((grp, i) => this.convertGroup(grp, i)).filter((v) => !!v)
+				if (convertedGroups.length === 0) return null
+
 				uiSection.definitions = Object.fromEntries(convertedGroups.map((g) => [g.id, g]))
 
 				return uiSection
@@ -138,6 +182,7 @@ class PresetDefinitionConverter {
 				const convertedDefinitions = presetDefinitions
 					.map((presetRef, i) => this.resolvePreset(presetRef, i))
 					.filter((v) => !!v)
+				if (convertedDefinitions.length === 0) return null
 
 				// Wrap in a group, for ui simplicity
 				uiSection.definitions = {
@@ -194,7 +239,7 @@ class PresetDefinitionConverter {
 			}
 			case 'template': {
 				const uiDefinition = this.resolvePreset(group.presetId, 0)
-				if (!uiDefinition) return null
+				if (!uiDefinition || group.templateValues.length === 0) return null
 
 				return {
 					type: 'template',
@@ -245,7 +290,8 @@ class PresetDefinitionConverter {
 			this.#connectionId,
 			this.#connectionUpgradeIndex,
 			presetId,
-			preset
+			preset,
+			this.#feedbackAffectedProperties
 		)
 		if (!definition) return false
 
@@ -277,119 +323,265 @@ function ConvertPresetDefinition(
 	connectionId: string,
 	connectionUpgradeIndex: number | undefined,
 	presetId: string,
-	rawPreset: CompanionPresetDefinition
+	rawPreset: CompanionPresetDefinition,
+	feedbackAffectedProperties: ReadonlyMap<string, string[] | undefined> | null
 ): PresetDefinition | null {
 	try {
-		if (rawPreset.type === 'simple') {
-			const presetDefinition: PresetDefinition = {
-				id: presetId,
-				name: rawPreset.name,
-				type: 'button',
-				previewStyle: rawPreset.previewStyle,
-				model: {
+		const presetType = rawPreset.type
+		const presetName = rawPreset.name
+
+		// Deterministic ids keep the content checksum stable across re-conversion. One generator per preset,
+		// so a change to one preset cannot renumber (and so appear to change) another.
+		const generateId = createStableIdGenerator(presetId)
+
+		// `internal:*` entries are allowed: the host has validated and version-gated them for new-api modules
+		const entryCtx: PresetEntryConversionContext = {
+			logger,
+			connectionId,
+			connectionUpgradeIndex,
+			allowInternalEntities: true,
+			generateId,
+		}
+
+		switch (rawPreset.type) {
+			case 'simple': {
+				const parsedStyle = ConvertLegacyStyleToElements(
+					ConvertPresetStyleToDrawStyle(rawPreset.style),
+					convertPresetFeedbacksToEntities(rawPreset.feedbacks, entryCtx),
+					rawPreset.previewStyle,
+					feedbackAffectedProperties,
+					generateId,
+					undefined
+				)
+
+				const { steps, hasRotaryActions } = ConvertStepsForPreset(entryCtx, rawPreset.steps)
+				const localVariables = ConvertLocalVariablesForPreset(
+					logger,
+					rawPreset.localVariables,
+					connectionId,
+					connectionUpgradeIndex,
+					generateId
+				)
+
+				const presetDefinition: PresetDefinition = {
+					id: presetId,
+					name: rawPreset.name,
 					type: 'button',
-					options: {
-						rotaryActions: false, // Populated later, if relevant actions are defined
-						stepProgression: (rawPreset.options?.stepAutoProgress ?? true) ? 'auto' : 'manual',
-					},
-					style: ConvertPresetStyleToDrawStyle(rawPreset.style),
-					feedbacks: convertPresetFeedbacksToEntities(rawPreset.feedbacks, connectionId, connectionUpgradeIndex),
-					steps: {},
-					localVariables: [],
-				},
-				keywords: structuredClone(rawPreset.keywords),
-			}
-
-			if (rawPreset.steps) {
-				for (let i = 0; i < rawPreset.steps.length; i++) {
-					const newStep: NormalButtonSteps[0] = {
-						action_sets: {
-							down: [],
-							up: [],
-							rotate_left: undefined,
-							rotate_right: undefined,
+					model: {
+						type: 'button-layered',
+						options: {
+							rotaryActions: hasRotaryActions,
+							stepProgression: (rawPreset.options?.stepAutoProgress ?? true) ? 'auto' : 'manual',
+							stepExpression: '',
+							canModifyStyleInApis: false,
+							notes: rawPreset.notes || '',
 						},
-						options: structuredClone(DefaultStepOptions),
-					}
-					presetDefinition.model.steps[i] = newStep
 
-					const rawStep = rawPreset.steps[i]
-					if (!rawStep) continue
+						feedbacks: parsedStyle.feedbacks,
+						style: {
+							layers: parsedStyle.layers,
+						},
 
-					if (rawStep.name) newStep.options.name = rawStep.name
-
-					for (const [setId, set] of Object.entries(rawStep)) {
-						if (setId === 'name') continue
-
-						const setIdSafe = validateActionSetId(setId as any)
-						if (setIdSafe === undefined) {
-							logger.warn(`Invalid set id: ${setId}`)
-							continue
-						}
-
-						if (setIdSafe === 'rotate_left' || setIdSafe === 'rotate_right') {
-							// If there are rotary actions, then enable the option
-							presetDefinition.model.options.rotaryActions = true
-						}
-
-						const setActions: CompanionPresetAction[] = Array.isArray(set) ? set : set.actions
-						if (!isNaN(Number(setId)) && set.options?.runWhileHeld) newStep.options.runWhileHeld.push(Number(setId))
-
-						if (setActions) {
-							newStep.action_sets[setIdSafe] = convertActionsDelay(
-								setActions,
-								connectionId,
-								true, // Always relative now
-								connectionUpgradeIndex
-							)
-						}
-					}
+						steps,
+						localVariables: localVariables.entities,
+					},
+					presetExtraFeedbacks: parsedStyle.previewStyleFeedbacks,
+					keywords: structuredClone(rawPreset.keywords),
+					localVariableInputs: localVariables.inputs,
 				}
-			}
 
-			// Ensure that there is at least one step
-			if (Object.keys(presetDefinition.model.steps).length === 0) {
-				presetDefinition.model.steps[0] = {
-					action_sets: { down: [], up: [], rotate_left: undefined, rotate_right: undefined },
-					options: structuredClone(DefaultStepOptions),
+				return presetDefinition
+			}
+			case 'layered': {
+				const { steps, hasRotaryActions } = ConvertStepsForPreset(entryCtx, rawPreset.steps)
+				const layers = ConvertLayerPresetElements(
+					logger,
+					connectionId,
+					rawPreset.canvas,
+					rawPreset.elements,
+					generateId
+				)
+				const feedbacks = ConvertLayeredPresetFeedbacksToEntities(rawPreset.feedbacks, entryCtx)
+				const localVariables = ConvertLocalVariablesForPreset(
+					logger,
+					rawPreset.localVariables,
+					connectionId,
+					connectionUpgradeIndex,
+					generateId
+				)
+
+				const presetDefinition: PresetDefinition = {
+					id: presetId,
+					name: rawPreset.name,
+					type: 'button',
+					model: {
+						type: 'button-layered',
+						options: {
+							rotaryActions: hasRotaryActions,
+							stepProgression: (rawPreset.options?.stepAutoProgress ?? true) ? 'auto' : 'manual',
+							stepExpression: '',
+							canModifyStyleInApis: false,
+							notes: rawPreset.notes || '',
+						},
+
+						style: { layers },
+						feedbacks,
+
+						steps,
+						localVariables: localVariables.entities,
+					},
+					presetExtraFeedbacks: [], // No preview style for layered presets
+					keywords: structuredClone(rawPreset.keywords),
+					localVariableInputs: localVariables.inputs,
 				}
+
+				return presetDefinition
 			}
-
-			// Copy across local variables
-			if (rawPreset.localVariables) {
-				for (const localVariable of rawPreset.localVariables) {
-					switch (localVariable.variableType) {
-						case 'simple':
-							presetDefinition.model.localVariables.push({
-								id: nanoid(),
-								type: EntityModelType.Feedback,
-								definitionId: 'user_value',
-								connectionId: 'internal',
-								upgradeIndex: undefined,
-
-								variableName: localVariable.variableName,
-								headline: localVariable.headline,
-
-								options: {
-									persist_value: exprVal(false),
-									startup_value: exprVal(localVariable.startupValue),
-								},
-							})
-							break
-						default:
-							assertNever(localVariable.variableType)
-							logger.warn(`Unknown local variable type: ${localVariable.variableType}`)
-							break
-					}
-				}
-			}
-
-			return presetDefinition
-		} else {
-			return null
+			default:
+				assertNever(rawPreset)
+				logger.warn(`Received invalid preset "${presetName}"(${presetId}) with unsupported type "${presetType}"`)
+				return null
 		}
 	} catch (e) {
-		logger.warn(`Received invalid preset "${rawPreset.name}"(${presetId}): ${e}`)
+		logger.warn(`Received invalid preset "${rawPreset.name}"(${presetId}): ${stringifyError(e)}`)
 		return null
 	}
+}
+
+function ConvertStepsForPreset(
+	ctx: PresetEntryConversionContext,
+	rawSteps: CompanionButtonStepActions[] | undefined
+): { steps: NormalButtonSteps; hasRotaryActions: boolean } {
+	const steps: NormalButtonSteps = {}
+	let hasRotaryActions = false
+
+	if (rawSteps) {
+		for (let i = 0; i < rawSteps.length; i++) {
+			const actionSets = createEmptyActionSets()
+			const newStep: NormalButtonSteps[0] = {
+				action_sets: actionSets,
+				options: structuredClone(DefaultStepOptions),
+			}
+			steps[i] = newStep
+
+			const rawStep = rawSteps[i]
+			if (!rawStep) continue
+
+			if (rawStep.name) newStep.options.name = rawStep.name
+
+			for (const [setId, set] of Object.entries(rawStep)) {
+				if (setId === 'name') continue
+
+				const setIdSafe = validateActionSetId(setId as any)
+				if (setIdSafe === undefined) {
+					ctx.logger.warn(`Invalid set id: ${setId}`)
+					continue
+				}
+
+				if (setIdSafe === 'rotate_left' || setIdSafe === 'rotate_right') {
+					// If there are rotary actions, then enable the option
+					hasRotaryActions = true
+				}
+
+				const setActions: SomePresetActionEntry[] = Array.isArray(set) ? set : set.actions
+
+				if (setActions) {
+					const actionSet = { ...createEmptyActionSet(setIdSafe), actions: convertPresetActionEntries(setActions, ctx) }
+					if (actionSet.type === 'duration') actionSet.runWhileHeld = !!set.options?.runWhileHeld
+
+					setActionSet(actionSets, setIdSafe, actionSet)
+				}
+			}
+		}
+	}
+
+	// Ensure that there is at least one step
+	if (Object.keys(steps).length === 0) {
+		steps[0] = {
+			action_sets: createEmptyActionSets(),
+			options: structuredClone(DefaultStepOptions),
+		}
+	}
+
+	return { steps, hasRotaryActions }
+}
+
+function ConvertLocalVariablesForPreset(
+	logger: ModuleLogger,
+	rawLocalVariables: CompanionPresetLocalVariable[] | undefined,
+	connectionId: string,
+	connectionUpgradeIndex: number | undefined,
+	generateId: IdGenerator
+): { entities: SomeEntityModel[]; inputs: Record<string, PresetLocalVariableInputField> } {
+	const entities: SomeEntityModel[] = []
+	const inputs: Record<string, PresetLocalVariableInputField> = {}
+	if (!rawLocalVariables) return { entities, inputs }
+
+	for (const localVariable of rawLocalVariables) {
+		const localVariableType = localVariable.variableType
+		switch (localVariable.variableType) {
+			case 'feedback':
+				entities.push({
+					type: EntityModelType.Feedback,
+					id: generateId(),
+					connectionId: connectionId,
+					definitionId: localVariable.feedbackId,
+					options: structuredClone(optionsObjectToExpressionOptions(localVariable.options ?? {}, true)),
+					isInverted: exprVal(false),
+					headline: localVariable.headline,
+					upgradeIndex: connectionUpgradeIndex,
+					variableName: localVariable.variableName,
+				})
+
+				break
+			case 'simple':
+				entities.push({
+					id: generateId(),
+					type: EntityModelType.Feedback,
+					definitionId: 'user_value',
+					connectionId: 'internal',
+					upgradeIndex: undefined,
+
+					variableName: localVariable.variableName,
+					headline: localVariable.headline,
+
+					options: {
+						persist_value: exprVal(true), // Set to persisted, to minimise user confusion over the split values
+						startup_value: exprVal(localVariable.startupValue),
+					},
+				})
+
+				if (localVariable.input) {
+					const input = translatePresetLocalVariableInputField(
+						localVariable.input,
+						localVariable.variableName,
+						localVariable.startupValue
+					)
+					if (input) inputs[localVariable.variableName] = input
+				}
+				break
+			case 'expression':
+				entities.push({
+					id: generateId(),
+					type: EntityModelType.Feedback,
+					definitionId: 'expression_value',
+					connectionId: 'internal',
+					upgradeIndex: undefined,
+
+					variableName: localVariable.variableName,
+					headline: localVariable.headline,
+
+					options: {
+						expression: exprVal(localVariable.expression),
+					},
+				})
+				break
+			default:
+				assertNever(localVariable)
+				logger.warn(`Unknown local variable type: ${localVariableType}`)
+				break
+		}
+	}
+
+	return { entities, inputs }
 }

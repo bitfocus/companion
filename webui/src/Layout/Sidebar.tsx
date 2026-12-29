@@ -1,4 +1,29 @@
-import React, {
+import './Sidebar.css'
+import { Popover as BasePopover } from '@base-ui/react/popover'
+import {
+	faArrowsDownToLine,
+	faCheck,
+	faChevronRight,
+	faClipboardList,
+	faClock,
+	faCloud,
+	faDesktop,
+	faExternalLinkSquare,
+	faFileImport,
+	faGamepad,
+	faImages,
+	faLink,
+	faPlug,
+	faPuzzlePiece,
+	faTableCells,
+	faTabletScreenButton,
+	faVideoCamera,
+	type IconDefinition,
+} from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { Link, useLocation } from '@tanstack/react-router'
+import classNames from 'classnames'
+import {
 	createContext,
 	memo,
 	useCallback,
@@ -7,61 +32,30 @@ import React, {
 	useMemo,
 	useRef,
 	useState,
-	type CSSProperties,
-	type ReactNode,
+	type HTMLAttributes,
 	type MouseEventHandler,
 	type ReactElement,
 } from 'react'
-import { CSidebarNav, CNavItem, CNavLink, CSidebarBrand, CSidebarHeader, CBackdrop } from '@coreui/react'
-import {
-	type IconDefinition,
-	faFileImport,
-	faCheck,
-	faCog,
-	faClipboardList,
-	faCloud,
-	faTableCells,
-	faClock,
-	faPlug,
-	faDollarSign,
-	faGamepad,
-	faExternalLinkSquare,
-	faHeadset,
-	faSquareCaretRight,
-	faPeopleArrows,
-	faPuzzlePiece,
-	faInfo,
-	faStar,
-	faToolbox,
-	faHatWizard,
-	faSquareRootVariable,
-	faArrowsUpToLine,
-	faArrowsDownToLine,
-	faNetworkWired,
-	faFloppyDisk,
-	faHammer,
-	faScrewdriver,
-	faTable,
-	faTabletScreenButton,
-} from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faGithub, faFacebook, faSlack } from '@fortawesome/free-brands-svg-icons'
-import { ConnectionsTabNotifyIcon, SurfacesTabNotifyIcon } from '~/Surfaces/TabNotifyIcon.js'
 import { createPortal } from 'react-dom'
-import classNames from 'classnames'
-import { useLocalStorage } from 'usehooks-ts'
-import { Link } from '@tanstack/react-router'
 import { Transition } from 'react-transition-group'
-import { observer } from 'mobx-react-lite'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { useSortedConnectionsThatHaveVariables, type ClientConnectionConfigWithId } from '~/Stores/Util.js'
-import { makeAbsolutePath } from '~/Resources/util.js'
-import { useCompanionVersion } from './useCompanionVersion'
-import type { ConnectionCollection } from '@companion-app/shared/Model/Connections.js'
+import type { MenuItemProps } from '~/Components/ActionMenu.js'
+import { Button } from '~/Components/Button.js'
 import { ContextMenu } from '~/Components/ContextMenu'
-import { useContextMenuState, MenuSeparator } from '~/Components/useContextMenuProps'
-import { type MenuItemProps } from '~/Components/ActionMenu'
+import { Popover } from '~/Components/Popover.js'
+import { Tooltip } from '~/Components/Tooltip.js'
+import { useContextMenuState } from '~/Components/useContextMenuProps'
 import { useMobileMode } from '~/Hooks/useLayoutMode'
+import { useLocalStorage } from '~/Hooks/useLocalStorage.js'
+import { LinkTabNotifyIcon } from '~/Link/LinkNotifyIcon.js'
+import { ConnectionsTabNotifyIcon, SurfacesTabNotifyIcon } from '~/Surfaces/TabNotifyIcon.js'
+import {
+	BUILDING_BLOCKS_SECTION,
+	matchedPageIdForPath,
+	SETTINGS_SECTION,
+	VARIABLES_SECTION,
+	type NavSection,
+} from './navRegistry.js'
+import { SidebarFooter, SidebarHeader } from './SidebarHeader'
 
 function foldableIcon(foldable: boolean): ReactElement {
 	return <FontAwesomeIcon icon={faArrowsDownToLine} style={{ rotate: foldable ? '-90deg' : '90deg' }} />
@@ -69,15 +63,23 @@ function foldableIcon(foldable: boolean): ReactElement {
 export interface SidebarStateProps {
 	mobileMode: boolean
 	handleShowSidebar: () => void
+	handleHideSidebar: () => void
 	showSidebarEvent: EventTarget
 }
 const SidebarStateContext = createContext<SidebarStateProps | null>(null)
+const NarrowModeContext = createContext(false) // used locally for labelling: true if in narrow mode
+
+const defaultSidebarState: SidebarStateProps = {
+	mobileMode: false,
+	handleShowSidebar: () => {},
+	handleHideSidebar: () => {},
+	showSidebarEvent: new EventTarget(),
+}
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useSidebarState(): SidebarStateProps {
 	const props = useContext(SidebarStateContext)
-	if (!props) throw new Error('Not inside a SidebarStateContext!')
-	return props
+	return props ?? defaultSidebarState
 }
 
 export function SidebarStateProvider({ children }: React.PropsWithChildren): React.ReactNode {
@@ -92,6 +94,9 @@ export function SidebarStateProvider({ children }: React.PropsWithChildren): Rea
 			handleShowSidebar: () => {
 				event.dispatchEvent(new Event('show'))
 			},
+			handleHideSidebar: () => {
+				event.dispatchEvent(new Event('hide'))
+			},
 			showSidebarEvent: event,
 		} satisfies SidebarStateProps
 	}, [mobileMode, event])
@@ -101,20 +106,34 @@ export function SidebarStateProvider({ children }: React.PropsWithChildren): Rea
 
 interface SidebarMenuItemProps {
 	name: string
-	subheading?: string
 	icon: IconDefinition | null | 'empty'
 	notifications?: React.ComponentType<Record<string, never>>
-	path?: string
-	onClick?: () => void
+	path: string
 	target?: string
-	title?: string
 }
 
-function SidebarMenuItemLabel(item: SidebarMenuItemProps) {
-	// add title to icon for narrow mode. (currentlty: user clicks on narrow part of sidebar while in unfolding mode)
+/**
+ * NarrowModePopover - creates a "tooltip" showing the label text in narrow mode; otherwise is a no-op.
+ * @param label - the tooltip text
+ */
+function NarrowModePopover({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
+	const isNarrow = useContext(NarrowModeContext)
+	if (!isNarrow) return <>{children}</>
+
+	return (
+		<Tooltip.Root>
+			<Tooltip.Trigger render={children as React.ReactElement} delay={100} closeDelay={100} />
+			<Tooltip.Popup side="right" arrow noPadding>
+				{title}
+			</Tooltip.Popup>
+		</Tooltip.Root>
+	)
+}
+
+function SidebarMenuItemLabel(item: Omit<SidebarMenuItemProps, 'path'>) {
 	return (
 		<>
-			<span className="nav-icon-wrapper" title={item.title || item.name}>
+			<span className="nav-icon-wrapper">
 				{item.icon === 'empty' ? (
 					''
 				) : item.icon ? (
@@ -126,144 +145,198 @@ function SidebarMenuItemLabel(item: SidebarMenuItemProps) {
 				)}
 			</span>
 
-			<span className="flex-fill text-truncate full-label">
+			<span className="flex-auto truncate full-label">
 				<span>{item.name}</span>
-				{!!item.subheading && (
-					<>
-						<br />
-						<small>{item.subheading}</small>
-					</>
-				)}
 			</span>
 
-			{item.target === '_blank' && <FontAwesomeIcon icon={faExternalLinkSquare} className="ms-1 full-label" />}
+			{item.target === '_blank' && (
+				// Hidden via the wrapper: FontAwesome's unlayered svg styles would override `.full-label` on the icon itself
+				<span className="ms-1 full-label nav-external-icon">
+					<FontAwesomeIcon icon={faExternalLinkSquare} />
+				</span>
+			)}
 			{!!item.notifications && <item.notifications />}
 		</>
 	)
 }
 
 function SidebarMenuItem(item: SidebarMenuItemProps) {
-	const onClick2 = (e: React.MouseEvent) => {
-		if (!item.onClick) return
-		e.preventDefault()
-		item.onClick()
-	}
+	// note: NarrowModePopover must wrap CNavLink directly to get a ref-forwarding component. It didn't work with CNavItem
 	return (
-		<CNavItem idx={item.path ?? item.name} className={item.subheading ? 'nav-two-line' : undefined}>
-			{item.path ? (
-				<CNavLink to={item.path} target={item.target} as={Link} onClick={onClick2} title={item.title}>
+		<li onContextMenu={blockPropagation}>
+			<NarrowModePopover title={item.name}>
+				<Link className="nav-link" to={item.path} target={item.target}>
 					<SidebarMenuItemLabel {...item} />
-				</CNavLink>
-			) : (
-				<CNavLink onClick={onClick2} style={{ cursor: 'pointer' }} title={item.title}>
-					<SidebarMenuItemLabel {...item} />
-				</CNavLink>
-			)}
-		</CNavItem>
+				</Link>
+			</NarrowModePopover>
+		</li>
 	)
 }
 
-interface SidebarMenuItemGroupProps extends SidebarMenuItemProps {
-	children?: React.ReactNode
-	groupVisible: boolean
-	groupSetVisible: (val: boolean) => void
+interface SidebarSubMenuItemProps {
+	name: string
+	path: string
+	/**
+	 * Whether this is the page of its section that is open, including on that page's own child routes (an item
+	 * selected from its list). The link's own matching is exact, since a section's pages nest inside each other.
+	 */
+	isActive: boolean
 }
 
-function SidebarMenuItemGroup(item: SidebarMenuItemGroupProps) {
+function SidebarSubMenuItem({ name, path, isActive }: SidebarSubMenuItemProps) {
 	return (
-		<CNavGroup
-			toggler={<SidebarMenuItemLabel {...{ title: item.name + ' group', ...item }} />}
-			to={item.path}
-			visible={item.groupVisible}
-			setVisible={item.groupSetVisible}
+		<li>
+			<Link
+				className={classNames('nav-link nav-sub-link', { active: isActive })}
+				to={path}
+				activeOptions={{ exact: true }}
+			>
+				<span className="nav-sub-dot" />
+				{name}
+			</Link>
+		</li>
+	)
+}
+
+/** A nav group whose sub-items are a section of the shared nav registry. */
+function SidebarSectionNavGroup({ section }: { section: NavSection }) {
+	const { pathname } = useLocation()
+	const activePageId = matchedPageIdForPath(section, pathname)
+
+	return (
+		<SidebarNavGroup
+			name={section.label}
+			icon={section.icon}
+			basePaths={section.pages.flatMap((page) => [page.path, ...(page.alsoMatches ?? [])])}
 		>
-			{item.children}
-		</CNavGroup>
+			{section.pages.map((page) => (
+				<SidebarSubMenuItem
+					key={page.id}
+					name={page.shortLabel ?? page.label}
+					path={page.path}
+					isActive={page.id === activePageId}
+				/>
+			))}
+		</SidebarNavGroup>
+	)
+}
+
+interface SidebarNavGroupProps {
+	name: string
+	icon: IconDefinition
+	basePaths: readonly string[]
+	children: React.ReactNode
+}
+
+function SidebarNavGroup({ name, icon, basePaths, children }: SidebarNavGroupProps) {
+	const isNarrow = useContext(NarrowModeContext)
+	const { pathname } = useLocation()
+	const isGroupActive = basePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+	const [isOpen, setIsOpen] = useState(isGroupActive)
+
+	useEffect(() => {
+		if (isGroupActive) {
+			setIsOpen(true)
+		}
+	}, [isGroupActive])
+
+	const toggleOpen = (e: React.MouseEvent) => {
+		e.preventDefault()
+		setIsOpen((val) => !val)
+	}
+
+	if (isNarrow) {
+		return (
+			<li className="nav-group-wrapper" onContextMenu={blockPropagation}>
+				<Popover.Root>
+					<BasePopover.Trigger
+						render={
+							<a
+								className={classNames('nav-link cursor-pointer nav-group-toggle', {
+									active: isGroupActive,
+								})}
+							>
+								<SidebarMenuItemLabel name={name} icon={icon} />
+							</a>
+						}
+					/>
+					<Popover.Popup side="right" align="center" sideOffset={12}>
+						<div className="sidebar-popover-menu">
+							<span className="text-3xs uppercase font-bold text-tone-neutral-text px-2.5 py-1 mb-1.5 select-none">
+								{name}
+							</span>
+							<ul className="sidebar-popover-list">{children}</ul>
+						</div>
+					</Popover.Popup>
+				</Popover.Root>
+			</li>
+		)
+	}
+
+	return (
+		<li className="nav-group-wrapper" onContextMenu={blockPropagation}>
+			<NarrowModePopover title={name}>
+				<Button
+					aria-expanded={isOpen}
+					className={classNames('nav-link cursor-pointer nav-group-toggle', {
+						active: isGroupActive,
+						open: isOpen,
+					})}
+					onClick={toggleOpen}
+				>
+					<SidebarMenuItemLabel name={name} icon={icon} />
+					<FontAwesomeIcon
+						icon={faChevronRight}
+						className={classNames('sidebar-group-chevron ms-auto w-3 h-3 transition-transform duration-200', {
+							'rotate-90': isOpen,
+						})}
+					/>
+				</Button>
+			</NarrowModePopover>
+			{isOpen && <ul className="nav-sub-list">{children}</ul>}
+		</li>
 	)
 }
 
 export const MySidebar = memo(function MySidebar() {
-	const { whatsNewModal, showWizard } = useContext(RootAppStoreContext)
 	// unfold-able, not un-foldable! Unfortunately "unfoldable" is CoreUI terminology, so probably shouldn't be changed.
-	const [unfoldable, setUnfoldable] = useLocalStorage('sidebar-foldable', false)
-	const { mobileMode } = useSidebarState()
+	const [unfoldable, setUnfoldable] = useLocalStorage('sidebar_foldable', false)
+	const [narrowMode, setNarrowMode] = useLocalStorage('sidebar_narrow_mode', false)
+	const { mobileMode, handleHideSidebar } = useSidebarState()
 
-	const [hideHelp, setHideHelp] = useLocalStorage('hide_sidebar_help', false)
-	const showHelpButtons = !hideHelp
-	const [accordionMode, setAccordionMode] = useLocalStorage('sidebar_auto_collapse', false)
-	const [narrow, setNarrow] = useState(false)
-
-	const [surfacesGroupVis, setSurfacesGroupVis] = useState(false)
-	const [variablesGroupVis, setVariablesGroupVis] = useState(false)
-	const [settingsGroupVis, setSettingsGroupVis] = useState(false)
-	const [ibuttonsGroupVis, setIbuttonsGroupVis] = useState(false)
-	const [supportGroupVis, setSupportGroupVis] = useState(false)
+	// tempNarrow is used in unfoldable mode to make it temporarily narrow on click, so it is independent of narrowMode
+	const [tempNarrow, setTempNarrow] = useState(false)
+	const [sidebarHovered, setSidebarHovered] = useState(false)
+	const sidebarIsNarrow = tempNarrow || narrowMode || (!mobileMode && unfoldable && !sidebarHovered)
 
 	const toggleUnfoldable = useCallback(() => {
 		setUnfoldable((val) => {
-			if (!val) setNarrow(true) // if new value is true, make sidebar narrow so it folds now
+			// enabling folding → fold now; disabling folding → unfold now
+			setTempNarrow(!val)
+			if (!val) setNarrowMode(false)
 			return !val
 		})
-	}, [setUnfoldable, setNarrow])
+	}, [setNarrowMode, setUnfoldable])
 
-	const whatsNewOpen = useCallback(() => whatsNewModal.current?.show(), [whatsNewModal])
+	const toggleNarrowMode = useCallback(() => {
+		setNarrowMode((val) => {
+			if (!val) {
+				// Permanent narrow mode and hover-folding are mutually exclusive.
+				setTempNarrow(false)
+				setUnfoldable(false)
+			}
+			return !val
+		})
+	}, [setNarrowMode, setUnfoldable])
 
-	const expandAllGroups = useCallback(
-		(expand: boolean) => {
-			const setGroupFns = [
-				setSurfacesGroupVis,
-				setVariablesGroupVis,
-				setSettingsGroupVis,
-				setIbuttonsGroupVis,
-				setSupportGroupVis,
-			]
-			for (const setVis of setGroupFns) setVis(expand)
-		},
-		[setSurfacesGroupVis, setVariablesGroupVis, setSettingsGroupVis, setIbuttonsGroupVis, setSupportGroupVis]
-	)
-
-	const smartExpand = useCallback(
-		(setter: (val: boolean) => void, expand: boolean) => {
-			if (accordionMode && expand) expandAllGroups(false)
-			setter(expand)
-		},
-		[accordionMode, expandAllGroups]
-	)
-
-	// note: the context menu has to be defined inside the component to use the internal states as well as `whatsNewOpen` which is a useCallback
 	const contextMenuItems: MenuItemProps[] = useMemo(
 		() => [
-			{
-				id: 'collapse-all',
-				label: 'Collapse All Groups',
-				do: () => expandAllGroups(false),
-				tooltip: 'Collapse all top-level groups in the sidebar.',
-			},
-			{
-				// not sure this is useful
-				id: 'expand-all',
-				label: 'Expand All Groups',
-				do: () => {
-					expandAllGroups(true)
-					setAccordionMode(false)
-				},
-				tooltip: 'Expand all top-level groups in the sidebar. (Tip: this works best with the sidebar-help hidden.)',
-			},
-			{
-				id: 'accordion-mode',
-				label: 'Auto-Collapse Groups',
-				icon: accordionMode ? faCheck : undefined,
-				do: () => setAccordionMode((value) => !value),
-				tooltip:
-					'Allow only one top-level group to be expanded at a time: opening one top-level group closes all others.',
-			},
-			MenuSeparator,
-			...(mobileMode
+			...(mobileMode || narrowMode
 				? []
 				: [
 						{
 							id: 'hide-sidebar',
-							label: unfoldable ? 'Fixed-width Sidebar' : 'Folding Sidebar',
+							label: unfoldable ? 'Full-width Sidebar' : 'Folding Sidebar',
 							icon: () => foldableIcon(unfoldable),
 							do: toggleUnfoldable,
 							tooltip:
@@ -271,263 +344,81 @@ export const MySidebar = memo(function MySidebar() {
 						},
 					]),
 			{
-				id: 'hide-help',
-				label: hideHelp ? 'Show Sidebar Help' : 'Hide Sidebar Help',
-				icon: hideHelp ? faArrowsUpToLine : faArrowsDownToLine,
-				do: () => setHideHelp((value) => !value),
-				tooltip: 'Free up some space: the help items are available from the help menu in the top-right corner.',
+				id: 'narrow-sidebar',
+				label: 'Keep Sidebar Folded',
+				icon: narrowMode ? faCheck : undefined,
+				do: toggleNarrowMode,
+				tooltip: 'When active, the sidebar remains narrow.',
 			},
 		],
-		[unfoldable, toggleUnfoldable, hideHelp, expandAllGroups, accordionMode, setHideHelp, setAccordionMode, mobileMode]
+		[mobileMode, narrowMode, unfoldable, toggleUnfoldable, toggleNarrowMode]
 	)
 
 	// we need the following primarily to provide the onContextMenu callback, which resides in the parent, not the component.
 	const contextState = useContextMenuState(contextMenuItems)
+	const DontSetOrUnset: React.Dispatch<React.SetStateAction<boolean>> = () => {}
 
 	return (
-		<CSidebar unfoldable={unfoldable} narrow={narrow} setNarrow={setNarrow} onContextMenu={contextState.onContextMenu}>
-			<ContextMenu {...contextState} />
-			<CSidebarHeader className="brand">
-				<CSidebarBrand>
-					<div className="sidebar-brand-full">
-						<img src={makeAbsolutePath('/img/icons/48x48.png')} height="30" alt="logo" />
-						&nbsp; Bitfocus&nbsp;
-						<span style={{ fontWeight: 'bold' }}>Companion</span>
-					</div>
-					<div className="sidebar-brand-narrow">
-						<img src={makeAbsolutePath('/img/icons/48x48.png')} height="42px" alt="logo" />
-					</div>
-				</CSidebarBrand>
-			</CSidebarHeader>
-			<CSidebarNav className="nav-main-scroller">
-				<SidebarMenuItem
-					name="Connections"
-					icon={faPlug}
-					notifications={ConnectionsTabNotifyIcon}
-					path="/connections"
+		<NarrowModeContext.Provider value={sidebarIsNarrow}>
+			<SidebarRoot
+				unfoldable={unfoldable}
+				narrow={tempNarrow || narrowMode}
+				hovered={sidebarHovered}
+				setNarrow={narrowMode ? DontSetOrUnset : setTempNarrow}
+				onHoverChange={setSidebarHovered}
+				onContextMenu={contextState.onContextMenu}
+			>
+				<ContextMenu {...contextState} />
+				<SidebarHeader />
+
+				<ul className="sidebar-nav nav-main-scroller">
+					{/* Category: Program */}
+					<li className="nav-title">Program</li>
+					<SidebarMenuItem name="Buttons" icon={faTableCells} path="/buttons" />
+					<SidebarMenuItem name="Triggers" icon={faClock} path="/triggers" />
+					<SidebarSectionNavGroup section={VARIABLES_SECTION} />
+					<SidebarMenuItem name="Image Library" icon={faImages} path="/image-library" />
+					<SidebarSectionNavGroup section={BUILDING_BLOCKS_SECTION} />
+					<SidebarMenuItem name="Action Recorder" icon={faVideoCamera} path="/action-recorder" />
+
+					{/* Category: Connect */}
+					<li className="nav-title">Connect</li>
+					<SidebarMenuItem
+						name="Connections"
+						icon={faPlug}
+						notifications={ConnectionsTabNotifyIcon}
+						path="/connections"
+					/>
+					<SidebarMenuItem name="Surfaces" icon={faGamepad} notifications={SurfacesTabNotifyIcon} path="/surfaces" />
+					<SidebarMenuItem name="Modules" icon={faPuzzlePiece} path="/modules" />
+					<SidebarMenuItem name="Link" icon={faLink} notifications={LinkTabNotifyIcon} path="/link" />
+					<SidebarMenuItem name="Emulator" icon={faDesktop} path="/emulator" target="_blank" />
+					<SidebarMenuItem name="Web Buttons" icon={faTabletScreenButton} path="/tablet" target="_blank" />
+
+					{/* Category: System */}
+					<li className="nav-title">System</li>
+					<SidebarMenuItem name="Log" icon={faClipboardList} path="/log" />
+					<SidebarSectionNavGroup section={SETTINGS_SECTION} />
+					<SidebarMenuItem name="Import / Export" icon={faFileImport} path="/import-export" />
+					{window.localStorage.getItem('show_companion_cloud') === '1' && (
+						<SidebarMenuItem name="Cloud" icon={faCloud} path="/cloud" />
+					)}
+				</ul>
+				<div className="sidebar-bottom-shadow-container">
+					<div className="sidebar-bottom-shadow" />
+				</div>
+				<SidebarFooter
+					onContextMenu={contextState.onContextMenu}
+					onToggleFolding={toggleUnfoldable}
+					folding={unfoldable}
+					onToggleNarrow={toggleNarrowMode}
+					isNarrow={narrowMode}
+					compact={sidebarIsNarrow}
+					mobileMode={mobileMode}
+					onCloseMobile={handleHideSidebar}
 				/>
-				<SidebarMenuItem name="Buttons" icon={faTableCells} path="/buttons" />
-				<SidebarMenuItemGroup
-					name="Surfaces"
-					icon={faGamepad}
-					notifications={SurfacesTabNotifyIcon}
-					path="/surfaces"
-					groupVisible={surfacesGroupVis}
-					groupSetVisible={(expand) => smartExpand(setSurfacesGroupVis, expand)}
-				>
-					<SidebarMenuItem
-						name="Configured"
-						icon={faGamepad}
-						notifications={SurfacesTabNotifyIcon}
-						path="/surfaces/configured"
-					/>
-					<SidebarMenuItem name="Remote" icon={faPeopleArrows} path="/surfaces/remote" />
-				</SidebarMenuItemGroup>
-				<SidebarMenuItem name="Triggers" icon={faClock} path="/triggers" />
-				<SidebarMenuItemGroup
-					name="Variables"
-					icon={faDollarSign}
-					path="/variables"
-					groupVisible={variablesGroupVis}
-					groupSetVisible={(expand) => smartExpand(setVariablesGroupVis, expand)}
-				>
-					<SidebarMenuItem name="Custom Variables" icon={faDollarSign} path="/variables/custom" />
-					<SidebarMenuItem name="Expression Variables" icon={faSquareRootVariable} path="/variables/expression" />
-					<SidebarMenuItem name="Internal" icon={faToolbox} path="/variables/connection/internal" />
-					<SidebarVariablesGroups />
-				</SidebarMenuItemGroup>
-				<SidebarMenuItem name="Modules" icon={faPuzzlePiece} path="/modules" />
-				<SidebarMenuItemGroup
-					name="Settings"
-					icon={faCog}
-					path="/settings"
-					groupVisible={settingsGroupVis}
-					groupSetVisible={(expand) => smartExpand(setSettingsGroupVis, expand)}
-				>
-					<SidebarMenuItem name="Configuration Wizard" icon={faHatWizard} onClick={showWizard} />
-					<SidebarMenuItem name="General" icon={faScrewdriver} path="/settings/general" />
-					<SidebarMenuItem name="Buttons" icon={faTableCells} path="/settings/buttons" />
-					<SidebarMenuItem
-						name="Surfaces"
-						icon={faGamepad}
-						path="/surfaces/configured/integrations"
-						title="Surface settings have moved to the main Surfaces Page."
-					/>
-					<SidebarMenuItem name="Protocols" icon={faNetworkWired} path="/settings/protocols" />
-					<SidebarMenuItem name="Backups" icon={faFloppyDisk} path="/settings/backups" />
-					<SidebarMenuItem name="Advanced" icon={faHammer} path="/settings/advanced" />
-				</SidebarMenuItemGroup>
-				<SidebarMenuItem name="Import / Export" icon={faFileImport} path="/import-export" />
-				<SidebarMenuItem name="Log" icon={faClipboardList} path="/log" />
-				{window.localStorage.getItem('show_companion_cloud') === '1' && (
-					<SidebarMenuItem name="Cloud" icon={faCloud} path="/cloud" />
-				)}
-				<SidebarMenuItemGroup
-					name="Interactive Buttons"
-					icon={faSquareCaretRight}
-					groupVisible={ibuttonsGroupVis}
-					groupSetVisible={(expand) => smartExpand(setIbuttonsGroupVis, expand)}
-				>
-					<SidebarMenuItem name="Emulator" icon={faTabletScreenButton} path="/emulator" target="_blank" />
-					<SidebarMenuItem name="Web buttons" icon={faTable} path="/tablet" target="_blank" />
-				</SidebarMenuItemGroup>
-			</CSidebarNav>
-			<div className="sidebar-bottom-shadow-container">
-				<div className="sidebar-bottom-shadow" />
-			</div>
-			{showHelpButtons && (
-				<CSidebarNav className="nav-secondary border-top">
-					<SidebarMenuItem name="What's New" icon={faStar} onClick={whatsNewOpen} />
-					<SidebarMenuItem name="User Guide" icon={faInfo} path="/user-guide/" target="_blank" />
-					<SidebarMenuItemGroup
-						name="Support"
-						icon={faHeadset}
-						groupVisible={supportGroupVis}
-						groupSetVisible={(expand) => smartExpand(setSupportGroupVis, expand)}
-					>
-						<SidebarMenuItem
-							name="Report an Issue"
-							title="Report bugs or request features on GitHub."
-							icon={faGithub}
-							path="https://l.companion.free/q/QZbI6mdNd"
-							target="_blank"
-						/>
-						<SidebarMenuItem
-							name="Community Forum"
-							title="Share your experience or ask questions to your Companions."
-							icon={faFacebook}
-							path="https://l.companion.free/q/6pc9ciJR5"
-							target="_blank"
-						/>
-						<SidebarMenuItem
-							name="Slack Chat"
-							title="Discuss technical issues on Slack."
-							icon={faSlack}
-							path="https://l.companion.free/q/OWxbBnDKG"
-							target="_blank"
-						/>
-						<SidebarMenuItem
-							name="Sponsor"
-							title="Contribute funds to Bitfocus Companion."
-							icon={faDollarSign}
-							path="https://l.companion.free/q/6PtdAvZab"
-							target="_blank"
-						/>
-					</SidebarMenuItemGroup>
-				</CSidebarNav>
-			)}
-			<CSidebarHeader className="border-top d-flex sidebar-header-toggler">
-				<UnfoldTogglerAndVersion toggleUnfoldable={toggleUnfoldable} />
-			</CSidebarHeader>
-		</CSidebar>
-	)
-})
-
-const SidebarVariablesGroups = observer(function SidebarVariablesGroups() {
-	const { modules, connections } = useContext(RootAppStoreContext)
-
-	const sortedConnections = useSortedConnectionsThatHaveVariables()
-
-	// Group connections
-	const { rootConnections, connectionsByCollection } = useMemo(() => {
-		const root: ClientConnectionConfigWithId[] = []
-		const byCol = new Map<string, ClientConnectionConfigWithId[]>()
-
-		for (const conn of sortedConnections) {
-			if (conn.collectionId) {
-				const existing = byCol.get(conn.collectionId)
-				if (existing) existing.push(conn)
-				else byCol.set(conn.collectionId, [conn])
-			} else {
-				root.push(conn)
-			}
-		}
-		return { rootConnections: root, connectionsByCollection: byCol }
-	}, [sortedConnections])
-
-	const renderConnection = (connectionInfo: ClientConnectionConfigWithId) => (
-		<SidebarMenuItem
-			key={connectionInfo.id}
-			name={connectionInfo.label}
-			subheading={modules.getModuleFriendlyName(connectionInfo.moduleType, connectionInfo.moduleId)}
-			icon={null}
-			path={`/variables/connection/${connectionInfo.label}`}
-		/>
-	)
-
-	// Recursive render
-	const renderCollection = (collection: ConnectionCollection): React.ReactNode => {
-		const childConnections = connectionsByCollection.get(collection.id)
-
-		const childCollectionsRendered = (collection.children || [])
-			.slice()
-			.sort((a, b) => a.sortOrder - b.sortOrder)
-			.map((c) => renderCollection(c))
-			.filter((c): c is NonNullable<typeof c> => !!c) // Filter nulls
-
-		const hasChildren = (childConnections && childConnections.length > 0) || childCollectionsRendered.length > 0
-
-		if (!hasChildren) return null
-
-		return (
-			<SidebarMenuItemSubGroup key={collection.id} name={collection.label} icon={null} path={undefined}>
-				{childCollectionsRendered}
-				{childConnections?.map(renderConnection)}
-			</SidebarMenuItemSubGroup>
-		)
-	}
-
-	return (
-		<>
-			{connections.rootCollections().map((c) => renderCollection(c))}
-			{rootConnections.map(renderConnection)}
-		</>
-	)
-})
-
-interface SidebarMenuItemSubGroupProps extends SidebarMenuItemProps {
-	children?: React.ReactNode
-	// groupVisible: boolean
-	// groupSetVisible: (val: boolean) => void
-}
-
-const SidebarMenuItemSubGroup = observer(function SidebarMenuItemSubGroup(props: SidebarMenuItemSubGroupProps) {
-	// for the moment these won't be controlled by the context menu, which seems more appropriate anyway.
-	const [visible, setVisible] = useState(true)
-
-	return (
-		<SidebarMenuItemGroup
-			name={props.name}
-			icon={props.icon}
-			path={props.path}
-			groupVisible={visible}
-			groupSetVisible={setVisible}
-		>
-			{props.children}
-		</SidebarMenuItemGroup>
-	)
-})
-
-const UnfoldTogglerAndVersion = observer(function UnfoldTogglerAndVersion({
-	toggleUnfoldable,
-}: {
-	toggleUnfoldable: () => void
-}) {
-	const { versionName, versionBuild: versionSubheading } = useCompanionVersion()
-	const { mobileMode } = useSidebarState()
-
-	return (
-		<div className="nav-link sidebar-header-toggler2">
-			<span className={classNames('nav-icon-wrapper', mobileMode ? 'd-none' : 'd-flex')} onClick={toggleUnfoldable}>
-				<span className="nav-icon sidebar-toggler"></span>
-			</span>
-
-			<span className="flex-fill text-truncate">
-				<span className="version">{versionName || 'Unknown'}</span>
-				{/* <br /> */}
-				<span className="version-sub">{versionSubheading}</span>
-			</span>
-		</div>
+			</SidebarRoot>
+		</NarrowModeContext.Provider>
 	)
 })
 
@@ -537,17 +428,28 @@ const UnfoldTogglerAndVersion = observer(function UnfoldTogglerAndVersion({
  * but coreui doesn't give us the tools to use the toggling behaviour on mobile and avoid allowing it to be hidden on desktop.
  * There was also a bug on mobile where it took 2 clicks to show, because we are maintaining a boolean state, which it was not updating.
  */
-interface CSidebarProps {
+interface SidebarRootProps {
 	/**
 	 * Expand narrowed sidebar on hover.
 	 */
 	unfoldable?: boolean
 	narrow: boolean
+	hovered: boolean
 	setNarrow: React.Dispatch<React.SetStateAction<boolean>>
-	onContextMenu?: MouseEventHandler<HTMLDivElement>
+	onHoverChange: (hovered: boolean) => void
+	onContextMenu: MouseEventHandler<HTMLDivElement>
 }
-function CSidebar({ children, unfoldable, narrow, setNarrow, onContextMenu }: React.PropsWithChildren<CSidebarProps>) {
+function SidebarRoot({
+	children,
+	unfoldable,
+	narrow,
+	hovered,
+	setNarrow,
+	onHoverChange,
+	onContextMenu,
+}: React.PropsWithChildren<SidebarRootProps>) {
 	const sidebarRef = useRef<HTMLDivElement>(null)
+	const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
 	const [visibleMobile, setVisibleMobile] = useState<boolean>(false)
 
@@ -556,13 +458,18 @@ function CSidebar({ children, unfoldable, narrow, setNarrow, onContextMenu }: Re
 	// handle the "hamburger" to show the sidebar in mobile mode
 	useEffect(() => {
 		const event = toggleEvent
-		const handler = () => {
+		const showHandler = () => {
 			setVisibleMobile(true)
 		}
-		event.addEventListener('show', handler)
+		const hideHandler = () => {
+			setVisibleMobile(false)
+		}
+		event.addEventListener('show', showHandler)
+		event.addEventListener('hide', hideHandler)
 
 		return () => {
-			event.removeEventListener('show', handler)
+			event.removeEventListener('show', showHandler)
+			event.removeEventListener('hide', hideHandler)
 		}
 	}, [toggleEvent, setVisibleMobile])
 
@@ -579,35 +486,62 @@ function CSidebar({ children, unfoldable, narrow, setNarrow, onContextMenu }: Re
 			// Only context-menu should leave the sidebar alone, since it is acting on the current sidebar, hence "event.button === 2".
 			if (!(target instanceof Element) || event.button === 2) return // leave context menu alone (note button# is OS-independent)
 
+			if (target.closest('.block-collapse')) return // ignore clicks on certain elements
+
+			// The footer toggler only opens the context menu now; folding is toggled from there (see toggleUnfoldable).
+			if (target.closest('.sidebar-footer2')) return
+
 			// If the user clicked on the text of a sidebar "button", it's not a nav-link so we need to
 			// search up the DOM for a nav-link to capture all possibilities.
 			const navLink = target.closest('.nav-link')
 			const navGroupToggle = navLink?.closest('.nav-group-toggle')
 			if (!navLink || navGroupToggle) return // only act for click on sidebar elements (excludes the context-menu, blank areas,...)
 
-			// unfoldToggler: true if clicked in the "toggleFoldandVersion" area
-			const unfoldToggler = target.closest('.sidebar-header-toggler') // the latter isn't strictly necessary, but makes the intent clear
-			if (unfoldToggler && !target.closest('.nav-icon-wrapper')) return // ignore clicks on version text, etc.
-
 			// if we got here the user clicked on a nav-link, not a non-active area, group-toggle or context-menu item
 			if (mobileMode) {
 				// Mobile mode ("hamburger" toggle reveals sidebar; click on item hides sidebar)
 				setVisibleMobile(false)
-			} else if ((unfoldable && !unfoldToggler) || (!unfoldable && unfoldToggler)) {
-				// In folding mode make the sidebar temporarily narrow so it folds after the user clicks
-				// note: we reverse the logic for clicks on the sidebar toggler, because the toggler will have flipped the state by the time this runs so:
-				// unfoldable && !unfoldToggler: User clicked a _nav-link_ while in folding mode → collapse
-				// !unfoldable && unfoldToggler: User clicked the _toggler_ to enable folding → collapse now
-				setNarrow(true)
+			} else if (unfoldable) {
+				// In folding mode, clicking a nav-link makes the sidebar temporarily narrow so it folds after the click.
+				setTimeout(() => setNarrow(true), 0) // we need to defer this action or navigation can fail due to an apparent race with re-rendering the sidebar.
 			}
 		},
 		[setNarrow, mobileMode, unfoldable]
 	)
 
 	// if in "temporary narrow-mode" return to folding mode after the mouse leaves the sidebar
+	// note that in "permanent" narrow-mode, setNarrow is passed as a no-op, so this callback is active only when not in narrow-mode
 	const handleMouseLeave = useCallback(() => {
-		if (narrow) setNarrow(false)
-	}, [narrow, setNarrow])
+		if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+
+		// A forced narrow state is used when folding is first enabled or after navigation. Clear it
+		// immediately so the next hover works normally; otherwise leave a short grace period so small
+		// pointer movements across the sidebar edge do not make the layout flicker.
+		if (narrow) {
+			onHoverChange(false)
+			setNarrow(false)
+		} else {
+			closeTimerRef.current = setTimeout(() => {
+				onHoverChange(false)
+				closeTimerRef.current = null
+			}, 350)
+		}
+	}, [narrow, onHoverChange, setNarrow])
+
+	const handleMouseEnter = useCallback(() => {
+		if (closeTimerRef.current) {
+			clearTimeout(closeTimerRef.current)
+			closeTimerRef.current = null
+		}
+		onHoverChange(true)
+	}, [onHoverChange])
+
+	useEffect(
+		() => () => {
+			if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+		},
+		[]
+	)
 
 	const handleKeyOrClickOutside = useCallback(
 		(event: Event) => {
@@ -637,149 +571,61 @@ function CSidebar({ children, unfoldable, narrow, setNarrow, onContextMenu }: Re
 	return (
 		<>
 			<div
-				className={classNames('sidebar sidebar-dark sidebar-fixed', {
-					// [`sidebar-${colorScheme}`]: colorScheme,
+				className={classNames('sidebar sidebar-fixed', {
 					'sidebar-narrow': narrow,
+					'sidebar-unfolded': unfoldable && hovered,
 					//'no-transition-all': narrow, // optional, but this works only after very long transitions (modules page)
 					// 'sidebar-overlaid': overlaid,
 					// [`sidebar-${placement}`]: placement,
 					// [`sidebar-${position}`]: position,
 					// [`sidebar-${size}`]: size,
-					'sidebar-narrow-unfoldable': unfoldable, // // unfold-able. This is a CoreUI class so can't be renamed.
+					'sidebar-narrow-unfoldable': unfoldable, // // unfold-able. This is a CoreUI class so can't be renamed for clarity.
 					show: mobileMode && visibleMobile,
 					// hide: visibleDesktop === false && !showToggle && !overlaid,
 				})}
 				ref={sidebarRef}
-				onContextMenu={onContextMenu}
+				onMouseEnter={handleMouseEnter}
 				onMouseLeave={handleMouseLeave}
+				onContextMenu={onContextMenu}
 			>
 				{children}
 			</div>
 			{typeof window !== 'undefined' &&
 				mobileMode &&
-				createPortal(<CBackdrop className="sidebar-backdrop" visible={mobileMode && visibleMobile} />, document.body)}
+				createPortal(<Backdrop className="sidebar-backdrop" visible={mobileMode && visibleMobile} />, document.body)}
 		</>
 	)
 }
 
-interface CNavGroupProps {
-	to?: string
-
+interface BackdropProps extends HTMLAttributes<HTMLDivElement> {
 	/**
-	 * A string of all className you want applied to the component.
+	 * A string of all className you want applied to the base component.
 	 */
 	className?: string
 	/**
-	 * Make nav group more compact by cutting all `padding` in half.
+	 * Toggle the visibility of modal component.
 	 */
-	compact?: boolean
-	/**
-	 * Set group toggler label.
-	 */
-	toggler: ReactNode
-	/**
-	 * Show nav group items.
-	 */
-	visible: boolean
-	setVisible: (val: boolean) => void
+	visible?: boolean
 }
 
-/*
- * A variant of CNavGroup from coreui-react that allows for making the group item be a link
- */
-function CNavGroup({
-	children,
-	to,
-	className,
-	compact,
-	toggler,
-	visible,
-	setVisible,
-	...rest
-}: React.PropsWithChildren<CNavGroupProps>) {
-	const [height, setHeight] = useState<number | string>()
-	const navItemsRef = useRef<HTMLUListElement>(null)
-
-	//const [_visible, setVisible] = useState(Boolean(visible))
-
-	const handleTogglerOnClick = (_event: React.MouseEvent<HTMLElement>) => {
-		//event.preventDefault() // don't do this now that the action is taking place on Link
-		// but don't stop propagation, or it will prevent context-menus
-		setVisible(!visible)
-	}
-
-	const style: CSSProperties = {
-		height: 0,
-	}
-
-	const onEntering = () => {
-		if (navItemsRef.current) setHeight(navItemsRef.current.scrollHeight)
-	}
-
-	const onEntered = () => {
-		setHeight('auto')
-	}
-
-	const onExit = () => {
-		if (navItemsRef.current) setHeight(navItemsRef.current.scrollHeight)
-	}
-
-	const onExiting = () => {
-		// @ts-expect-error reflow is necessary to get correct height of the element
-		// eslint-disable-next-line @typescript-eslint/no-unused-vars
-		const reflow = navItemsRef.current?.offsetHeight
-		setHeight(0)
-	}
-
-	const onExited = () => {
-		setHeight(0)
-	}
-
-	const transitionStyles = {
-		entering: { display: 'block', height: height },
-		entered: { display: 'block', height: height },
-		exiting: { display: 'block', height: height },
-		exited: { height: height },
-		unmounted: {},
-	}
+function Backdrop({ className = 'modal-backdrop', visible, ...rest }: BackdropProps) {
+	const backdropRef = useRef<HTMLDivElement>(null)
 
 	return (
-		<li className={classNames('nav-group', { show: visible }, className)} {...rest}>
-			{to ? (
-				<Link to={to} className="nav-link nav-group-toggle nav-group-toggle-link" onClick={handleTogglerOnClick}>
-					{toggler}
-				</Link>
-			) : (
-				<span className="nav-link nav-group-toggle nav-group-toggle-basic" onClick={handleTogglerOnClick}>
-					{toggler}
-				</span>
+		<Transition in={visible} mountOnEnter nodeRef={backdropRef} timeout={150} unmountOnExit>
+			{(state) => (
+				<div
+					className={classNames(className, 'fade', {
+						show: state === 'entered',
+					})}
+					{...rest}
+					ref={backdropRef}
+				/>
 			)}
-
-			<Transition
-				in={visible}
-				nodeRef={navItemsRef}
-				onEntering={onEntering}
-				onEntered={onEntered}
-				onExit={onExit}
-				onExiting={onExiting}
-				onExited={onExited}
-				timeout={300}
-			>
-				{(state) => (
-					<ul
-						className={classNames('nav-group-items', {
-							compact: compact,
-						})}
-						style={{
-							...style,
-							...transitionStyles[state],
-						}}
-						ref={navItemsRef}
-					>
-						{children}
-					</ul>
-				)}
-			</Transition>
-		</li>
+		</Transition>
 	)
+}
+
+const blockPropagation = (e: React.MouseEvent) => {
+	e.stopPropagation()
 }

@@ -1,55 +1,58 @@
+import { nanoid } from 'nanoid'
+import { z } from 'zod'
 import {
+	API_VERSION,
+	decodeSatelliteVariableValue,
+	formatSatelliteMessage,
 	isFalsey,
 	isTruthy,
+	MAX_KEYS_PER_ROW,
+	MAX_KEYS_TOTAL,
+	MAX_LINE_LENGTH,
 	parseLineParameters,
+	parseSatelliteBitmapFormat,
+	parseSatelliteControlEvents,
+	parseSatelliteVariableEncoding,
 	parseStringParamWithBooleanFallback,
+	SATELLITE_BITMAP_FORMATS,
+	SatelliteConfigFieldsSchema,
+	SatelliteControlStylePresetSchema,
+	SatelliteLineBuffer,
+	SatelliteSurfaceAppearanceSchema,
+	SatelliteSurfaceLayoutSchema,
+	splitSatelliteCommand,
 	type ParsedParams,
-} from '../../Resources/Util.js'
-import { LEGACY_BUTTONS_PER_ROW, LEGACY_MAX_BUTTONS } from '../../Resources/Constants.js'
-import { type Logger } from '../../Log/Controller.js'
-import type { SatelliteTransferableValue, SurfaceIPSatellite } from '../../Surface/IP/Satellite.js'
-import type { SurfaceController } from '../../Surface/Controller.js'
-import type { SatelliteControlStylePreset, SatelliteSurfaceLayout } from './SatelliteSurfaceManifestSchema.js'
-// eslint-disable-next-line n/no-missing-import
-import { validate as validateSurfaceManifest } from '../../../generated/SatelliteSurfaceSchemaValidator.js'
-import type { GridSize } from '@companion-app/shared/Model/Surfaces.js'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
-import type { ServiceApi } from '../ServiceApi.js'
+	type SatelliteBitmapFormat,
+	type SatelliteConfigFields,
+	type SatelliteControlStylePreset,
+	type SatelliteMessageArgs,
+	type SatelliteSurfaceAppearance,
+	type SatelliteSurfaceLayout,
+} from '@companion-app/satellite-protocol'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import type { ImageResult } from '../../Graphics/ImageResult.js'
-import { ImageWriteQueue } from '../../Resources/ImageWriteQueue.js'
-import { buildSatelliteStyleArgs } from './SatelliteRenderUtil.js'
-import { nanoid } from 'nanoid'
+import type { GridSize, SurfaceSchemaLayoutDefinition } from '@companion-app/shared/Model/Surfaces.js'
+import type { UserConfigKeyChange } from '@companion-app/shared/Model/UserConfigModel.js'
+import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataUserConfig } from '../../Data/UserConfig.js'
-
-/**
- * Version of this API. This follows semver, to allow for clients to check their compatibility
- * 1.0.0 - Initial release
- * 1.1.0 - Add KEY-STATE TYPE and PRESSED properties
- * 1.2.0 - Add DEVICEID to any ERROR responses when known
- * 1.3.0 - Add KEY-ROTATE message
- * 1.4.0 - Add TEXT_STYLE as ADD-DEVICE flags with FONT_SIZE as KEY-STATE property
- * 1.5.0 - Specify desired bitmap size with BITMAPS parameter when adding device
- * 1.5.1 - Remove surface size limit
- * 1.6.0 - Allow for row/column notation,
- * 		 - add streaming of text color when color is requested,
- * 		 - allow choice of returned color format
- * 		 - compatibility with internal CSS colors,
- * 		 - allow buttons > 32
- * 1.7.0 - Support for transferable values. This allows surfaces to emit and consume values that don't align with a control in the grid.
- *       - allow surface to opt out of brightness slider and messages
- * 1.7.1 - Respond with variable name in SET-VARIABLE-VALUE success message
- * 1.8.0 - Add support for remote surface to handle display of locked state
- * 1.9.0 - Add support for complex surface schemas
- * 1.10.0 - Add button subscription API (ADD-SUB, REMOVE-SUB, SUB-PRESS, SUB-ROTATE, SUB-STATE)
- *        - KEY-STATE now includes LOCATION=page/row/column for all button types when location is known
- */
-const API_VERSION = '1.10.0'
-
-export type SatelliteMessageArgs = Record<string, string | number | boolean>
+import type { ReleaseDisplayedLocation } from '../../Graphics/DisplayedLocations.js'
+import type { ImageResult } from '../../Graphics/ImageResult.js'
+import { type Logger } from '../../Log/Controller.js'
+import { LEGACY_BUTTONS_PER_ROW, LEGACY_MAX_BUTTONS } from '../../Resources/Constants.js'
+import { ImageWriteQueue } from '../../Resources/ImageWriteQueue.js'
+import type { SurfaceController } from '../../Surface/Controller.js'
+import type { SatelliteTransferableValue, SurfaceIPSatellite } from '../../Surface/IP/Satellite.js'
+import { sanitizePluginConfigFields } from '../../Surface/PluginConfigFields.js'
+import type { ServiceApi } from '../ServiceApi.js'
+import { SatelliteBitmapCache } from './SatelliteBitmapCache.js'
+import { translateSatelliteConfigFields } from './SatelliteConfigFields.js'
+import { sendBitmapEvictions, sendSatelliteStyleMessage } from './SatelliteRenderUtil.js'
 
 export abstract class SatelliteSocketWrapper {
 	abstract readonly remoteAddress?: string
+
+	/** The bitmaps the client is caching for this connection, or null if it has not opted in to caching */
+	bitmapCache: SatelliteBitmapCache | null = null
 
 	protected abstract write(data: string): void
 
@@ -59,24 +62,7 @@ export abstract class SatelliteSocketWrapper {
 		deviceId: string | null,
 		args: SatelliteMessageArgs
 	): void {
-		const chunks: string[] = [messageName]
-		if (status) chunks.push(status)
-		if (deviceId) chunks.push(`DEVICEID="${deviceId}"`)
-
-		for (const [key, value] of Object.entries(args)) {
-			let valueStr: string
-			if (typeof value === 'boolean') {
-				valueStr = value ? '1' : '0'
-			} else if (typeof value === 'number') {
-				valueStr = value.toString()
-			} else {
-				valueStr = `"${value}"`
-			}
-			chunks.push(`${key}=${valueStr}`)
-		}
-
-		chunks.push('\n')
-		this.write(chunks.join(' '))
+		this.write(formatSatelliteMessage(messageName, status, deviceId, args))
 	}
 
 	abstract destroy(): void
@@ -128,7 +114,12 @@ export class ServiceSatelliteApi {
 	/**
 	 *
 	 */
-	#addDevice(socketLogger: Logger, socket: SatelliteSocketWrapper, params: ParsedParams): void {
+	#addDevice(
+		socketLogger: Logger,
+		socket: SatelliteSocketWrapper,
+		socketState: SatelliteSocketState,
+		params: ParsedParams
+	): void {
 		const messageName = 'ADD-DEVICE'
 		if (!params.DEVICEID || params.DEVICEID === true) {
 			return this.#formatAndSendError(socket, messageName, undefined, 'Missing DEVICEID')
@@ -138,10 +129,11 @@ export class ServiceSatelliteApi {
 		}
 
 		const id = `${params.DEVICEID}`
+		const serial = params.SERIAL ? `${params.SERIAL}` : id
 
-		if (id.startsWith('emulator:') || id.startsWith('group:')) {
+		if (serial.startsWith('emulator:') || serial.startsWith('group:')) {
 			// Some deviceId values are 'special' and cannot be used by satellite
-			return this.#formatAndSendError(socket, messageName, id, 'Reserved DEVICEID')
+			return this.#formatAndSendError(socket, messageName, id, params.SERIAL ? 'Reserved SERIAL' : 'Reserved DEVICEID')
 		}
 
 		const existing = this.#findDeviceById(id)
@@ -160,14 +152,12 @@ export class ServiceSatelliteApi {
 		if (params.LAYOUT_MANIFEST) {
 			surfaceManifestFromClient = true
 			try {
-				surfaceManifest = JSON.parse(Buffer.from(String(params.LAYOUT_MANIFEST), 'base64').toString())
+				const parsed = SatelliteSurfaceLayoutSchema.safeParse(
+					JSON.parse(Buffer.from(String(params.LAYOUT_MANIFEST), 'base64').toString())
+				)
+				if (!parsed.success) throw new Error(`Failed with errors: ${z.prettifyError(parsed.error)}`)
 
-				if (!validateSurfaceManifest(surfaceManifest)) {
-					const errors = validateSurfaceManifest.errors
-					if (!errors) throw new Error(`Failed with unknown reason`)
-
-					throw new Error(`Failed with errors: ${JSON.stringify(errors)}`)
-				}
+				surfaceManifest = parsed.data
 			} catch (e) {
 				socketLogger.error(`Manifest validation failed: ${stringifyError(e)}`)
 				return this.#formatAndSendError(socket, messageName, id, 'Invalid LAYOUT_MANIFEST')
@@ -192,12 +182,12 @@ export class ServiceSatelliteApi {
 			}
 
 			const keysTotal = params.KEYS_TOTAL ? Number(params.KEYS_TOTAL) : LEGACY_MAX_BUTTONS
-			if (isNaN(keysTotal) || keysTotal <= 0) {
+			if (isNaN(keysTotal) || keysTotal <= 0 || keysTotal > MAX_KEYS_TOTAL) {
 				return this.#formatAndSendError(socket, messageName, id, 'Invalid KEYS_TOTAL')
 			}
 
 			const keysPerRow = params.KEYS_PER_ROW ? Number(params.KEYS_PER_ROW) : LEGACY_BUTTONS_PER_ROW
-			if (isNaN(keysPerRow) || keysPerRow <= 0) {
+			if (isNaN(keysPerRow) || keysPerRow <= 0 || keysPerRow > MAX_KEYS_PER_ROW) {
 				return this.#formatAndSendError(socket, messageName, id, 'Invalid KEYS_PER_ROW')
 			}
 
@@ -235,9 +225,20 @@ export class ServiceSatelliteApi {
 
 		socketLogger.debug(`add surface "${id}"`)
 
+		// Negotiate the bitmap encoding. Defaults to rgb when absent or unknown, so older satellites
+		// (and any reporting a format we didn't advertise in CAPS) keep receiving raw rgb pixels.
+		const bitmapFormat = parseSatelliteBitmapFormat(params.BITMAP_FORMAT)
+
+		// The encoding of output variable values. Defaults to string when absent or unknown, so older satellites
+		// keep receiving the text of each value
+		const variableEncoding = parseSatelliteVariableEncoding(params.VARIABLE_ENCODING) ?? 'string'
+
 		const supportsBrightness = params.BRIGHTNESS === undefined || isTruthy(params.BRIGHTNESS)
 		const supportsLockedState =
 			params.PINCODE_LOCK !== undefined && (params.PINCODE_LOCK === 'FULL' || params.PINCODE_LOCK === 'PARTIAL')
+		const canChangePage =
+			typeof params.CAN_CHANGE_PAGE === 'string' && params.CAN_CHANGE_PAGE ? params.CAN_CHANGE_PAGE : undefined
+		const controlEvents = parseSatelliteControlEvents(params.CONTROL_EVENTS)
 
 		let transferVariables: SatelliteTransferableValue[]
 		try {
@@ -246,16 +247,45 @@ export class ServiceSatelliteApi {
 			return this.#formatAndSendError(socket, messageName, id, 'Invalid VARIABLES')
 		}
 
+		let configFields: SatelliteConfigFields | undefined
+		if (params.CONFIG_FIELDS) {
+			let decoded: unknown
+			try {
+				decoded = JSON.parse(Buffer.from(String(params.CONFIG_FIELDS), 'base64').toString())
+
+				const parsed = SatelliteConfigFieldsSchema.safeParse(decoded)
+				if (!parsed.success) {
+					socketLogger.error(`Config fields validation failed: ${z.prettifyError(parsed.error)}`)
+					return this.#formatAndSendError(socket, messageName, id, 'Invalid CONFIG_FIELDS')
+				}
+				configFields = parsed.data
+			} catch (_e) {
+				return this.#formatAndSendError(socket, messageName, id, 'Invalid CONFIG_FIELDS')
+			}
+		}
+
+		const processedConfigFields = configFields
+			? sanitizePluginConfigFields(socketLogger, translateSatelliteConfigFields(configFields))
+			: undefined
+
 		const device = this.#surfaceController.addSatelliteDevice({
+			connectionId: socketState.clientId,
 			gridSize,
 			socket,
 			deviceId: id,
+			serial: serial,
+			serialIsUnique: params.SERIAL_IS_UNIQUE !== undefined ? isTruthy(params.SERIAL_IS_UNIQUE) : true,
 			productName: `${params.PRODUCT_NAME}`,
 			supportsBrightness,
 			transferVariables,
 			supportsLockedState,
 			surfaceManifestFromClient,
 			surfaceManifest,
+			configFields: processedConfigFields,
+			canChangePage,
+			bitmapFormat,
+			variableEncoding,
+			controlEvents,
 		})
 
 		this.#devices.set(id, {
@@ -280,19 +310,22 @@ export class ServiceSatelliteApi {
 	/**
 	 * Process a command from a client
 	 */
-	#handleCommand(socketLogger: Logger, socket: SatelliteSocketWrapper, line: string): void {
+	#handleCommand(
+		socketLogger: Logger,
+		socket: SatelliteSocketWrapper,
+		socketState: SatelliteSocketState,
+		line: string
+	): void {
 		if (!line.trim().toUpperCase().startsWith('PING')) {
 			socketLogger.silly(`received "${line}"`)
 		}
 
-		const i = line.indexOf(' ')
-		const cmd = i === -1 ? line : line.slice(0, i)
-		const body = i === -1 ? '' : line.slice(i + 1)
+		const { command: cmd, body } = splitSatelliteCommand(line)
 		const params = parseLineParameters(body)
 
 		switch (cmd.toUpperCase()) {
 			case 'ADD-DEVICE':
-				this.#addDevice(socketLogger, socket, params)
+				this.#addDevice(socketLogger, socket, socketState, params)
 				break
 			case 'REMOVE-DEVICE':
 				this.#removeDevice(socketLogger, socket, params)
@@ -310,16 +343,31 @@ export class ServiceSatelliteApi {
 				this.#pincodeKey(socket, params)
 				break
 			case 'ADD-SUB':
-				this.#addSub(socketLogger, socket, params)
+				this.#addSub(socketLogger, socket, socketState, params)
 				break
 			case 'REMOVE-SUB':
-				this.#removeSub(socket, params)
+				this.#removeSub(socket, socketState, params)
 				break
 			case 'SUB-PRESS':
-				this.#subPress(socket, params)
+				this.#subPress(socket, socketState, params)
 				break
 			case 'SUB-ROTATE':
-				this.#subRotate(socket, params)
+				this.#subRotate(socket, socketState, params)
+				break
+			case 'FIRMWARE-UPDATE-INFO':
+				this.#firmwareUpdateInfo(socket, params)
+				break
+			case 'CHANGE-PAGE':
+				this.#changePage(socket, params)
+				break
+			case 'DEVICE-APPEARANCE':
+				this.#deviceAppearance(socket, params)
+				break
+			case 'BITMAP-CACHE':
+				this.#bitmapCacheSize(socket, params)
+				break
+			case 'BITMAP-COST':
+				this.#bitmapCost(socket, params)
 				break
 			case 'PING':
 				socket.sendMessage(`PONG ${body}`, null, null, {})
@@ -353,14 +401,12 @@ export class ServiceSatelliteApi {
 				const sub = socketState.subscriptions.get(subId)
 				if (!sub) return
 				try {
-					await this.#sendSubState(socket, subId, sub.style, image)
+					await this.#sendSubState(socket, subId, sub.style, sub.bitmapFormat, image)
 				} catch (e) {
 					socketLogger.debug(`sendSubState failed: ${stringifyError(e)}`)
 				}
 			}),
 		}
-		this.#socketStates.set(socket, socketState)
-
 		socket.sendMessage('BEGIN', null, null, {
 			CompanionVersion: this.#serviceApi.appInfo.appBuild,
 			ApiVersion: API_VERSION,
@@ -368,36 +414,48 @@ export class ServiceSatelliteApi {
 
 		socket.sendMessage('CAPS', null, null, {
 			SUBSCRIPTIONS: !!this.#userconfig.getKey('satellite_subscriptions_enabled'),
+			NONSQUARE: true,
+			BITMAP_FORMATS: SATELLITE_BITMAP_FORMATS.join(','),
+			ROTARY_AMOUNT: true,
+			BITMAP_CACHE: true,
 		})
 
-		let receivebuffer = ''
+		// Register the per-socket state only once the handshake has been sent, so a failure while
+		// sending it doesn't leave an orphaned entry in the map (the caller wires up cleanup around
+		// the value returned below).
+		this.#socketStates.set(socket, socketState)
+
+		const lineBuffer = new SatelliteLineBuffer(MAX_LINE_LENGTH)
 		return {
 			processMessage: (data) => {
-				receivebuffer += data
+				const { lines, overflow } = lineBuffer.push(data)
 
-				let i = 0,
-					line = '',
-					offset = 0
-				while ((i = receivebuffer.indexOf('\n', offset)) !== -1) {
-					line = receivebuffer.substr(offset, i - offset)
-					offset = i + 1
+				for (const line of lines) {
 					try {
-						this.#handleCommand(socketLogger, socket, line.toString().replace(/\r/, ''))
+						this.#handleCommand(socketLogger, socket, socketState, line)
 					} catch (e) {
 						socketLogger.error(`Error processing command: ${stringifyError(e)}`)
 					}
 				}
-				receivebuffer = receivebuffer.substr(offset)
+
+				// A client streaming data without ever sending a newline ("buffer bomb")
+				if (overflow) {
+					socketLogger.warn(`Closing connection: line exceeded ${MAX_LINE_LENGTH} bytes`)
+					this.#formatAndSendError(socket, 'ERROR', undefined, 'Line too long')
+					socket.destroy()
+				}
 			},
 			cleanupDevices: () => {
 				let count = 0
 				for (const [key, device] of this.#devices.entries()) {
 					if (device.socket === socket) {
-						this.#surfaceController.removeDevice(device.id)
+						this.#surfaceController.removeDevice(device.device.info.surfaceId, { physicallyGone: true })
 						this.#devices.delete(key)
 						count++
 					}
 				}
+				const socketState = this.#socketStates.get(socket)
+				if (socketState) for (const sub of socketState.subscriptions.values()) sub.releaseDisplayed?.()
 				this.#socketStates.delete(socket)
 				return count
 			},
@@ -409,7 +467,7 @@ export class ServiceSatelliteApi {
 	 * @param socket - the client socket
 	 * @param messageName - the message name
 	 * @param deviceId
-	 * @param message - the message. this must not contain any newlines, or `"` characters
+	 * @param message - the message. this must not contain any newlines
 	 */
 	#formatAndSendError(
 		socket: SatelliteSocketWrapper,
@@ -526,12 +584,12 @@ export class ServiceSatelliteApi {
 			}
 			const controlId = `${params.CONTROLID}`
 
-			if (!params.DIRECTION) {
+			if (params.DIRECTION === undefined) {
 				return this.#formatAndSendError(socket, messageName, id, 'Missing DIRECTION')
 			}
-			const direction = params.DIRECTION >= '1'
+			const delta = parseSatelliteRotationDelta(params)
 
-			if (!device.device.doRotateFromId(controlId, direction)) {
+			if (!device.device.doRotateFromId(controlId, delta)) {
 				return this.#formatAndSendError(socket, messageName, id, 'Unknown CONTROLID')
 			}
 		} else {
@@ -542,13 +600,13 @@ export class ServiceSatelliteApi {
 			if (!xy) {
 				return this.#formatAndSendError(socket, messageName, id, 'Invalid KEY')
 			}
-			if (!params.DIRECTION) {
+			if (params.DIRECTION === undefined) {
 				return this.#formatAndSendError(socket, messageName, id, 'Missing DIRECTION')
 			}
 
-			const direction = params.DIRECTION >= '1'
+			const delta = parseSatelliteRotationDelta(params)
 
-			device.device.doRotate(...xy, direction)
+			device.device.doRotate(...xy, delta)
 		}
 
 		socket.sendMessage(messageName, 'OK', id, {})
@@ -573,10 +631,82 @@ export class ServiceSatelliteApi {
 			return this.#formatAndSendError(socket, messageName, id, 'Missing VALUE')
 		}
 
-		const variableValue = Buffer.from(encodedValue, 'base64').toString()
+		const encoding = parseSatelliteVariableEncoding(params.ENCODING)
+		if (!encoding) {
+			return this.#formatAndSendError(socket, messageName, id, 'Invalid ENCODING')
+		}
+
+		let variableValue: VariableValue
+		try {
+			variableValue = decodeSatelliteVariableValue(
+				Buffer.from(encodedValue, 'base64').toString(),
+				encoding
+			) as VariableValue
+		} catch {
+			return this.#formatAndSendError(socket, messageName, id, 'Invalid VALUE')
+		}
 
 		device.device.setVariableValue(variableName, variableValue)
 		socket.sendMessage(messageName, 'OK', id, { VARIABLE: variableName })
+	}
+
+	#firmwareUpdateInfo(socket: SatelliteSocketWrapper, params: ParsedParams): void {
+		const messageName = 'FIRMWARE-UPDATE-INFO'
+		const device = this.#parseDeviceFromMessageAndReportError(socket, messageName, params)
+		if (!device) return
+		const id = device.id
+
+		if (params.UPDATE_URL === undefined || params.UPDATE_URL === true) {
+			return this.#formatAndSendError(socket, messageName, id, 'Missing UPDATE_URL')
+		}
+
+		const updateUrl = `${params.UPDATE_URL}`
+		device.device.updateFirmwareUpdateInfo(updateUrl || null)
+
+		socket.sendMessage(messageName, 'OK', id, {})
+	}
+
+	/**
+	 * Describe how to draw the face of the surface. This is its own message rather than part of ADD-DEVICE, as the
+	 * body image can be large, and the line length is limited
+	 */
+	#deviceAppearance(socket: SatelliteSocketWrapper, params: ParsedParams): void {
+		const messageName = 'DEVICE-APPEARANCE'
+		const device = this.#parseDeviceFromMessageAndReportError(socket, messageName, params)
+		if (!device) return
+		const id = device.id
+
+		if (!params.APPEARANCE || params.APPEARANCE === true) {
+			return this.#formatAndSendError(socket, messageName, id, 'Missing APPEARANCE')
+		}
+
+		let appearance: SatelliteSurfaceAppearance
+		try {
+			appearance = parseSurfaceAppearance(params.APPEARANCE, device.device.surfaceLayout)
+		} catch (e) {
+			// The reason may span lines (from zod), which a message value cannot
+			const reason = (e instanceof Error ? e.message : String(e)).replace(/\s*[\r\n]+\s*/g, ' ')
+			return this.#formatAndSendError(socket, messageName, id, `Invalid APPEARANCE: ${reason}`)
+		}
+
+		device.device.updateAppearance(appearance)
+		socket.sendMessage(messageName, 'OK', id, {})
+	}
+
+	#changePage(socket: SatelliteSocketWrapper, params: ParsedParams): void {
+		const messageName = 'CHANGE-PAGE'
+		const device = this.#parseDeviceFromMessageAndReportError(socket, messageName, params)
+		if (!device) return
+		const id = device.id
+
+		if (params.DIRECTION === undefined) {
+			return this.#formatAndSendError(socket, messageName, id, 'Missing DIRECTION')
+		}
+
+		const forward = isTruthy(params.DIRECTION)
+		device.device.doChangePage(forward)
+
+		socket.sendMessage(messageName, 'OK', id, {})
 	}
 
 	#removeDevice(socketLogger: Logger, socket: SatelliteSocketWrapper, params: ParsedParams): void {
@@ -587,12 +717,17 @@ export class ServiceSatelliteApi {
 
 		socketLogger.info(`remove surface "${id}"`)
 
-		this.#surfaceController.removeDevice(id)
+		this.#surfaceController.removeDevice(device.device.info.surfaceId, { physicallyGone: true })
 		this.#devices.delete(id)
 		socket.sendMessage(messageName, 'OK', id, {})
 	}
 
-	#addSub(socketLogger: Logger, socket: SatelliteSocketWrapper, params: ParsedParams): void {
+	#addSub(
+		socketLogger: Logger,
+		socket: SatelliteSocketWrapper,
+		socketState: SatelliteSocketState,
+		params: ParsedParams
+	): void {
 		const messageName = 'ADD-SUB'
 
 		if (!this.#userconfig.getKey('satellite_subscriptions_enabled')) {
@@ -606,11 +741,6 @@ export class ServiceSatelliteApi {
 		const subIdStr = String(subId)
 		if (!/^[a-zA-Z0-9\-/]+$/.test(subIdStr)) {
 			return this.#formatAndSendError(socket, messageName, undefined, 'Invalid SUBID')
-		}
-
-		const socketState = this.#socketStates.get(socket)
-		if (!socketState) {
-			return this.#formatAndSendError(socket, messageName, undefined, 'Socket failed to initialise')
 		}
 
 		if (socketState.subscriptions.has(subIdStr)) {
@@ -634,11 +764,16 @@ export class ServiceSatelliteApi {
 		// Parse style
 		let style: SatelliteControlStylePreset
 		if (params.STYLE && params.STYLE !== true) {
+			let parsed
 			try {
-				style = JSON.parse(Buffer.from(String(params.STYLE), 'base64').toString())
+				parsed = SatelliteControlStylePresetSchema.safeParse(
+					JSON.parse(Buffer.from(String(params.STYLE), 'base64').toString())
+				)
 			} catch (_e) {
 				return this.#formatAndSendError(socket, messageName, undefined, 'Invalid STYLE')
 			}
+			if (!parsed.success) return this.#formatAndSendError(socket, messageName, undefined, 'Invalid STYLE')
+			style = parsed.data
 		} else {
 			style = {}
 
@@ -656,10 +791,24 @@ export class ServiceSatelliteApi {
 			style.textStyle = params.TEXT_STYLE !== undefined && isTruthy(params.TEXT_STYLE)
 		}
 
+		// The bitmap encoding is negotiated per subscription (a subscription has no device to inherit from),
+		// validated against what CAPS advertised, defaulting to rgb for clients that don't opt in.
+		const bitmapFormat = parseSatelliteBitmapFormat(params.BITMAP_FORMAT)
+
 		const sub: SatelliteSubscription = {
 			subId: subIdStr,
 			location,
 			style,
+			bitmapFormat,
+			// A STYLE is taken as given, so its size may not be usable. One too large is scaled down by what draws it,
+			// keeping its shape
+			releaseDisplayed:
+				style.bitmap && isUsableBitmapEdge(style.bitmap.w) && isUsableBitmapEdge(style.bitmap.h)
+					? this.#serviceApi.acquireDisplayedLocation(location, {
+							width: Math.round(style.bitmap.w),
+							height: Math.round(style.bitmap.h),
+						})
+					: null,
 		}
 		socketState.subscriptions.set(subIdStr, sub)
 
@@ -672,7 +821,7 @@ export class ServiceSatelliteApi {
 		socketState.writeQueue.queue(subIdStr, render)
 	}
 
-	#removeSub(socket: SatelliteSocketWrapper, params: ParsedParams): void {
+	#removeSub(socket: SatelliteSocketWrapper, socketState: SatelliteSocketState, params: ParsedParams): void {
 		const messageName = 'REMOVE-SUB'
 
 		if (!this.#userconfig.getKey('satellite_subscriptions_enabled')) {
@@ -685,17 +834,17 @@ export class ServiceSatelliteApi {
 		}
 		const subIdStr = String(subId)
 
-		const socketState = this.#socketStates.get(socket)
-		if (!socketState || !socketState.subscriptions.has(subIdStr)) {
+		if (!socketState.subscriptions.has(subIdStr)) {
 			return this.#formatAndSendError(socket, messageName, undefined, 'Unknown SUBID')
 		}
 
+		socketState.subscriptions.get(subIdStr)?.releaseDisplayed?.()
 		socketState.subscriptions.delete(subIdStr)
 
 		socket.sendMessage(messageName, 'OK', null, { SUBID: subIdStr })
 	}
 
-	#subPress(socket: SatelliteSocketWrapper, params: ParsedParams): void {
+	#subPress(socket: SatelliteSocketWrapper, socketState: SatelliteSocketState, params: ParsedParams): void {
 		const messageName = 'SUB-PRESS'
 
 		if (!this.#userconfig.getKey('satellite_subscriptions_enabled')) {
@@ -708,10 +857,6 @@ export class ServiceSatelliteApi {
 		}
 		const subIdStr = String(subId)
 
-		const socketState = this.#socketStates.get(socket)
-		if (!socketState) {
-			return this.#formatAndSendError(socket, messageName, undefined, 'Unknown SUBID')
-		}
 		const sub = socketState.subscriptions.get(subIdStr)
 		if (!sub) {
 			return this.#formatAndSendError(socket, messageName, undefined, 'Unknown SUBID')
@@ -731,7 +876,7 @@ export class ServiceSatelliteApi {
 		socket.sendMessage(messageName, 'OK', null, { SUBID: subIdStr })
 	}
 
-	#subRotate(socket: SatelliteSocketWrapper, params: ParsedParams): void {
+	#subRotate(socket: SatelliteSocketWrapper, socketState: SatelliteSocketState, params: ParsedParams): void {
 		const messageName = 'SUB-ROTATE'
 
 		if (!this.#userconfig.getKey('satellite_subscriptions_enabled')) {
@@ -744,48 +889,92 @@ export class ServiceSatelliteApi {
 		}
 		const subIdStr = String(subId)
 
-		const socketState = this.#socketStates.get(socket)
-		if (!socketState) {
-			return this.#formatAndSendError(socket, messageName, undefined, 'Unknown SUBID')
-		}
 		const sub = socketState.subscriptions.get(subIdStr)
 		if (!sub) {
 			return this.#formatAndSendError(socket, messageName, undefined, 'Unknown SUBID')
 		}
 
-		if (!params.DIRECTION) {
+		if (params.DIRECTION === undefined) {
 			return this.#formatAndSendError(socket, messageName, undefined, 'Missing DIRECTION')
 		}
-		const direction = params.DIRECTION >= '1'
+		const delta = parseSatelliteRotationDelta(params)
 
 		const controlId = this.#serviceApi.getControlIdAt(sub.location)
 		if (controlId) {
 			const surfaceId = `satellite-sub:${socketState.clientId}:${subIdStr}`
-			this.#serviceApi.rotateControl(controlId, direction, surfaceId)
+			this.#serviceApi.rotateControl(controlId, delta, surfaceId)
 		}
 
 		socket.sendMessage(messageName, 'OK', null, { SUBID: subIdStr })
+	}
+
+	/**
+	 * Set the budget for the bitmaps the client caches for this connection: opting in, resizing or purging the cache.
+	 * This must be synchronous, so that no message can be sent between deciding what to evict and telling the client
+	 */
+	#bitmapCacheSize(socket: SatelliteSocketWrapper, params: ParsedParams): void {
+		const messageName = 'BITMAP-CACHE'
+
+		const budgetBytes = parseSatelliteByteCount(params.BYTES)
+		if (budgetBytes === null) {
+			return this.#formatAndSendError(socket, messageName, undefined, 'Invalid BYTES')
+		}
+
+		const cache = socket.bitmapCache
+		if (budgetBytes === 0) {
+			// Purge: everything goes, and the client may drop its cache once it has the OK
+			if (cache) socket.sendMessage('BITMAP-EVICT', null, null, { ALL: true })
+			socket.bitmapCache = null
+		} else if (cache) {
+			const evicted = cache.resize(budgetBytes)
+			if (evicted.length > 0 && cache.entryCount === 0) {
+				socket.sendMessage('BITMAP-EVICT', null, null, { ALL: true })
+			} else {
+				sendBitmapEvictions(socket, evicted)
+			}
+		} else {
+			socket.bitmapCache = new SatelliteBitmapCache(budgetBytes)
+		}
+
+		socket.sendMessage(messageName, 'OK', null, { BYTES: budgetBytes })
+	}
+
+	/**
+	 * The client reporting what a cached bitmap really costs it to store.
+	 * This must be synchronous, so that no message can be sent between deciding what to evict and telling the client
+	 */
+	#bitmapCost(socket: SatelliteSocketWrapper, params: ParsedParams): void {
+		const messageName = 'BITMAP-COST'
+
+		const bitmapId = params.BITMAP_ID
+		if (typeof bitmapId !== 'string' || !bitmapId) {
+			return this.#formatAndSendError(socket, messageName, undefined, 'Missing BITMAP_ID')
+		}
+		const bytes = parseSatelliteByteCount(params.BYTES)
+		if (bytes === null) {
+			return this.#formatAndSendError(socket, messageName, undefined, 'Invalid BYTES')
+		}
+
+		// A report for a bitmap which has since been evicted, or after caching was turned off, is harmless
+		const evicted = socket.bitmapCache?.setCost(bitmapId, bytes) ?? []
+		sendBitmapEvictions(socket, evicted)
 	}
 
 	async #sendSubState(
 		socket: SatelliteSocketWrapper,
 		subId: string,
 		style: SatelliteControlStylePreset,
+		bitmapFormat: SatelliteBitmapFormat,
 		image: ImageResult
 	): Promise<void> {
-		const styleArgs = await buildSatelliteStyleArgs(image, style, null)
-
-		socket.sendMessage('SUB-STATE', null, null, {
-			SUBID: subId,
-			...styleArgs,
-		})
+		await sendSatelliteStyleMessage(socket, 'SUB-STATE', null, { SUBID: subId }, image, style, null, bitmapFormat)
 	}
 
 	/**
 	 * Process an updated userconfig value.
 	 * When the subscriptions feature is toggled, close all connections so clients reconnect and re-read CAPS.
 	 */
-	updateUserConfig(key: string, _value: boolean | number | string): void {
+	updateUserConfig({ key }: UserConfigKeyChange): void {
 		if (key === 'satellite_subscriptions_enabled') {
 			for (const socket of this.#socketStates.keys()) {
 				socket.destroy()
@@ -822,12 +1011,88 @@ interface SatelliteSubscription {
 	subId: string
 	location: ControlLocation
 	style: SatelliteControlStylePreset
+	bitmapFormat: SatelliteBitmapFormat
+	/** Stops the location counting as shown at the size of the bitmap. Null when no bitmap is sent */
+	releaseDisplayed: ReleaseDisplayedLocation | null
 }
+
+/**
+ * Upper bound on the number of steps a single KEY-ROTATE/SUB-ROTATE can carry, so a client can't hand
+ * actions an absurd rotation amount
+ */
+const MAX_ROTATION_STEPS = 100
 
 interface SatelliteSocketState {
 	clientId: string
 	subscriptions: Map<string, SatelliteSubscription>
 	writeQueue: ImageWriteQueue<string, [ImageResult]>
+}
+
+/** Whether an edge of a STYLE bitmap is a size it can be drawn at: a whole pixel at least */
+function isUsableBitmapEdge(edge: number): boolean {
+	return Number.isFinite(edge) && Math.round(edge) >= 1
+}
+
+/**
+ * Read a BYTES parameter: a whole number of bytes, written as plain digits. Anything else (missing, empty, signed,
+ * fractional, hex or padded) is null
+ */
+function parseSatelliteByteCount(raw: string | true | undefined): number | null {
+	if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null
+	const bytes = Number(raw)
+	return Number.isSafeInteger(bytes) ? bytes : null
+}
+
+/**
+ * Resolve the signed rotation delta for a KEY-ROTATE/SUB-ROTATE command from the DIRECTION parameter.
+ * DIRECTION is a signed number where the sign is the direction and the magnitude is the number of steps
+ * (added in API 1.14.0). `0` is kept as -1 (a single counter-clockwise step) for backwards compatibility
+ * with clients that used `0`/`1` as a boolean direction. A non-numeric DIRECTION falls back to the legacy
+ * "truthy means clockwise" behaviour.
+ * The step count is truncated to a whole number of at least one step, and clamped to {@link MAX_ROTATION_STEPS}.
+ */
+function parseSatelliteRotationDelta(params: ParsedParams): number {
+	const raw = params.DIRECTION
+
+	if (typeof raw === 'string') {
+		const num = Number(raw)
+		if (Number.isFinite(num)) {
+			if (num === 0) return -1
+			const steps = Math.max(1, Math.min(MAX_ROTATION_STEPS, Math.trunc(Math.abs(num))))
+			return num < 0 ? -steps : steps
+		}
+	}
+
+	return raw !== undefined && raw >= '1' ? 1 : -1
+}
+
+/**
+ * Read the APPEARANCE of a DEVICE-APPEARANCE: a base64 JSON description of how to draw the face of the surface.
+ *
+ * Throws when it cannot be used. It is all or nothing, so one which does not place every control of the layout is
+ * refused whole, rather than drawing a face with holes in it.
+ */
+function parseSurfaceAppearance(
+	input: string,
+	surfaceLayout: SurfaceSchemaLayoutDefinition
+): SatelliteSurfaceAppearance {
+	let decoded: unknown
+	try {
+		decoded = JSON.parse(Buffer.from(input, 'base64').toString())
+	} catch {
+		throw new Error('it is not base64 encoded JSON')
+	}
+
+	const parsed = SatelliteSurfaceAppearanceSchema.safeParse(decoded)
+	if (!parsed.success) throw new Error(z.prettifyError(parsed.error))
+
+	const appearance = parsed.data
+	const uncovered = Object.keys(surfaceLayout.controls).filter(
+		(controlId) => !Object.hasOwn(appearance.controls, controlId)
+	)
+	if (uncovered.length > 0) throw new Error(`it is missing controls: ${uncovered.join(', ')}`)
+
+	return appearance
 }
 
 function parseTransferableValues(input: string | true | undefined): SatelliteTransferableValue[] {

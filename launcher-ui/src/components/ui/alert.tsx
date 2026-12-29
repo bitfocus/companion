@@ -1,6 +1,5 @@
-import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
-
+import type * as React from 'react'
 import { cn } from '~/lib/utils'
 
 const alertVariants = cva(
@@ -10,7 +9,10 @@ const alertVariants = cva(
 			variant: {
 				default: 'bg-card text-card-foreground',
 				destructive:
-					'text-destructive bg-card *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current',
+					'bg-danger-bg-subtle border-danger-border-subtle text-danger-text-emphasis *:data-[slot=alert-description]:text-danger-text-emphasis/90',
+				// A caution rather than a danger. Both tint the whole box, from the web UI's tokens
+				warning:
+					'bg-warning-bg-subtle border-warning-border-subtle text-warning-text-emphasis *:data-[slot=alert-description]:text-warning-text-emphasis/90',
 			},
 		},
 		defaultVariants: {
@@ -23,11 +25,11 @@ function Alert({
 	className,
 	variant,
 	...props
-}: React.ComponentProps<'div'> & VariantProps<typeof alertVariants>): JSX.Element {
+}: React.ComponentProps<'div'> & VariantProps<typeof alertVariants>): React.JSX.Element {
 	return <div data-slot="alert" role="alert" className={cn(alertVariants({ variant }), className)} {...props} />
 }
 
-function AlertTitle({ className, ...props }: React.ComponentProps<'div'>): JSX.Element {
+function AlertTitle({ className, ...props }: React.ComponentProps<'div'>): React.JSX.Element {
 	return (
 		<div
 			data-slot="alert-title"
@@ -40,12 +42,12 @@ function AlertTitle({ className, ...props }: React.ComponentProps<'div'>): JSX.E
 	)
 }
 
-function AlertDescription({ className, ...props }: React.ComponentProps<'div'>): JSX.Element {
+function AlertDescription({ className, ...props }: React.ComponentProps<'div'>): React.JSX.Element {
 	return (
 		<div
 			data-slot="alert-description"
 			className={cn(
-				'text-muted-foreground text-sm text-balance md:text-pretty [&_p:not(:last-child)]:mb-4 [&_a]:hover:text-foreground [&_a]:underline [&_a]:underline-offset-3',
+				'text-muted-foreground text-sm text-pretty [&_p:not(:last-child)]:mb-4 [&_a]:hover:text-foreground [&_a]:underline [&_a]:underline-offset-3',
 				className
 			)}
 			{...props}
@@ -53,7 +55,7 @@ function AlertDescription({ className, ...props }: React.ComponentProps<'div'>):
 	)
 }
 
-function AlertAction({ className, ...props }: React.ComponentProps<'div'>): JSX.Element {
+function AlertAction({ className, ...props }: React.ComponentProps<'div'>): React.JSX.Element {
 	return <div data-slot="alert-action" className={cn('absolute top-2 right-2', className)} {...props} />
 }
 

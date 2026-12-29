@@ -1,13 +1,14 @@
-import { observable, action } from 'mobx'
-import { assertNever } from '~/Resources/util.js'
+import { action, observable } from 'mobx'
+import { getVirtualConnectionLabel } from '@companion-app/shared/ConnectionId.js'
 import type {
-	ClientConnectionsUpdate,
 	ClientConnectionConfig,
+	ClientConnectionsUpdate,
 	ConnectionCollection,
 	ConnectionCollectionData,
 } from '@companion-app/shared/Model/Connections.js'
-import type { GenericCollectionsStore } from './GenericCollectionsStore'
+import { assertNever } from '~/Resources/util.js'
 import { updateObjectInPlace } from './ApplyDiffToMap'
+import type { GenericCollectionsStore } from './GenericCollectionsStore'
 
 export class ConnectionsStore implements GenericCollectionsStore<ConnectionCollectionData> {
 	readonly connections = observable.map<string, ClientConnectionConfig>()
@@ -41,7 +42,7 @@ export class ConnectionsStore implements GenericCollectionsStore<ConnectionColle
 	}
 
 	public getLabel(connectionId: string): string | undefined {
-		return this.connections.get(connectionId)?.label
+		return this.connections.get(connectionId)?.label ?? getVirtualConnectionLabel(connectionId)
 	}
 
 	public getAllOfModuleId(moduleId: string): ClientConnectionConfig[] {
@@ -102,10 +103,10 @@ export class ConnectionsStore implements GenericCollectionsStore<ConnectionColle
 
 		// Build an ordered list of collection ids following collection sortOrder
 		const orderedCollectionIds: string[] = []
-		const pushCollection = (col: any) => {
+		const pushCollection = (col: ConnectionCollection) => {
 			orderedCollectionIds.push(col.id)
 			if (col.children && col.children.length > 0) {
-				const children = Array.from(col.children).sort((a: any, b: any) => a.sortOrder - b.sortOrder)
+				const children = Array.from(col.children).sort((a, b) => a.sortOrder - b.sortOrder)
 				for (const c of children) pushCollection(c)
 			}
 		}

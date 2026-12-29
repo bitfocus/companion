@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { nanoid } from 'nanoid'
-import cssStyles from './EditableInput.module.css'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OnChangeFn } from '../context/useColor'
 import { ClickAndDragDiv } from './ClickAndDragDiv'
+import cssStyles from './EditableInput.module.css'
 
 const DEFAULT_ARROW_OFFSET = 1
 
@@ -84,6 +84,7 @@ export function EditableInput({
 	)
 
 	const labelElement = label ? (
+		// eslint-disable-next-line react/forbid-elements -- The colour picker is self-contained, with its own css module
 		<label htmlFor={inputId} className={cssStyles.inputLabel}>
 			{label}
 		</label>
@@ -91,6 +92,7 @@ export function EditableInput({
 
 	return (
 		<div className={cssStyles.inputWrap}>
+			{/* eslint-disable-next-line react/forbid-elements -- The colour picker is self-contained, with its own css module */}
 			<input
 				id={inputId}
 				className={cssStyles.inputElement}

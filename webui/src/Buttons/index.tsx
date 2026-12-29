@@ -1,28 +1,40 @@
-import { CCol, CNav, CNavItem, CNavLink, CRow, CTabContent, CTabPane } from '@coreui/react'
-import { faCalculator, faGift, faLayerGroup, faThLarge, faVideoCamera } from '@fortawesome/free-solid-svg-icons'
+import { faCalculator, faDollarSign, faGift, faLayerGroup, faThLarge } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { nanoid } from 'nanoid'
-import { ConnectionPresets } from './Presets/Presets.js'
-import { MyErrorBoundary } from '~/Resources/Error.js'
-import { ButtonsGridPanel } from './ButtonGridPanel.js'
-import { EditButton } from './EditButton/EditButton.js'
-import { ActionRecorder } from './ActionRecorder/index.js'
-import React, { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
-import { formatLocation } from '@companion-app/shared/ControlId.js'
-import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import { observer } from 'mobx-react-lite'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import classNames from 'classnames'
-import { useGridZoom } from './GridZoom.js'
-import { PagesList } from './Pages.js'
 import { useMatchRoute, useNavigate, type UseNavigateResult } from '@tanstack/react-router'
-import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { observer } from 'mobx-react-lite'
+import { nanoid } from 'nanoid'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMediaQuery } from 'usehooks-ts'
+import { formatLocation, isLocationOnGrid } from '@companion-app/shared/ControlId.js'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import { ContextMenu } from '~/Components/ContextMenu.js'
+import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
+import { TabArea } from '~/Components/TabArea.js'
+import { SplitPanels } from '~/Layout/SplitPanels.js'
+import { MyErrorBoundary } from '~/Resources/Error.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { ButtonsGridPanel } from './ButtonGridPanel.js'
+import { ButtonGridStore } from './ButtonGridStore.js'
+import { ButtonGridViewProvider, type ButtonGridView } from './ButtonGridViewContext.js'
+import { EditButton } from './EditButton/EditButton.js'
+import { rememberViewedPage, resolveViewedPage } from './GridPageNavigation.js'
+import type { GridTransferPair } from './GridTools/index.js'
+import { locationAfterTransfer } from './GridTransferRequest.js'
+import { unionGridBounds } from './GridViewAs.js'
+import { GridViewGrowPanel } from './GridViewGrowPanel.js'
+import { useGridZoom, useSurfaceZoom } from './GridZoom.js'
+import { PagesList } from './Pages.js'
+import { PageVariablesPanel } from './PageVariablesPanel.js'
+import { ConnectionPresets } from './Presets/Presets.js'
+import { controlLocation, stepToNearestControl, surfaceFitZoom } from './SurfaceView/surfaceGeometry.js'
+import { useButtonContextMenu } from './useButtonContextMenu.js'
+import { useGridDropMonitor } from './useGridDropMonitor.js'
+import { useGridKeyboard } from './useGridKeyboard.js'
+import { useGridToolActions } from './useGridToolActions.js'
+import { useGridViewAs } from './useGridViewAs.js'
 
-const SESSION_STORAGE_LAST_BUTTONS_PAGE = 'lastButtonsPage'
-
-function useUrlPageNumber(): number | null {
+/** What the URL asks for, or 0 when it names no usable page - "wherever I was" */
+function useUrlPageNumber(): number {
 	const matchRoute = useMatchRoute()
 	const match = matchRoute({ to: '/buttons/$page' })
 
@@ -33,22 +45,14 @@ function useUrlPageNumber(): number | null {
 }
 
 function navigateToButtonsPage(navigate: UseNavigateResult<'/buttons'>, pageNumber: number): void {
-	void navigate({ to: `/buttons/${pageNumber}` })
-	window.sessionStorage.setItem(SESSION_STORAGE_LAST_BUTTONS_PAGE, pageNumber.toString())
-}
-
-function getLastPageNumber(): number {
-	const lastPage = Number(window.sessionStorage.getItem(SESSION_STORAGE_LAST_BUTTONS_PAGE))
-	if (!isNaN(lastPage) && lastPage > 0) {
-		return lastPage
-	}
-	return 1
+	void navigate({ to: `/buttons/${pageNumber}`, replace: true })
+	rememberViewedPage(pageNumber)
 }
 
 export const ButtonsPage = observer(function ButtonsPage() {
-	const { userConfig, pages, viewControl } = useContext(RootAppStoreContext)
+	const { userConfig, pages } = useContext(RootAppStoreContext)
 
-	const clearModalRef = useRef<GenericConfirmModalRef>(null)
+	const confirmModalRef = useRef<GenericConfirmModalRef>(null)
 	const [gridZoomController, gridZoomValue] = useGridZoom('grid')
 
 	const isLargeScreen = useMediaQuery('(min-width: 1200px)')
@@ -56,11 +60,18 @@ export const ButtonsPage = observer(function ButtonsPage() {
 	const [tabResetToken, setTabResetToken] = useState(nanoid())
 	const [activeTab, setActiveTab] = useState('grid')
 
+	// Selection and the active tool live here rather than in component state, so the grid cells can
+	// each subscribe to just the part that concerns them
+	const [gridStore] = useState(() => new ButtonGridStore())
 	const [selectedButton, setSelectedButton] = useState<ControlLocation | null>(null)
-	const [copyFromButton, setCopyFromButton] = useState<[ControlLocation, string] | null>(null)
 
 	const navigate = useNavigate({ from: '/buttons' })
-	let pageNumber = useUrlPageNumber()
+	const rawPageNumber = useUrlPageNumber()
+	const pageCount = pages.pageCount
+
+	// Resolved for this render, and the URL corrected afterwards, rather than mutating as we go
+	const pageNumber = useMemo(() => resolveViewedPage(rawPageNumber, pageCount), [rawPageNumber, pageCount])
+
 	const setPageNumber = useCallback(
 		(pageNumber: number) => {
 			navigateToButtonsPage(navigate, pageNumber)
@@ -68,35 +79,94 @@ export const ButtonsPage = observer(function ButtonsPage() {
 		[navigate]
 	)
 
-	const doChangeTab = useCallback((newTab: string) => {
-		setActiveTab((oldTab) => {
-			if (newTab !== 'edit' && newTab !== 'grid' && oldTab !== newTab) {
-				setSelectedButton(null)
-				setTabResetToken(nanoid())
-			}
-			return newTab
-		})
+	useEffect(() => {
+		if (rawPageNumber !== pageNumber) navigateToButtonsPage(navigate, pageNumber)
+	}, [rawPageNumber, pageNumber, navigate])
+
+	const gridSize = userConfig.properties?.gridSize
+
+	// A viewed surface draws its own face over the grid, but the configured grid stays the coordinate
+	// space: controls it has beyond the grid are shown unconfigurable rather than placed off-grid.
+	const viewAs = useGridViewAs()
+
+	const surfaceView = viewAs.resolution.status === 'ready' ? viewAs.resolution.view : null
+
+	// A surface has a zoom of its own, remembered for its kind, which until set by hand fits it to the panel
+	const [panelWidth, setPanelWidth] = useState(0)
+	const surfaceZoom = useSurfaceZoom(
+		viewAs.resolution.status === 'ready' ? viewAs.resolution.zoomKey : null,
+		surfaceView ? surfaceFitZoom(surfaceView, panelWidth) : 100
+	)
+	const zoomController = surfaceZoom?.controller ?? gridZoomController
+	const zoomValue = surfaceZoom?.value ?? gridZoomValue
+
+	// Growing to fit keeps the whole current grid, so nothing already placed is lost
+	const growGridBounds =
+		gridSize && viewAs.resolution.status === 'ready'
+			? unionGridBounds(gridSize, viewAs.resolution.view.gridBounds)
+			: null
+	const viewingName = viewAs.resolution.status === 'ready' ? viewAs.resolution.displayName : null
+
+	// The surface answers for itself which buttons it shows and which one is next to which, because its
+	// controls are wherever the device puts them rather than on a lattice the store could walk
+	useEffect(() => {
+		gridStore.setViewShape(
+			surfaceView
+				? {
+						locations: surfaceView.controls.map((control) => controlLocation(control, pageNumber)),
+						stepFocus: (from, rowDelta, columnDelta) => {
+							const current = surfaceView.controls.find(
+								(control) => control.cell.row === from.row && control.cell.column === from.column
+							)
+							if (!current) return null
+
+							const next = stepToNearestControl(surfaceView, current, rowDelta, columnDelta)
+							return next ? controlLocation(next, pageNumber) : null
+						},
+					}
+				: null
+		)
+	}, [gridStore, surfaceView, pageNumber])
+
+	const openEditor = useCallback((location: ControlLocation) => {
+		setActiveTab('edit')
+		setSelectedButton(location)
+		setTabResetToken(nanoid())
 	}, [])
 
-	const hotPressMutation = useMutationExt(trpc.controls.hotPressControl.mutationOptions())
-	const doButtonGridClick = useCallback(
-		(location: ControlLocation, isDown: boolean) => {
-			if (viewControl.buttonGridHotPress) {
-				hotPressMutation
-					.mutateAsync({ location, direction: isDown, surfaceId: 'grid' })
-					.catch((e) => console.error(`Hot press failed: ${e}`))
-			} else if (isDown) {
-				setActiveTab('edit')
-				console.log('set selected', location)
-				setSelectedButton(location)
-				setTabResetToken(nanoid())
-			}
-		},
-		[hotPressMutation, viewControl]
+	const isOccupied = useCallback(
+		(location: ControlLocation) => Boolean(pages.getControlIdAtLocation(location)),
+		[pages]
 	)
-	const clearSelectedButton = useCallback(() => {
-		doChangeTab('pages')
-	}, [doChangeTab])
+
+	const onGridChanged = useCallback((pairs: GridTransferPair[]) => {
+		// The editor follows the button it was showing, like the selection does, rather than staying on the cell
+		setSelectedButton((location) => location && locationAfterTransfer(location, pairs))
+		setTabResetToken(nanoid())
+	}, [])
+
+	const actions = useGridToolActions({
+		store: gridStore,
+		gridSize,
+		isOccupied,
+		openEditor,
+		confirmRef: confirmModalRef,
+		onGridChanged,
+	})
+
+	const navigateToControl = useCallback(
+		(location: ControlLocation) => {
+			setPageNumber(location.pageNumber)
+			gridStore.setSelection([location])
+			openEditor(location)
+		},
+		[setPageNumber, gridStore, openEditor]
+	)
+
+	// A selection belongs to one page, while a half-finished copy deliberately outlives the change
+	useEffect(() => {
+		gridStore.setViewPage(pageNumber, actions)
+	}, [pageNumber, gridStore, actions])
 
 	// When screen becomes large, switch away from grid tab since it's now in its own column
 	useEffect(() => {
@@ -105,291 +175,153 @@ export const ButtonsPage = observer(function ButtonsPage() {
 		}
 	}, [isLargeScreen, activeTab])
 
-	const gridSize = userConfig.properties?.gridSize
+	useGridDropMonitor({ store: gridStore, gridSize, isOccupied, actions })
 
-	const resetControlMutation = useMutationExt(trpc.controls.resetControl.mutationOptions())
-	const copyControlMutation = useMutationExt(trpc.controls.copyControl.mutationOptions())
-	const moveControlMutation = useMutationExt(trpc.controls.moveControl.mutationOptions())
+	const {
+		contextMenuOpen,
+		setContextMenuOpen,
+		contextMenuPosition,
+		contextMenuLocation,
+		contextMenuItems,
+		doButtonContextMenu,
+	} = useButtonContextMenu({
+		store: gridStore,
+		actions,
+		setTabResetToken,
+	})
 
-	const handleKeyDownInButtons = useCallback(
-		(e: React.KeyboardEvent) => {
-			const isControlOrCommandCombo = (e.ctrlKey || e.metaKey) && !e.altKey
-
-			// e.target is the actual element where the event happened, e.currentTarget is the element where the event listener is attached
-			const targetElement = e.target as HTMLElement
-
-			// TODO - this feels messy, perhaps this can be done cleaner?
-			if (targetElement.tagName === 'INPUT' || targetElement.tagName === 'TEXTAREA') {
-				// Don't interfere with typing in inputs
-				return
-			}
-			if (targetElement.classList.contains('native-edit-context')) {
-				// Don't interfere with typing in the expression editor
-				return
-			}
-
-			if (isControlOrCommandCombo && e.key === '=') {
-				e.preventDefault()
-				gridZoomController.zoomIn(true)
-			} else if (isControlOrCommandCombo && e.key === '-') {
-				e.preventDefault()
-				gridZoomController.zoomOut(true)
-			} else if (isControlOrCommandCombo && e.key === '0') {
-				e.preventDefault()
-				gridZoomController.zoomReset()
-			} else {
-				switch (e.key) {
-					case 'ArrowDown':
-						setSelectedButton((selectedButton) => {
-							if (selectedButton && gridSize) {
-								return {
-									...selectedButton,
-									row: selectedButton.row >= gridSize.maxRow ? gridSize.minRow : selectedButton.row + 1,
-								}
-							} else {
-								return selectedButton
-							}
-						})
-						// TODO - ensure kept in view
-						break
-					case 'ArrowUp':
-						setSelectedButton((selectedButton) => {
-							if (selectedButton && gridSize) {
-								return {
-									...selectedButton,
-									row: selectedButton.row <= gridSize.minRow ? gridSize.maxRow : selectedButton.row - 1,
-								}
-							} else {
-								return selectedButton
-							}
-						})
-						// TODO - ensure kept in view
-						break
-					case 'ArrowLeft':
-						setSelectedButton((selectedButton) => {
-							if (selectedButton && gridSize) {
-								return {
-									...selectedButton,
-									column: selectedButton.column <= gridSize.minColumn ? gridSize.maxColumn : selectedButton.column - 1,
-								}
-							} else {
-								return selectedButton
-							}
-						})
-						// TODO - ensure kept in view
-						break
-					case 'ArrowRight':
-						setSelectedButton((selectedButton) => {
-							if (selectedButton && gridSize) {
-								return {
-									...selectedButton,
-									column: selectedButton.column >= gridSize.maxColumn ? gridSize.minColumn : selectedButton.column + 1,
-								}
-							} else {
-								return selectedButton
-							}
-						})
-						// TODO - ensure kept in view
-						break
-					case 'PageUp':
-						setSelectedButton((selectedButton) => {
-							if (selectedButton) {
-								const newPageNumber = selectedButton.pageNumber >= pages.data.length ? 1 : selectedButton.pageNumber + 1
-								setPageNumber(newPageNumber)
-								return {
-									...selectedButton,
-									pageNumber: newPageNumber,
-								}
-							} else {
-								return selectedButton
-							}
-						})
-						break
-					case 'PageDown':
-						setSelectedButton((selectedButton) => {
-							if (selectedButton) {
-								const newPageNumber = selectedButton.pageNumber <= 1 ? pages.data.length : selectedButton.pageNumber - 1
-								setPageNumber(newPageNumber)
-								return {
-									...selectedButton,
-									pageNumber: newPageNumber,
-								}
-							} else {
-								return selectedButton
-							}
-						})
-						break
-				}
-
-				if (selectedButton) {
-					// keyup with button selected
-
-					if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Backspace' || e.key === 'Delete')) {
-						clearModalRef.current?.show(
-							`Clear button ${formatLocation(selectedButton)}`,
-							`This will clear the style, feedbacks and all actions`,
-							'Clear',
-							() => {
-								resetControlMutation.mutateAsync({ location: selectedButton }).catch((e) => {
-									console.error(`Reset failed: ${e}`)
-								})
-							}
-						)
-					}
-					if (isControlOrCommandCombo && e.key.toLowerCase() === 'c') {
-						console.log('prepare copy', selectedButton)
-						setCopyFromButton([selectedButton, 'copy'])
-					}
-					if (isControlOrCommandCombo && e.key.toLowerCase() === 'x') {
-						console.log('prepare cut', selectedButton)
-						setCopyFromButton([selectedButton, 'cut'])
-					}
-					if (isControlOrCommandCombo && e.key.toLowerCase() === 'v' && copyFromButton) {
-						console.log('do paste', copyFromButton, selectedButton)
-
-						if (copyFromButton[1] === 'copy') {
-							copyControlMutation
-								.mutateAsync({ fromLocation: copyFromButton[0], toLocation: selectedButton })
-								.catch((e) => {
-									console.error(`copy failed: ${e}`)
-								})
-							setTabResetToken(nanoid())
-						} else if (copyFromButton[1] === 'cut') {
-							moveControlMutation
-								.mutateAsync({ fromLocation: copyFromButton[0], toLocation: selectedButton })
-								.catch((e) => {
-									console.error(`move failed: ${e}`)
-								})
-							setCopyFromButton(null)
-							setTabResetToken(nanoid())
-						} else {
-							console.error('unknown paste operation:', copyFromButton[1])
-						}
-					}
-				}
-			}
-		},
-		[
-			resetControlMutation,
-			copyControlMutation,
-			moveControlMutation,
-			selectedButton,
-			copyFromButton,
-			gridSize,
-			setPageNumber,
-			gridZoomController,
-			pages.data.length,
-		]
+	const selectionCount = useSyncExternalStore(
+		gridStore.subscribe,
+		useCallback(() => gridStore.selectionCount, [gridStore])
 	)
 
-	if (pageNumber === null) {
-		return <></>
-	} else if (pageNumber <= 0) {
-		setTimeout(() => navigateToButtonsPage(navigate, getLastPageNumber()), 0)
-		// Force the number and let it render
-		pageNumber = 1
-	} else if (pageNumber > pages.pageCount) {
-		const newPageNumber = pages.pageCount
-		setTimeout(() => navigateToButtonsPage(navigate, newPageNumber), 0)
-		// Force the number and let it render
-		pageNumber = newPageNumber
-	}
+	// The editor edits one button. With several selected there is no one button it could mean - the
+	// last one opened is not necessarily even in the selection - and showing it beside a highlighted
+	// block invites the idea that what you type there lands on all of them.
+	const editingButton = selectedButton && selectionCount <= 1 ? selectedButton : null
+
+	// A viewed surface can have a control the grid does not reach; that location is not configurable
+	const editingOffGrid = !!editingButton && !!gridSize && !isLocationOnGrid(gridSize, editingButton)
+
+	// The tab exists only while there is a button for it to show, so it goes away for the length of a
+	// multiple selection, and would leave the panel blank if it was the tab you were on
+	useEffect(() => {
+		if (!editingButton) {
+			setActiveTab((oldTab) => (oldTab === 'edit' ? 'pages' : oldTab))
+		}
+	}, [editingButton])
+
+	const gridView = useMemo<ButtonGridView>(
+		() => ({ store: gridStore, actions, onContextMenu: doButtonContextMenu }),
+		[gridStore, actions, doButtonContextMenu]
+	)
+
+	const handleKeyDownInButtons = useGridKeyboard({
+		store: gridStore,
+		actions,
+		gridSize,
+		pageNumber,
+		pageCount,
+		setPageNumber,
+		zoom: zoomController,
+	})
 
 	const gridPanel = (
 		<MyErrorBoundary>
 			<ButtonsGridPanel
-				buttonGridClick={doButtonGridClick}
-				isHot={viewControl.buttonGridHotPress}
-				selectedButton={selectedButton}
 				pageNumber={pageNumber}
 				changePage={setPageNumber}
 				onKeyDown={handleKeyDownInButtons}
-				clearSelectedButton={clearSelectedButton}
-				gridZoomController={gridZoomController}
-				gridZoomValue={gridZoomValue}
+				contextMenuButton={contextMenuOpen ? contextMenuLocation : null}
+				onButtonContextMenu={doButtonContextMenu}
+				gridZoomController={zoomController}
+				gridZoomValue={zoomValue}
+				zoomFit={surfaceZoom?.fit ?? null}
+				setAvailableWidth={setPanelWidth}
+				viewAs={viewAs}
+				gridSize={gridSize}
+				surfaceView={surfaceView}
 			/>
 		</MyErrorBoundary>
 	)
 
 	return (
-		<CRow className="buttons-page split-panels">
-			<GenericConfirmModal ref={clearModalRef} />
+		<ButtonGridViewProvider value={gridView}>
+			<SplitPanels.Root empty={null} showing={null} className="buttons-page" resize={{ storageKey: 'buttons' }}>
+				<GenericConfirmModal ref={confirmModalRef} />
+				<ContextMenu
+					open={contextMenuOpen}
+					onOpenChange={setContextMenuOpen}
+					position={contextMenuPosition}
+					menuItems={contextMenuItems}
+				/>
 
-			{/* On large screens, show the grid in its own column */}
-			{isLargeScreen && (
-				<CCol xs={12} xl={6} className="primary-panel">
-					{gridPanel}
-				</CCol>
-			)}
+				{/* On large screens, show the grid in its own column */}
+				{isLargeScreen && <SplitPanels.Primary>{gridPanel}</SplitPanels.Primary>}
 
-			<CCol xs={12} xl={6} className="secondary-panel">
-				<div className="secondary-panel-inner">
-					<CNav variant="tabs">
-						{!isLargeScreen && (
-							<CNavItem>
-								<CNavLink active={activeTab === 'grid'} onClick={() => doChangeTab('grid')}>
-									<FontAwesomeIcon icon={faThLarge} /> Buttons
-								</CNavLink>
-							</CNavItem>
-						)}
-						<CNavItem
-							className={classNames({
-								hidden: !selectedButton,
-							})}
-						>
-							<CNavLink active={activeTab === 'edit'} onClick={() => doChangeTab('edit')}>
-								<FontAwesomeIcon icon={faCalculator} /> Edit Button{' '}
-								{selectedButton ? `${formatLocation(selectedButton)}` : '?'}
-							</CNavLink>
-						</CNavItem>
-						<CNavItem>
-							<CNavLink active={activeTab === 'pages'} onClick={() => doChangeTab('pages')}>
-								<FontAwesomeIcon icon={faLayerGroup} /> Pages
-							</CNavLink>
-						</CNavItem>
-						<CNavItem>
-							<CNavLink active={activeTab === 'presets'} onClick={() => doChangeTab('presets')}>
-								<FontAwesomeIcon icon={faGift} /> Presets
-							</CNavLink>
-						</CNavItem>
-						<CNavItem>
-							<CNavLink active={activeTab === 'action-recorder'} onClick={() => doChangeTab('action-recorder')}>
-								<FontAwesomeIcon icon={faVideoCamera} /> Recorder
-							</CNavLink>
-						</CNavItem>
-					</CNav>
-					<CTabContent>
-						{/* On small screens, show the grid in its own tab */}
-						{!isLargeScreen && <CTabPane visible={activeTab === 'grid'}>{gridPanel}</CTabPane>}
-						<CTabPane visible={activeTab === 'edit'}>
-							<MyErrorBoundary>
-								{selectedButton && (
-									<EditButton
-										key={`${formatLocation(selectedButton)}-${tabResetToken}`}
-										location={selectedButton}
-										onKeyUp={handleKeyDownInButtons}
-									/>
-								)}
-							</MyErrorBoundary>
-						</CTabPane>
-						<CTabPane visible={activeTab === 'pages'}>
-							<MyErrorBoundary>
-								<PagesList setPageNumber={setPageNumber} />
-							</MyErrorBoundary>
-						</CTabPane>
-						<CTabPane visible={activeTab === 'presets'}>
-							<MyErrorBoundary>
-								<ConnectionPresets resetToken={tabResetToken} />
-							</MyErrorBoundary>
-						</CTabPane>
-						<CTabPane visible={activeTab === 'action-recorder'}>
-							<MyErrorBoundary>
-								<ActionRecorder />
-							</MyErrorBoundary>
-						</CTabPane>
-					</CTabContent>
-				</div>
-			</CCol>
-		</CRow>
+				<SplitPanels.Secondary>
+					<div className="secondary-panel-simple">
+						<div className="secondary-panel-inner">
+							<TabArea.Root variant="compact" value={activeTab} onValueChange={setActiveTab}>
+								<TabArea.List>
+									{!isLargeScreen && (
+										<TabArea.Tab value="grid">
+											<FontAwesomeIcon icon={faThLarge} /> Buttons
+										</TabArea.Tab>
+									)}
+									{editingButton && (
+										<TabArea.Tab value="edit">
+											<FontAwesomeIcon icon={faCalculator} /> Edit Button {formatLocation(editingButton)}
+										</TabArea.Tab>
+									)}
+									<TabArea.Tab value="pages">
+										<FontAwesomeIcon icon={faLayerGroup} /> Pages
+									</TabArea.Tab>
+									<TabArea.Tab value="page-variables">
+										<FontAwesomeIcon icon={faDollarSign} /> Page Variables
+									</TabArea.Tab>
+									<TabArea.Tab value="presets">
+										<FontAwesomeIcon icon={faGift} /> Presets
+									</TabArea.Tab>
+								</TabArea.List>
+
+								{/* On small screens, show the grid in its own tab */}
+								{!isLargeScreen && <TabArea.Panel value="grid">{gridPanel}</TabArea.Panel>}
+								<TabArea.Panel value="edit">
+									<MyErrorBoundary>
+										{editingButton &&
+											(editingOffGrid && growGridBounds ? (
+												<GridViewGrowPanel displayName={viewingName ?? 'This surface'} neededBounds={growGridBounds} />
+											) : (
+												<EditButton
+													key={`${formatLocation(editingButton)}-${tabResetToken}`}
+													location={editingButton}
+													onKeyUp={handleKeyDownInButtons}
+													navigateToControl={navigateToControl}
+												/>
+											))}
+									</MyErrorBoundary>
+								</TabArea.Panel>
+								<TabArea.Panel value="pages">
+									<MyErrorBoundary>
+										<PagesList pageNumber={pageNumber} setPageNumber={setPageNumber} />
+									</MyErrorBoundary>
+								</TabArea.Panel>
+								<TabArea.Panel value="page-variables">
+									<MyErrorBoundary>
+										<PageVariablesPanel pageNumber={pageNumber} />
+									</MyErrorBoundary>
+								</TabArea.Panel>
+								<TabArea.Panel value="presets">
+									<MyErrorBoundary>
+										<ConnectionPresets resetToken={tabResetToken} />
+									</MyErrorBoundary>
+								</TabArea.Panel>
+							</TabArea.Root>
+						</div>
+					</div>
+				</SplitPanels.Secondary>
+			</SplitPanels.Root>
+		</ButtonGridViewProvider>
 	)
 })

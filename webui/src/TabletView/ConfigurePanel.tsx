@@ -1,9 +1,14 @@
-import React, { useState } from 'react'
-import { PreventDefaultHandler, useMountEffect } from '~/Resources/util.js'
-import { CButton, CCol, CForm, CFormInput, CFormCheck, CRow } from '@coreui/react'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCog, faExpand } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { useId, useState } from 'react'
 import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
+import { Button } from '~/Components/Button'
+import { Form, FormLabel } from '~/Components/Form.js'
+import { Modal } from '~/Components/Modal'
+import { NumberInputField } from '~/Components/NumberInputField'
+import { SwitchInputFieldWithLabel } from '~/Components/SwitchInputField'
+import { TextInputFieldSimple } from '~/Components/TextInputField'
+import { PreventDefaultHandler, useMountEffect } from '~/Resources/util.js'
 
 interface ConfigurePanelProps {
 	updateQueryUrl: (key: string, value: any) => void
@@ -24,97 +29,145 @@ export function ConfigurePanel({ updateQueryUrl, query, gridSize }: ConfigurePan
 		}
 	})
 
-	return show ? (
-		<CRow className="configure">
-			<CCol sm={12}>
-				<h3>
-					Configure Buttons View
-					<CButton className="close-config" onClick={() => setShow(false)} title="Close">
-						<FontAwesomeIcon icon={faCog} />
-					</CButton>
-				</h3>
-				<CForm onSubmit={PreventDefaultHandler}>
-					<CRow>
-						<CCol sm={6} xs={12}>
-							<CFormInput
-								label="Pages"
-								value={query['pages'] || ''}
-								onChange={(e) => updateQueryUrl('pages', e.currentTarget.value)}
-								placeholder={'1..99'}
-							/>
-							<p>use 1..6 for ranges, and commas for multiple selections. Follows provided order</p>
+	const pagesFieldId = useId()
+	const minColFieldId = useId()
+	const maxColFieldId = useId()
+	const minRowFieldId = useId()
+	const maxRowFieldId = useId()
+	const displayColumnFieldId = useId()
 
-							<CFormInput
-								label="Min Column"
-								type="number"
-								max={query['max_col'] ?? gridSize.maxColumn}
-								min={gridSize.minColumn}
-								value={query['min_col'] || 0}
-								onChange={(e) => updateQueryUrl('min_col', e.currentTarget.value)}
-							/>
-							<CFormInput
-								label="Max Column"
-								type="number"
-								min={query['min_col'] ?? gridSize.minColumn}
-								max={gridSize.maxColumn}
-								value={query['max_col'] || gridSize.maxColumn}
-								onChange={(e) => updateQueryUrl('max_col', e.currentTarget.value)}
-							/>
+	return (
+		<>
+			<Modal.Root open={show} onOpenChange={setShow}>
+				<Modal.Portal>
+					<Modal.Backdrop />
+					<Modal.Viewport>
+						<Modal.Popup size="lg">
+							<Modal.Header closeButton>
+								<Modal.Title>Configure Web Buttons</Modal.Title>
+							</Modal.Header>
+							<Modal.Body>
+								<Form onSubmit={PreventDefaultHandler} className="space-y-4">
+									<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+										<div className="space-y-3">
+											<div>
+												<FormLabel htmlFor={pagesFieldId} className="mb-1 block">
+													Pages
+												</FormLabel>
+												<TextInputFieldSimple
+													id={pagesFieldId}
+													value={query['pages'] ? String(query['pages']) : ''}
+													setValue={(val) => updateQueryUrl('pages', val)}
+													placeholder={'1..99'}
+												/>
+												<p className="text-sm text-muted mt-1 mb-0">
+													Use <code className="text-body">1..6</code> for ranges, and commas for multiple selections.
+												</p>
+											</div>
 
-							<CFormInput
-								label="Min Row"
-								type="number"
-								max={query['max_row'] ?? gridSize.maxRow}
-								min={gridSize.minRow}
-								value={query['min_row'] || 0}
-								onChange={(e) => updateQueryUrl('min_row', e.currentTarget.value)}
-							/>
-							<CFormInput
-								label="Max Row"
-								type="number"
-								min={query['min_row'] ?? gridSize.minRow}
-								max={gridSize.maxRow}
-								value={query['max_row'] || gridSize.maxRow}
-								onChange={(e) => updateQueryUrl('max_row', e.currentTarget.value)}
-							/>
-						</CCol>
-						<CCol sm={6} xs={12}>
-							<CFormCheck
-								label="Hide configure button"
-								type="checkbox"
-								checked={!!query['noconfigure']}
-								onChange={(e) => updateQueryUrl('noconfigure', !!e.currentTarget.checked)}
-							/>
-							<CFormCheck
-								label="Hide fullscreen button"
-								type="checkbox"
-								checked={!!query['nofullscreen']}
-								onChange={(e) => updateQueryUrl('nofullscreen', !!e.currentTarget.checked)}
-							/>
+											<div className="grid grid-cols-2 gap-2">
+												<div>
+													<FormLabel htmlFor={minColFieldId} className="mb-1 block">
+														Min Col
+													</FormLabel>
+													<NumberInputField
+														id={minColFieldId}
+														value={Number(query['min_col']) || 0}
+														setValue={(val) => updateQueryUrl('min_col', val)}
+														max={Number(query['max_col']) || gridSize.maxColumn}
+														min={gridSize.minColumn}
+													/>
+												</div>
+												<div>
+													<FormLabel htmlFor={maxColFieldId} className="mb-1 block">
+														Max Col
+													</FormLabel>
+													<NumberInputField
+														id={maxColFieldId}
+														value={Number(query['max_col']) || 0}
+														setValue={(val) => updateQueryUrl('max_col', val)}
+														max={gridSize.maxColumn}
+														min={Number(query['min_col']) || gridSize.minColumn}
+													/>
+												</div>
+											</div>
 
-							<CFormCheck
-								label="Show page headings"
-								type="checkbox"
-								checked={!!query['showpages']}
-								onChange={(e) => updateQueryUrl('showpages', !!e.currentTarget.checked)}
-							/>
-							<CFormInput
-								label="Display Columns (0 for dynamic)"
-								type="number"
-								min={0}
-								value={query['display_cols'] || '0'}
-								onChange={(e) => updateQueryUrl('display_cols', e.currentTarget.value)}
-							/>
-						</CCol>
-					</CRow>
-				</CForm>
-			</CCol>
-		</CRow>
-	) : (
-		<CRow className="header">
-			<CCol xs={12}>
+											<div className="grid grid-cols-2 gap-2">
+												<div>
+													<FormLabel htmlFor={minRowFieldId} className="mb-1 block">
+														Min Row
+													</FormLabel>
+													<NumberInputField
+														id={minRowFieldId}
+														value={Number(query['min_row']) || 0}
+														setValue={(val) => updateQueryUrl('min_row', val)}
+														max={Number(query['max_row']) || gridSize.maxRow}
+														min={gridSize.minRow}
+													/>
+												</div>
+												<div>
+													<FormLabel htmlFor={maxRowFieldId} className="mb-1 block">
+														Max Row
+													</FormLabel>
+													<NumberInputField
+														id={maxRowFieldId}
+														value={Number(query['max_row']) || 0}
+														setValue={(val) => updateQueryUrl('max_row', val)}
+														max={gridSize.maxRow}
+														min={Number(query['min_row']) || gridSize.minRow}
+													/>
+												</div>
+											</div>
+										</div>
+
+										<div className="space-y-2.5 bg-surface-muted/30 p-3 rounded-xl border border-border/70">
+											<SwitchInputFieldWithLabel
+												className="flex items-center gap-1"
+												label="Hide configure button"
+												value={!!query['noconfigure']}
+												setValue={(val) => updateQueryUrl('noconfigure', val)}
+											/>
+											<SwitchInputFieldWithLabel
+												className="flex items-center gap-1"
+												label="Hide fullscreen button"
+												value={!!query['nofullscreen']}
+												setValue={(val) => updateQueryUrl('nofullscreen', val)}
+											/>
+											<SwitchInputFieldWithLabel
+												className="flex items-center gap-1"
+												label="Show page headings"
+												value={!!query['showpages']}
+												setValue={(val) => updateQueryUrl('showpages', val)}
+											/>
+
+											<div className="pt-2">
+												<FormLabel htmlFor={displayColumnFieldId} className="mb-1 block">
+													Display Columns (0 for dynamic)
+												</FormLabel>
+												<NumberInputField
+													id={displayColumnFieldId}
+													value={Number(query['display_cols']) || 0}
+													setValue={(val) => updateQueryUrl('display_cols', val)}
+													min={0}
+												/>
+											</div>
+										</div>
+									</div>
+								</Form>
+							</Modal.Body>
+							<Modal.Footer>
+								<Modal.Close color="primary">Done</Modal.Close>
+							</Modal.Footer>
+						</Modal.Popup>
+					</Modal.Viewport>
+				</Modal.Portal>
+			</Modal.Root>
+
+			<div className="absolute top-2 right-2 z-40 flex items-center gap-1.5 opacity-60 hover:opacity-100 focus-within:opacity-100 transition-opacity">
 				{(!fullscreen || !query['noconfigure']) && !query['nofullscreen'] && (
-					<CButton
+					<Button
+						color="secondary"
+						size="sm"
 						onClick={() => {
 							document.documentElement.requestFullscreen().catch((err) => {
 								console.error('Error attempting to enable full-screen mode:', err)
@@ -122,16 +175,23 @@ export function ConfigurePanel({ updateQueryUrl, query, gridSize }: ConfigurePan
 						}}
 						disabled={!document.documentElement.requestFullscreen}
 						title="Fullscreen"
+						aria-label="Fullscreen"
 					>
 						<FontAwesomeIcon icon={faExpand} />
-					</CButton>
+					</Button>
 				)}
 				{!query['noconfigure'] && (
-					<CButton className="open-config" onClick={() => setShow(true)} title="Configure">
+					<Button
+						color="secondary"
+						size="sm"
+						onClick={() => setShow(true)}
+						title="Configure"
+						aria-label="Configure Web Buttons"
+					>
 						<FontAwesomeIcon icon={faCog} />
-					</CButton>
+					</Button>
 				)}
-			</CCol>
-		</CRow>
+			</div>
+		</>
 	)
 }

@@ -1,10 +1,14 @@
-import { DataStoreBase } from './StoreBase.js'
-import { DataLegacyCache } from './Legacy/Cache.js'
 import type { ModuleStoreListCacheStore } from '@companion-app/shared/Model/ModulesStore.js'
+import type { CachedRenderQuarantine } from '../Graphics/RenderQuarantine.js'
+import { DataLegacyCache } from './Legacy/Cache.js'
+import { DataStoreBase, type OperationObserver } from './StoreBase.js'
 
 export interface DataCacheDefaultTable {
 	cloud_servers: Record<string, unknown>
 	module_store_list: ModuleStoreListCacheStore
+	render_quarantine: CachedRenderQuarantine
+	/** When Companion restarted itself to free stuck render threads, in ms */
+	render_stall_restarts: number[]
 }
 
 /**
@@ -25,9 +29,10 @@ export interface DataCacheDefaultTable {
 export class DataCache extends DataStoreBase<DataCacheDefaultTable> {
 	/**
 	 * @param configDir - the root config directory
+	 * @param operationObserver - sink for per-operation timings
 	 */
-	constructor(configDir: string) {
-		super(configDir, 'cache', 'main', 'Data/Cache')
+	constructor(configDir: string, operationObserver: OperationObserver) {
+		super(configDir, 'cache', 'main', 'Data/Cache', operationObserver)
 
 		this.startSQLite()
 	}

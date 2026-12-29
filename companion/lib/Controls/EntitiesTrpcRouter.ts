@@ -1,25 +1,44 @@
 import z from 'zod'
-import { publicProcedure, router } from '../UI/TRPC.js'
-import type { SomeControl } from './IControlFragments.js'
-import type { InstanceDefinitions } from '../Instance/Definitions.js'
-import { EntityModelType, zodEntityLocation, type EntityOwner } from '@companion-app/shared/Model/EntityModel.js'
-import type { ActiveLearningStore } from '../Resources/ActiveLearningStore.js'
-import LogController from '../Log/Controller.js'
-import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
+import { ParseControlId } from '@companion-app/shared/ControlId.js'
 import {
-	createExpressionOrValueSchema,
+	EntityModelType,
+	schemaFeedbackEntityStyleOverride,
+	zodEntityLocation,
+	zodRawStoreResult,
+	type EntityOwner,
+} from '@companion-app/shared/Model/EntityModel.js'
+import {
+	ExpressionOrBooleanSchema,
 	ExpressionOrJsonValueSchema,
 	JsonValueSchema,
 } from '@companion-app/shared/Model/Options.js'
+import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import type { InstanceDefinitions } from '../Instance/Definitions.js'
+import LogController from '../Log/Controller.js'
+import type { ActiveLearningStore } from '../Resources/ActiveLearningStore.js'
+import { publicProcedure, router } from '../UI/TRPC.js'
+import type { EditableEntityListPool } from './Entities/EntityListPoolEditingMixin.js'
+import type { SomeControl } from './IControlFragments.js'
 
 const zodEntityOwner: z.ZodSchema<EntityOwner> = z.object({
 	parentId: z.string(),
 	childGroup: z.string(),
 })
 
+/**
+ * Resolve a control to its editable entity pool, or throw if the control has no entities or is read-only.
+ * Narrows the pool union on its `isEditable` discriminant - on a read-only control (e.g. a preset reference)
+ * the pool is the read-only type and genuinely lacks the mutators, so this is where the edits are gated.
+ */
+function getEditableEntities(control: SomeControl): EditableEntityListPool {
+	if (control.supportsEntities && control.entities.isEditable) return control.entities
+	throw new Error(`Control "${control.controlId}" does not support editing entities`)
+}
+
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export function createEntitiesTrpcRouter(
-	controlsMap: Map<string, SomeControl<any>>,
+	controlsMap: Map<string, SomeControl>,
 	instanceDefinitions: InstanceDefinitions,
 	activeLearningStore: ActiveLearningStore
 ) {
@@ -43,12 +62,18 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return null
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
-
-				const newEntity = instanceDefinitions.createEntityItem(connectionId, entityType, entityDefinition)
+				const newEntity = instanceDefinitions.createEntityItem(
+					connectionId,
+					entityType,
+					entityDefinition,
+					ParseControlId(controlId)?.type ?? null,
+					control.supportsLayeredStyle && entityLocation === 'feedbacks'
+						? control.layeredStyleSelectedElementIds()
+						: null
+				)
 				if (!newEntity) return null
 
-				const added = control.entities.entityAdd(entityLocation, ownerId, newEntity)
+				const added = getEditableEntities(control).entityAdd(entityLocation, ownerId, newEntity)
 				if (!added) return null
 
 				return newEntity.id
@@ -68,11 +93,10 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
-
-				await activeLearningStore.runLearnRequest(entityId, async () => {
-					await control.entities.entityLearn(entityLocation, entityId).catch((e) => {
-						logger.error(`Learn failed: ${e}`)
+				const editable = getEditableEntities(control)
+				await activeLearningStore.runLearnRequest(entityId, async (signal) => {
+					await editable.entityLearn(entityLocation, entityId, signal).catch((e: unknown) => {
+						logger.error(`Learn failed: ${stringifyError(e)}`)
 						throw e
 					})
 				})
@@ -94,9 +118,45 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
+				return getEditableEntities(control).entityEnabled(entityLocation, entityId, enabled)
+			}),
 
-				return control.entities.entityEnabled(entityLocation, entityId, enabled)
+		setRawStoreResult: publicProcedure
+			.input(
+				z.object({
+					controlId: z.string(),
+					entityLocation: zodEntityLocation,
+					entityId: z.string(),
+					target:
+						// tRPC's transport drops `undefined` fields during serialization
+						// because they're not JSON-compatible.  Use `.optional()` rather
+						// than including `z.undefined()` directly in the union to permit
+						// true absence.
+						zodRawStoreResult.optional(),
+				})
+			)
+			.mutation(async ({ input: { controlId, entityLocation, entityId, target } }) => {
+				const control = controlsMap.get(controlId)
+				if (!control) return false
+
+				return getEditableEntities(control).entitySetRawStoreResult(entityLocation, entityId, target)
+			}),
+
+		setRawOutputTarget: publicProcedure
+			.input(
+				z.object({
+					controlId: z.string(),
+					entityLocation: zodEntityLocation,
+					entityId: z.string(),
+					outputId: z.string(),
+					target: zodRawStoreResult.nullable(),
+				})
+			)
+			.mutation(async ({ input: { controlId, entityLocation, entityId, outputId, target } }) => {
+				const control = controlsMap.get(controlId)
+				if (!control) return false
+
+				return getEditableEntities(control).entitySetRawOutputTarget(entityLocation, entityId, outputId, target)
 			}),
 
 		setHeadline: publicProcedure
@@ -114,9 +174,7 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
-
-				return control.entities.entityHeadline(entityLocation, entityId, headline)
+				return getEditableEntities(control).entityHeadline(entityLocation, entityId, headline)
 			}),
 
 		remove: publicProcedure
@@ -133,9 +191,7 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
-
-				return control.entities.entityRemove(entityLocation, entityId)
+				return getEditableEntities(control).entityRemove(entityLocation, entityId)
 			}),
 
 		duplicate: publicProcedure
@@ -152,9 +208,7 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
-
-				return control.entities.entityDuplicate(entityLocation, entityId)
+				return getEditableEntities(control).entityDuplicate(entityLocation, entityId)
 			}),
 
 		setOption: publicProcedure
@@ -173,9 +227,7 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
-
-				return control.entities.entitySetOption(entityLocation, entityId, key, value)
+				return getEditableEntities(control).entitySetOption(entityLocation, entityId, key, value)
 			}),
 
 		setConnection: publicProcedure
@@ -193,9 +245,25 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
+				return getEditableEntities(control).entitySetConnection(entityLocation, entityId, connectionId)
+			}),
 
-				return control.entities.entitySetConnection(entityLocation, entityId, connectionId)
+		setCustomDefinition: publicProcedure
+			.input(
+				z.object({
+					controlId: z.string(),
+					entityLocation: zodEntityLocation,
+					entityId: z.string(),
+					definitionId: z.string(),
+				})
+			)
+			.mutation(async ({ input }) => {
+				const { controlId, entityLocation, entityId, definitionId } = input
+
+				const control = controlsMap.get(controlId)
+				if (!control) return false
+
+				return getEditableEntities(control).entitySetCustomDefinition(entityLocation, entityId, definitionId)
 			}),
 
 		setInverted: publicProcedure
@@ -204,7 +272,7 @@ export function createEntitiesTrpcRouter(
 					controlId: z.string(),
 					entityLocation: zodEntityLocation,
 					entityId: z.string(),
-					isInverted: createExpressionOrValueSchema(z.boolean()),
+					isInverted: ExpressionOrBooleanSchema,
 				})
 			)
 			.mutation(async ({ input }) => {
@@ -213,9 +281,7 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
-
-				return control.entities.entitySetInverted(entityLocation, entityId, isInverted)
+				return getEditableEntities(control).entitySetInverted(entityLocation, entityId, isInverted)
 			}),
 
 		move: publicProcedure
@@ -235,52 +301,53 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
-
-				return control.entities.entityMoveTo(moveEntityLocation, moveEntityId, newOwnerId, newEntityLocation, newIndex)
+				return getEditableEntities(control).entityMoveTo(
+					moveEntityLocation,
+					moveEntityId,
+					newOwnerId,
+					newEntityLocation,
+					newIndex
+				)
 			}),
 
-		setStyleSelection: publicProcedure
+		replaceStyleOverride: publicProcedure
 			.input(
 				z.object({
 					controlId: z.string(),
 					entityLocation: zodEntityLocation,
 					entityId: z.string(),
-					selected: z.array(z.string()),
+					override: schemaFeedbackEntityStyleOverride,
 				})
 			)
 			.mutation(async ({ input }) => {
-				const { controlId, entityLocation, entityId, selected } = input
+				const { controlId, entityLocation, entityId, override } = input
 
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities || !control.supportsStyle)
-					throw new Error(`Control "${controlId}" does not support entities or styles`)
+				if (!control.supportsLayeredStyle) throw new Error(`Control "${controlId}" does not support layered styles`)
 
-				return control.entities.entitySetStyleSelection(entityLocation, control.baseStyle, entityId, selected)
+				return getEditableEntities(control).entityReplaceStyleOverride(entityLocation, entityId, override)
 			}),
 
-		setStyleValue: publicProcedure
+		removeStyleOverride: publicProcedure
 			.input(
 				z.object({
 					controlId: z.string(),
 					entityLocation: zodEntityLocation,
 					entityId: z.string(),
-					key: z.string(),
-					value: z.any(),
+					overrideId: z.string(),
 				})
 			)
 			.mutation(async ({ input }) => {
-				const { controlId, entityLocation, entityId, key, value } = input
+				const { controlId, entityLocation, entityId, overrideId } = input
 
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities || !control.supportsStyle)
-					throw new Error(`Control "${controlId}" does not support entities or styles`)
+				if (!control.supportsLayeredStyle) throw new Error(`Control "${controlId}" does not support layered styles`)
 
-				return control.entities.entitySetStyleValue(entityLocation, entityId, key, value)
+				return getEditableEntities(control).entityRemoveStyleOverride(entityLocation, entityId, overrideId)
 			}),
 
 		setVariableName: publicProcedure
@@ -298,9 +365,7 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
-
-				return control.entities.entitySetVariableName(entityLocation, entityId, name)
+				return getEditableEntities(control).entitySetVariableName(entityLocation, entityId, name)
 			}),
 
 		setVariableValue: publicProcedure
@@ -318,9 +383,7 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(controlId)
 				if (!control) return false
 
-				if (!control.supportsEntities) throw new Error(`Control "${controlId}" does not support entities`)
-
-				return control.entities.entitySetVariableValue(entityLocation, entityId, value)
+				return getEditableEntities(control).entitySetVariableValue(entityLocation, entityId, value)
 			}),
 
 		localVariableValues: publicProcedure
@@ -333,7 +396,8 @@ export function createEntitiesTrpcRouter(
 				const control = controlsMap.get(input.controlId)
 				if (!control) return {}
 
-				if (!control.supportsEntities) throw new Error(`Control "${input.controlId}" does not support entities`)
+				// A control without an entity pool (e.g. a button reference) simply has no local variable values
+				if (!control.supportsEntities) return {}
 
 				return control.entities.getLocalVariableValues()
 			}),

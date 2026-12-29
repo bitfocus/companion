@@ -1,40 +1,52 @@
-import { CAlert, CCol, CForm, CFormLabel } from '@coreui/react'
-import React, { useCallback, useContext, useMemo, useRef } from 'react'
-import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
-import { PreventDefaultHandler } from '~/Resources/util'
-import { MyErrorBoundary } from '~/Resources/Error'
-import { LoadingBar, LoadingRetryOrError } from '~/Resources/Loading'
-import { TextInputField } from '~/Components/index.js'
+import { faDollarSign } from '@fortawesome/free-solid-svg-icons'
+import { useSubscription } from '@trpc/tanstack-react-query'
+import classNames from 'classnames'
+import { observer } from 'mobx-react-lite'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { FormLabel } from '~/Components/Form.js'
+import { LocalVariablesSupportHint } from '~/Controls/InputFeatures.js'
+import { useControlOptionsSetter } from '~/Controls/useControlOptionsSetter.js'
+import './EditPanel.css'
+import { useCallback, useContext, useId, useMemo, useRef, useState } from 'react'
+import type { JsonValue } from 'type-fest'
+import type { ExpressionVariableControlId } from '@companion-app/shared/ControlId.js'
+import { INVALID_LABEL_MESSAGE, isLabelValid } from '@companion-app/shared/Label.js'
 import {
 	EntityModelType,
 	FeedbackEntitySubType,
-	isInternalUserValueFeedback,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionVariableOptions } from '@companion-app/shared/Model/ExpressionVariableModel.js'
-import { observer } from 'mobx-react-lite'
+import { StaticAlert } from '~/Components/Alert.js'
+import { EditSectionCard } from '~/Components/EditSectionCard.js'
+import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
+import { InlineHelpIcon } from '~/Components/InlineHelp'
 import { NonIdealState } from '~/Components/NonIdealState.js'
-import { faDollarSign, faGlobe, faQuestionCircle } from '@fortawesome/free-solid-svg-icons'
-import { AddEntityPanel } from '~/Controls/Components/AddEntityPanel.js'
-import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper.js'
-import { EntityEditorContextProvider, useEntityEditorContext } from '~/Controls/Components/EntityEditorContext.js'
-import { findAllEntityIdsDeep } from '~/Controls/Util.js'
-import { useControlEntitiesEditorService, useControlEntityService } from '~/Services/Controls/ControlEntitiesService.js'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { RootAppStoreContext } from '~/Stores/RootAppStore'
-import { EntityManageChildGroups } from '~/Controls/Components/EntityChildGroup'
-import { EntityCommonCells } from '~/Controls/Components/EntityCommonCells'
-import { useControlConfig } from '~/Hooks/useControlConfig'
-import { trpc, useMutationExt } from '~/Resources/TRPC'
+import { TextInputFieldSimple } from '~/Components/TextInputField'
 import { VariableValueDisplay } from '~/Components/VariableValueDisplay'
-import { useSubscription } from '@trpc/tanstack-react-query'
+import { EntityCommonCells } from '~/Controls/Components/EntityCommonCells'
+import { EntityEditorContextProvider, useEntityEditorContext } from '~/Controls/Components/EntityEditorContext.js'
 import { EditableEntityList } from '~/Controls/Components/EntityList'
-import { InlineHelp } from '~/Components/InlineHelp'
-import { useLocalVariablesStore, type LocalVariablesStore } from '~/Controls/LocalVariablesStore'
-import { isLabelValid } from '@companion-app/shared/Label.js'
+import { useEntityListReorderMonitor } from '~/Controls/Components/useEntityListReorderMonitor.js'
+import {
+	EntityListActionContext,
+	useLocalVariablesStore,
+	type LocalVariablesStore,
+} from '~/Controls/LocalVariablesStore'
+import { NotesAfterSection } from '~/Controls/Notes.js'
+import { useControlNotesSetter, useNotesEditor } from '~/Controls/useNotesEditor.js'
+import { findAllEntityIdsDeep } from '~/Controls/Util.js'
+import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper.js'
+import { useControlConfig } from '~/Hooks/useControlConfig'
+import { MyErrorBoundary } from '~/Resources/Error'
+import { LoadingBar, LoadingRetryOrError } from '~/Resources/Loading'
+import { trpc } from '~/Resources/TRPC'
+import { useControlEntitiesEditorService, useControlEntityService } from '~/Services/Controls/ControlEntitiesService.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore'
+import { VariableReferenceRow } from '../VariableReferenceRow.js'
 
 interface EditExpressionVariablePanelProps {
-	controlId: string
+	controlId: ExpressionVariableControlId
 }
 
 export function EditExpressionVariablePanel({ controlId }: EditExpressionVariablePanelProps): React.JSX.Element {
@@ -49,22 +61,26 @@ export function EditExpressionVariablePanel({ controlId }: EditExpressionVariabl
 
 	const localVariablesStore = useLocalVariablesStore(
 		controlId,
-		controlConfig?.config?.type === 'expression-variable' ? controlConfig.config.localVariables : null
+		controlConfig?.config.localVariables ?? null,
+		null,
+		null,
+		null
 	)
 
 	return (
-		<div className="edit-button-panel flex-form">
+		<div className="edit-panel">
 			<GenericConfirmModal ref={resetModalRef} />
 
 			<LoadingRetryOrError dataReady={dataReady} error={loadError} doRetry={reloadConfig} design="pulse" />
 			{controlConfig ? (
-				<div style={{ display: dataReady ? '' : 'none' }}>
-					{controlConfig.config.type === 'expression-variable' ? (
-						<>
-							<MyErrorBoundary>
-								<ExpressionVariableConfig options={controlConfig.config.options} controlId={controlId} />
-							</MyErrorBoundary>
+				<div className={classNames({ hidden: !dataReady })}>
+					<MyErrorBoundary>
+						<ExpressionVariableConfig options={controlConfig.config.options} controlId={controlId} />
+					</MyErrorBoundary>
 
+					<EditSectionCard title="Value">
+						{/* The entity editor's styles are scoped to these classes, so they wrap just the editor */}
+						<div className="edit-button-panel flex-form expression-variable-value">
 							<MyErrorBoundary>
 								<ExpressionVariableEntityEditor
 									controlId={controlId}
@@ -72,24 +88,21 @@ export function EditExpressionVariablePanel({ controlId }: EditExpressionVariabl
 									localVariablesStore={localVariablesStore}
 								/>
 							</MyErrorBoundary>
+						</div>
+					</EditSectionCard>
 
-							{!!controlConfig.config.entity && !isInternalUserValueFeedback(controlConfig.config.entity) && (
-								<MyErrorBoundary>
-									<div className="mt-3 pt-3 border-top">
-										<ExpressionVariableLocalVariablesEditor
-											controlId={controlId}
-											localVariables={controlConfig.config.localVariables}
-											localVariablesStore={localVariablesStore}
-										/>
-									</div>
-								</MyErrorBoundary>
-							)}
-						</>
-					) : (
-						<CAlert color="danger">
-							Invalid control type: {controlConfig.config.type}. Expected 'expression-variable'.
-						</CAlert>
-					)}
+					{/* The entity list draws its own heading (with help), so this is a bare section rather than a card */}
+					<section className="edit-section">
+						<div className="edit-button-panel flex-form">
+							<MyErrorBoundary>
+								<ExpressionVariableLocalVariablesEditor
+									controlId={controlId}
+									localVariables={controlConfig.config.localVariables}
+									localVariablesStore={localVariablesStore}
+								/>
+							</MyErrorBoundary>
+						</div>
+					</section>
 				</div>
 			) : (
 				''
@@ -99,56 +112,80 @@ export function EditExpressionVariablePanel({ controlId }: EditExpressionVariabl
 }
 
 interface ExpressionVariableConfigProps {
-	controlId: string
+	controlId: ExpressionVariableControlId
 	options: ExpressionVariableOptions
 }
 
 function ExpressionVariableConfig({ controlId, options }: ExpressionVariableConfigProps) {
-	const setOptionsFieldMutation = useMutationExt(trpc.controls.setOptionsField.mutationOptions())
+	const setOption = useControlOptionsSetter(controlId, 'expression-variable')
 
 	const setValueInner = useCallback(
-		(key: keyof ExpressionVariableOptions, value: any) => {
-			console.log('set', controlId, key, value)
-			setOptionsFieldMutation
-				.mutateAsync({
-					controlId,
-					key,
-					value,
-				})
-				.catch((e) => {
-					console.error(`Set field failed: ${e}`)
-				})
+		<K extends keyof ExpressionVariableOptions>(key: K, value: ExpressionVariableOptions[K]) => {
+			setOption(key, value).catch((e) => {
+				console.error(`Set field failed: ${stringifyError(e)}`)
+			})
 		},
-		[setOptionsFieldMutation, controlId]
+		[setOption]
 	)
 
-	const setName = useCallback((val: string) => setValueInner('variableName', val), [setValueInner])
+	// An invalid name would be refused, so it is only shown, until the field is left and shows the saved name again
+	const [nameInvalid, setNameInvalid] = useState(false)
+	const setName = useCallback(
+		(val: string) => {
+			const valid = val === '' || isLabelValid(val)
+			setNameInvalid(!valid)
+			if (valid) setValueInner('variableName', val)
+		},
+		[setValueInner]
+	)
+	const clearNameInvalid = useCallback(() => setNameInvalid(false), [])
 	const setDescription = useCallback((val: string) => setValueInner('description', val), [setValueInner])
 
-	return (
-		<CCol sm={12} className="p-0">
-			<CForm onSubmit={PreventDefaultHandler} className="row flex-form">
-				<CFormLabel className="col-sm-4 col-form-label col-form-label-sm">
-					Name
-					<InlineHelp help="The name for the variable. It will get wrapped with $(expression:X) for you">
-						<FontAwesomeIcon icon={faQuestionCircle} />
-					</InlineHelp>
-				</CFormLabel>
-				<CCol xs={8}>
-					<TextInputField setValue={setName} value={options.variableName} checkValid={isLabelValid} />
-				</CCol>
+	const nameFieldId = useId()
+	const descriptionFieldId = useId()
+	const setNotes = useControlNotesSetter(controlId, 'expression-variable')
+	const notesState = useNotesEditor(controlId, options.notes, setNotes)
 
-				<CFormLabel className="col-sm-4 col-form-label col-form-label-sm">Description</CFormLabel>
-				<CCol xs={8}>
-					<TextInputField setValue={setDescription} value={options.description} />
-				</CCol>
-			</CForm>
-		</CCol>
+	return (
+		<>
+			<EditSectionCard title="General Settings">
+				<VariableReferenceRow
+					reference={options.variableName?.trim() ? `$(expression:${options.variableName})` : null}
+					notesState={notesState}
+				/>
+				<div className="edit-field-row">
+					<FormLabel htmlFor={nameFieldId}>
+						Name
+						<InlineHelpIcon className="ms-1">
+							The name for the variable. It will get wrapped with <code>$(expression:X)</code> for you
+						</InlineHelpIcon>
+					</FormLabel>
+					<TextInputFieldSimple
+						id={nameFieldId}
+						setValue={setName}
+						value={options.variableName}
+						checkValid={isLabelValid}
+						onBlur={clearNameInvalid}
+					/>
+					{nameInvalid && (
+						<StaticAlert color="warning" className="edit-field-help text-xs">
+							{INVALID_LABEL_MESSAGE}
+						</StaticAlert>
+					)}
+				</div>
+				<div className="edit-field-row">
+					<FormLabel htmlFor={descriptionFieldId}>Description</FormLabel>
+					<TextInputFieldSimple id={descriptionFieldId} setValue={setDescription} value={options.description} />
+				</div>
+			</EditSectionCard>
+
+			<NotesAfterSection state={notesState} />
+		</>
 	)
 }
 
 interface ExpressionVariableEntityEditorProps {
-	controlId: string
+	controlId: ExpressionVariableControlId
 	entity: SomeEntityModel | null
 	localVariablesStore: LocalVariablesStore
 }
@@ -162,7 +199,7 @@ const ExpressionVariableEntityEditor = observer(function ExpressionVariableEntit
 
 	const serviceFactory = useControlEntitiesEditorService(controlId, 'feedbacks', confirmModal)
 
-	const entityIds = useMemo(() => findAllEntityIdsDeep(entity ? [entity] : []), [entity])
+	const entityIds = useMemo(() => (entity ? [entity.id] : []), [entity])
 
 	return (
 		<>
@@ -173,12 +210,19 @@ const ExpressionVariableEntityEditor = observer(function ExpressionVariableEntit
 				readonly={false}
 				localVariablesStore={localVariablesStore}
 				localVariablePrefix={null}
+				previewStatusOnly
+				actionContext={EntityListActionContext.NotActions}
 			>
-				<PanelCollapseHelperProvider storageId={`feedbacks_${controlId}_entities`} knownPanelIds={entityIds}>
+				<PanelCollapseHelperProvider
+					storageId={`feedbacks_${controlId}_entities`}
+					knownPanelIds={entityIds}
+					evictionOwner={{ kind: 'control', id: controlId }}
+				>
 					<GenericConfirmModal ref={confirmModal} />
 
 					{!entity ? (
-						<ExpressionVariableAddRootEntity />
+						// Every expression variable is created with an expression_value root, which can't be removed
+						<NonIdealState text="This expression variable has no value definition" icon={faDollarSign} />
 					) : (
 						<ExpressionVariableSoleEntityEditor controlId={controlId} entity={entity} />
 					)}
@@ -188,22 +232,8 @@ const ExpressionVariableEntityEditor = observer(function ExpressionVariableEntit
 	)
 })
 
-const ExpressionVariableAddRootEntity = observer(function ExpressionVariableAddRootEntity() {
-	return (
-		<>
-			<NonIdealState text="Choose the root type of the expression variable below to begin" icon={faDollarSign} />
-			<AddEntityPanel
-				ownerId={null}
-				entityType={EntityModelType.Feedback}
-				feedbackListType={FeedbackEntitySubType.Value}
-				entityTypeLabel="definition"
-			/>
-		</>
-	)
-})
-
 interface ExpressionVariableSoleEntityEditorProps {
-	controlId: string
+	controlId: ExpressionVariableControlId
 	entity: SomeEntityModel
 }
 
@@ -222,18 +252,16 @@ const ExpressionVariableSoleEntityEditor = observer(function ExpressionVariableS
 
 	return (
 		<>
-			<CCol sm={12} className="p-0">
-				<CForm onSubmit={PreventDefaultHandler} className="row flex-form">
-					<CFormLabel className="col-sm-4 col-form-label col-form-label-sm">Current Value</CFormLabel>
-					<CCol xs={8}>
-						{expressionVariableDefinition?.isActive ? (
-							<ExpressionVariableCurrentValue name={expressionVariableDefinition.variableName} />
-						) : (
-							<small>Variable is not active (the name is either empty or in use elsewhere)</small>
-						)}
-					</CCol>
-				</CForm>
-			</CCol>
+			<div className="edit-field-row">
+				<span className="text-xs font-semibold text-body">Current value</span>
+				<div className="text-xs text-body min-w-0">
+					{expressionVariableDefinition?.isActive ? (
+						<ExpressionVariableCurrentValue name={expressionVariableDefinition.variableName} />
+					) : (
+						<span className="text-muted">Variable is not active (the name is either empty or in use elsewhere)</span>
+					)}
+				</div>
+			</div>
 
 			<div className="editor-grid">
 				<EntityCommonCells
@@ -243,15 +271,13 @@ const ExpressionVariableSoleEntityEditor = observer(function ExpressionVariableS
 					entityDefinition={entityDefinition}
 					service={entityService}
 				/>
-
-				<EntityManageChildGroups entity={entity} entityDefinition={entityDefinition} />
 			</div>
 		</>
 	)
 })
 
 interface ExpressionVariableLocalVariablesEditorProps {
-	controlId: string
+	controlId: ExpressionVariableControlId
 	localVariables: SomeEntityModel[]
 	localVariablesStore: LocalVariablesStore
 }
@@ -264,6 +290,7 @@ const ExpressionVariableLocalVariablesEditor = observer(function ExpressionVaria
 	const confirmModal = useRef<GenericConfirmModalRef>(null)
 
 	const serviceFactory = useControlEntitiesEditorService(controlId, 'local-variables', confirmModal)
+	useEntityListReorderMonitor(controlId, EntityModelType.Feedback, serviceFactory)
 
 	const entityIds = useMemo(() => findAllEntityIdsDeep(localVariables), [localVariables])
 
@@ -276,22 +303,26 @@ const ExpressionVariableLocalVariablesEditor = observer(function ExpressionVaria
 				readonly={false}
 				localVariablesStore={localVariablesStore}
 				localVariablePrefix="local"
+				actionContext={EntityListActionContext.NotActions}
 			>
-				<PanelCollapseHelperProvider storageId={`localVariables_${controlId}_entities`} knownPanelIds={entityIds}>
+				<PanelCollapseHelperProvider
+					storageId={`localVariables_${controlId}_entities`}
+					knownPanelIds={entityIds}
+					evictionOwner={{ kind: 'control', id: controlId }}
+				>
 					<GenericConfirmModal ref={confirmModal} />
 
 					<EditableEntityList
 						heading={
-							<InlineHelp help="You can use local variables inside of this expression variable to create some dynamic values based on feedbacks">
+							<>
 								Local Variables
-							</InlineHelp>
+								<InlineHelpIcon className="ms-1">
+									You can use local variables inside of this expression variable to create some dynamic values based on
+									feedbacks
+								</InlineHelpIcon>
+							</>
 						}
-						subheading={
-							<CAlert color="info" className="mb-2">
-								Local variables are not yet supported by all modules or fields. Fields which support local variables can
-								be identified by the <FontAwesomeIcon icon={faGlobe} /> icon.
-							</CAlert>
-						}
+						subheading={<LocalVariablesSupportHint subject="Local variables" />}
 						entities={localVariables}
 						ownerId={null}
 						entityType={EntityModelType.Feedback}
@@ -305,10 +336,6 @@ const ExpressionVariableLocalVariablesEditor = observer(function ExpressionVaria
 })
 
 function ExpressionVariableCurrentValue({ name }: { name: string }) {
-	const { notifier } = useContext(RootAppStoreContext)
-
-	const onCopied = useCallback(() => notifier.show(`Copied`, 'Copied to clipboard', 3000), [notifier])
-
 	const sub = useSubscription(
 		trpc.preview.expressionStream.watchExpression.subscriptionOptions(
 			{
@@ -320,13 +347,23 @@ function ExpressionVariableCurrentValue({ name }: { name: string }) {
 		)
 	)
 
-	if (!sub.data) {
+	// Retain the last successfully-computed value, so the row keeps showing it while a transient
+	// expression error is reported inline at the field instead of being duplicated here.
+	const lastGoodValue = useRef<JsonValue | undefined>(undefined)
+	const hasLastGoodValue = useRef(false)
+	if (sub.data?.ok) {
+		lastGoodValue.current = sub.data.value
+		hasLastGoodValue.current = true
+	}
+
+	if (!sub.data && !hasLastGoodValue.current) {
 		return <LoadingBar />
 	}
 
-	if (!sub.data.ok) {
-		return <CAlert color="danger">Error: {sub.data.error}</CAlert>
+	if (!hasLastGoodValue.current) {
+		// Errored before ever producing a value - the error itself is shown at the field
+		return <small className="text-muted">No value</small>
 	}
 
-	return <VariableValueDisplay value={sub.data.value} onCopied={onCopied} />
+	return <VariableValueDisplay value={lastGoodValue.current} />
 }

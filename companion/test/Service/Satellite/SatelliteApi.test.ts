@@ -1,12 +1,14 @@
-import { describe, test, expect, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { mock, mockDeep } from 'vitest-mock-extended'
-import { ServiceSatelliteApi, SatelliteSocketWrapper } from '../../../lib/Service/Satellite/SatelliteApi.js'
+import { API_VERSION, MAX_KEYS_TOTAL, MAX_LINE_LENGTH, parseLineParameters } from '@companion-app/satellite-protocol'
+import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
+import type { DataUserConfig } from '../../../lib/Data/UserConfig.js'
+import type { ImageResult } from '../../../lib/Graphics/ImageResult.js'
+import type { Logger } from '../../../lib/Log/Controller.js'
+import { SatelliteSocketWrapper, ServiceSatelliteApi } from '../../../lib/Service/Satellite/SatelliteApi.js'
 import type { ServiceApi } from '../../../lib/Service/ServiceApi.js'
 import type { SurfaceController } from '../../../lib/Surface/Controller.js'
 import type { SurfaceIPSatellite } from '../../../lib/Surface/IP/Satellite.js'
-import type { Logger } from '../../../lib/Log/Controller.js'
-import type { ImageResult } from '../../../lib/Graphics/ImageResult.js'
-import type { DataUserConfig } from '../../../lib/Data/UserConfig.js'
 
 const mockOptions = {
 	fallbackMockImplementation: () => {
@@ -44,6 +46,7 @@ function createService({ subscriptionsEnabled = false }: { subscriptionsEnabled?
 	const userconfig = mockDeep<DataUserConfig>(mockOptions)
 
 	serviceApi.appInfo.appBuild = 'test-build-123'
+	serviceApi.acquireDisplayedLocation.mockReturnValue(() => undefined)
 	userconfig.getKey.mockReturnValue(subscriptionsEnabled)
 
 	const api = new ServiceSatelliteApi(serviceApi, surfaceController, userconfig)
@@ -77,6 +80,7 @@ function addDeviceToSocket(
 ) {
 	const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 	Object.defineProperty(mockDevice, 'surfaceManifestFromClient', { value: opts.surfaceManifestFromClient ?? false })
+	Object.defineProperty(mockDevice, 'info', { value: { surfaceId: deviceId }, configurable: true })
 	surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
 
 	processMessage(`ADD-DEVICE DEVICEID="${deviceId}" PRODUCT_NAME="TestProduct"\n`)
@@ -96,7 +100,7 @@ describe('ServiceSatelliteApi', () => {
 			expect(socket.writtenData).toHaveLength(2)
 			expect(socket.writtenData[0]).toContain('BEGIN')
 			expect(socket.writtenData[0]).toContain('CompanionVersion="test-build-123"')
-			expect(socket.writtenData[0]).toContain('ApiVersion="1.10.0"')
+			expect(socket.writtenData[0]).toContain(`ApiVersion="${API_VERSION}"`)
 			expect(socket.writtenData[1]).toContain('CAPS')
 			expect(socket.writtenData[1]).toContain('SUBSCRIPTIONS=')
 		})
@@ -117,6 +121,24 @@ describe('ServiceSatelliteApi', () => {
 			api.initSocket(logger, socket)
 
 			expect(socket.writtenData[1]).toContain('SUBSCRIPTIONS=1')
+		})
+
+		test('CAPS advertises the supported BITMAP_FORMATS', () => {
+			const { api, logger } = createService()
+			const socket = new TestSocketWrapper()
+
+			api.initSocket(logger, socket)
+
+			expect(socket.writtenData[1]).toContain('BITMAP_FORMATS="rgb,png,webp"')
+		})
+
+		test('CAPS advertises BITMAP_CACHE', () => {
+			const { api, logger } = createService()
+			const socket = new TestSocketWrapper()
+
+			api.initSocket(logger, socket)
+
+			expect(socket.writtenData[1]).toContain('BITMAP_CACHE=1')
 		})
 
 		test('returns processMessage and cleanupDevices', () => {
@@ -160,6 +182,25 @@ describe('ServiceSatelliteApi', () => {
 			processMessage('PING test\r\n')
 			expect(socket.writtenData).toHaveLength(1)
 			expect(socket.lastMessage).toContain('PONG test')
+		})
+
+		test('closes the connection when a line exceeds the maximum length', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('PING 1\n' + 'x'.repeat(MAX_LINE_LENGTH + 1))
+
+			expect(socket.writtenData[0]).toContain('PONG 1')
+			expect(socket.lastMessage).toContain('Line too long')
+			expect(socket.destroyed).toBe(true)
+		})
+
+		test('only strips a trailing carriage return', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('PING a\rb\r\n')
+			expect(socket.lastMessage).toBe('PONG a\rb \n')
 		})
 	})
 
@@ -258,6 +299,29 @@ describe('ServiceSatelliteApi', () => {
 			expect(socket.lastMessage).toContain('Device already added')
 		})
 
+		test('does not run a complete line that exceeds the maximum length', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('PING ' + 'x'.repeat(MAX_LINE_LENGTH) + '\n')
+
+			expect(socket.writtenData.some((m) => m.startsWith('PONG'))).toBe(false)
+			expect(socket.lastMessage).toContain('Line too long')
+			expect(socket.destroyed).toBe(true)
+		})
+
+		test('escapes a DEVICEID containing quotes and backslashes in the reply', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage('ADD-DEVICE DEVICEID="a\\"b\\\\c" PRODUCT_NAME="Test"\n')
+
+			expect(parseLineParameters(socket.lastMessage!.slice('ADD-DEVICE '.length, -1)).DEVICEID).toBe('a"b\\c')
+		})
+
 		test('error when device exists on different socket', () => {
 			const { api, logger, surfaceController } = createService()
 			const { socket: socket1, processMessage: processMessage1 } = createSocketAndInit(api, logger)
@@ -297,15 +361,78 @@ describe('ServiceSatelliteApi', () => {
 			expect(callArgs.transferVariables).toEqual([]) // default when VARIABLES not specified
 			expect(callArgs.gridSize).toEqual({ columns: 8, rows: 4 }) // LEGACY_MAX_BUTTONS=32 / LEGACY_BUTTONS_PER_ROW=8
 			expect(callArgs.surfaceManifestFromClient).toBe(false)
+			expect(callArgs.bitmapFormat).toBe('rgb') // default when BITMAP_FORMAT not specified
+			expect(callArgs.variableEncoding).toBe('string') // default when VARIABLE_ENCODING not specified
 
 			expect(socket.lastMessage).toContain('ADD-DEVICE')
 			expect(socket.lastMessage).toContain('OK')
 			expect(socket.lastMessage).toContain('DEVICEID="dev1"')
 		})
 
+		test.each([
+			['json', 'json'],
+			['string', 'string'],
+			['xml', 'string'],
+		])('negotiates VARIABLE_ENCODING=%s', (encoding, expected) => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage(`ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" VARIABLE_ENCODING=${encoding}\n`)
+
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.variableEncoding).toBe(expected)
+		})
+
+		test.each(['png', 'webp'])('negotiates BITMAP_FORMAT=%s', (format) => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage(`ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" BITMAP_FORMAT=${format}\n`)
+
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.bitmapFormat).toBe(format)
+		})
+
+		test.each([
+			['', []],
+			[' CONTROL_EVENTS=press', ['press']],
+			[' CONTROL_EVENTS="press,hold,future"', ['press', 'hold']],
+			[' CONTROL_EVENTS=future', []],
+		])('reads control event support from ADD-DEVICE%s', (flag, expected) => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage(`ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test"${flag}\n`)
+
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.controlEvents).toEqual(expected)
+		})
+
+		test('falls back to rgb for an unadvertised BITMAP_FORMAT', () => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" BITMAP_FORMAT=jpeg\n')
+
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.bitmapFormat).toBe('rgb')
+		})
+
 		test('adds device with custom KEYS_TOTAL and KEYS_PER_ROW', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -368,7 +495,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('adds device with BITMAPS enabled and custom size', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -381,7 +508,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('BITMAPS defaults to 72 when truthy but not a valid number', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -395,7 +522,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('BITMAPS=false produces no bitmap in manifest', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -408,7 +535,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('BITMAPS=0 produces no bitmap in manifest', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -421,7 +548,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('adds device with COLORS=hex', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -434,7 +561,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('adds device with COLORS=rgb', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -447,7 +574,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('adds device with BRIGHTNESS=false', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -460,7 +587,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('adds device with PINCODE_LOCK=FULL', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -473,7 +600,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('adds device with PINCODE_LOCK=PARTIAL', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -486,7 +613,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('adds device with TEXT and TEXT_STYLE enabled', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -539,7 +666,7 @@ describe('ServiceSatelliteApi', () => {
 
 		test('adds device with valid VARIABLES', () => {
 			const { api, logger, surfaceController } = createService()
-			const { socket, processMessage } = createSocketAndInit(api, logger)
+			const { processMessage } = createSocketAndInit(api, logger)
 
 			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
 			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
@@ -567,6 +694,205 @@ describe('ServiceSatelliteApi', () => {
 
 			expect(socket.lastMessage).toContain('ERROR')
 			expect(socket.lastMessage).toContain('Invalid VARIABLES')
+		})
+
+		test('passes SERIAL to addSatelliteDevice', () => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" SERIAL="streamdeck:ABC123"\n')
+
+			expect(surfaceController.addSatelliteDevice).toHaveBeenCalledTimes(1)
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.serial).toBe('streamdeck:ABC123')
+			expect(callArgs.serialIsUnique).toBe(true)
+		})
+
+		test('passes SERIAL_IS_UNIQUE=false to addSatelliteDevice', () => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" SERIAL="shared-id" SERIAL_IS_UNIQUE=false\n')
+
+			expect(surfaceController.addSatelliteDevice).toHaveBeenCalledTimes(1)
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.serial).toBe('shared-id')
+			expect(callArgs.serialIsUnique).toBe(false)
+		})
+
+		test('passes SERIAL_IS_UNIQUE=true to addSatelliteDevice', () => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage(
+				'ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" SERIAL="streamdeck:ABC123" SERIAL_IS_UNIQUE=true\n'
+			)
+
+			expect(surfaceController.addSatelliteDevice).toHaveBeenCalledTimes(1)
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.serial).toBe('streamdeck:ABC123')
+			expect(callArgs.serialIsUnique).toBe(true)
+		})
+
+		test('serial defaults to deviceId and serialIsUnique defaults to true when not provided', () => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test"\n')
+
+			expect(surfaceController.addSatelliteDevice).toHaveBeenCalledTimes(1)
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.serial).toBe('dev1')
+			expect(callArgs.serialIsUnique).toBe(true)
+		})
+
+		test('adds device with valid CONFIG_FIELDS', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			const configFields = [{ id: 'cfg1', type: 'textinput', label: 'My Config Field' }]
+			const encoded = Buffer.from(JSON.stringify(configFields)).toString('base64')
+
+			processMessage(`ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" CONFIG_FIELDS="${encoded}"\n`)
+
+			expect(socket.lastMessage).toContain('ADD-DEVICE')
+			expect(socket.lastMessage).toContain('OK')
+			expect(surfaceController.addSatelliteDevice).toHaveBeenCalledTimes(1)
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.configFields).toMatchObject([
+				{ id: 'plugin_cfg_cfg1', type: 'textinput', label: 'My Config Field' },
+			])
+		})
+
+		test('error for invalid CONFIG_FIELDS JSON', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const encoded = Buffer.from('not valid json').toString('base64')
+
+			processMessage(`ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" CONFIG_FIELDS="${encoded}"\n`)
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Invalid CONFIG_FIELDS')
+		})
+
+		test('error for CONFIG_FIELDS that fails schema validation', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			// Missing required 'id' and 'label'
+			const badFields = [{ type: 'textinput' }]
+			const encoded = Buffer.from(JSON.stringify(badFields)).toString('base64')
+
+			processMessage(`ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" CONFIG_FIELDS="${encoded}"\n`)
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Invalid CONFIG_FIELDS')
+		})
+
+		test('configFields is undefined when CONFIG_FIELDS not provided', () => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test"\n')
+
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.configFields).toBeUndefined()
+		})
+
+		test('passes CAN_CHANGE_PAGE to addSatelliteDevice', () => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" CAN_CHANGE_PAGE="swipe"\n')
+
+			expect(surfaceController.addSatelliteDevice).toHaveBeenCalledTimes(1)
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.canChangePage).toBe('swipe')
+		})
+
+		test('canChangePage defaults to undefined when CAN_CHANGE_PAGE not provided', () => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test"\n')
+
+			expect(surfaceController.addSatelliteDevice).toHaveBeenCalledTimes(1)
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.canChangePage).toBeUndefined()
+		})
+
+		test('error for LAYOUT_MANIFEST that fails schema validation', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			// Valid base64 + valid JSON but missing required 'controls' and 'stylePresets' fields
+			const badManifest = { foo: 'bar' }
+			const encoded = Buffer.from(JSON.stringify(badManifest)).toString('base64')
+
+			processMessage(`ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" LAYOUT_MANIFEST="${encoded}"\n`)
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Invalid LAYOUT_MANIFEST')
+		})
+
+		test('accepts LAYOUT_MANIFEST with unknown properties, stripping them', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			// Properties from a hypothetical newer protocol version must be ignored, not rejected
+			const manifest = {
+				controls: {
+					btn1: { row: 0, column: 0, futureControlProp: 'ignore me' },
+				},
+				stylePresets: {
+					default: { text: true, futurePresetProp: 123 },
+				},
+				futureRootProp: { anything: true },
+			}
+			const encoded = Buffer.from(JSON.stringify(manifest)).toString('base64')
+
+			processMessage(`ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" LAYOUT_MANIFEST="${encoded}"\n`)
+
+			expect(socket.lastMessage).toContain('ADD-DEVICE')
+			expect(socket.lastMessage).toContain('OK')
+
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.surfaceManifest).toEqual({
+				controls: {
+					btn1: { row: 0, column: 0 },
+				},
+				stylePresets: {
+					default: { text: true },
+				},
+			})
 		})
 	})
 
@@ -600,7 +926,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('REMOVE-DEVICE DEVICEID="dev1"\n')
 
-			expect(surfaceController.removeDevice).toHaveBeenCalledWith('dev1')
+			expect(surfaceController.removeDevice).toHaveBeenCalledWith('dev1', { physicallyGone: true })
 			expect(socket.lastMessage).toContain('REMOVE-DEVICE')
 			expect(socket.lastMessage).toContain('OK')
 			expect(socket.lastMessage).toContain('DEVICEID="dev1"')
@@ -828,7 +1154,7 @@ describe('ServiceSatelliteApi', () => {
 
 				processMessage('KEY-ROTATE DEVICEID="dev1" KEY=3 DIRECTION=1\n')
 
-				expect(mockDevice.doRotate).toHaveBeenCalledWith(1, 2, true)
+				expect(mockDevice.doRotate).toHaveBeenCalledWith(1, 2, 1)
 				expect(socket.lastMessage).toContain('KEY-ROTATE')
 				expect(socket.lastMessage).toContain('OK')
 				expect(socket.lastMessage).toContain('DEVICEID="dev1"')
@@ -844,10 +1170,60 @@ describe('ServiceSatelliteApi', () => {
 
 				processMessage('KEY-ROTATE DEVICEID="dev1" KEY=0 DIRECTION=0\n')
 
-				expect(mockDevice.doRotate).toHaveBeenCalledWith(0, 0, false)
+				expect(mockDevice.doRotate).toHaveBeenCalledWith(0, 0, -1)
 				expect(socket.lastMessage).toContain('KEY-ROTATE')
 				expect(socket.lastMessage).toContain('OK')
 				expect(socket.lastMessage).toContain('DEVICEID="dev1"')
+			})
+
+			test('a positive DIRECTION magnitude rotates clockwise by that amount', () => {
+				const { api, logger, surfaceController } = createService()
+				const { socket, processMessage } = createSocketAndInit(api, logger)
+
+				const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+				mockDevice.parseKeyParam.mockReturnValue([1, 2])
+				mockDevice.doRotate.mockReturnValue(undefined)
+
+				processMessage('KEY-ROTATE DEVICEID="dev1" KEY=3 DIRECTION=5\n')
+
+				expect(mockDevice.doRotate).toHaveBeenCalledWith(1, 2, 5)
+				expect(socket.lastMessage).toContain('OK')
+			})
+
+			test('a negative DIRECTION magnitude rotates counter-clockwise by that amount', () => {
+				const { api, logger, surfaceController } = createService()
+				const { socket, processMessage } = createSocketAndInit(api, logger)
+
+				const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+				mockDevice.parseKeyParam.mockReturnValue([1, 2])
+				mockDevice.doRotate.mockReturnValue(undefined)
+
+				processMessage('KEY-ROTATE DEVICEID="dev1" KEY=3 DIRECTION=-3\n')
+
+				expect(mockDevice.doRotate).toHaveBeenCalledWith(1, 2, -3)
+				expect(socket.lastMessage).toContain('OK')
+			})
+
+			test.each([
+				['0.5', 1],
+				['-0.5', -1],
+				['2.9', 2],
+				['-7.25', -7],
+				['1e300', 100],
+				['-1e300', -100],
+				['', -1],
+			])('DIRECTION=%s is normalised to %d steps', (direction, expected) => {
+				const { api, logger, surfaceController } = createService()
+				const { socket, processMessage } = createSocketAndInit(api, logger)
+
+				const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+				mockDevice.parseKeyParam.mockReturnValue([1, 2])
+				mockDevice.doRotate.mockReturnValue(undefined)
+
+				processMessage(`KEY-ROTATE DEVICEID="dev1" KEY=3 DIRECTION=${direction}\n`)
+
+				expect(mockDevice.doRotate).toHaveBeenCalledWith(1, 2, expected)
+				expect(socket.lastMessage).toContain('OK')
 			})
 		})
 
@@ -906,7 +1282,7 @@ describe('ServiceSatelliteApi', () => {
 
 				processMessage('KEY-ROTATE DEVICEID="dev1" CONTROLID="knob1" DIRECTION=1\n')
 
-				expect(mockDevice.doRotateFromId).toHaveBeenCalledWith('knob1', true)
+				expect(mockDevice.doRotateFromId).toHaveBeenCalledWith('knob1', 1)
 				expect(socket.lastMessage).toContain('KEY-ROTATE')
 				expect(socket.lastMessage).toContain('OK')
 				expect(socket.lastMessage).toContain('DEVICEID="dev1"')
@@ -1036,6 +1412,471 @@ describe('ServiceSatelliteApi', () => {
 			expect(socket.lastMessage).toContain('OK')
 			expect(socket.lastMessage).toContain('VARIABLE="myvar"')
 		})
+
+		test('a json value without ENCODING=json is taken as a string', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+			mockDevice.setVariableValue.mockReturnValue(undefined)
+
+			const encoded = Buffer.from('123').toString('base64')
+			processMessage(`SET-VARIABLE-VALUE DEVICEID="dev1" VARIABLE="myvar" VALUE="${encoded}" ENCODING=string\n`)
+
+			expect(mockDevice.setVariableValue).toHaveBeenCalledWith('myvar', '123')
+			expect(socket.lastMessage).toContain('OK')
+		})
+
+		test.each([123, 1.5, true, null, 'text', [1, 'two'], { a: { b: 1 } }])('decodes %j with ENCODING=json', (value) => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+			mockDevice.setVariableValue.mockReturnValue(undefined)
+
+			const encoded = Buffer.from(JSON.stringify(value)).toString('base64')
+			processMessage(`SET-VARIABLE-VALUE DEVICEID="dev1" VARIABLE="myvar" VALUE="${encoded}" ENCODING=json\n`)
+
+			expect(mockDevice.setVariableValue).toHaveBeenCalledWith('myvar', value)
+			expect(socket.lastMessage).toContain('OK')
+		})
+
+		test('error when ENCODING=json and VALUE is not json', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+
+			const encoded = Buffer.from('not json').toString('base64')
+			processMessage(`SET-VARIABLE-VALUE DEVICEID="dev1" VARIABLE="myvar" VALUE="${encoded}" ENCODING=json\n`)
+
+			expect(mockDevice.setVariableValue).not.toHaveBeenCalled()
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Invalid VALUE')
+		})
+
+		test('error when ENCODING is unknown', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+
+			const encoded = Buffer.from('1').toString('base64')
+			processMessage(`SET-VARIABLE-VALUE DEVICEID="dev1" VARIABLE="myvar" VALUE="${encoded}" ENCODING=xml\n`)
+
+			expect(mockDevice.setVariableValue).not.toHaveBeenCalled()
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Invalid ENCODING')
+		})
+	})
+
+	describe('FIRMWARE-UPDATE-INFO', () => {
+		test('error when device not found', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('FIRMWARE-UPDATE-INFO DEVICEID="nonexist" UPDATE_URL="https://example.com/fw"\n')
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Device not found')
+		})
+
+		test('error when missing UPDATE_URL', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+
+			processMessage('FIRMWARE-UPDATE-INFO DEVICEID="dev1"\n')
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Missing UPDATE_URL')
+		})
+
+		test('successfully reports firmware update URL', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+			mockDevice.updateFirmwareUpdateInfo.mockReturnValue(undefined)
+
+			processMessage('FIRMWARE-UPDATE-INFO DEVICEID="dev1" UPDATE_URL="https://example.com/fw.bin"\n')
+
+			expect(mockDevice.updateFirmwareUpdateInfo).toHaveBeenCalledWith('https://example.com/fw.bin')
+			expect(socket.lastMessage).toContain('FIRMWARE-UPDATE-INFO')
+			expect(socket.lastMessage).toContain('OK')
+			expect(socket.lastMessage).toContain('DEVICEID="dev1"')
+		})
+
+		test('empty UPDATE_URL clears firmware update (calls with null)', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+			mockDevice.updateFirmwareUpdateInfo.mockReturnValue(undefined)
+
+			processMessage('FIRMWARE-UPDATE-INFO DEVICEID="dev1" UPDATE_URL=""\n')
+
+			expect(mockDevice.updateFirmwareUpdateInfo).toHaveBeenCalledWith(null)
+			expect(socket.lastMessage).toContain('OK')
+		})
+	})
+
+	describe('DEVICE-APPEARANCE', () => {
+		const layout = {
+			controls: {
+				btn1: { row: 0, column: 0 },
+				strip: { row: 1, column: 0 },
+			},
+			stylePresets: { default: {} },
+		}
+		const appearance = {
+			size: { width: 120, height: 200 },
+			bodyColor: '#1c1c1c',
+			controls: {
+				btn1: { x: 10, y: 10, width: 96, height: 96, shape: { shape: 'rect', cornerRadius: 12 } },
+				strip: { x: 0, y: 120, width: 120, height: 16, kind: 'lcd-segment' },
+			},
+		}
+		const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64')
+
+		function setupDevice(surfaceLayout: unknown = layout) {
+			const service = createService()
+			const { socket, processMessage } = createSocketAndInit(service.api, service.logger)
+			const mockDevice = addDeviceToSocket(
+				service.api,
+				service.logger,
+				service.surfaceController,
+				socket,
+				processMessage,
+				'dev1'
+			)
+			Object.defineProperty(mockDevice, 'surfaceLayout', { value: surfaceLayout })
+			mockDevice.updateAppearance.mockReturnValue(undefined)
+
+			return { ...service, socket, processMessage, mockDevice }
+		}
+
+		test('error when device not found', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage(`DEVICE-APPEARANCE DEVICEID="nonexist" APPEARANCE="${encode(appearance)}"\n`)
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Device not found')
+		})
+
+		test('error when missing APPEARANCE', () => {
+			const { socket, processMessage, mockDevice } = setupDevice()
+
+			processMessage('DEVICE-APPEARANCE DEVICEID="dev1"\n')
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Missing APPEARANCE')
+			expect(mockDevice.updateAppearance).not.toHaveBeenCalled()
+		})
+
+		test('applies the appearance the surface describes', () => {
+			const { socket, processMessage, mockDevice } = setupDevice()
+
+			processMessage(`DEVICE-APPEARANCE DEVICEID="dev1" APPEARANCE="${encode(appearance)}"\n`)
+
+			expect(mockDevice.updateAppearance).toHaveBeenCalledWith(appearance)
+			expect(socket.lastMessage).toContain('DEVICE-APPEARANCE')
+			expect(socket.lastMessage).toContain('OK')
+			expect(socket.lastMessage).toContain('DEVICEID="dev1"')
+		})
+
+		test('replaces the appearance when sent again', () => {
+			const { processMessage, mockDevice } = setupDevice()
+			const recoloured = { ...appearance, bodyColor: '#ff0000' }
+
+			processMessage(`DEVICE-APPEARANCE DEVICEID="dev1" APPEARANCE="${encode(appearance)}"\n`)
+			processMessage(`DEVICE-APPEARANCE DEVICEID="dev1" APPEARANCE="${encode(recoloured)}"\n`)
+
+			expect(mockDevice.updateAppearance).toHaveBeenCalledTimes(2)
+			expect(mockDevice.updateAppearance).toHaveBeenLastCalledWith(recoloured)
+		})
+
+		test.each([
+			['is not base64 json', 'not-valid-base64!!!', 'Invalid APPEARANCE: it is not base64 encoded JSON'],
+			['does not match the schema', encode({ ...appearance, bodyColor: 'red' }), 'bodyColor'],
+			[
+				'has body art which is not an inline image',
+				encode({ ...appearance, bodyImage: 'https://example.com/face.svg' }),
+				'bodyImage',
+			],
+			[
+				'is missing a control of the layout',
+				encode({ ...appearance, controls: { btn1: appearance.controls.btn1 } }),
+				'missing controls: strip',
+			],
+		])('refuses an appearance which %s, and keeps the current one', (_, value, reason) => {
+			const { socket, processMessage, mockDevice } = setupDevice()
+
+			processMessage(`DEVICE-APPEARANCE DEVICEID="dev1" APPEARANCE="${value}"\n`)
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('DEVICEID="dev1"')
+			expect(socket.lastMessage).toContain(reason)
+			expect(mockDevice.updateAppearance).not.toHaveBeenCalled()
+			expect(socket.destroyed).toBe(false)
+		})
+
+		test('ignores ids the layout does not have', () => {
+			const { processMessage, mockDevice } = setupDevice()
+			const extra = {
+				...appearance,
+				controls: { ...appearance.controls, ghost: { x: 0, y: 0, width: 1, height: 1 } },
+			}
+
+			processMessage(`DEVICE-APPEARANCE DEVICEID="dev1" APPEARANCE="${encode(extra)}"\n`)
+
+			expect(mockDevice.updateAppearance).toHaveBeenCalledWith(extra)
+		})
+
+		test('the largest appearance fits within the line length limit', () => {
+			// Every control of the largest layout, with the largest body image the schema accepts
+			const controlIds = Array.from({ length: MAX_KEYS_TOTAL }, (_, i) => `${Math.floor(i / 100)}/${i % 100}`)
+			const largeLayout = {
+				controls: Object.fromEntries(controlIds.map((id) => [id, { row: 0, column: 0 }])),
+				stylePresets: { default: {} },
+			}
+			const imagePrefix = 'data:image/png;base64,'
+			const largest = {
+				size: { width: 123456.789, height: 123456.789 },
+				bodyColor: '#1c1c1c',
+				bodyImage: imagePrefix + 'A'.repeat(Math.floor((512 * 1024 - imagePrefix.length) / 4) * 4),
+				controls: Object.fromEntries(
+					controlIds.map((id) => [
+						id,
+						{
+							x: 123456.789,
+							y: 123456.789,
+							width: 123456.789,
+							height: 123456.789,
+							shape: { shape: 'rect', cornerRadius: 123456.789 },
+							kind: 'lcd-segment',
+							label: 'L'.repeat(64),
+						},
+					])
+				),
+			}
+			const { socket, processMessage, mockDevice } = setupDevice(largeLayout)
+
+			const line = `DEVICE-APPEARANCE DEVICEID="dev1" APPEARANCE="${encode(largest)}"`
+			expect(line.length).toBeLessThan(MAX_LINE_LENGTH)
+
+			processMessage(`${line}\n`)
+
+			expect(socket.lastMessage).toContain('OK')
+			expect(mockDevice.updateAppearance).toHaveBeenCalledWith(largest)
+		})
+	})
+
+	describe('CHANGE-PAGE', () => {
+		test('error when device not found', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('CHANGE-PAGE DEVICEID="nonexist" DIRECTION=1\n')
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Device not found')
+		})
+
+		test('error when missing DIRECTION', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+
+			processMessage('CHANGE-PAGE DEVICEID="dev1"\n')
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Missing DIRECTION')
+		})
+
+		test('successfully navigates forward', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+			mockDevice.doChangePage.mockReturnValue(undefined)
+
+			processMessage('CHANGE-PAGE DEVICEID="dev1" DIRECTION=1\n')
+
+			expect(mockDevice.doChangePage).toHaveBeenCalledWith(true)
+			expect(socket.lastMessage).toContain('CHANGE-PAGE')
+			expect(socket.lastMessage).toContain('OK')
+			expect(socket.lastMessage).toContain('DEVICEID="dev1"')
+		})
+
+		test('successfully navigates backward', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = addDeviceToSocket(api, logger, surfaceController, socket, processMessage, 'dev1')
+			mockDevice.doChangePage.mockReturnValue(undefined)
+
+			processMessage('CHANGE-PAGE DEVICEID="dev1" DIRECTION=0\n')
+
+			expect(mockDevice.doChangePage).toHaveBeenCalledWith(false)
+			expect(socket.lastMessage).toContain('OK')
+		})
+	})
+
+	describe('BITMAP-CACHE', () => {
+		test('opts in to caching with the given budget', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('BITMAP-CACHE BYTES=100000\n')
+
+			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=100000 \n'])
+			expect(socket.bitmapCache?.budgetBytes).toBe(100000)
+		})
+
+		test('shrinking evicts the least recently used bitmaps before the OK', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('BITMAP-CACHE BYTES=300\n')
+			socket.bitmapCache!.store('a', 5, 5)
+			socket.bitmapCache!.store('b', 5, 5)
+			socket.bitmapCache!.store('c', 5, 5)
+			socket.clearMessages()
+
+			processMessage('BITMAP-CACHE BYTES=200\n')
+
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT BITMAP_IDS="a" \n', 'BITMAP-CACHE OK BYTES=200 \n'])
+			expect(socket.bitmapCache?.entryCount).toBe(2)
+		})
+
+		test('growing keeps every bitmap', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('BITMAP-CACHE BYTES=100\n')
+			socket.bitmapCache!.store('a', 5, 5)
+			socket.clearMessages()
+
+			processMessage('BITMAP-CACHE BYTES=1000\n')
+
+			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=1000 \n'])
+			expect(socket.bitmapCache?.has('a')).toBe(true)
+		})
+
+		test('shrinking past every bitmap evicts them all at once', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('BITMAP-CACHE BYTES=200\n')
+			socket.bitmapCache!.store('a', 5, 5)
+			socket.bitmapCache!.store('b', 5, 5)
+			socket.clearMessages()
+
+			processMessage('BITMAP-CACHE BYTES=50\n')
+
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT ALL=1 \n', 'BITMAP-CACHE OK BYTES=50 \n'])
+			expect(socket.bitmapCache?.entryCount).toBe(0)
+		})
+
+		test('a budget of 0 evicts everything, then turns caching off', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('BITMAP-CACHE BYTES=200\n')
+			socket.bitmapCache!.store('a', 5, 5)
+			socket.clearMessages()
+
+			processMessage('BITMAP-CACHE BYTES=0\n')
+
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT ALL=1 \n', 'BITMAP-CACHE OK BYTES=0 \n'])
+			expect(socket.bitmapCache).toBeNull()
+		})
+
+		test('a budget of 0 when not caching just replies OK', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('BITMAP-CACHE BYTES=0\n')
+
+			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=0 \n'])
+			expect(socket.bitmapCache).toBeNull()
+		})
+
+		test.each(['', 'BYTES=abc', 'BYTES=-1', 'BYTES=1.5', 'BYTES', 'BYTES=', 'BYTES=0x10', 'BYTES=1e3'])(
+			'rejects an invalid budget: %s',
+			(args) => {
+				const { api, logger } = createService()
+				const { socket, processMessage } = createSocketAndInit(api, logger)
+
+				processMessage(`BITMAP-CACHE ${args}\n`)
+
+				expect(socket.lastMessage).toContain('BITMAP-CACHE ERROR')
+				expect(socket.lastMessage).toContain('Invalid BYTES')
+				expect(socket.bitmapCache).toBeNull()
+			}
+		)
+	})
+
+	describe('BITMAP-COST', () => {
+		test('a lower cost changes nothing the client can see', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('BITMAP-CACHE BYTES=200\n')
+			socket.bitmapCache!.store('a', 5, 5)
+			socket.clearMessages()
+
+			processMessage('BITMAP-COST BITMAP_ID=a BYTES=10\n')
+
+			expect(socket.writtenData).toEqual([])
+			expect(socket.bitmapCache?.usedBytes).toBe(10)
+		})
+
+		test('a higher cost evicts bitmaps to get back within budget', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('BITMAP-CACHE BYTES=200\n')
+			socket.bitmapCache!.store('a', 5, 5)
+			socket.bitmapCache!.store('b', 5, 5)
+			socket.clearMessages()
+
+			processMessage('BITMAP-COST BITMAP_ID=b BYTES=150\n')
+
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT BITMAP_IDS="a" \n'])
+		})
+
+		test('is ignored for a bitmap which has been evicted, or when not caching', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('BITMAP-COST BITMAP_ID=a BYTES=10\n')
+			processMessage('BITMAP-CACHE BYTES=200\n')
+			socket.clearMessages()
+			processMessage('BITMAP-COST BITMAP_ID=a BYTES=10\n')
+
+			expect(socket.writtenData).toEqual([])
+		})
+
+		test.each([
+			['BYTES=10', 'Missing BITMAP_ID'],
+			['BITMAP_ID=a', 'Invalid BYTES'],
+			['BITMAP_ID=a BYTES=-5', 'Invalid BYTES'],
+			['BITMAP_ID=a BYTES=', 'Invalid BYTES'],
+		])('rejects invalid params: %s', (args, error) => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage(`BITMAP-COST ${args}\n`)
+
+			expect(socket.lastMessage).toContain('BITMAP-COST ERROR')
+			expect(socket.lastMessage).toContain(error)
+		})
 	})
 
 	describe('ADD-SUB', () => {
@@ -1127,6 +1968,19 @@ describe('ServiceSatelliteApi', () => {
 			expect(socket.lastMessage).toContain('Invalid STYLE')
 		})
 
+		test('error for a STYLE that is JSON but not a style', () => {
+			const { api, logger, serviceApi } = createService({ subscriptionsEnabled: true })
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const badStyle = Buffer.from(JSON.stringify({ bitmap: 'big', colors: 'cmyk' })).toString('base64')
+
+			processMessage(`ADD-SUB SUBID="sub1" LOCATION="1/2/3" STYLE="${badStyle}"\n`)
+
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain('Invalid STYLE')
+			expect(serviceApi.acquireDisplayedLocation).not.toHaveBeenCalled()
+		})
+
 		test('successfully adds subscription', () => {
 			const { api, logger, serviceApi } = createService({ subscriptionsEnabled: true })
 			const { socket, processMessage } = createSocketAndInit(api, logger)
@@ -1159,6 +2013,74 @@ describe('ServiceSatelliteApi', () => {
 			expect(socket.lastMessage).toContain('ADD-SUB')
 			expect(socket.lastMessage).toContain('OK')
 			expect(socket.lastMessage).toContain('SUBID="sub1"')
+		})
+
+		test('counts a STYLE bitmap as shown at its own size, keeping its shape however large, but not a size of nothing', () => {
+			const { api, logger, serviceApi } = createService({ subscriptionsEnabled: true })
+			const { processMessage } = createSocketAndInit(api, logger)
+			serviceApi.getCachedRenderOrGeneratePlaceholder.mockReturnValue(mock<ImageResult>())
+			const addSub = (subId: string, bitmap: { w: number; h: number }) => {
+				const style = Buffer.from(JSON.stringify({ bitmap })).toString('base64')
+				processMessage(`ADD-SUB SUBID="${subId}" LOCATION="1/2/3" STYLE="${style}"\n`)
+			}
+
+			addSub('sub1', { w: 4096, h: 1024 })
+			expect(serviceApi.acquireDisplayedLocation).toHaveBeenCalledWith(
+				{ pageNumber: 1, row: 2, column: 3 },
+				{ width: 4096, height: 1024 }
+			)
+
+			serviceApi.acquireDisplayedLocation.mockClear()
+			addSub('sub2', { w: 0, h: 100000 })
+			expect(serviceApi.acquireDisplayedLocation).not.toHaveBeenCalled()
+		})
+
+		test('negotiates BITMAP_FORMAT and sends the encoded data url in SUB-STATE', async () => {
+			const { api, logger, serviceApi } = createService({ subscriptionsEnabled: true })
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockRender = mock<ImageResult>()
+			mockRender.drawNativeEncoded.mockResolvedValue('data:image/webp;base64,AQIDBA==')
+			serviceApi.getCachedRenderOrGeneratePlaceholder.mockReturnValue(mockRender)
+
+			processMessage('ADD-SUB SUBID="sub1" LOCATION="1/2/3" BITMAP=72 BITMAP_FORMAT=webp\n')
+
+			await expect.poll(() => socket.writtenData.some((m) => m.includes('SUB-STATE'))).toBe(true)
+
+			expect(mockRender.drawNativeEncoded).toHaveBeenCalledWith(72, 72, null, 'webp')
+			const subState = socket.writtenData.find((m) => m.includes('SUB-STATE'))
+			expect(subState).toContain('BITMAP="data:image/webp;base64,AQIDBA=="')
+		})
+
+		test('counts the location as shown at the bitmap size while subscribed', () => {
+			const { api, logger, serviceApi } = createService({ subscriptionsEnabled: true })
+			const { processMessage, cleanupDevices } = createSocketAndInit(api, logger)
+
+			serviceApi.getCachedRenderOrGeneratePlaceholder.mockReturnValue(mock<ImageResult>())
+			const releases = [vi.fn(), vi.fn()]
+			serviceApi.acquireDisplayedLocation.mockReturnValueOnce(releases[0]).mockReturnValueOnce(releases[1])
+
+			processMessage('ADD-SUB SUBID="sub1" LOCATION="1/2/3" BITMAP=128\n')
+			processMessage('ADD-SUB SUBID="sub2" LOCATION="1/2/4" BITMAP=72\n')
+			// Without a bitmap, nothing is drawn for it
+			processMessage('ADD-SUB SUBID="sub3" LOCATION="1/2/5"\n')
+			expect(serviceApi.acquireDisplayedLocation.mock.calls).toEqual([
+				[
+					{ pageNumber: 1, row: 2, column: 3 },
+					{ width: 128, height: 128 },
+				],
+				[
+					{ pageNumber: 1, row: 2, column: 4 },
+					{ width: 72, height: 72 },
+				],
+			])
+
+			processMessage('REMOVE-SUB SUBID="sub1"\n')
+			expect(releases[0]).toHaveBeenCalled()
+			expect(releases[1]).not.toHaveBeenCalled()
+
+			cleanupDevices()
+			expect(releases[1]).toHaveBeenCalled()
 		})
 
 		test('successfully adds subscription with base64 STYLE', () => {
@@ -1298,7 +2220,7 @@ describe('ServiceSatelliteApi', () => {
 
 			const mockRender = mock<ImageResult>()
 			serviceApi.getCachedRenderOrGeneratePlaceholder.mockReturnValue(mockRender)
-			serviceApi.getControlIdAt.mockReturnValue('ctrl-abc')
+			serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('ctrl-abc'))
 			serviceApi.pressControl.mockReturnValue(true)
 
 			processMessage('ADD-SUB SUBID="sub1" LOCATION="1/2/3"\n')
@@ -1311,7 +2233,11 @@ describe('ServiceSatelliteApi', () => {
 				row: 2,
 				column: 3,
 			})
-			expect(serviceApi.pressControl).toHaveBeenCalledWith('ctrl-abc', true, expect.stringContaining('satellite-sub:'))
+			expect(serviceApi.pressControl).toHaveBeenCalledWith(
+				CreateBankControlId('ctrl-abc'),
+				true,
+				expect.stringContaining('satellite-sub:')
+			)
 			expect(socket.lastMessage).toContain('SUB-PRESS')
 			expect(socket.lastMessage).toContain('OK')
 			expect(socket.lastMessage).toContain('SUBID="sub1"')
@@ -1388,7 +2314,7 @@ describe('ServiceSatelliteApi', () => {
 
 			const mockRender = mock<ImageResult>()
 			serviceApi.getCachedRenderOrGeneratePlaceholder.mockReturnValue(mockRender)
-			serviceApi.getControlIdAt.mockReturnValue('ctrl-abc')
+			serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('ctrl-abc'))
 			serviceApi.rotateControl.mockReturnValue(true)
 
 			processMessage('ADD-SUB SUBID="sub1" LOCATION="1/2/3"\n')
@@ -1396,10 +2322,36 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('SUB-ROTATE SUBID="sub1" DIRECTION=1\n')
 
-			expect(serviceApi.rotateControl).toHaveBeenCalledWith('ctrl-abc', true, expect.stringContaining('satellite-sub:'))
+			expect(serviceApi.rotateControl).toHaveBeenCalledWith(
+				CreateBankControlId('ctrl-abc'),
+				1,
+				expect.stringContaining('satellite-sub:')
+			)
 			expect(socket.lastMessage).toContain('SUB-ROTATE')
 			expect(socket.lastMessage).toContain('OK')
 			expect(socket.lastMessage).toContain('SUBID="sub1"')
+		})
+
+		test('a signed DIRECTION magnitude carries the rotation amount', () => {
+			const { api, logger, serviceApi } = createService({ subscriptionsEnabled: true })
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			const mockRender = mock<ImageResult>()
+			serviceApi.getCachedRenderOrGeneratePlaceholder.mockReturnValue(mockRender)
+			serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('ctrl-abc'))
+			serviceApi.rotateControl.mockReturnValue(true)
+
+			processMessage('ADD-SUB SUBID="sub1" LOCATION="1/2/3"\n')
+			socket.clearMessages()
+
+			processMessage('SUB-ROTATE SUBID="sub1" DIRECTION=-4\n')
+
+			expect(serviceApi.rotateControl).toHaveBeenCalledWith(
+				CreateBankControlId('ctrl-abc'),
+				-4,
+				expect.stringContaining('satellite-sub:')
+			)
+			expect(socket.lastMessage).toContain('OK')
 		})
 
 		test('still succeeds when no control at location', () => {
@@ -1428,7 +2380,7 @@ describe('ServiceSatelliteApi', () => {
 			api.initSocket(logger, socket1)
 			api.initSocket(logger, socket2)
 
-			api.updateUserConfig('satellite_subscriptions_enabled', true)
+			api.updateUserConfig({ key: 'satellite_subscriptions_enabled', value: true })
 
 			expect(socket1.destroyed).toBe(true)
 			expect(socket2.destroyed).toBe(true)
@@ -1439,7 +2391,7 @@ describe('ServiceSatelliteApi', () => {
 			const socket = new TestSocketWrapper()
 			api.initSocket(logger, socket)
 
-			api.updateUserConfig('some_other_key', true)
+			api.updateUserConfig({ key: 'tcp_enabled', value: true })
 
 			expect(socket.destroyed).toBe(false)
 		})
@@ -1457,8 +2409,8 @@ describe('ServiceSatelliteApi', () => {
 			const count = cleanupDevices()
 
 			expect(count).toBe(2)
-			expect(surfaceController.removeDevice).toHaveBeenCalledWith('dev1')
-			expect(surfaceController.removeDevice).toHaveBeenCalledWith('dev2')
+			expect(surfaceController.removeDevice).toHaveBeenCalledWith('dev1', { physicallyGone: true })
+			expect(surfaceController.removeDevice).toHaveBeenCalledWith('dev2', { physicallyGone: true })
 		})
 
 		test('returns 0 when no devices', () => {
@@ -1482,8 +2434,8 @@ describe('ServiceSatelliteApi', () => {
 			const count = cleanup1()
 
 			expect(count).toBe(1)
-			expect(surfaceController.removeDevice).toHaveBeenCalledWith('dev1')
-			expect(surfaceController.removeDevice).not.toHaveBeenCalledWith('dev2')
+			expect(surfaceController.removeDevice).toHaveBeenCalledWith('dev1', { physicallyGone: true })
+			expect(surfaceController.removeDevice).not.toHaveBeenCalledWith('dev2', { physicallyGone: true })
 		})
 
 		test('cleans up subscriptions for the socket', async () => {

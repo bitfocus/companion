@@ -1,87 +1,85 @@
-import React, { useState, useMemo } from 'react'
-import { DropdownInputField } from './DropdownInputField.js'
-import type { DropdownChoice, DropdownChoiceId, ClientBonjourService } from '@companion-app/shared/Model/Common.js'
 import { useSubscription } from '@trpc/tanstack-react-query'
+import { useCallback, useMemo, useState } from 'react'
+import type { JsonValue } from 'type-fest'
+import type { BonjourQuerySource, ClientBonjourService, DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
 import { trpc } from '~/Resources/TRPC.js'
+import {
+	buildBonjourDeviceChoices,
+	type BonjourDeviceFieldOptions,
+	type BonjourDeviceValue,
+} from './BonjourDeviceChoices.js'
+import { DropdownInputField } from './DropdownInputField.js'
 
 interface BonjourDeviceInputFieldProps {
-	value: string
-	setValue: (value: DropdownChoiceId) => void
-	connectionId: string
-	queryId: string
+	id: string | undefined
+	value: JsonValue | undefined
+	setValue: (value: BonjourDeviceValue) => void
+	/** What to discover */
+	source: BonjourQuerySource
+	/** How the field's value and choices are formed */
+	options: BonjourDeviceFieldOptions
 }
 
 export function BonjourDeviceInputField({
+	id,
 	value,
 	setValue,
-	connectionId,
-	queryId,
+	source,
+	options,
 }: BonjourDeviceInputFieldProps): React.JSX.Element {
 	const [services, setServices] = useState<Record<string, ClientBonjourService | undefined>>({})
 
 	/*const bonjourSub = */ useSubscription(
-		trpc.bonjour.watchQuery.subscriptionOptions(
-			{ connectionId, queryId },
-			{
-				onStarted: () => {
-					setServices({}) // Clear services when the subscription starts
-				},
-				onData: (data) => {
-					// TODO - should this debounce?
+		trpc.bonjour.watchQuery.subscriptionOptions(source, {
+			onStarted: () => {
+				setServices({}) // Clear services when the subscription starts
+			},
+			onData: (data) => {
+				// TODO - should this debounce?
 
-					setServices((services) => {
-						const newServices = { ...services }
-						switch (data.type) {
-							case 'up': {
-								newServices[data.service.fqdn] = data.service
-								break
-							}
-							case 'down': {
-								delete newServices[data.fqdn]
-								break
-							}
-							default:
-								console.warn('Unknown bonjour event type', data)
+				setServices((services) => {
+					const newServices = { ...services }
+					switch (data.type) {
+						case 'up': {
+							// Per query too, as several queries can find the same fqdn and the first is preferred
+							newServices[`${data.service.queryIndex}:${data.service.fqdn}`] = data.service
+							break
 						}
+						case 'down': {
+							// For the fqdn, from any query
+							for (const [key, svc] of Object.entries(newServices)) {
+								if (svc?.fqdn === data.fqdn) delete newServices[key]
+							}
+							break
+						}
+						default:
+							console.warn('Unknown bonjour event type', data)
+					}
 
-						return newServices
-					})
-				},
-			}
-		)
+					return newServices
+				})
+			},
+		})
 	)
 
-	const choicesRaw = useMemo(() => {
-		const choices: DropdownChoice[] = []
+	const { valueFormat, identityExpression, labelExpression } = options
+	const { choices, values, selectedId } = useMemo(
+		() =>
+			buildBonjourDeviceChoices(
+				Object.values(services).filter((svc) => !!svc),
+				value,
+				{ valueFormat, identityExpression, labelExpression }
+			),
+		[services, value, valueFormat, identityExpression, labelExpression]
+	)
 
-		choices.push({ id: null as any, label: 'Manual' })
+	const setChoice = useCallback(
+		(choiceId: DropdownChoiceId) => {
+			const newValue = values.get(String(choiceId))
+			if (newValue !== undefined) setValue(newValue)
+		},
+		[values, setValue]
+	)
 
-		for (const svc of Object.values(services)) {
-			if (!svc) continue
-			for (const rawAddress of svc.addresses || []) {
-				const address = `${rawAddress}:${svc.port}`
-				choices.push({
-					id: address,
-					label: `${svc.name} (${address})`,
-				})
-			}
-		}
-
-		return choices
-	}, [services])
-
-	const choices = useMemo(() => {
-		const choices = [...choicesRaw]
-
-		if (!choices.find((opt) => opt.id == value)) {
-			choices.push({
-				id: value,
-				label: `*Unavailable* (${value})`,
-			})
-		}
-
-		return choices
-	}, [choicesRaw, value])
-
-	return <DropdownInputField value={value} setValue={setValue} choices={choices} />
+	return <DropdownInputField htmlName={id} value={selectedId} setValue={setChoice} choices={choices} />
 }

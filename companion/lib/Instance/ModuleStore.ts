@@ -1,31 +1,37 @@
-import LogController from '../Log/Controller.js'
+import EventEmitter from 'node:events'
+import semver from 'semver'
+import z from 'zod'
+import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import type {
 	ModuleStoreListCacheEntry,
 	ModuleStoreListCacheStore,
 	ModuleStoreModuleInfoStore,
 	ModuleStoreModuleInfoVersion,
 } from '@companion-app/shared/Model/ModulesStore.js'
-import type { DataCache, DataCacheDefaultTable } from '../Data/Cache.js'
-import semver from 'semver'
 import {
 	isSomeModuleApiVersionCompatible,
 	MODULE_BASE_VERSIONS,
 	SURFACE_BASE_VERSION,
 } from '@companion-app/shared/ModuleApiVersionCheck.js'
-import createClient, { type Client } from 'openapi-fetch'
-import type {
-	paths as ModuleStoreOpenApiPaths,
-	components as ModuleStoreOpenApiComponents,
-} from '@companion-app/shared/OpenApi/ModuleStore.js'
-import type { Complete } from '@companion-module/base'
-import EventEmitter from 'node:events'
-import type { DataStoreTableView } from '../Data/StoreBase.js'
-import type { AppInfo } from '../Registry.js'
-import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
-import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
-import z from 'zod'
-import { assertNever } from '@companion-app/shared/Util.js'
+import { createClient, createConfig, type Client } from '@companion-app/shared/OpenApi/ModuleStore/client/index.js'
+import {
+	getCompanionModules,
+	getCompanionModuleVersions,
+	type CompanionModuleInfo,
+} from '@companion-app/shared/OpenApi/ModuleStore/index.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { assertNever } from '@companion-app/shared/Util.js'
+import type { Complete } from '@companion-module/base'
+import type { DataCache, DataCacheDefaultTable } from '../Data/Cache.js'
+import type { DataStoreTableView } from '../Data/Tables/TableView.js'
+import LogController from '../Log/Controller.js'
+import type { AppInfo } from '../Registry.js'
+import { throwTransportErrors } from '../Resources/OpenApiClient.js'
+import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
+import { generateModuleName } from './ModuleName.js'
+
+/** Bump when the shape of the cached store list entries changes */
+const STORE_LIST_FORMAT_VERSION = 3
 
 const baseUrl = process.env.STAGING_MODULE_API
 	? 'https://developer-staging.bitfocus.io/api'
@@ -39,7 +45,11 @@ const LATEST_MODULE_INFO_CACHE_DURATION = 1000 * 60 * 60 * 6 // Cache the latest
 
 export type ModuleStoreServiceEvents = {
 	storeListUpdated: [data: ModuleStoreListCacheStore]
-	refreshProgress: [moduleInfo: { moduleType: ModuleInstanceType; moduleId: string } | null, percent: number]
+	refreshProgress: [
+		moduleInfo: { moduleType: ModuleInstanceType; moduleId: string } | null,
+		percent: number,
+		failed: boolean,
+	]
 	[id: `update:${ModuleInstanceType}:${string}`]: [data: ModuleStoreModuleInfoStore | null]
 }
 
@@ -49,7 +59,7 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 	readonly #cacheStore: DataStoreTableView<DataCacheDefaultTable>
 	readonly #cacheTable: DataStoreTableView<Record<string, ModuleStoreModuleInfoStore>>
 
-	readonly #openApiClient: Client<ModuleStoreOpenApiPaths>
+	readonly #openApiClient: Client
 
 	/**
 	 */
@@ -68,6 +78,7 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 			lastUpdated: 0,
 			lastUpdateAttempt: 0,
 			updateWarning: null,
+			formatVersion: STORE_LIST_FORMAT_VERSION,
 
 			connectionModuleApiVersion: null,
 			connectionModules: null,
@@ -76,17 +87,31 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 			surfaceModules: null,
 		} satisfies ModuleStoreListCacheStore)
 
+		// Entries cached in an older shape can't be used; drop them until the refresh below replaces them
+		if (this.#listStore.formatVersion !== STORE_LIST_FORMAT_VERSION) {
+			this.#listStore = {
+				...this.#listStore,
+				lastUpdated: 0,
+				formatVersion: STORE_LIST_FORMAT_VERSION,
+				connectionModules: null,
+				surfaceModules: null,
+			}
+		}
+
 		this.#infoStore = new Map<any, ModuleStoreModuleInfoStore>(Object.entries(this.#cacheTable.all()))
 
-		this.#openApiClient = createClient<ModuleStoreOpenApiPaths>({
-			baseUrl,
-			headers: {
-				'User-Agent': `Companion ${appInfo.appVersion}`,
-				'Companion-App-Build': appInfo.appBuild,
-				'Companion-App-Version': appInfo.appVersion,
-				'Companion-Machine-Id': appInfo.machineId,
-			},
-		})
+		this.#openApiClient = createClient(
+			createConfig({
+				baseUrl,
+				headers: {
+					'User-Agent': `Companion ${appInfo.appVersion}`,
+					'Companion-App-Build': appInfo.appBuild,
+					'Companion-App-Version': appInfo.appVersion,
+					'Companion-Machine-Id': appInfo.machineId,
+				},
+			})
+		)
+		this.#openApiClient.interceptors.error.use(throwTransportErrors)
 
 		// If this is the first time we're running, refresh the store data now
 		if (
@@ -128,7 +153,7 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 				const changes = toIterable(selfEmitter, 'refreshProgress', signal)
 
 				for await (const change of changes) {
-					yield { moduleInfo: change[0], percent: change[1] }
+					yield { moduleInfo: change[0], percent: change[1], failed: change[2] }
 				}
 			}),
 
@@ -146,8 +171,8 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 
 					// Check if the data is stale enough to refresh
 					if (!data || data.lastUpdated < Date.now() - SUBSCRIBE_REFRESH_INTERVAL) {
-						self.#refreshStoreInfoData(input.moduleType, input.moduleId).catch((e) => {
-							self.#logger.error(`Failed to refresh store info for module "${input.moduleId}": ${e}`)
+						self.#refreshStoreInfoData(input.moduleType, input.moduleId).catch((e: unknown) => {
+							self.#logger.error(`Failed to refresh store info for module "${input.moduleId}": ${stringifyError(e)}`)
 						})
 					}
 
@@ -230,55 +255,52 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 
 		this.#logger.debug(`Refreshing store module list`)
 
+		let listRefreshFailed = false
 		Promise.resolve()
 			.then(async () => {
 				let progress = 0
-				this.emit('refreshProgress', null, progress)
+				this.emit('refreshProgress', null, progress, false)
 
 				const increment = 0.25
 
 				const [connectionResult, surfaceResult] = await Promise.all([
-					this.#openApiClient
-						.GET('/v1/companion/modules/{moduleType}', {
-							params: {
-								path: {
-									moduleType: 'connection',
-								},
-								query: {
-									'module-api-version': MODULE_BASE_VERSIONS,
-								},
-							},
-						})
-						.then((res) => {
-							progress += increment
-							return res
-						}),
-					this.#openApiClient
-						.GET('/v1/companion/modules/{moduleType}', {
-							params: {
-								path: {
-									moduleType: 'surface',
-								},
-								query: {
-									'module-api-version': [SURFACE_BASE_VERSION],
-								},
-							},
-						})
-						.then((res) => {
-							progress += increment
-							return res
-						}),
+					getCompanionModules({
+						client: this.#openApiClient,
+						path: {
+							moduleType: 'connection',
+						},
+						query: {
+							'module-api-version': MODULE_BASE_VERSIONS,
+						},
+					}).then((res) => {
+						progress += increment
+						return res
+					}),
+					getCompanionModules({
+						client: this.#openApiClient,
+						path: {
+							moduleType: 'surface',
+						},
+						query: {
+							'module-api-version': [SURFACE_BASE_VERSION],
+						},
+					}).then((res) => {
+						progress += increment
+						return res
+					}),
 				])
 
-				this.emit('refreshProgress', null, 0.5)
+				this.emit('refreshProgress', null, 0.5, false)
 
-				const error = connectionResult.error || surfaceResult.error
-				if (error) throw new Error(`Failed to fetch module list: ${JSON.stringify(error)}`)
+				if (!connectionResult.data)
+					throw new Error(`Failed to fetch module list: ${JSON.stringify(connectionResult.error)}`)
+				if (!surfaceResult.data) throw new Error(`Failed to fetch module list: ${JSON.stringify(surfaceResult.error)}`)
 
 				this.#listStore = {
 					lastUpdated: Date.now(),
 					lastUpdateAttempt: Date.now(),
 					updateWarning: null,
+					formatVersion: STORE_LIST_FORMAT_VERSION,
 
 					connectionModuleApiVersion: JSON.stringify(MODULE_BASE_VERSIONS),
 					connectionModules: Object.fromEntries(
@@ -291,13 +313,14 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 					),
 				}
 			})
-			.catch((e) => {
+			.catch((e: unknown) => {
 				// This could be on an always offline system
 
-				this.#logger.warn(`Refreshing store module list failed: ${e?.message ?? e}`)
+				this.#logger.warn(`Refreshing store module list failed: ${stringifyError(e)}`)
 
 				this.#listStore.lastUpdateAttempt = Date.now()
 				this.#listStore.updateWarning = 'Failed to update the module list from the store'
+				listRefreshFailed = true
 			})
 			.finally(() => {
 				this.#cacheStore.set(CacheStoreListKey, this.#listStore)
@@ -306,7 +329,7 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 
 				// Update clients
 				this.emit('storeListUpdated', this.#listStore)
-				this.emit('refreshProgress', null, 1)
+				this.emit('refreshProgress', null, 1, listRefreshFailed)
 
 				this.#logger.debug(`Done refreshing store module list`)
 			})
@@ -330,23 +353,20 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 		this.#logger.debug(`Refreshing store info for module "${moduleId}"`)
 
 		let moduleData: ModuleStoreModuleInfoStore
+		let refreshFailed = false
 		try {
-			this.emit('refreshProgress', { moduleType, moduleId }, 0)
+			this.emit('refreshProgress', { moduleType, moduleId }, 0, false)
 
-			const { data, error, response } = await this.#openApiClient.GET(
-				'/v1/companion/modules/{moduleType}/{moduleName}',
-				{
-					params: {
-						path: {
-							moduleType: moduleType,
-							moduleName: moduleId,
-						},
-					},
-				}
-			)
-			this.emit('refreshProgress', { moduleType, moduleId }, 0.5)
+			const { data, error, response } = await getCompanionModuleVersions({
+				client: this.#openApiClient,
+				path: {
+					moduleType: moduleType,
+					moduleName: moduleId,
+				},
+			})
+			this.emit('refreshProgress', { moduleType, moduleId }, 0.5, false)
 
-			if (response.status === 404) {
+			if (response?.status === 404) {
 				// If the store returns 404, then don't throw an error, this is normal
 				moduleData = {
 					id: moduleId,
@@ -403,6 +423,7 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 
 			moduleData.lastUpdateAttempt = Date.now()
 			moduleData.updateWarning = 'Failed to update the module version list from the store'
+			refreshFailed = true
 		}
 
 		// Store value and update the cache on disk
@@ -413,7 +434,7 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 
 		// Update clients
 		this.emit(`update:${moduleType}:${moduleId}`, moduleData)
-		this.emit('refreshProgress', { moduleType, moduleId }, 1)
+		this.emit('refreshProgress', { moduleType, moduleId }, 1, refreshFailed)
 
 		this.#logger.debug(`Done refreshing store info for module "${moduleId}"`)
 
@@ -424,8 +445,8 @@ export class ModuleStoreService extends EventEmitter<ModuleStoreServiceEvents> {
 	}
 
 	triggerRefreshStoreInfoData(moduleType: ModuleInstanceType, moduleId: string): void {
-		this.#refreshStoreInfoData(moduleType, moduleId).catch((e) => {
-			this.#logger.error(`Failed to refresh store info for module "${moduleType}-${moduleId}": ${e}`)
+		this.#refreshStoreInfoData(moduleType, moduleId).catch((e: unknown) => {
+			this.#logger.error(`Failed to refresh store info for module "${moduleType}-${moduleId}": ${stringifyError(e)}`)
 		})
 	}
 }
@@ -445,20 +466,15 @@ function getLatestModuleVersionInfo(
 	}, null)
 }
 
-function transformApiModuleToCache(
-	data: ModuleStoreOpenApiComponents['schemas']['CompanionModuleInfo']
-): Complete<ModuleStoreListCacheEntry> {
-	let products = data.products
-	if (data.manufacturer) products = products.map((p) => `${data.manufacturer}: ${p}`)
-
-	if (products.length === 0) products = [data.manufacturer ?? data.name]
-
+function transformApiModuleToCache(data: CompanionModuleInfo): Complete<ModuleStoreListCacheEntry> {
 	// Match what the on disk scanner generates
 	return {
 		id: data.id,
-		name: products.join('; '),
+		name: data.name,
+		hasCustomName: data.name !== generateModuleName(data.manufacturer || null, data.products),
 		shortname: data.shortname,
-		products: products,
+		manufacturer: data.manufacturer || null,
+		products: data.products,
 		keywords: data.keywords,
 
 		storeUrl: data.storeUrl,

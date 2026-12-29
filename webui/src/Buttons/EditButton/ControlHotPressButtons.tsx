@@ -1,10 +1,10 @@
-import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import { CButtonGroup, CButton } from '@coreui/react'
-import { faPlay, faUndo, faRedo, faStop } from '@fortawesome/free-solid-svg-icons'
+import { faPlay, faRedo, faStop, faUndo } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import React, { useCallback } from 'react'
+import { useCallback } from 'react'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { Button, ButtonGroup } from '~/Components/Button'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
-import { MyErrorBoundary } from '~/Resources/Error'
 
 export function ControlHotPressButtons({
 	location,
@@ -20,69 +20,55 @@ export function ControlHotPressButtons({
 	const hotPressDown = useCallback(() => {
 		hotPressMutation
 			.mutateAsync({ location, direction: true, surfaceId: 'edit' })
-			.catch((e) => console.error(`Hot press failed: ${e}`))
+			.catch((e) => console.error(`Hot press failed: ${stringifyError(e)}`))
 	}, [hotPressMutation, location])
 	const hotPressUp = useCallback(() => {
 		hotPressMutation
 			.mutateAsync({ location, direction: false, surfaceId: 'edit' })
-			.catch((e) => console.error(`Hot press failed: ${e}`))
+			.catch((e) => console.error(`Hot press failed: ${stringifyError(e)}`))
 	}, [hotPressMutation, location])
 	const hotRotateLeft = useCallback(() => {
 		hotRotateMutation
-			.mutateAsync({ location, direction: false, surfaceId: 'edit' })
-			.catch((e) => console.error(`Hot rotate failed: ${e}`))
+			.mutateAsync({ location, delta: -1, surfaceId: 'edit' })
+			.catch((e) => console.error(`Hot rotate failed: ${stringifyError(e)}`))
 	}, [hotRotateMutation, location])
 	const hotRotateRight = useCallback(() => {
 		hotRotateMutation
-			.mutateAsync({ location, direction: true, surfaceId: 'edit' })
-			.catch((e) => console.error(`Hot rotate failed: ${e}`))
+			.mutateAsync({ location, delta: 1, surfaceId: 'edit' })
+			.catch((e) => console.error(`Hot rotate failed: ${stringifyError(e)}`))
 	}, [hotRotateMutation, location])
 	const hotAbortActions = useCallback(() => {
-		hotAbortMutation.mutateAsync({ location }).catch((e) => console.error(`Hot abort failed: ${e}`))
+		hotAbortMutation.mutateAsync({ location }).catch((e) => console.error(`Hot abort failed: ${stringifyError(e)}`))
 	}, [hotAbortMutation, location])
 
 	return (
-		<>
-			<CButtonGroup>
-				<CButton
-					className="ms-1"
-					color="warning"
-					onMouseDown={hotPressDown}
-					onMouseUp={hotPressUp}
-					style={{ color: 'white' }}
-					title="Test press button"
-				>
-					<FontAwesomeIcon icon={faPlay} />
-					&nbsp;Test
-				</CButton>
-				<CButton color="secondary" onMouseDown={hotAbortActions} title="Abort running actions">
-					<FontAwesomeIcon icon={faStop} />
-					&nbsp;Stop
-				</CButton>
-			</CButtonGroup>
-			{showRotaries && (
-				<MyErrorBoundary>
-					<CButton
-						className="ms-1"
-						color="warning"
-						onMouseDown={hotRotateLeft}
-						style={{ color: 'white' }}
-						title="Test rotate left"
-					>
-						<FontAwesomeIcon icon={faUndo} />
-					</CButton>
+		<ButtonGroup className="control-hotpress-actions">
+			<Button color="secondary" size="sm" onMouseDown={hotPressDown} onMouseUp={hotPressUp} title="Test press button">
+				<FontAwesomeIcon icon={faPlay} className="me-1.5" />
+				Test
+			</Button>
 
-					<CButton
-						className="ms-1"
-						color="warning"
-						onMouseDown={hotRotateRight}
-						style={{ color: 'white' }}
-						title="Test rotate right"
-					>
+			{showRotaries && (
+				<>
+					<Button color="secondary" size="sm" onMouseDown={hotRotateLeft} title="Test rotate left">
+						<FontAwesomeIcon icon={faUndo} />
+					</Button>
+					<Button color="secondary" size="sm" onMouseDown={hotRotateRight} title="Test rotate right">
 						<FontAwesomeIcon icon={faRedo} />
-					</CButton>
-				</MyErrorBoundary>
+					</Button>
+				</>
 			)}
-		</>
+
+			<Button
+				color="secondary"
+				size="sm"
+				className="control-hotpress-stop"
+				onMouseDown={hotAbortActions}
+				title="Abort running actions"
+				aria-label="Abort running actions"
+			>
+				<FontAwesomeIcon icon={faStop} />
+			</Button>
+		</ButtonGroup>
 	)
 }

@@ -1,25 +1,28 @@
-import type { ActionSetsModel, ActionStepOptions } from '@companion-app/shared/Model/ActionModel.js'
-import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import { EntityModelType, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
-import { CButton } from '@coreui/react'
-import { faPencil, faTrash } from '@fortawesome/free-solid-svg-icons'
+import { faClock, faHand, faPencil, faStopwatch, faTrash } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import React, { useRef, useCallback } from 'react'
+import { useCallback, useRef } from 'react'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import type { ActionSetsModel, DurationActionSetModel } from '@companion-app/shared/Model/ActionModel.js'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
+import { Button } from '~/Components/Button'
 import { ControlEntitiesEditor } from '~/Controls/EntitiesEditor.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
+import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import type { IControlActionStepsAndSetsService } from '~/Services/Controls/ControlActionStepsAndSetsService.js'
+import type { LocalVariablesStore } from '../../Controls/LocalVariablesStore.js'
+import { ActionSetPropertiesButton } from './ActionSetPropertiesButton.js'
 import {
 	EditDurationGroupPropertiesModal,
 	type EditDurationGroupPropertiesModalRef,
 } from './EditDurationGroupPropertiesModal.js'
-import type { LocalVariablesStore } from '../../Controls/LocalVariablesStore.js'
-import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 
 interface EditActionsReleaseProps {
-	controlId: string
-	location: ControlLocation
+	controlId: SomeControlId
+	location: ControlLocation | undefined
 	action_sets: ActionSetsModel
-	stepOptions: ActionStepOptions
 	stepId: string
+	service: IControlActionStepsAndSetsService
 	removeSet: (stepId: string, setId: number) => void
 	localVariablesStore: LocalVariablesStore
 }
@@ -28,8 +31,8 @@ export function EditActionsRelease({
 	controlId,
 	location,
 	action_sets,
-	stepOptions,
 	stepId,
+	service,
 	removeSet,
 	localVariablesStore,
 }: EditActionsReleaseProps): React.JSX.Element {
@@ -39,58 +42,88 @@ export function EditActionsRelease({
 	const setRunWhileHeldMutation = useMutationExt(trpc.controls.actionSets.setRunWhileHeld.mutationOptions())
 
 	const configureSet = useCallback(
-		(oldId: string | number) => {
+		(oldIdNumber: number, actionSet: DurationActionSetModel) => {
 			if (editRef.current) {
-				const oldIdNumber = Number(oldId)
-				if (isNaN(oldIdNumber)) return
+				const { runWhileHeld, controlEvents } = actionSet
+				editRef.current?.show(
+					oldIdNumber,
+					runWhileHeld,
+					controlEvents,
+					(newId: number, newRunWhileHeld: boolean, newControlEvents: boolean) => {
+						if (!isNaN(newId)) {
+							const renamePromise =
+								newId === oldIdNumber
+									? Promise.resolve(true)
+									: renameMutation.mutateAsync({ controlId, stepId, oldSetId: oldIdNumber, newSetId: newId })
 
-				const runWhileHeld = stepOptions.runWhileHeld.includes(oldIdNumber)
-				editRef.current?.show(oldIdNumber, runWhileHeld, (newId: number, runWhileHeld: boolean) => {
-					if (!isNaN(newId)) {
-						renameMutation
-							.mutateAsync({ controlId, stepId, oldSetId: oldIdNumber, newSetId: newId })
-							.then(async () => {
-								await setRunWhileHeldMutation
-									.mutateAsync({ controlId, stepId, setId: newId, runWhileHeld })
-									.catch((e) => {
-										console.error('Failed to set runWhileHeld:', e)
-									})
-							})
-							.catch((e) => {
-								console.error('Failed to rename set:', e)
-							})
+							renamePromise
+								.then(async (renamed) => {
+									if (!renamed) return
+
+									if (newRunWhileHeld !== runWhileHeld) {
+										await setRunWhileHeldMutation
+											.mutateAsync({ controlId, stepId, setId: newId, runWhileHeld: newRunWhileHeld })
+											.catch((e) => {
+												console.error('Failed to set runWhileHeld:', e)
+											})
+									}
+									if (newControlEvents !== controlEvents) {
+										service.setControlEvents(stepId, newId, newControlEvents)
+									}
+								})
+								.catch((e) => {
+									console.error('Failed to rename set:', e)
+								})
+						}
 					}
-				})
+				)
 			}
 		},
-		[renameMutation, setRunWhileHeldMutation, controlId, stepId, stepOptions]
+		[renameMutation, setRunWhileHeldMutation, service, controlId, stepId]
 	)
 
-	const candidate_sets = Object.entries(action_sets)
-		.map((o): [number, SomeEntityModel[] | undefined] => [Number(o[0]), o[1]])
-		.filter(([id]) => !isNaN(id))
+	const candidate_sets: [number, DurationActionSetModel][] = []
+	for (const [key, actionSet] of Object.entries(action_sets)) {
+		const id = Number(key)
+		if (!isNaN(id) && actionSet?.type === 'duration') candidate_sets.push([id, actionSet])
+	}
 	candidate_sets.sort((a, b) => a[0] - b[0])
 
-	const components = candidate_sets.map(([id, actions]) => {
-		const runWhileHeld = stepOptions.runWhileHeld.includes(Number(id))
+	const components = candidate_sets.map(([id, actionSet]) => {
+		const runWhileHeld = actionSet.runWhileHeld
 		const ident = runWhileHeld ? `Held for ${id}ms` : `Release after ${id}ms`
+		const icon = runWhileHeld ? faStopwatch : faClock
+		const iconColor = runWhileHeld ? 'text-tone-warning-text' : 'text-muted'
+
 		return (
 			<MyErrorBoundary key={id}>
 				<ControlEntitiesEditor
 					key={id}
-					heading={`${ident} actions`}
+					heading={
+						<div className="flex items-center gap-2">
+							<FontAwesomeIcon icon={icon} className={`${iconColor} text-xs`} />
+							<span>{ident} actions</span>
+						</div>
+					}
 					headingActions={[
-						<CButton key="rename" color="white" title="Configure" size="sm" onClick={() => configureSet(id)}>
+						<Button key="rename" title="Configure" size="sm" onClick={() => configureSet(id, actionSet)}>
 							<FontAwesomeIcon icon={faPencil} />
-						</CButton>,
-						<CButton key="delete" color="white" title="Delete step" size="sm" onClick={() => removeSet(stepId, id)}>
+						</Button>,
+						<Button
+							key="delete"
+							title="Delete step"
+							size="sm"
+							onClick={() => removeSet(stepId, id)}
+							variant="ghost"
+							color="danger"
+						>
 							<FontAwesomeIcon icon={faTrash} />
-						</CButton>,
+						</Button>,
 					]}
 					controlId={controlId}
 					location={location}
 					listId={{ stepId, setId: id }}
-					entities={actions}
+					entities={actionSet.actions}
 					entityType={EntityModelType.Action}
 					entityTypeLabel="action"
 					feedbackListType={null}
@@ -107,11 +140,23 @@ export function EditActionsRelease({
 
 			<MyErrorBoundary>
 				<ControlEntitiesEditor
-					heading={candidate_sets.length ? 'Short release actions' : 'Release actions'}
+					heading={
+						<div className="flex items-center gap-2">
+							<FontAwesomeIcon icon={faHand} className="text-secondary text-xs" />
+							<span>{candidate_sets.length ? 'Short release actions' : 'Release actions'}</span>
+						</div>
+					}
+					headingActions={[
+						<ActionSetPropertiesButton
+							key="properties"
+							controlEvents={action_sets.up.controlEvents}
+							setControlEvents={(enabled) => service.setControlEvents(stepId, 'up', enabled)}
+						/>,
+					]}
 					controlId={controlId}
 					location={location}
 					listId={{ stepId, setId: 'up' }}
-					entities={action_sets['up']}
+					entities={action_sets.up.actions}
 					entityType={EntityModelType.Action}
 					entityTypeLabel="action"
 					feedbackListType={null}

@@ -1,10 +1,11 @@
-import { decimalToRgb } from '../Resources/Util.js'
-import { ApiMessageError, ServiceTcpUdpApi } from './TcpUdpApi.js'
-import { ServiceTcpBase, type TcpClientInfo } from './TcpBase.js'
-import type { ServiceApi } from './ServiceApi.js'
-import type { DataUserConfig } from '../Data/UserConfig.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import type { DataUserConfig } from '../Data/UserConfig.js'
 import type { ImageResult } from '../Graphics/ImageResult.js'
+import { decimalToRgb } from '../Resources/Util.js'
+import type { ServiceApi } from './ServiceApi.js'
+import { ServiceTcpBase, type TcpClientInfo } from './TcpBase.js'
+import { ApiMessageError, ServiceTcpUdpApi } from './TcpUdpApi.js'
 
 /**
  * Class providing the TCP api.
@@ -38,7 +39,7 @@ export class ServiceTcp extends ServiceTcpBase {
 	}
 
 	onButtonDrawn(location: ControlLocation, render: ImageResult): void {
-		const bgcolor = (typeof render.style !== 'string' ? render.style : {})?.bgcolor || 0
+		const bgcolor = render.style?.color?.color || 0
 
 		if (this.clients.size > 0) {
 			const color = decimalToRgb(bgcolor)
@@ -86,19 +87,21 @@ export class ServiceTcp extends ServiceTcpBase {
 					if (res) msg += ` ${res}`
 					client.socket.write(`${msg}\n`)
 				})
-				.catch((e) => {
-					this.logger.silly(`TCP command failed: ${e}`)
+				.catch((e: unknown) => {
+					this.logger.silly(`TCP command failed: ${stringifyError(e)}`)
 
 					if (e instanceof ApiMessageError) {
-						this.logger.info(`TCP command failed. ${e} ${e.context}`)
-						client.socket.write(`-ERR ${e?.message ?? ''}\n`)
+						this.logger.info(`TCP command failed. ${stringifyError(e)} ${e.context}`)
+						client.socket.write(`-ERR ${e.message}\n`)
 					} else {
-						this.logger.info(`TCP command failed. ${e}`)
+						this.logger.info(`TCP command failed. ${stringifyError(e)}`)
 						client.socket.write(`-ERR Internal Error\n`)
 					}
 				})
 		}
 
 		client.receiveBuffer = client.receiveBuffer.substr(offset)
+
+		this.enforceReceiveBufferLimit(client)
 	}
 }

@@ -1,21 +1,31 @@
 import { action, observable, runInAction } from 'mobx'
+import { nanoid } from 'nanoid'
+import { applyObjectPatch } from '@companion-app/shared/Diff.js'
+import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import type {
-	ModuleInfoUpdate,
 	ClientModuleInfo,
+	ModuleInfoUpdate,
 	ModuleUpgradeToOtherVersion,
 } from '@companion-app/shared/Model/ModuleInfo.js'
-import { assertNever } from '~/Resources/util.js'
 import type {
 	ModuleStoreListCacheEntry,
 	ModuleStoreListCacheStore,
 	ModuleStoreModuleInfoStore,
 } from '@companion-app/shared/Model/ModulesStore.js'
-import { nanoid } from 'nanoid'
+import { formatModuleShortName } from '~/Components/moduleNameParts.js'
 import { trpc } from '~/Resources/TRPC'
-import { applyJsonPatchInPlace } from './ApplyDiffToMap'
-import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
+import { assertNever } from '~/Resources/util.js'
 
 export type ModuleInfoId = `${ModuleInstanceType}:${string}`
+
+export interface ModuleStoreRefreshState {
+	/** Progress of the in-flight refresh, 0..1. `1` means no refresh is in progress. */
+	readonly percent: number
+	/** Whether the most-recently-completed refresh failed (only meaningful once `percent === 1`). */
+	readonly failed: boolean
+}
+
+const REFRESH_IDLE: ModuleStoreRefreshState = { percent: 1, failed: false }
 
 export interface ModuleStoreListCacheEntryExt extends ModuleStoreListCacheEntry {
 	moduleType: ModuleInstanceType
@@ -26,11 +36,11 @@ export class ModuleInfoStore {
 
 	readonly storeVersions = new ModuleStoreVersionsStore()
 
-	readonly storeRefreshProgress = observable.map<ModuleInfoId | null, number>()
+	readonly storeRefreshProgress = observable.map<ModuleInfoId | null, ModuleStoreRefreshState>()
 
 	readonly storeUpdateInfo: Omit<
 		ModuleStoreListCacheStore,
-		'connectionModules' | 'connectionModuleApiVersion' | 'surfaceModules' | 'surfaceModuleApiVersion'
+		'formatVersion' | 'connectionModules' | 'connectionModuleApiVersion' | 'surfaceModules' | 'surfaceModuleApiVersion'
 	> = observable.object({
 		lastUpdated: 0,
 		lastUpdateAttempt: 0,
@@ -61,13 +71,13 @@ export class ModuleInfoStore {
 		return this.storeList.get(`${moduleType}:${moduleId}`)
 	}
 
-	public getStoreListRefreshProgress(): number {
-		return this.storeRefreshProgress.get(null) ?? 1
+	public getStoreListRefreshProgress(): ModuleStoreRefreshState {
+		return this.storeRefreshProgress.get(null) ?? REFRESH_IDLE
 	}
 
-	public getStoreRefreshProgress(moduleType: ModuleInstanceType, moduleId: string): number {
+	public getStoreRefreshProgress(moduleType: ModuleInstanceType, moduleId: string): ModuleStoreRefreshState {
 		const id = `${moduleType}:${moduleId}` as const
-		return this.storeRefreshProgress.get(id) ?? 1
+		return this.storeRefreshProgress.get(id) ?? REFRESH_IDLE
 	}
 
 	public updateStore = action((change: ModuleInfoUpdate | null) => {
@@ -91,7 +101,7 @@ export class ModuleInfoStore {
 				const oldObj = this.allModules.get(change.id)
 				if (!oldObj) throw new Error(`Got update for unknown module: ${change.id}`)
 
-				applyJsonPatchInPlace(oldObj, change.patch)
+				applyObjectPatch(oldObj, change.patch)
 				break
 			}
 			default:
@@ -106,6 +116,7 @@ export class ModuleInfoStore {
 			lastUpdated: 0,
 			lastUpdateAttempt: 0,
 			updateWarning: null,
+			formatVersion: null,
 			connectionModuleApiVersion: null,
 			connectionModules: null,
 			surfaceModuleApiVersion: null,
@@ -137,7 +148,8 @@ export class ModuleInfoStore {
 	})
 
 	getModuleFriendlyName(moduleType: ModuleInstanceType, moduleId: string): string | undefined {
-		return this.allModules.get(`${moduleType}:${moduleId}`)?.display.name?.replace(/;.*/, '...')
+		const display = this.allModules.get(`${moduleType}:${moduleId}`)?.display
+		return display ? formatModuleShortName(display) : undefined
 	}
 }
 

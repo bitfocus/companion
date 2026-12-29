@@ -1,194 +1,180 @@
-import React, { useCallback, useContext } from 'react'
-import { useComputed } from '~/Resources/util.js'
-import Select, { type createFilter } from 'react-select'
-import { MenuPortalContext } from '~/Components/MenuPortalContext'
+import { Combobox } from '@base-ui/react/combobox'
+import { prepare as fuzzyPrepare } from 'fuzzysort'
+import { ChevronDownIcon } from 'lucide-react'
+import { toJS } from 'mobx'
 import { observer } from 'mobx-react-lite'
+import { useCallback, useContext, useRef, useState } from 'react'
+import type { ControlIdKind } from '@companion-app/shared/ControlId.js'
+import { canOfferEntityInPicker } from '@companion-app/shared/Entity.js'
+import type { DropdownChoice } from '@companion-app/shared/Model/Common.js'
+import type { EntityModelType, FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
+import { DropdownInputPopup } from '~/Components/DropdownInputField/Popup'
+import { getComboboxItemLabel, useComboboxCollection } from '~/Components/DropdownInputField/useComboboxCollection.js'
+import { useComputed } from '~/Resources/util.js'
+import type { AddEntityGroup, AddEntityOption } from '~/Stores/EntityDefinitionsStore'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { prepare as fuzzyPrepare, single as fuzzySingle } from 'fuzzysort'
-import { FeedbackEntitySubType, type EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
-import { canAddEntityToFeedbackList } from '@companion-app/shared/Entity.js'
+import { fuzzyFilterSort } from '~/util/fuzzy.js'
 
-const filterOptionsRecent: ReturnType<typeof createFilter<AddEntityOption>> = (candidate, input): boolean => {
-	if (input) {
-		return !candidate.data.isRecent && (fuzzySingle(input, candidate.data.fuzzy)?.score ?? 0) >= 0.5
-	} else {
-		return candidate.data.isRecent
-	}
-}
-
-const filterOptionsSimple: ReturnType<typeof createFilter<AddEntityOption>> = (candidate, input): boolean => {
-	if (input) {
-		return (fuzzySingle(input, candidate.data.fuzzy)?.score ?? 0) >= 0.5
-	} else {
-		return true
-	}
-}
-
-interface AddEntityOption {
-	isRecent: boolean
-	value: string
-	label: string
-	sortKey: string
-	fuzzy: ReturnType<typeof fuzzyPrepare>
-}
-interface AddEntityGroup {
-	label: string
-	options: AddEntityOption[]
-}
 interface AddEntityDropdownProps {
 	onSelect: (connectionId: string, definitionId: string) => void
 	entityType: EntityModelType
 	entityTypeLabel: string
-	feedbackListType: ClientEntityDefinition['feedbackType']
+	feedbackListType: FeedbackEntitySubType | null
+	/** The kind of control being edited, or null when the list isn't on a control */
+	controlKind: ControlIdKind | null
+	/** The ids (`<connectionId>:<definitionId>`) of what can't be added here, such as a custom action running itself */
+	excludedIds: ReadonlySet<string>
 	disabled: boolean
-	showAll: boolean
 }
 export const AddEntityDropdown = observer(function AddEntityDropdown({
 	onSelect,
 	entityType,
 	entityTypeLabel,
 	feedbackListType,
+	controlKind,
+	excludedIds,
 	disabled,
-	showAll,
 }: AddEntityDropdownProps) {
 	const { entityDefinitions, connections } = useContext(RootAppStoreContext)
-	const menuPortal = useContext(MenuPortalContext)
 
 	const definitions = entityDefinitions.getEntityDefinitionsStore(entityType)
 	const recentlyUsedStore = entityDefinitions.getRecentlyUsedEntityDefinitionsStore(entityType)
 
+	const baseGroups = definitions.buildBaseOptions(feedbackListType, controlKind)
+
 	const options = useComputed(() => {
-		const options: Array<AddEntityOption | AddEntityGroup> = []
-		const pushConnection = (connectionId: string, label: string) => {
-			const entityDefinitions = definitions.connections.get(connectionId)
-			if (!entityDefinitions) return
+		const recents: AddEntityOption[] = []
+		for (const definitionPair of recentlyUsedStore.recentIds) {
+			if (!definitionPair) continue
 
-			const connectionOptions: AddEntityOption[] = []
+			const [connectionId, definitionId] = definitionPair.split(':', 2)
+			const definition = definitions.connections.get(connectionId)?.get(definitionId)
+			if (!definition) continue
 
-			for (const [definitionId, definition] of entityDefinitions.entries()) {
-				if (!canAddEntityToFeedbackList(feedbackListType, definition)) continue
+			if (!canOfferEntityInPicker(feedbackListType, controlKind, definition)) continue
 
-				const optionLabel = `${label}: ${definition.label}`
-				connectionOptions.push({
-					isRecent: false,
-					value: `${connectionId}:${definitionId}`,
-					label: optionLabel,
-					sortKey: String(definition.sortKey ?? definition.label),
-					fuzzy: fuzzyPrepare(optionLabel),
-				})
-			}
-
-			connectionOptions.sort((a, b) => a.sortKey.localeCompare(b.sortKey, undefined, { sensitivity: 'base' }))
-
-			options.push(...connectionOptions)
-		}
-
-		pushConnection('internal', 'internal')
-		for (const connection of connections.sortedConnections()) {
-			pushConnection(connection.id, connection.label)
-		}
-
-		if (!showAll) {
-			if (feedbackListType === FeedbackEntitySubType.Value) {
-				// Show the builtin value type options as special, to increase visibility
-				const internalDefs = definitions.connections.get('internal')
-				if (internalDefs) {
-					const commonOptions: AddEntityOption[] = []
-
-					for (const [definitionId, definition] of internalDefs.entries()) {
-						if (
-							!canAddEntityToFeedbackList(feedbackListType, definition) ||
-							definition.feedbackType !== FeedbackEntitySubType.Value
-						)
-							continue
-
-						const optionLabel = `internal: ${definition.label}`
-						commonOptions.push({
-							isRecent: true, // Not really, but should behave the same
-							value: `internal:${definitionId}`,
-							label: optionLabel,
-							sortKey: definition.sortKey ?? definition.label,
-							fuzzy: fuzzyPrepare(optionLabel),
-						})
-					}
-
-					options.push({
-						label: 'Common',
-						options: commonOptions,
-					})
-				}
-			}
-
-			const recents: AddEntityOption[] = []
-			for (const definitionPair of recentlyUsedStore.recentIds) {
-				if (!definitionPair) continue
-
-				const [connectionId, definitionId] = definitionPair.split(':', 2)
-				const definition = definitions.connections.get(connectionId)?.get(definitionId)
-				if (!definition) continue
-
-				if (!canAddEntityToFeedbackList(feedbackListType, definition)) continue
-
-				const connectionLabel = connections.getLabel(connectionId) ?? connectionId
-				const optionLabel = `${connectionLabel}: ${definition.label}`
-				recents.push({
-					isRecent: true,
-					value: `${connectionId}:${definitionId}`,
-					label: optionLabel,
-					sortKey: definition.sortKey ?? definition.label,
-					fuzzy: fuzzyPrepare(optionLabel),
-				})
-			}
-			options.push({
-				label: 'Recently Used',
-				options: recents,
+			const connectionLabel = connections.getLabel(connectionId) ?? connectionId
+			const optionLabel = `${connectionLabel}: ${definition.label}`
+			recents.push({
+				id: `${connectionId}:${definitionId}`,
+				label: optionLabel,
+				sortKey: definition.sortKey ?? definition.label,
+				fuzzy: fuzzyPrepare(optionLabel),
 			})
 		}
 
-		return options
-	}, [definitions, connections, recentlyUsedStore.recentIds, feedbackListType, showAll])
+		return [
+			...baseGroups,
+			{
+				id: '__recent__',
+				label: 'Recently Used',
+				showWhenUnfiltered: true,
+				items: recents,
+			},
+		]
+			.map((group) =>
+				excludedIds.size > 0
+					? { ...group, items: group.items.filter((item) => !excludedIds.has(String(item.id))) }
+					: group
+			)
+			.map(scopeGroupItemIds)
+	}, [baseGroups, definitions, connections, recentlyUsedStore.recentIds, feedbackListType, excludedIds])
+	const collection = useComboboxCollection(options, getComboboxItemLabel)
 
-	const innerChange = useCallback(
-		(e: AddEntityOption | null) => {
-			if (e?.value) {
-				recentlyUsedStore.trackId(e.value)
+	const onChange = useCallback(
+		(id: DropdownChoice['id'] | null) => {
+			if (!id) return
+			const id2 = unscopeItemId(String(id))
+			recentlyUsedStore.trackId(id2)
 
-				const [connectionId, definitionId] = e.value.split(':', 2)
-				onSelect(connectionId, definitionId)
-			}
+			const [connectionId, definitionId] = id2.split(':', 2)
+			onSelect(connectionId, definitionId)
 		},
 		[onSelect, recentlyUsedStore]
 	)
 
-	const noOptionsMessage = useCallback(
-		({ inputValue }: { inputValue: string }) => {
-			if (inputValue) {
-				return `No ${entityTypeLabel}s found`
-			} else {
-				return `No recently used ${entityTypeLabel}s`
+	const inputRef = useRef<HTMLInputElement>(null)
+
+	const [inputValue, setInputValue] = useState<string>('')
+
+	const onOpenChange = useCallback((open: boolean) => {
+		if (!open) {
+			inputRef.current?.blur()
+		}
+	}, [])
+
+	const filterOptions = useComputed<Array<AddEntityGroup> | undefined>(() => {
+		const res: Array<AddEntityGroup> = []
+
+		if (inputValue) {
+			for (const group of options) {
+				if (group.showWhenUnfiltered) continue
+				const items = fuzzyFilterSort(group.items, inputValue)
+				if (items.length > 0) res.push({ ...group, items })
 			}
-		},
-		[entityTypeLabel]
-	)
+		} else {
+			for (const group of options) {
+				if (group.showWhenUnfiltered && group.items.length > 0) {
+					res.push(group)
+				}
+			}
+
+			// If no recently used / common items, show all actions so dropdown isn't empty
+			if (res.length === 0) {
+				const allGroup = options.find((g) => g.id === '__all__')
+				if (allGroup && allGroup.items.length > 0) {
+					res.push({
+						...allGroup,
+						label: `All ${entityTypeLabel}s`,
+						items: allGroup.items.slice(0, 50),
+					})
+				}
+			}
+		}
+
+		return toJS(res)
+	}, [options, inputValue, entityTypeLabel])
 
 	return (
-		<Select
-			menuShouldBlockScroll={!!menuPortal} // The dropdown doesn't follow scroll when in a modal
-			menuPortalTarget={menuPortal || document.body}
-			menuPosition={'fixed'}
-			classNamePrefix="select-control"
-			menuPlacement="auto"
-			isClearable={false}
-			isSearchable={true}
-			isMulti={false}
-			options={options}
-			placeholder={`+ Add ${entityTypeLabel}`}
-			value={null}
-			onChange={innerChange}
-			filterOption={showAll ? filterOptionsSimple : filterOptionsRecent}
-			noOptionsMessage={noOptionsMessage}
-			isDisabled={disabled}
-		/>
+		<div className="dropdown-field">
+			<Combobox.Root<DropdownChoice['id'] | null, false, AddEntityOption>
+				value={null}
+				items={collection}
+				multiple={false}
+				autoHighlight
+				onValueChange={onChange}
+				onInputValueChange={setInputValue}
+				onOpenChange={onOpenChange}
+				disabled={disabled}
+				filteredItems={filterOptions}
+			>
+				<Combobox.InputGroup className="form-input dropdown-field-input-group rounded-e-none">
+					<Combobox.Input
+						className="dropdown-field-input"
+						placeholder={`+ Add ${entityTypeLabel} (type to search...)`}
+						ref={inputRef}
+					/>
+					<Combobox.Trigger className="dropdown-field-trigger">
+						<ChevronDownIcon className="dropdown-field-icon" />
+					</Combobox.Trigger>
+				</Combobox.InputGroup>
+				<DropdownInputPopup
+					noOptionsMessage={
+						inputValue ? `No ${entityTypeLabel}s matching "${inputValue}"` : `No ${entityTypeLabel}s available`
+					}
+				/>
+			</Combobox.Root>
+		</div>
 	)
 })
+
+/**
+ * The same entity can appear in multiple groups, but the combobox needs every item to have a unique id.
+ * So prefix each item id with its group id
+ */
+function scopeGroupItemIds(group: AddEntityGroup): AddEntityGroup {
+	return { ...group, items: group.items.map((item) => ({ ...item, id: `${group.id}/${item.id}` })) }
+}
+function unscopeItemId(id: string): string {
+	return id.slice(id.indexOf('/') + 1)
+}

@@ -1,0 +1,182 @@
+/* ─── Popover ──────────────────────────────────────────────────────────────── */
+
+.popover2-popup {
+	--popover2-bg: var(--color-surface);
+	--popover2-border-color: var(--color-border, rgba(0, 0, 21, 0.175));
+	--popover2-border-radius: 0.75rem;
+	--popover2-padding-y: 0.35rem;
+	--popover2-item-padding-x: 0.75rem;
+	--popover2-item-padding-y: 0.35rem;
+	--popover2-link-color: var(--color-text);
+	--popover2-link-hover-color: var(--color-text);
+	--popover2-link-hover-bg: var(--color-surface-hover);
+	--popover2-transition-duration: 0.15s;
+	--popover2-arrow-color: var(--popover2-bg);
+}
+
+/* ─── Positioner ─────────────────────────────────────────────────────────────── */
+
+.popover2-positioner {
+	/* Match context menus: above the fixed sidebar (1035) and modal panels (1055). */
+	z-index: 1070;
+}
+
+/* ─── Popup panel ─────────────────────────────────────────────────────────────── */
+
+.popover2-popup {
+	background-color: var(--popover2-bg);
+	border: 1px solid var(--popover2-border-color);
+	border-radius: var(--popover2-border-radius);
+	box-shadow:
+		0 0.5rem 1rem var(--color-shadow-15),
+		0 2px 6px var(--color-shadow-10);
+	padding: var(--popover2-padding-y) 0;
+	min-width: 10rem;
+	outline: none;
+	position: relative;
+	overflow: visible;
+	transition:
+		opacity var(--popover2-transition-duration) ease,
+		transform var(--popover2-transition-duration) ease;
+
+	&[data-starting-style] {
+		opacity: 0;
+		transform: translateY(-4px) scale(0.98);
+	}
+
+	&[data-ending-style] {
+		opacity: 0;
+		transform: translateY(-4px) scale(0.98);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
+}
+
+/* ─── Item ────────────────────────────────────────────────────────────────────── */
+
+.popover2-item {
+	display: flex;
+	align-items: center;
+	width: calc(100% - 0.5rem);
+	margin: 0.125rem 0.25rem;
+	padding: var(--popover2-item-padding-y) var(--popover2-item-padding-x);
+	font-size: 0.875rem;
+	border-radius: 0.5rem;
+	color: var(--popover2-link-color);
+	text-align: left;
+	background-color: transparent;
+	border: 0;
+	cursor: pointer;
+	transition:
+		background-color 0.15s ease-in-out,
+		color 0.15s ease-in-out;
+
+	&:hover,
+	&:focus-visible {
+		background-color: var(--popover2-link-hover-bg);
+		color: var(--popover2-link-hover-color);
+		outline: none;
+	}
+
+	&:disabled,
+	&[aria-disabled='true'] {
+		opacity: 0.65;
+		cursor: not-allowed;
+		pointer-events: none;
+	}
+}
+
+.popover2-item[data-tone='danger'] {
+	--popover2-link-color: var(--color-action-danger-text);
+	--popover2-link-hover-color: var(--color-action-danger-text);
+	--popover2-link-hover-bg: var(--color-action-danger-hover);
+}
+
+/* Shared grouping for action menus, including popovers outside ContextMenu. */
+.popover2-popup {
+	.dropdown-divider {
+		border: none;
+		border-top: 1px solid var(--color-border);
+		opacity: 1;
+		margin: 0.375rem 0.5rem;
+	}
+
+	.dropdown-group-label {
+		cursor: default;
+		padding: 0.125rem 0.875rem 0.25rem;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--color-muted);
+	}
+}
+
+/* ─── Split-button ───────────────────────────────────────────────────────────
+ *
+ * An open trigger adds an `aria-owns` anchor span after the caret, which the group's end-of-row
+ * `:nth-last-child` rule doesn't skip, so the caret gets squared as if mid-row. It is always the row's
+ * end, so hold that edge - `!important` to beat the group's more specific rule. */
+
+.button-group > .popover2-trigger-caret {
+	border-start-end-radius: var(--btn-border-radius) !important;
+	border-end-end-radius: var(--btn-border-radius) !important;
+	border-inline-end-width: var(--btn-border-width) !important;
+}
+
+/* ─── Trigger caret ──────────────────────────────────────────────────────────── */
+
+/* ─── Arrow ──────────────────────────────────────────────────────────────────── */
+
+.popover2-arrow {
+	width: 0;
+	height: 0;
+	border-style: solid;
+
+	&[data-side='bottom'] {
+		top: -7px;
+		border-width: 0 7px 7px;
+		border-color: transparent transparent var(--popover2-arrow-color) transparent;
+	}
+
+	&[data-side='top'] {
+		bottom: -7px;
+		border-width: 7px 7px 0;
+		border-color: var(--popover2-arrow-color) transparent transparent transparent;
+	}
+
+	&[data-side='right'] {
+		left: -7px;
+		border-width: 7px 7px 7px 0;
+		border-color: transparent var(--popover2-arrow-color) transparent transparent;
+	}
+
+	&[data-side='left'] {
+		right: -7px;
+		border-width: 7px 0 7px 7px;
+		border-color: transparent transparent transparent var(--popover2-arrow-color);
+	}
+}
+
+/* ─── Trigger caret ──────────────────────────────────────────────────────────── */
+
+/* A trigger which is nothing but a caret - the menu half of a split button - needs neither the padding
+   a label would have wanted nor the space that would have separated the caret from it. */
+.popover2-trigger-caret:empty {
+	--btn-padding-x: 0.4rem;
+
+	&::after {
+		margin-left: 0;
+	}
+}
+
+.popover2-trigger-caret::after {
+	margin-left: 0.5em;
+	display: inline-block;
+	vertical-align: 0.255em;
+	content: '';
+	border-top: 0.3em solid;
+	border-right: 0.3em solid transparent;
+	border-bottom: 0;
+	border-left: 0.3em solid transparent;
+}

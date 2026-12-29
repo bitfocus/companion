@@ -1,11 +1,14 @@
-import { CCol, CRow } from '@coreui/react'
-import React, { memo, useCallback } from 'react'
-import { ModulesList, type ModuleTypeAndIdPair } from './ModulesList.js'
+import { faBoxes } from '@fortawesome/free-solid-svg-icons'
 import { Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
+import { memo, useCallback } from 'react'
+import { PageHeader } from '~/Layout/PageHeader.js'
+import { SplitPanels } from '~/Layout/SplitPanels.js'
+import { MyErrorBoundary } from '~/Resources/Error.js'
+import { ModulesList, type ModuleTypeAndIdPair } from './ModulesList.js'
 
-export const ModulesPage = memo(function ConnectionsPage() {
+export const ModulesPage = memo(function ModulesPage() {
 	const matchRoute = useMatchRoute()
-	const routeMatch = matchRoute({ to: '/modules/$moduleType/$moduleId' })
+	const routeMatch = matchRoute({ to: '/modules/$moduleType/$moduleId', fuzzy: true })
 	const selectedModuleInfo: ModuleTypeAndIdPair | null = routeMatch ? (routeMatch as ModuleTypeAndIdPair) : null
 
 	const navigate = useNavigate({ from: '/modules' })
@@ -21,24 +24,27 @@ export const ModulesPage = memo(function ConnectionsPage() {
 		[navigate]
 	)
 
-	const showPrimaryPanel = !selectedModuleInfo
-	const showSecondaryPanel = !!selectedModuleInfo
-
 	return (
-		<CRow className="connections-page split-panels">
-			<CCol xs={12} xl={6} className={`connections-panel primary-panel ${showPrimaryPanel ? '' : 'd-xl-block d-none'}`}>
-				<ModulesList doManageModule={doManageModule} selectedModuleInfo={selectedModuleInfo} />
-			</CCol>
+		<div className="page-shell">
+			<PageHeader icon={faBoxes} title="Modules Manager" helpAction="/user-guide/config/modules" />
 
-			<CCol
-				xs={12}
-				xl={6}
-				className={`connections-panel secondary-panel add-connections-panel ${showSecondaryPanel ? '' : 'd-xl-block d-none'}`}
+			<SplitPanels.Root
+				empty={null}
+				showing={selectedModuleInfo ? 'secondary' : 'primary'}
+				resize={{ storageKey: 'modules' }}
 			>
-				<div className="secondary-panel-simple">
-					<Outlet />
-				</div>
-			</CCol>
-		</CRow>
+				<SplitPanels.Primary className="modules-list-panel">
+					<ModulesList doManageModule={doManageModule} selectedModuleInfo={selectedModuleInfo} />
+				</SplitPanels.Primary>
+
+				<SplitPanels.Secondary>
+					<div className="secondary-panel-simple">
+						<MyErrorBoundary>
+							<Outlet />
+						</MyErrorBoundary>
+					</div>
+				</SplitPanels.Secondary>
+			</SplitPanels.Root>
+		</div>
 	)
 })

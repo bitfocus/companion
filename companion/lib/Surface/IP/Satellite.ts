@@ -8,25 +8,37 @@
  * Individual Contributor License Agreement for companion along with
  * this program.
  */
-import LogController from '../../Log/Controller.js'
-import { BANNED_PROPS } from '@companion-app/shared/Expression/ExpressionResolve.js'
-import { EventEmitter } from 'events'
-import { ImageWriteQueue } from '../../Resources/ImageWriteQueue.js'
-import { buildSatelliteStyleArgs } from '../../Service/Satellite/SatelliteRenderUtil.js'
-import { convertXYToIndexForPanel, convertPanelIndexToXY } from '../Util.js'
-import {
-	BrightnessConfigField,
-	LegacyRotationConfigField,
-	LockConfigFields,
-	OffsetConfigFields,
-	RotationConfigField,
-} from '../CommonConfigFields.js'
+import { EventEmitter } from 'node:events'
 import debounceFn from 'debounce-fn'
+import type { JsonValue, ReadonlyDeep } from 'type-fest'
+import {
+	BANNED_PROPS,
+	encodeSatelliteVariableValue,
+	type SatelliteBitmapFormat,
+	type SatelliteControlStylePreset,
+	type SatelliteMessageArgs,
+	type SatelliteSurfaceAppearance,
+	type SatelliteSurfaceLayout,
+	type SatelliteVariableEncoding,
+} from '@companion-app/satellite-protocol'
+import type {
+	CompanionSurfaceConfigField,
+	GridSize,
+	SurfaceAppearanceDefinition,
+	SurfaceSchemaLayoutDefinition,
+} from '@companion-app/shared/Model/Surfaces.js'
+import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { VARIABLE_UNKNOWN_VALUE } from '@companion-app/shared/Variables.js'
-import { GraphicsRenderer, LOCK_ICON_STYLE } from '../../Graphics/Renderer.js'
-import { ImageResult } from '../../Graphics/ImageResult.js'
-import { stringifyVariableValue, type VariableValue } from '@companion-app/shared/Model/Variables.js'
-import type { CompanionSurfaceConfigField, GridSize } from '@companion-app/shared/Model/Surfaces.js'
+import type { SurfaceControlEvent } from '@companion-surface/base'
+import type { ImageResult } from '../../Graphics/ImageResult.js'
+import { GraphicsRenderer } from '../../Graphics/Renderer.js'
+import LogController from '../../Log/Controller.js'
+import { ImageWriteQueue } from '../../Resources/ImageWriteQueue.js'
+import type { SatelliteSocketWrapper } from '../../Service/Satellite/SatelliteApi.js'
+import { sendSatelliteStyleMessage } from '../../Service/Satellite/SatelliteRenderUtil.js'
+import { BrightnessConfigField, OffsetConfigFields, RotationConfigField } from '../CommonConfigFields.js'
+import { createSurfaceConfigPayload } from '../PluginConfigFields.js'
 import type {
 	DrawButtonItem,
 	SurfaceExecuteExpressionFn,
@@ -34,16 +46,13 @@ import type {
 	SurfacePanelEvents,
 	SurfacePanelInfo,
 } from '../Types.js'
-import type { SatelliteMessageArgs, SatelliteSocketWrapper } from '../../Service/Satellite/SatelliteApi.js'
-import type {
-	SatelliteControlStylePreset,
-	SatelliteSurfaceLayout,
-} from '../../Service/Satellite/SatelliteSurfaceManifestSchema.js'
-import type { JsonValue, ReadonlyDeep } from 'type-fest'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { convertPanelIndexToXY, convertXYToIndexForPanel } from '../Util.js'
 
 export interface SatelliteDeviceInfo {
+	connectionId: string
 	deviceId: string
+	serial: string
+	serialIsUnique: boolean
 	productName: string
 	socket: SatelliteSocketWrapper
 	gridSize: GridSize
@@ -53,6 +62,18 @@ export interface SatelliteDeviceInfo {
 
 	surfaceManifestFromClient: boolean
 	surfaceManifest: SatelliteSurfaceLayout
+
+	configFields: CompanionSurfaceConfigField[] | undefined
+
+	canChangePage: string | undefined
+
+	/** The bitmap encoding (rgb/png/webp) this surface negotiated for button images */
+	bitmapFormat: SatelliteBitmapFormat
+
+	/** The encoding (string/json) this surface asked to receive output variable values in */
+	variableEncoding: SatelliteVariableEncoding
+	/** The CONTROL-EVENT types the client asked to receive */
+	controlEvents?: readonly SurfaceControlEvent[]
 }
 export interface SatelliteTransferableValue {
 	id: string
@@ -73,7 +94,6 @@ interface SatelliteOutputVariableInfo {
 
 function generateConfigFields(
 	deviceInfo: SatelliteDeviceInfo,
-	legacyRotation: boolean,
 	inputVariables: Record<string, SatelliteInputVariableInfo>,
 	outputVariables: Record<string, SatelliteOutputVariableInfo>
 ): CompanionSurfaceConfigField[] {
@@ -81,7 +101,20 @@ function generateConfigFields(
 	if (deviceInfo.supportsBrightness) {
 		fields.push(BrightnessConfigField)
 	}
-	fields.push(legacyRotation ? LegacyRotationConfigField : RotationConfigField, ...LockConfigFields)
+	fields.push(RotationConfigField)
+
+	if (deviceInfo.canChangePage) {
+		fields.push({
+			id: 'canChangePage',
+			type: 'checkbox',
+			label: deviceInfo.canChangePage,
+			default: false,
+		})
+	}
+
+	if (deviceInfo.configFields && deviceInfo.configFields.length > 0) {
+		fields.push(...deviceInfo.configFields)
+	}
 
 	for (const variable of deviceInfo.transferVariables) {
 		if (BANNED_PROPS.has(variable.id)) continue
@@ -171,24 +204,34 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 	readonly #writeQueue: ImageWriteQueue<string, [ResolvedControlDefinition, DrawButtonItem]>
 
 	#config: Record<string, any>
+	readonly #hasDeviceConfigFields: boolean
 
 	readonly surfaceManifestFromClient: boolean
 	readonly #surfaceManifest: ReadonlyDeep<SatelliteSurfaceLayout>
 	readonly #controlDefinitions: ReadonlyMap<string, ResolvedControlDefinition[]>
 	readonly #supportsLockedState: boolean
+	readonly #bitmapFormat: SatelliteBitmapFormat
+	readonly #variableEncoding: SatelliteVariableEncoding
+	readonly #controlEvents: readonly SurfaceControlEvent[]
 
 	readonly #inputVariables: Record<string, SatelliteInputVariableInfo> = {}
 	readonly #outputVariables: Record<string, SatelliteOutputVariableInfo> = {}
 
 	readonly info: SurfacePanelInfo
 	readonly gridSize: GridSize
+	readonly surfaceLayout: SurfaceSchemaLayoutDefinition
+	// Satellite has no declared models for a surface to be one of
+	readonly surfaceModelId: string | null = null
 	readonly deviceId: string
 	readonly socket: SatelliteSocketWrapper
 
-	// Cache for generated lock images by dimension
-	readonly #lockImageCache = new Map<string, ImageResult>()
+	/** How to draw the face of the surface; null until the client describes one with DEVICE-APPEARANCE */
+	surfaceAppearance: SurfaceAppearanceDefinition | null = null
 
-	constructor(deviceInfo: SatelliteDeviceInfo, executeExpression: SurfaceExecuteExpressionFn) {
+	// Cache for generated lock images by dimension
+	#lockImage: ImageResult | null = null
+
+	constructor(deviceInfo: SatelliteDeviceInfo, surfaceId: string, executeExpression: SurfaceExecuteExpressionFn) {
 		super()
 
 		this.#executeExpression = executeExpression
@@ -200,20 +243,24 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 		this.socket = deviceInfo.socket
 
 		this.surfaceManifestFromClient = deviceInfo.surfaceManifestFromClient
+		this.surfaceLayout = deviceInfo.surfaceManifest
 		this.#surfaceManifest = deviceInfo.surfaceManifest
 		this.#controlDefinitions = resolveControlDefinitions(deviceInfo.surfaceManifest)
 		this.#supportsLockedState = deviceInfo.supportsLockedState
+		this.#bitmapFormat = deviceInfo.bitmapFormat
+		this.#variableEncoding = deviceInfo.variableEncoding
+		this.#controlEvents = deviceInfo.controlEvents ?? []
 
-		const anyControlHasBitmap = !!this.#controlDefinitions
-			.values()
-			.find((controls) => !!controls.find((control) => !!control.style.bitmap))
+		this.#hasDeviceConfigFields = (deviceInfo.configFields ?? []).some((f) => f.type !== 'static-text')
 
 		this.info = {
 			description: deviceInfo.productName,
-			configFields: generateConfigFields(deviceInfo, anyControlHasBitmap, this.#inputVariables, this.#outputVariables),
-			surfaceId: deviceInfo.deviceId,
+			configFields: generateConfigFields(deviceInfo, this.#inputVariables, this.#outputVariables),
+			surfaceId: surfaceId,
 			location: deviceInfo.socket.remoteAddress ?? null,
 			isRemote: true, // Satellite connections are always remote
+			canChangePage: !!deviceInfo.canChangePage,
+			supportsControlEvents: this.#controlEvents.length > 0,
 		}
 
 		this.#logger.info(`Adding Satellite device "${this.deviceId}"`)
@@ -244,9 +291,25 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 		if (this.#supportsLockedState) {
 			this.#logger.silly(`locked: ${locked} - ${characterCount}`)
 			if (this.socket !== undefined) {
+				let rotation = 0
+				switch (this.#config.rotation) {
+					case 'surface-90':
+					case -90:
+						rotation = -90
+						break
+					case 'surface180':
+					case 180:
+						rotation = 180
+						break
+					case 'surface90':
+					case 90:
+						rotation = 90
+						break
+				}
 				this.socket.sendMessage('LOCKED-STATE', null, this.deviceId, {
 					LOCKED: locked,
 					CHARACTER_COUNT: characterCount,
+					ROTATION: rotation,
 				})
 			}
 		} else {
@@ -262,7 +325,7 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 					this.#writeQueue.queue(definition.id, definition, {
 						x: definition.column,
 						y: definition.row,
-						image: this.#getLockImage(definition.style),
+						defaultRender: this.#getLockImage(),
 						location: null,
 					})
 				}
@@ -273,25 +336,46 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 	/**
 	 * Get or generate a lock icon image for a given size
 	 */
-	#getLockImage(stylePreset: SatelliteControlStylePreset): ImageResult {
-		const cacheKey =
-			stylePreset.bitmap && stylePreset.bitmap.w > 0 && stylePreset.bitmap.h > 0
-				? `${stylePreset.bitmap.w}x${stylePreset.bitmap.h}`
-				: null
+	#getLockImage(): ImageResult {
+		if (!this.#lockImage) this.#lockImage = GraphicsRenderer.drawLockIcon()
 
-		if (!stylePreset.bitmap || !cacheKey) {
-			return new ImageResult(Buffer.alloc(0), 0, 0, '', LOCK_ICON_STYLE)
-		}
-
-		const cached = this.#lockImageCache.get(cacheKey)
-		if (cached) return cached
-
-		const result = GraphicsRenderer.drawLockIcon(stylePreset.bitmap.w, stylePreset.bitmap.h)
-		this.#lockImageCache.set(cacheKey, result)
-		return result
+		return this.#lockImage
 	}
 
-	quit(): void {}
+	#closed = false
+
+	quit(): void {
+		this.#closed = true
+	}
+
+	/**
+	 * Tell the client about an event on the control(s) at this position
+	 */
+	controlEvent(x: number, y: number, event: SurfaceControlEvent): void {
+		// A reconnecting client gets a new panel, so a press that started on this one must not reach it
+		if (this.#closed || !this.#controlEvents.includes(event) || !this.socket) return
+
+		const definitions = this.#controlDefinitions.get(formatSurfaceXy(x, y))
+		if (!definitions) return
+
+		for (const definition of definitions) {
+			const params: SatelliteMessageArgs = { EVENT: event }
+			if (!this.surfaceManifestFromClient) {
+				const keyIndex = convertXYToIndexForPanel(definition.column, definition.row, this.gridSize)
+				if (keyIndex === null) continue
+
+				params['KEY'] = keyIndex
+			} else {
+				params['CONTROLID'] = definition.id
+			}
+
+			try {
+				this.socket.sendMessage('CONTROL-EVENT', null, this.deviceId, params)
+			} catch (e) {
+				this.#logger.debug(`Control event failed: ${stringifyError(e)}`)
+			}
+		}
+	}
 
 	/**
 	 * Draw a button
@@ -311,16 +395,20 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 			params['CONTROLID'] = controlDefinition.id
 		}
 
-		const styleArgs = await buildSatelliteStyleArgs(drawItem.image, controlDefinition.style, this.#config.rotation)
-		Object.assign(params, styleArgs)
-
 		if (drawItem.location) {
 			params['LOCATION'] = `${drawItem.location.pageNumber}/${drawItem.location.row}/${drawItem.location.column}`
 		}
 
-		if (!this.socket) return
-
-		this.socket.sendMessage('KEY-STATE', null, this.deviceId, params)
+		await sendSatelliteStyleMessage(
+			this.socket,
+			'KEY-STATE',
+			this.deviceId,
+			params,
+			drawItem.defaultRender,
+			controlDefinition.style,
+			this.#config.rotation,
+			this.#bitmapFormat
+		)
 	}
 
 	/**
@@ -375,17 +463,23 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 		this.emit('pincodeKey', pincodeKey)
 	}
 
+	doChangePage(forward: boolean): void {
+		if (!this.info.canChangePage || !this.#config.canChangePage) return
+		this.emit('changePage', forward)
+	}
+
 	/**
 	 * Produce a rotation event
+	 * @param delta Signed rotation amount - sign is the direction, magnitude is the number of steps
 	 */
-	doRotate(column: number, row: number, direction: boolean): void {
-		this.emit('rotate', column, row, direction)
+	doRotate(column: number, row: number, delta: number): void {
+		this.emit('rotate', column, row, delta)
 	}
-	doRotateFromId(controlId: string, direction: boolean): boolean {
+	doRotateFromId(controlId: string, delta: number): boolean {
 		const controlManifest = this.#surfaceManifest.controls[controlId]
 		if (!controlManifest) return false
 
-		this.emit('rotate', controlManifest.column, controlManifest.row, direction)
+		this.emit('rotate', controlManifest.column, controlManifest.row, delta)
 		return true
 	}
 
@@ -434,7 +528,7 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 					let expressionResult: VariableValue | undefined = VARIABLE_UNKNOWN_VALUE
 
 					const expressionText = this.#config[outputVariable.id]
-					const parseResult = this.#executeExpression(expressionText ?? '', this.info.surfaceId, undefined)
+					const parseResult = this.#executeExpression(expressionText ?? '', this.info.surfaceId)
 					if (parseResult.ok) {
 						expressionResult = parseResult.value
 					} else {
@@ -449,10 +543,12 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 					outputVariable.lastValue = expressionResult
 
 					if (this.socket !== undefined) {
-						const base64Value = Buffer.from(stringifyVariableValue(expressionResult) ?? '').toString('base64')
+						const encodedValue = encodeSatelliteVariableValue(expressionResult, this.#variableEncoding)
 						this.socket.sendMessage('VARIABLE-VALUE', null, this.deviceId, {
 							VARIABLE: name,
-							VALUE: base64Value,
+							VALUE: Buffer.from(encodedValue).toString('base64'),
+							// Only sent when opted in, as older clients don't know the param
+							...(this.#variableEncoding === 'json' ? { ENCODING: 'json' } : {}),
 						})
 					} else {
 						this.#logger.debug('trying to emit to nonexistent socket: ', this.deviceId)
@@ -486,6 +582,26 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 		}
 
 		this.#config = config
+
+		if (this.#hasDeviceConfigFields) {
+			this.#sendDeviceConfig()
+		}
+	}
+
+	#sendDeviceConfig(): void {
+		const configValues = createSurfaceConfigPayload(this.info.configFields, this.#config)
+		const encoded = Buffer.from(JSON.stringify(configValues)).toString('base64')
+		this.socket.sendMessage('DEVICE-CONFIG', null, this.deviceId, { CONFIG: encoded })
+	}
+
+	updateAppearance(appearance: SatelliteSurfaceAppearance): void {
+		this.surfaceAppearance = appearance
+		this.emit('resized')
+	}
+
+	updateFirmwareUpdateInfo(firmwareUpdateUrl: string | null): void {
+		this.info.hasFirmwareUpdates = firmwareUpdateUrl ? { updaterDownloadUrl: firmwareUpdateUrl } : undefined
+		this.emit('firmwareUpdateInfo')
 	}
 
 	/**

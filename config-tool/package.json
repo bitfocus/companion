@@ -1,0 +1,29 @@
+{
+  "name": "@companion-app/config-tool",
+  "version": "5.2.0",
+  "description": "Interactive configuration tool for headless Companion installs",
+  "type": "module",
+  "private": true,
+  "main": "lib/main.ts",
+  "scripts": {
+    "build:typecheck": "tsc --noEmit",
+    "dev": "COMPANION_CONFIG_FILE=../.cache/config-tool/config.yaml NODE_OPTIONS=--conditions=companion:source run -TB tsx lib/main.ts",
+    "dev:init": "run dev init",
+    "dev:generate": "run dev generate",
+    "dev:validate": "run dev validate"
+  },
+  "engines": {
+    "node": ">=26.3.0 <27"
+  },
+  "author": "Bitfocus AS",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-7": "npm:typescript@^7.0.2"
+  },
+  "dependencies": {
+    "@companion-app/shared": "*",
+    "@inquirer/prompts": "^10.0.2",
+    "yaml": "^2.9.1"
+  }
+}

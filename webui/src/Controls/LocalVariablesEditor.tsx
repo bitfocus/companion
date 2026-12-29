@@ -1,37 +1,49 @@
-import React from 'react'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import { ControlEntitiesEditor } from './EntitiesEditor.js'
 import {
 	EntityModelType,
 	FeedbackEntitySubType,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
-import { CAlert } from '@coreui/react'
+import type { LocalVariableOutputs } from './Components/EntityEditorContext.js'
+import { ControlEntitiesEditor } from './EntitiesEditor.js'
+import { LocalVariablesSupportHint } from './InputFeatures.js'
 import type { LocalVariablesStore } from './LocalVariablesStore.js'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faGlobe } from '@fortawesome/free-solid-svg-icons'
 
 interface LocalVariablesEditorProps {
-	controlId: string
+	className?: string
+	controlId: SomeControlId
 	location: ControlLocation | undefined
 	variables: SomeEntityModel[]
 	localVariablesStore: LocalVariablesStore
+	heading?: React.JSX.Element | string | null
+	/** What the local variables are for, shown below the heading */
+	description: React.ReactNode
+	localVariablePrefix?: string
+	/** When set, its user values can be outputs, as in a custom action */
+	outputs?: LocalVariableOutputs
 }
 export function LocalVariablesEditor({
+	className,
 	controlId,
 	location,
 	variables,
 	localVariablesStore,
+	heading = 'Local Variables',
+	description,
+	localVariablePrefix = 'local',
+	outputs,
 }: LocalVariablesEditorProps): React.JSX.Element {
 	return (
 		<>
 			<ControlEntitiesEditor
-				heading="Local Variables"
+				className={className}
+				heading={heading}
 				subheading={
-					<CAlert color="info" className="mb-2 py-2">
-						Local variables are not yet supported by all modules or fields. Fields which support local variables can be
-						identified by the <FontAwesomeIcon icon={faGlobe} /> icon.
-					</CAlert>
+					<>
+						{description && <p className="text-sm text-muted mb-1">{description}</p>}
+						<LocalVariablesSupportHint subject="Local variables" />
+					</>
 				}
 				controlId={controlId}
 				entities={variables}
@@ -41,7 +53,8 @@ export function LocalVariablesEditor({
 				entityTypeLabel="variable"
 				feedbackListType={FeedbackEntitySubType.Value}
 				localVariablesStore={localVariablesStore}
-				localVariablePrefix="local"
+				localVariablePrefix={localVariablePrefix}
+				localVariableOutputs={outputs}
 			/>
 		</>
 	)

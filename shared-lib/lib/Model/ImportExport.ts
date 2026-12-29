@@ -18,44 +18,70 @@ export const zodClientImportOrResetSelection = z.object({
 	triggers: zodImportOrResetType,
 	customVariables: zodImportOrResetType,
 	expressionVariables: zodImportOrResetType,
+	customActions: zodImportOrResetType,
+	customFeedbacks: zodImportOrResetType,
+	customElements: zodImportOrResetType,
+	customPresets: zodImportOrResetType,
 	connections: zodResetType, // Future: This should become zodImportOrResetType, once there is a plan for how that should work
 	userconfig: zodResetType, // Future: This should become zodImportOrResetType, or more likely an object describing subsections
+	imageLibrary: zodImportOrResetType,
 })
 
 export type ClientImportOrResetSelection = z.infer<typeof zodClientImportOrResetSelection>
 
-const zodQueryBoolean = z.preprocess((val) => {
-	if (typeof val === 'string') {
-		return val === 'true' || val === '1'
-	}
-	return val
-}, z.boolean())
-const zodQueryNull = z.preprocess((val) => {
-	if (typeof val === 'string') {
-		return val === '' ? null : val
-	}
-	return val
-}, z.null())
+export const EXPORT_NOTES_MAX_LENGTH = 10000
 
+/** What a custom export includes */
 export const zodClientExportSelection = z.object({
-	buttons: zodQueryBoolean,
-	connections: zodQueryBoolean,
+	buttons: z.boolean(),
+	connections: z.boolean(),
 	surfaces: z
 		.object({
-			known: zodQueryBoolean,
-			instances: zodQueryBoolean,
-			remote: zodQueryBoolean,
+			known: z.boolean(),
+			instances: z.boolean(),
+			remote: z.boolean(),
 		})
-		.or(zodQueryNull),
-	triggers: zodQueryBoolean,
-	customVariables: zodQueryBoolean,
-	expressionVariables: zodQueryBoolean,
-	includeSecrets: zodQueryBoolean,
-	format: zodExportFormat,
-	filename: z.string().optional(),
+		.nullable(),
+	triggers: z.boolean(),
+	customVariables: z.boolean(),
+	expressionVariables: z.boolean(),
+	customActions: z.boolean(),
+	customFeedbacks: z.boolean(),
+	customElements: z.boolean(),
+	customPresets: z.boolean(),
+	includeSecrets: z.boolean(),
+	imageLibrary: z.boolean(),
 })
 
 export type ClientExportSelection = z.infer<typeof zodClientExportSelection>
+
+/** How an export is written out, common to every kind of export */
+export const zodClientExportOutput = z.object({
+	format: zodExportFormat,
+	/** May contain variables. Blank for the generated default */
+	filename: z.string(),
+	/** Free-text notes saved in the file, shown when importing it. Blank for none */
+	notes: z.string().max(EXPORT_NOTES_MAX_LENGTH),
+})
+
+export type ClientExportOutput = z.infer<typeof zodClientExportOutput>
+
+/** What to export, for an export started from the UI */
+export const zodClientExportTarget = z.discriminatedUnion('type', [
+	z.object({ type: z.literal('custom'), selection: zodClientExportSelection }),
+	z.object({ type: z.literal('page'), pageNumber: z.number().int(), includeSecrets: z.boolean() }),
+	z.object({ type: z.literal('triggers'), includeSecrets: z.boolean() }),
+	z.object({ type: z.literal('trigger'), triggerId: z.string(), includeSecrets: z.boolean() }),
+])
+
+export type ClientExportTarget = z.infer<typeof zodClientExportTarget>
+
+export const zodClientExportRequest = z.object({
+	target: zodClientExportTarget,
+	output: zodClientExportOutput,
+})
+
+export type ClientExportRequest = z.infer<typeof zodClientExportRequest>
 
 export interface ClientPageInfo {
 	name: string
@@ -69,6 +95,8 @@ export interface ClientImportObjectInstance {
 }
 export interface ClientImportObject {
 	type: 'page' | 'full'
+	/** The notes written when the file was exported, or null if there are none */
+	notes: string | null
 	connections: Record<string, ClientImportObjectInstance>
 	buttons: boolean
 	surfacesKnown: boolean
@@ -77,6 +105,11 @@ export interface ClientImportObject {
 	triggers: Record<string, { name: string }> | null
 	customVariables: boolean
 	expressionVariables: boolean
+	customActions: boolean
+	customFeedbacks: boolean
+	customElements: boolean
+	customPresets: boolean
+	imageLibrary: boolean
 	oldPageNumber?: number
 	page?: ClientPageInfo
 	pages?: Record<number, ClientPageInfo>
@@ -84,3 +117,27 @@ export interface ClientImportObject {
 
 /** Remap old connection IDs to new IDs */
 export type ConnectionRemappings = Record<string, string | undefined>
+
+export type ImportExportTaskType = 'reset' | 'import'
+
+interface ImportExportTaskBase {
+	type: ImportExportTaskType
+	/** Identifies this specific run; returned by the mutation that started it so a client can track it */
+	runId: string
+}
+
+export interface ImportExportRunningTask extends ImportExportTaskBase {
+	status: 'running'
+}
+
+export interface ImportExportCompletedTask extends ImportExportTaskBase {
+	status: 'completed'
+	/** null on success, otherwise a description of the failure */
+	error: string | null
+}
+
+/**
+ * The current or most-recent import/reset task. A completed task is retained (so a client can observe
+ * the outcome of the run it started) until the next task begins, or null if none has ever run.
+ */
+export type ImportExportTask = ImportExportRunningTask | ImportExportCompletedTask

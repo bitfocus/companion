@@ -9,32 +9,32 @@
  * this program.
  */
 
-import LogController from '../Log/Controller.js'
+import { EventEmitter } from 'node:events'
 import debounceFn from 'debounce-fn'
-import type {
-	ActionForVisitor,
-	FeedbackForVisitor,
-	InternalModuleFragment,
-	InternalVisitor,
-	InternalActionDefinition,
-	InternalFeedbackDefinition,
-	InternalModuleFragmentEvents,
-	FeedbackForInternalExecution,
-	ActionForInternalExecution,
-} from './Types.js'
-import type { IControlStore } from '../Controls/IControlStore.js'
-import type { IPageStore } from '../Page/Store.js'
-import type { SurfaceController } from '../Surface/Controller.js'
-import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import { FeedbackEntitySubType, type ActionEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
-import { FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
-import { EventEmitter } from 'events'
 import {
 	stringifyVariableValue,
 	type VariableDefinition,
 	type VariableValues,
 } from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { CompanionOptionValues } from '@companion-module/host'
+import type { IControlStore } from '../Controls/IControlStore.js'
+import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
+import LogController from '../Log/Controller.js'
+import type { IPageStore } from '../Page/Store.js'
+import type { SurfaceController } from '../Surface/Controller.js'
+import type {
+	ActionForInternalExecution,
+	FeedbackForInternalExecution,
+	InternalActionDefinition,
+	InternalActionResult,
+	InternalFeedbackDefinition,
+	InternalModuleFragment,
+	InternalModuleFragmentEvents,
+} from './Types.js'
 
 const CHOICES_SURFACE_ID: SomeCompanionInputField = {
 	type: 'internal:surface_serial',
@@ -42,7 +42,7 @@ const CHOICES_SURFACE_ID: SomeCompanionInputField = {
 	id: 'surfaceId',
 	default: 'self',
 	includeSelf: true,
-	useRawSurfaces: true,
+	listMode: 'surfaces',
 }
 
 const CHOICES_SURFACE_GROUP: SomeCompanionInputField = {
@@ -51,6 +51,35 @@ const CHOICES_SURFACE_GROUP: SomeCompanionInputField = {
 	id: 'surfaceId',
 	default: 'self',
 	includeSelf: true,
+	listMode: 'groups',
+}
+
+// Brightness is a per-surface setting, so offer both groups (applies to every member surface) and
+// individual surfaces (applies to just that surface).
+const CHOICES_SURFACE_GROUP_OR_SURFACE: SomeCompanionInputField = {
+	type: 'internal:surface_serial',
+	label: 'Surface / group',
+	id: 'surfaceId',
+	default: 'self',
+	includeSelf: true,
+	listMode: 'groups-and-surfaces',
+}
+
+// A disabled surface can't run its own actions, so 'self' is not offered
+const CHOICES_SURFACE_ID_NOT_SELF: SomeCompanionInputField = {
+	type: 'internal:surface_serial',
+	label: 'Surface',
+	id: 'surfaceId',
+	default: '',
+	includeSelf: false,
+	listMode: 'surfaces',
+}
+
+const CHOICES_OUTBOUND_SURFACE_ID: SomeCompanionInputField = {
+	type: 'internal:outbound_surface_id',
+	label: 'Remote surface',
+	id: 'surfaceId',
+	disableAutoExpression: true,
 }
 
 const CHOICES_PAGE: SomeCompanionInputField = {
@@ -77,6 +106,7 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 		this.#pageStore = pageStore
 
 		setImmediate(() => {
+			// Emit the old xkeys variables, so that they don't 'crash' expressions which reference them and expect numbers.
 			this.emit('setVariables', {
 				't-bar': 0,
 				jog: 0,
@@ -101,6 +131,7 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 		})
 		this.#surfaceController.on('group_page', () => debounceUpdateVariables())
 		this.#surfaceController.on('surface_locked', () => debounceUpdateVariables())
+		this.#surfaceController.on('surface-config', () => debounceUpdateVariables())
 
 		this.#surfaceController.on('group-add', () => {
 			debounceUpdateVariableDefinitions()
@@ -113,14 +144,24 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 		this.#surfaceController.on('surface-add', () => {
 			debounceUpdateVariableDefinitions()
 			debounceUpdateVariables()
+			this.emit('checkFeedbacks', 'surface_connected')
 		})
 		this.#surfaceController.on('surface-delete', () => {
 			debounceUpdateVariableDefinitions()
 			debounceUpdateVariables()
+			this.emit('checkFeedbacks', 'surface_connected')
 		})
 		this.#surfaceController.on('surface-in-group', () => debounceUpdateVariables())
 		this.#surfaceController.on('surface_name', () => debounceUpdateVariables())
 		this.#surfaceController.on('group_name', () => debounceUpdateVariables())
+
+		this.#surfaceController.on('surface-enabled', () => {
+			this.emit('checkFeedbacks', 'surface_enabled')
+		})
+
+		this.#surfaceController.outbound.events.on('clientInfo', () => {
+			this.emit('checkFeedbacks', 'outbound_surface_enabled')
+		})
 	}
 
 	#fetchSurfaceId(
@@ -196,11 +237,15 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						name: `surface_${surfaceId}_locked`,
 					},
 					{
+						description: `Surface brightness: ${surface.displayName}`,
+						name: `surface_${surfaceId}_brightness`,
+					},
+					{
 						description: `Surface location: ${surface.displayName}`,
 						name: `surface_${surfaceId}_location`,
 					},
 					{
-						description: `Surface page: ${surfaceGroup.displayName}`,
+						description: `Surface page: ${surface.displayName}`,
 						name: `surface_${surfaceId}_page`,
 					}
 				)
@@ -226,6 +271,7 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 				const surfaceId = surface.id.replaceAll(':', '_') // TODO - more chars
 				values[`surface_${surfaceId}_name`] = surface.name || surface.id
 				values[`surface_${surfaceId}_locked`] = surface.locked
+				values[`surface_${surfaceId}_brightness`] = surface.brightness ?? 100
 				values[`surface_${surfaceId}_location`] = surface.location ?? 'Local'
 
 				const surfacePageId = this.#surfaceController.devicePageGet(surface.id)
@@ -265,9 +311,9 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 		return {
 			set_brightness: {
 				label: 'Surface: Set to brightness',
-				description: undefined,
+				description: null,
 				options: [
-					CHOICES_SURFACE_GROUP,
+					CHOICES_SURFACE_GROUP_OR_SURFACE,
 
 					{
 						type: 'number',
@@ -278,22 +324,37 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						max: 100,
 						step: 1,
 						range: true,
+						clampValues: true,
 					},
 				],
+			},
 
-				optionsSupportExpressions: true,
+			adjust_brightness: {
+				label: 'Surface: Adjust brightness',
+				description: null,
+				options: [
+					CHOICES_SURFACE_GROUP_OR_SURFACE,
+
+					{
+						type: 'number',
+						label: 'Brightness adjustment',
+						id: 'brightness',
+						default: 0,
+						min: -100,
+						max: 100,
+						step: 1,
+					},
+				],
 			},
 
 			set_page: {
 				label: 'Surface: Set to page',
-				description: undefined,
+				description: null,
 				options: [CHOICES_SURFACE_GROUP, CHOICES_PAGE],
-
-				optionsSupportExpressions: true,
 			},
 			set_page_byindex: {
 				label: 'Surface: Set by index to page',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'number',
@@ -308,61 +369,45 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 
 					CHOICES_PAGE,
 				],
-
-				optionsSupportExpressions: true,
 			},
 
 			inc_page: {
 				label: 'Surface: Increment page number',
-				description: undefined,
+				description: null,
 				options: [CHOICES_SURFACE_GROUP],
-
-				optionsSupportExpressions: true,
 			},
 			dec_page: {
 				label: 'Surface: Decrement page number',
-				description: undefined,
+				description: null,
 				options: [CHOICES_SURFACE_GROUP],
-
-				optionsSupportExpressions: true,
 			},
 
 			lockout_device: {
 				label: 'Surface: Lockout specified surface immediately.',
 				description: 'This requires the `PIN Lockout` setting to be enabled and configured',
 				options: [CHOICES_SURFACE_GROUP],
-
-				optionsSupportExpressions: true,
 			},
 			unlockout_device: {
 				label: 'Surface: Unlock specified surface immediately.',
 				description: 'This requires the `PIN Lockout` setting to be enabled and configured',
 				options: [CHOICES_SURFACE_GROUP],
-
-				optionsSupportExpressions: true,
 			},
 
 			lockout_all: {
 				label: 'Surface: Lockout all immediately.',
 				description: 'This requires the `PIN Lockout` setting to be enabled and configured',
 				options: [],
-
-				optionsSupportExpressions: true,
 			},
 			unlockout_all: {
 				label: 'Surface: Unlock all immediately.',
 				description: 'This requires the `PIN Lockout` setting to be enabled and configured',
 				options: [],
-
-				optionsSupportExpressions: true,
 			},
 
 			rescan: {
 				label: 'Surface: Rescan USB for devices',
-				description: undefined,
+				description: null,
 				options: [],
-
-				optionsSupportExpressions: true,
 			},
 
 			surface_set_position: {
@@ -390,8 +435,6 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						step: 1,
 					},
 				],
-
-				optionsSupportExpressions: true,
 			},
 
 			surface_adjust_position: {
@@ -419,143 +462,246 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						step: 1,
 					},
 				],
+			},
 
-				optionsSupportExpressions: true,
+			surface_set_enabled: {
+				label: 'Surface: Enable/Disable',
+				description: null,
+				options: [
+					CHOICES_SURFACE_ID_NOT_SELF,
+					{
+						type: 'dropdown',
+						label: 'Enable',
+						id: 'setType',
+						default: 'toggle',
+						choices: [
+							{ id: 'enable', label: 'Enable' },
+							{ id: 'disable', label: 'Disable' },
+							{ id: 'toggle', label: 'Toggle' },
+						],
+						disableAutoExpression: true,
+					},
+				],
+			},
+
+			outbound_surface_set_enabled: {
+				label: 'Remote surface: Enable/Disable',
+				description: null,
+				options: [
+					CHOICES_OUTBOUND_SURFACE_ID,
+					{
+						type: 'dropdown',
+						label: 'Enable',
+						id: 'setType',
+						default: 'toggle',
+						choices: [
+							{ id: 'enable', label: 'Enable' },
+							{ id: 'disable', label: 'Disable' },
+							{ id: 'toggle', label: 'Toggle' },
+						],
+						disableAutoExpression: true,
+					},
+				],
 			},
 		}
 	}
 
-	executeAction(action: ActionForInternalExecution, extras: RunActionExtras): boolean {
-		if (action.definitionId === 'set_brightness') {
-			const surfaceId = this.#fetchSurfaceId(action.options, extras)
-			if (!surfaceId) return true
-
-			this.#surfaceController.setDeviceBrightness(surfaceId, Number(action.options.brightness), true)
-			return true
-		} else if (action.definitionId === 'set_page') {
-			const surfaceId = this.#fetchSurfaceId(action.options, extras)
-			if (!surfaceId) return true
-
-			const thePage = this.#fetchPage(action.options, extras, surfaceId)
-			if (thePage === undefined) return true
-
-			this.#changeSurfacePage(surfaceId, thePage)
-			return true
-		} else if (action.definitionId === 'set_page_byindex') {
-			const surfaceIndexNumber = Number(action.options.surfaceIndex)
-			if (isNaN(surfaceIndexNumber) || surfaceIndexNumber < 0) {
-				this.#logger.warn(
-					`Trying to set controller #${stringifyVariableValue(action.options.surfaceIndex)} but it isn't a valid index.`
-				)
-				return true
-			}
-
-			const surfaceId = this.#surfaceController.getDeviceIdFromIndex(surfaceIndexNumber)
-			if (surfaceId === undefined || surfaceId === '') {
-				this.#logger.warn(`Trying to set controller #${surfaceIndexNumber} but it isn't available.`)
-				return true
-			}
-
-			const thePage = this.#fetchPage(action.options, extras, surfaceId)
-			if (thePage === undefined) return true
-
-			this.#changeSurfacePage(surfaceId, thePage)
-			return true
-		} else if (action.definitionId === 'inc_page') {
-			const surfaceId = this.#fetchSurfaceId(action.options, extras)
-			if (!surfaceId) return true
-
-			this.#changeSurfacePage(surfaceId, '+1')
-			return true
-		} else if (action.definitionId === 'dec_page') {
-			const surfaceId = this.#fetchSurfaceId(action.options, extras)
-			if (!surfaceId) return true
-
-			this.#changeSurfacePage(surfaceId, '-1')
-			return true
-		} else if (action.definitionId === 'lockout_device') {
-			if (this.#surfaceController.isPinLockEnabled()) {
-				const surfaceId = this.#fetchSurfaceId(action.options, extras)
-				if (!surfaceId) return true
-
-				if (extras.controlId && extras.surfaceId == surfaceId) {
-					const control = this.#controlsStore.getControl(extras.controlId)
-					if (control && control.supportsPushed) {
-						// Make sure the button doesn't show as pressed
-						control.setPushed(false, extras.surfaceId)
-					}
-				}
-
-				setImmediate(() => {
-					this.#surfaceController.setSurfaceOrGroupLocked(surfaceId, true, true)
-				})
-			}
-			return true
-		} else if (action.definitionId === 'unlockout_device') {
-			const surfaceId = this.#fetchSurfaceId(action.options, extras)
-			if (!surfaceId) return true
-
-			setImmediate(() => {
-				this.#surfaceController.setSurfaceOrGroupLocked(surfaceId, false, true)
-			})
-
-			return true
-		} else if (action.definitionId === 'lockout_all') {
-			if (this.#surfaceController.isPinLockEnabled()) {
-				if (extras.controlId) {
-					const control = this.#controlsStore.getControl(extras.controlId)
-					if (control && control.supportsPushed) {
-						// Make sure the button doesn't show as pressed
-						control.setPushed(false, extras.surfaceId)
-					}
-				}
-
-				setImmediate(() => {
-					this.#surfaceController.setAllLocked(true)
-				})
-			}
-			return true
-		} else if (action.definitionId === 'unlockout_all') {
-			setImmediate(() => {
-				this.#surfaceController.setAllLocked(false)
-			})
-			return true
-		} else if (action.definitionId === 'rescan') {
-			this.#surfaceController.triggerRefreshDevices().catch(() => {
-				// TODO
-			})
-			return true
-		} else if (action.definitionId === 'surface_set_position') {
-			const surfaceId = this.#fetchSurfaceId(action.options, extras)
-			if (!surfaceId) return true
-
-			const xOffset = Number(action.options.x_offset)
-			const yOffset = Number(action.options.y_offset)
-
-			if (isNaN(xOffset) || isNaN(yOffset)) {
-				this.#logger.warn(`Invalid position offsets: x=${xOffset}, y=${yOffset}`)
-				return true
-			}
-
-			this.#surfaceController.setDevicePosition(surfaceId, xOffset, yOffset, true)
-			return true
-		} else if (action.definitionId === 'surface_adjust_position') {
-			const surfaceId = this.#fetchSurfaceId(action.options, extras)
-			if (!surfaceId) return true
-
-			const xAdjustment = Number(action.options.x_adjustment)
-			const yAdjustment = Number(action.options.y_adjustment)
-
-			if (isNaN(xAdjustment) || isNaN(yAdjustment)) {
-				this.#logger.warn(`Invalid position adjustments: x=${xAdjustment}, y=${yAdjustment}`)
-				return true
-			}
-
-			this.#surfaceController.adjustDevicePosition(surfaceId, xAdjustment, yAdjustment, true)
-			return true
-		} else {
-			return false
+	actionUpgrade(action: ActionEntityModel, _controlId: SomeControlId): ActionEntityModel | void {
+		if (
+			action.definitionId === 'set_page' &&
+			action.options.page &&
+			!action.options.page.isExpression &&
+			action.options.page.value === ''
+		) {
+			// Fixup bad upgrade from v4.2, where empty string was used for "this page" instead of "0"
+			action.options.page.value = '0'
+			return action
 		}
+	}
+
+	executeAction(action: ActionForInternalExecution, extras: RunActionExtras): InternalActionResult {
+		switch (action.definitionId) {
+			case 'set_brightness': {
+				const surfaceId = this.#fetchSurfaceId(action.options, extras)
+				if (surfaceId) {
+					this.#surfaceController.setDeviceBrightness(surfaceId, Number(action.options.brightness), true)
+				}
+				break
+			}
+			case 'adjust_brightness': {
+				const surfaceId = this.#fetchSurfaceId(action.options, extras)
+				if (surfaceId) {
+					this.#surfaceController.adjustDeviceBrightness(surfaceId, Number(action.options.brightness), true)
+				}
+				break
+			}
+			case 'set_page': {
+				const surfaceId = this.#fetchSurfaceId(action.options, extras)
+				if (surfaceId) {
+					const thePage = this.#fetchPage(action.options, extras, surfaceId)
+					if (thePage !== undefined) {
+						this.#changeSurfacePage(surfaceId, thePage)
+					}
+				}
+				break
+			}
+			case 'set_page_byindex': {
+				const surfaceIndexNumber = Number(action.options.surfaceIndex)
+				if (isNaN(surfaceIndexNumber) || surfaceIndexNumber < 0) {
+					this.#logger.warn(
+						`Trying to set controller #${stringifyVariableValue(action.options.surfaceIndex)} but it isn't a valid index.`
+					)
+					break
+				}
+
+				const surfaceId = this.#surfaceController.getDeviceIdFromIndex(surfaceIndexNumber)
+				if (surfaceId === undefined || surfaceId === '') {
+					this.#logger.warn(`Trying to set controller #${surfaceIndexNumber} but it isn't available.`)
+					break
+				}
+
+				const thePage = this.#fetchPage(action.options, extras, surfaceId)
+				if (thePage !== undefined) {
+					this.#changeSurfacePage(surfaceId, thePage)
+				}
+				break
+			}
+			case 'inc_page': {
+				const surfaceId = this.#fetchSurfaceId(action.options, extras)
+				if (surfaceId) {
+					this.#changeSurfacePage(surfaceId, '+1')
+				}
+				break
+			}
+			case 'dec_page': {
+				const surfaceId = this.#fetchSurfaceId(action.options, extras)
+				if (surfaceId) {
+					this.#changeSurfacePage(surfaceId, '-1')
+				}
+				break
+			}
+			case 'lockout_device': {
+				if (this.#surfaceController.isPinLockEnabled()) {
+					const surfaceId = this.#fetchSurfaceId(action.options, extras)
+					if (!surfaceId) break
+
+					if (extras.controlId && extras.surfaceId == surfaceId) {
+						const control = this.#controlsStore.getControl(extras.controlId)
+						if (control && control.supportsPushed) {
+							// Make sure the button doesn't show as pressed
+							control.setPushed(false, extras.surfaceId)
+						}
+					}
+
+					setImmediate(() => {
+						this.#surfaceController.setSurfaceOrGroupLocked(surfaceId, true, true)
+					})
+				}
+				break
+			}
+			case 'unlockout_device': {
+				const surfaceId = this.#fetchSurfaceId(action.options, extras)
+				if (surfaceId) {
+					setImmediate(() => {
+						this.#surfaceController.setSurfaceOrGroupLocked(surfaceId, false, true)
+					})
+				}
+
+				break
+			}
+			case 'lockout_all': {
+				if (this.#surfaceController.isPinLockEnabled()) {
+					if (extras.controlId) {
+						const control = this.#controlsStore.getControl(extras.controlId)
+						if (control && control.supportsPushed) {
+							// Make sure the button doesn't show as pressed
+							control.setPushed(false, extras.surfaceId)
+						}
+					}
+
+					setImmediate(() => {
+						this.#surfaceController.setAllLocked(true)
+					})
+				}
+				break
+			}
+			case 'unlockout_all': {
+				setImmediate(() => {
+					this.#surfaceController.setAllLocked(false)
+				})
+				break
+			}
+			case 'rescan': {
+				this.#surfaceController.triggerRefreshDevices().catch(() => {
+					// TODO
+				})
+				break
+			}
+			case 'surface_set_position': {
+				const surfaceId = this.#fetchSurfaceId(action.options, extras)
+				if (!surfaceId) break
+
+				const xOffset = Number(action.options.x_offset)
+				const yOffset = Number(action.options.y_offset)
+
+				if (isNaN(xOffset) || isNaN(yOffset)) {
+					this.#logger.warn(`Invalid position offsets: x=${xOffset}, y=${yOffset}`)
+					break
+				}
+
+				this.#surfaceController.setDevicePosition(surfaceId, xOffset, yOffset, true)
+				break
+			}
+			case 'surface_adjust_position': {
+				const surfaceId = this.#fetchSurfaceId(action.options, extras)
+				if (!surfaceId) break
+
+				const xAdjustment = Number(action.options.x_adjustment)
+				const yAdjustment = Number(action.options.y_adjustment)
+
+				if (isNaN(xAdjustment) || isNaN(yAdjustment)) {
+					this.#logger.warn(`Invalid position adjustments: x=${xAdjustment}, y=${yAdjustment}`)
+					break
+				}
+
+				this.#surfaceController.adjustDevicePosition(surfaceId, xAdjustment, yAdjustment, true)
+				break
+			}
+			case 'surface_set_enabled': {
+				const surfaceId = stringifyVariableValue(action.options.surfaceId)?.trim()
+				if (!surfaceId) break
+
+				const setType = stringifyVariableValue(action.options.setType)
+				const newEnabled =
+					setType === 'toggle' ? !this.#surfaceController.isSurfaceEnabled(surfaceId) : setType !== 'disable'
+
+				try {
+					this.#surfaceController.setSurfaceEnabled(surfaceId, newEnabled)
+				} catch (e) {
+					this.#logger.warn(`Failed to set surface enabled: ${stringifyError(e)}`)
+				}
+				break
+			}
+			case 'outbound_surface_set_enabled': {
+				const surfaceId = stringifyVariableValue(action.options.surfaceId)?.trim()
+				if (!surfaceId) break
+
+				const setType = stringifyVariableValue(action.options.setType)
+				let newEnabled: boolean
+				if (setType === 'toggle') {
+					newEnabled = !(this.#surfaceController.outbound.getById(surfaceId)?.enabled ?? false)
+				} else {
+					newEnabled = setType !== 'disable'
+				}
+
+				this.#surfaceController.outbound.setOutboundEnabled(surfaceId, newEnabled)
+				break
+			}
+			default:
+				return null
+		}
+
+		return { result: undefined }
 	}
 
 	/**
@@ -564,7 +710,7 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 	#changeSurfacePage(
 		surfaceId: string,
 		toPage: string | 'back' | 'forward' | '+1' | '-1',
-		defer = !(surfaceId in ['back', 'forward'])
+		defer = toPage !== 'back' && toPage !== 'forward'
 	): void {
 		const groupId = this.#surfaceController.getGroupIdFromDeviceId(surfaceId)
 		if (!groupId) return
@@ -589,6 +735,7 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						id: 'surfaceId',
 						includeSelf: false,
 						default: '',
+						listMode: 'groups',
 					},
 					{
 						type: 'internal:page',
@@ -599,7 +746,51 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						default: 0,
 					},
 				],
-				optionsSupportExpressions: true,
+			},
+
+			surface_connected: {
+				feedbackType: FeedbackEntitySubType.Boolean,
+				label: 'Surface: When connected',
+				description: 'Change style when a surface is connected',
+				feedbackStyle: {
+					color: 0xffffff,
+					bgcolor: 0x00aa00,
+				},
+				showInvert: true,
+				options: [
+					{
+						type: 'internal:surface_serial',
+						label: 'Surface',
+						id: 'surfaceId',
+						includeSelf: false,
+						default: '',
+						listMode: 'surfaces',
+					},
+				],
+			},
+
+			surface_enabled: {
+				feedbackType: FeedbackEntitySubType.Boolean,
+				label: 'Surface: When enabled',
+				description: 'Change style when a surface is enabled',
+				feedbackStyle: {
+					color: 0xffffff,
+					bgcolor: 0x00aa00,
+				},
+				showInvert: true,
+				options: [CHOICES_SURFACE_ID_NOT_SELF],
+			},
+
+			outbound_surface_enabled: {
+				feedbackType: FeedbackEntitySubType.Boolean,
+				label: 'Remote surface: When enabled',
+				description: 'Change style when a remote surface is enabled',
+				feedbackStyle: {
+					color: 0xffffff,
+					bgcolor: 0x00aa00,
+				},
+				showInvert: true,
+				options: [CHOICES_OUTBOUND_SURFACE_ID],
 			},
 		}
 	}
@@ -615,9 +806,23 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 
 			return currentPage == thePage
 		}
-	}
+		if (feedback.definitionId == 'surface_connected') {
+			const surfaceId = stringifyVariableValue(feedback.options.surfaceId)?.trim()
+			if (!surfaceId) return false
 
-	visitReferences(_visitor: InternalVisitor, _actions: ActionForVisitor[], _feedbacks: FeedbackForVisitor[]): void {
-		// Nothing to do
+			return this.#surfaceController.isSurfaceConnected(surfaceId, true)
+		}
+		if (feedback.definitionId == 'surface_enabled') {
+			const surfaceId = stringifyVariableValue(feedback.options.surfaceId)?.trim()
+			if (!surfaceId) return false
+
+			return this.#surfaceController.isSurfaceEnabled(surfaceId)
+		}
+		if (feedback.definitionId == 'outbound_surface_enabled') {
+			const surfaceId = stringifyVariableValue(feedback.options.surfaceId)?.trim()
+			if (!surfaceId) return false
+
+			return this.#surfaceController.outbound.getById(surfaceId)?.enabled ?? false
+		}
 	}
 }

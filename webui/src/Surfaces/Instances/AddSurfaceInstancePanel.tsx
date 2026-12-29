@@ -1,58 +1,15 @@
-import React, { useMemo } from 'react'
-import { observer } from 'mobx-react-lite'
 import { useNavigate } from '@tanstack/react-router'
-import { makeAbsolutePath } from '~/Resources/util.js'
+import { observer } from 'mobx-react-lite'
+import { useMemo } from 'react'
+import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import { AddInstancePanel } from '~/Instances/AddInstancePanel.js'
 import type { AddInstanceService } from '~/Instances/AddInstanceService'
-import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
 
-interface AddSurfaceInstancePanelProps {
-	isSubpanel?: boolean
-}
-export const AddSurfaceInstancePanel = observer(function AddSurfaceInstancePanel({
-	isSubpanel,
-}: AddSurfaceInstancePanelProps) {
+export const AddSurfaceInstancePanel = observer(function AddSurfaceInstancePanel() {
 	const service = useAddSurfaceInstanceService()
 
-	return (
-		<AddInstancePanel
-			service={service}
-			isSubpanel={!!isSubpanel}
-			title="Add Surface Integration"
-			description={(storeCount) =>
-				storeCount > 0 ? (
-					<>
-						<div className="intro-text">
-							<p className="mb-2">
-								<strong>Companion supports over {storeCount} different surfaces</strong> and the list grows every day.
-							</p>
-						</div>
-						<div>
-							<span className="text-muted">
-								Can't find your surface?{' '}
-								<a
-									target="_blank"
-									href={makeAbsolutePath('/user-guide/config/modules')}
-									className="text-decoration-none"
-								>
-									Check our guidance for getting device support
-								</a>
-							</span>
-						</div>
-					</>
-				) : (
-					<div>
-						<strong>You can use many different surfaces to control</strong> Companion. Ensure you have an internet
-						connection to search and install modules, or{' '}
-						<a target="_blank" href="https://l.companion.free/q/lp68nsiV4" className="text-decoration-none">
-							download a module bundle
-						</a>
-					</div>
-				)
-			}
-		/>
-	)
+	return <AddInstancePanel service={service} />
 })
 
 function useAddSurfaceInstanceService(): AddInstanceService {
@@ -63,13 +20,8 @@ function useAddSurfaceInstanceService(): AddInstanceService {
 		() => ({
 			moduleType: ModuleInstanceType.Surface,
 
-			closeAddInstance: () => {
-				// it's always safe to return to /surfaces/configured/integrations (i.e. it will always display correctly)
-				// if the window is wide-enough, ConfigureSurfacesPage will remove the last part of the path.
-				void navigate({ to: '/surfaces/configured/integrations' })
-			},
 			openConfigureInstance: (instanceId) => {
-				void navigate({ to: '/surfaces/configured/integrations/$instanceId', params: { instanceId } })
+				void navigate({ to: '/surfaces/integrations/$instanceId', params: { instanceId } })
 			},
 
 			performAddInstance: async (moduleInfo, label, versionId) => {

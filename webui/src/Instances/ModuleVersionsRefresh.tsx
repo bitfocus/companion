@@ -1,10 +1,11 @@
-import React, { useContext, useCallback } from 'react'
+import { faCheck, faSync, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faSync } from '@fortawesome/free-solid-svg-icons'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import { observer } from 'mobx-react-lite'
-import { trpc, useMutationExt } from '~/Resources/TRPC'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
+import { Button } from '~/Components/Button.js'
+import { trpc, useMutationExt } from '~/Resources/TRPC'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 
 interface ModuleVersionsRefreshProps {
 	moduleType: ModuleInstanceType
@@ -14,9 +15,12 @@ export const ModuleVersionsRefresh = observer(function ModuleVersionsRefresh({
 	moduleType,
 	moduleId,
 }: ModuleVersionsRefreshProps) {
-	const { moduleStoreRefreshProgress } = useContext(RootAppStoreContext)
+	const { modules } = useContext(RootAppStoreContext)
 
-	const refreshProgress = (moduleId ? moduleStoreRefreshProgress.get(moduleId) : null) ?? 1
+	const { percent: refreshProgress, failed } = moduleId
+		? modules.getStoreRefreshProgress(moduleType, moduleId)
+		: { percent: 1, failed: false }
+	const isRefreshing = refreshProgress !== 1
 
 	const refreshInfoMutation = useMutationExt(trpc.instances.modulesStore.refreshModuleInfo.mutationOptions())
 	const doRefreshModules = useCallback(() => {
@@ -26,21 +30,59 @@ export const ModuleVersionsRefresh = observer(function ModuleVersionsRefresh({
 		})
 	}, [refreshInfoMutation, moduleType, moduleId])
 
-	if (refreshProgress === 1) {
+	// Briefly show the outcome (tick or cross) once a refresh finishes, so a fast refresh still gives
+	// visible feedback and a failure is not silent
+	const [completed, setCompleted] = useState<'success' | 'failed' | null>(null)
+	const wasRefreshing = useRef(false)
+	useEffect(() => {
+		if (isRefreshing) {
+			wasRefreshing.current = true
+			setCompleted(null)
+			return undefined
+		} else if (wasRefreshing.current) {
+			wasRefreshing.current = false
+			setCompleted(failed ? 'failed' : 'success')
+			const timeout = setTimeout(() => setCompleted(null), 2000)
+			return () => clearTimeout(timeout)
+		} else {
+			return undefined
+		}
+	}, [isRefreshing, failed])
+
+	if (isRefreshing) {
 		return (
-			<div className="float_right" onClick={doRefreshModules}>
-				<FontAwesomeIcon icon={faSync} title="Refresh module versions" />
-			</div>
+			<Button
+				variant="icon"
+				size="sm"
+				disabled
+				aria-busy
+				title={`Refreshing module info ${Math.round(refreshProgress * 100)}%`}
+				aria-label={`Refreshing module info ${Math.round(refreshProgress * 100)}%`}
+			>
+				<FontAwesomeIcon icon={faSync} spin={true} className="text-xs" />
+			</Button>
 		)
-	} else {
+	}
+
+	if (completed === 'success') {
 		return (
-			<div className="float_right">
-				<FontAwesomeIcon
-					icon={faSync}
-					spin={true}
-					title={`Refreshing module info ${Math.round(refreshProgress * 100)}%`}
-				/>
+			<div className="float_right text-success" title="Module versions refreshed">
+				<FontAwesomeIcon icon={faCheck} aria-label="Module versions refreshed" />
 			</div>
 		)
 	}
+
+	if (completed === 'failed') {
+		return (
+			<div className="float_right text-danger" title="Failed to refresh module versions">
+				<FontAwesomeIcon icon={faXmark} aria-label="Failed to refresh module versions" />
+			</div>
+		)
+	}
+
+	return (
+		<Button variant="icon" size="sm" onClick={doRefreshModules} title="Refresh module versions">
+			<FontAwesomeIcon icon={faSync} className="text-xs" />
+		</Button>
+	)
 })

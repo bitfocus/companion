@@ -1,19 +1,28 @@
-import React, { useCallback, useContext } from 'react'
-import { CButton, CButtonGroup, CCol, CRow } from '@coreui/react'
-import { VariablesTable } from '~/Components/VariablesTable.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { observer } from 'mobx-react-lite'
+import { faArrowRight, faDollarSign, faList } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faArrowLeft, faArrowRight, faDollarSign, faSquareRootVariable } from '@fortawesome/free-solid-svg-icons'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
+import './variables-category-grid.css'
+import { observer } from 'mobx-react-lite'
+import { memo, useCallback, useContext, useState } from 'react'
+import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
 import { CollapsibleTree, type CollapsibleTreeHeaderProps } from '~/Components/CollapsibleTree/CollapsibleTree.js'
-import { usePanelCollapseHelper } from '~/Helpers/CollapseHelper.js'
 import {
 	useConnectionLeafTree,
-	type ConnectionLeafItem,
 	type CollectionGroupMeta,
+	type ConnectionLeafItem,
 } from '~/Components/CollapsibleTree/useConnectionLeafTree.js'
-import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
+import { NonIdealState } from '~/Components/NonIdealState.js'
+import { SearchBox } from '~/Components/SearchBox'
+import { VariablesTable } from '~/Components/VariablesTable.js'
+import { usePanelCollapseHelper } from '~/Helpers/CollapseHelper.js'
+import { PageHeader } from '~/Layout/PageHeader'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
+import { PanelHeader } from '~/Layout/PanelHeader.js'
+import { CloseButton, ContextHelpButton } from '~/Layout/PanelIcons'
+import { SplitPanels } from '~/Layout/SplitPanels.js'
+import { useComputed } from '~/Resources/util.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { VariablesNav } from './VariablesNav.js'
 
 const VariableLeaf = observer(function VariableLeaf({ leaf }: { leaf: ConnectionLeafItem }) {
 	const { variablesStore } = useContext(RootAppStoreContext)
@@ -23,13 +32,13 @@ const VariableLeaf = observer(function VariableLeaf({ leaf }: { leaf: Connection
 	return (
 		<>
 			<div className="collapsible-tree-leaf-text">
-				<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+				<div className="flex justify-between items-center w-full">
 					<div>
 						<span className="collapsible-tree-connection-label">{leaf.connectionLabel}</span>
 						{leaf.moduleDisplayName && (
 							<>
 								<br />
-								<small style={{ opacity: 0.7 }}>{leaf.moduleDisplayName}</small>
+								<small className="opacity-70">{leaf.moduleDisplayName}</small>
 							</>
 						)}
 					</div>
@@ -43,22 +52,34 @@ const VariableLeaf = observer(function VariableLeaf({ leaf }: { leaf: Connection
 	)
 })
 
-const VariableGroupHeader = React.memo(function VariableGroupHeader({
+const VariableGroupHeader = memo(function VariableGroupHeader({
 	node,
 }: CollapsibleTreeHeaderProps<ConnectionLeafItem, CollectionGroupMeta>) {
 	return <span>{node.metadata.label}</span>
 })
 
 export const ConnectionVariablesPage = observer(function VariablesConnectionList() {
-	const { variablesStore } = useContext(RootAppStoreContext)
+	const { variablesStore, connections } = useContext(RootAppStoreContext)
 	const navigate = useNavigate()
+
+	const [filter, setFilter] = useState('')
+
+	let filterRegexp: RegExp | null = null
+	if (filter) {
+		try {
+			filterRegexp = new RegExp(filter, 'i')
+		} catch (e) {
+			console.error('Failed to compile filter regexp:', e)
+		}
+	}
 
 	const filterConnection = useCallback(
 		(_connectionId: string, connectionInfo: ClientConnectionConfig) => {
 			const connectionVariables = variablesStore.variables.get(connectionInfo.label)
-			return !!connectionVariables && connectionVariables.size > 0
+			if (!connectionVariables || connectionVariables.size === 0) return false
+			return !filterRegexp || filterRegexp.test(connectionInfo.label)
 		},
-		[variablesStore.variables]
+		[variablesStore.variables, filterRegexp]
 	)
 
 	const { nodes, ungroupedLeaves, allNodeIds } = useConnectionLeafTree(filterConnection)
@@ -68,82 +89,110 @@ export const ConnectionVariablesPage = observer(function VariablesConnectionList
 	const internalVariables = variablesStore.variables.get('internal')
 	const hasInternalVariables = !!internalVariables && internalVariables.size > 0
 
-	const staticLeaves: ConnectionLeafItem[] = hasInternalVariables
-		? [
-				{
-					key: 'internal',
-					connectionId: 'internal',
-					connectionLabel: 'internal',
-					moduleDisplayName: 'Internal',
-				},
-			]
-		: []
+	const staticLeaves: ConnectionLeafItem[] =
+		hasInternalVariables && (!filterRegexp || filterRegexp.test('internal'))
+			? [
+					{
+						key: 'internal',
+						connectionId: 'internal',
+						connectionLabel: 'internal',
+						moduleDisplayName: 'Internal',
+					},
+				]
+			: []
+
+	const matchRoute = useMatchRoute()
+	const routeMatch = matchRoute({ to: '/variables/connection/$label' })
+	const selectedLabel = routeMatch ? routeMatch.label : null
+
+	// Leaves are keyed by connection id, but the route (and the variables) use the label
+	const selectedLeafKey = useComputed(() => {
+		if (!selectedLabel) return null
+		if (selectedLabel === 'internal') return 'internal'
+		for (const [connectionId, connectionInfo] of connections.connections) {
+			if (connectionInfo.label === selectedLabel) return connectionId
+		}
+		return null
+	}, [connections.connections, selectedLabel])
+
+	const doClose = useCallback(() => {
+		void navigate({ to: '/variables' })
+	}, [navigate])
 
 	return (
-		<CRow>
-			<CCol xs={12} className="flex-column-layout">
-				<div className="fixed-header">
-					<h4>Variables</h4>
-					<p>
-						Variables are dynamic placeholders that can be used in text, actions, and feedbacks. They automatically
-						update with live content, making it easy to create customized and responsive displays.
-					</p>
-				</div>
+		<div className="page-shell">
+			<PageHeader icon={faDollarSign} title="Connection Variables" helpAction="/user-guide/config/variables" />
 
-				<div className="scrollable-content">
-					<div className="variables-category-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
-						<CButton color="info" as={Link} to="/variables/custom" className="mb-3">
-							<h6 className="mb-0 py-1">
-								<FontAwesomeIcon icon={faDollarSign} className="me-1" />
-								Custom Variables
-							</h6>
-						</CButton>
-						<CButton color="info" as={Link} to="/variables/expression" className="mb-3">
-							<h6 className="mb-0 py-1">
-								<FontAwesomeIcon icon={faSquareRootVariable} className="me-1" /> Expression Variables
-							</h6>
-						</CButton>
+			<VariablesNav activeTab="connections" />
+
+			<SplitPanels.Root
+				empty={null}
+				showing={selectedLabel ? 'secondary' : 'primary'}
+				resize={{ storageKey: 'connection-variables' }}
+			>
+				<SplitPanels.Primary>
+					<div className="flex flex-col h-full min-h-0 gap-2">
+						<PageToolbar>
+							<p className="text-xs text-muted mb-0">
+								Select an active connection below to browse its available variables and their current values.
+							</p>
+
+							<SearchBox
+								placeholder="Search connections..."
+								filter={filter}
+								setFilter={setFilter}
+								className="w-full h-9"
+							/>
+						</PageToolbar>
+
+						<div className="flex-1 min-h-0 scrollable-content list-card">
+							<CollapsibleTree
+								nodes={nodes}
+								staticLeaves={staticLeaves}
+								ungroupedLeaves={ungroupedLeaves}
+								ungroupedLabel="Ungrouped Connections"
+								collapseHelper={filter ? null : collapseHelper}
+								selectedLeafKey={selectedLeafKey}
+								HeaderComponent={VariableGroupHeader}
+								LeafComponent={VariableLeaf}
+								noContent={<NonIdealState icon={faList} text="No connections with variables" />}
+								onLeafClick={(leaf) =>
+									void navigate({ to: '/variables/connection/$label', params: { label: leaf.connectionLabel } })
+								}
+							/>
+						</div>
 					</div>
+				</SplitPanels.Primary>
 
-					<CollapsibleTree
-						nodes={nodes}
-						staticLeaves={staticLeaves}
-						ungroupedLeaves={ungroupedLeaves}
-						ungroupedLabel="Ungrouped Connections"
-						collapseHelper={collapseHelper}
-						HeaderComponent={VariableGroupHeader}
-						LeafComponent={VariableLeaf}
-						onLeafClick={(leaf) => void navigate({ to: `/variables/connection/${leaf.connectionLabel}` })}
-					/>
-				</div>
-			</CCol>
-		</CRow>
+				<SplitPanels.Secondary>
+					<div className="secondary-panel-simple">
+						{!!selectedLabel && <ConnectionVariablesPanelHeading label={selectedLabel} doClose={doClose} />}
+						<Outlet />
+					</div>
+				</SplitPanels.Secondary>
+			</SplitPanels.Root>
+		</div>
 	)
 })
 
-export function VariablesListPage(): React.JSX.Element {
-	const { label } = useParams({ from: '/_app/variables/connection/$label' })
+interface ConnectionVariablesPanelHeadingProps {
+	label: string
+	doClose: () => void
+}
 
-	// Future: if label is not found, redirect to /variables
-	// 	throw redirect({ to: '/variables' })
-
+function ConnectionVariablesPanelHeading({ label, doClose }: ConnectionVariablesPanelHeadingProps) {
 	return (
-		<div className="variables-panel">
-			<div>
-				<h4 style={{ marginBottom: '0.8rem' }}>Variables</h4>
-				<CButtonGroup size="sm">
-					<CButton color="primary" as={Link} to="/variables">
-						<FontAwesomeIcon icon={faArrowLeft} />
-						&nbsp; Go back
-					</CButton>
-					<CButton color="secondary" disabled>
-						{label}
-					</CButton>
-				</CButtonGroup>
-			</div>
+		<PanelHeader icon={faDollarSign} title={label}>
+			<ContextHelpButton action="/user-guide/config/variables" />
+			<CloseButton closeFn={doClose} />
+		</PanelHeader>
+	)
+}
 
+export function ConnectionVariablesPanel({ label }: { label: string }): React.JSX.Element {
+	return (
+		<div className="secondary-panel-simple-body variables-panel">
 			<VariablesTable label={label} />
-			<br style={{ clear: 'both' }} />
 		</div>
 	)
 }

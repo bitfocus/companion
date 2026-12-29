@@ -1,40 +1,82 @@
-import LogController, { type Logger } from '../../Log/Controller.js'
-import type {
+import debounceFn from 'debounce-fn'
+import type { JsonValue } from 'type-fest'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import {
 	EntityModelType,
-	EntityOwner,
-	SomeEntityModel,
-	SomeReplaceableEntityModel,
-	SomeSocketEntityLocation,
+	type FeedbackEntityStyleOverride,
+	type ResolvedFeedbackStyleOverride,
+	type SomeReplaceableEntityModel,
+	type SomeSocketEntityLocation,
 } from '@companion-app/shared/Model/EntityModel.js'
-import { isInternalUserValueFeedback, type ControlEntityInstance } from './EntityInstance.js'
-import { ControlEntityList, type ControlEntityListDefinition } from './EntityList.js'
+import { stringifyVariableValue, type VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { InstanceProcessManager } from '../../Instance/ProcessManager.js'
 import type { InternalController } from '../../Internal/Controller.js'
-import isEqual from 'fast-deep-equal'
-import type { InstanceDefinitionsForEntity, NewFeedbackValue, NewIsInvertedValue } from './Types.js'
-import type { ButtonStyleProperties } from '@companion-app/shared/Model/StyleModel.js'
-import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
-import debounceFn from 'debounce-fn'
-import type { VariablesValues } from '../../Variables/Values.js'
-import { isLabelValid } from '@companion-app/shared/Label.js'
-import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
-import type { JsonValue } from 'type-fest'
-import { EntityPoolIsInvertedManager } from './EntityIsInvertedManager.js'
-import type { VariablesAndExpressionParser } from '../../Variables/VariablesAndExpressionParser.js'
+import LogController, { type Logger } from '../../Log/Controller.js'
 import type { IPageStore } from '../../Page/Store.js'
+import { GetLegacyStyleProperty, ParseLegacyStyle } from '../../Resources/ConvertLegacyStyleToElements.js'
+import type { VariableDependencyRegistry } from '../../Variables/DependencyRegistry.js'
+import { NO_CONNECTION_LABELS, type VariablesValues } from '../../Variables/Values.js'
+import type {
+	ExpressionParserOptions,
+	VariablesAndExpressionParser,
+} from '../../Variables/VariablesAndExpressionParser.js'
+import type { CustomActionInstancesForEntity } from '../CustomActions/CustomActionInstanceManager.js'
+import type { CustomFeedbackInstancesForEntity } from '../CustomFeedbacks/CustomFeedbackInstanceManager.js'
+import type { RenderClock } from '../RenderClock.js'
+import { isInternalUserValueFeedback, type ControlEntityInstance } from './EntityInstance.js'
+import { ControlEntityList, type ControlEntityListDefinition } from './EntityList.js'
+import { EntityPoolSpecialExpressionManager } from './EntitySpecialExpressionManager.js'
+import type { NewSpecialExpressionValue } from './SpecialExpressions.js'
+import type { EntityScope, InstanceDefinitionsForEntity, NewFeedbackValue } from './Types.js'
 
+export interface ControlEntityListChangeProps {
+	/** If true, do not save changes to the database/disk */
+	noSave?: boolean
+	/** If true, the control should be redrawn */
+	redraw: boolean
+	/** The id of drawing elements that are affected */
+	changedElementIds?: ReadonlySet<string>
+	/** If true, invalidate all drawing elements */
+	invalidateAllElements?: boolean
+}
 export interface ControlEntityListPoolProps {
 	instanceDefinitions: InstanceDefinitionsForEntity
 	internalModule: InternalController
 	processManager: InstanceProcessManager
 	variableValues: VariablesValues
 	pageStore: IPageStore
-	controlId: string
-	commitChange: (redraw?: boolean) => void
-	invalidateControl: () => void
+	controlId: SomeControlId
+	reportChange: (options: ControlEntityListChangeProps) => void
+	renderClock: RenderClock
+	variableDependencies: VariableDependencyRegistry
+	/** Resolve a page's local-variable entities, for `$(page:x)` injection (only used by button pools). */
+	getPageVariableEntities: (pageNumber: number) => ControlEntityInstance[] | null
+	/** Builds the copy of a custom action held by an action which calls it */
+	customActionInstances: CustomActionInstancesForEntity
+	/** Builds the copy of a custom feedback held by a feedback which uses it */
+	customFeedbackInstances: CustomFeedbackInstancesForEntity
 }
 
+/**
+ * The read-only entity pool. It owns the entity lists and all runtime/read behaviour (loading, feedback
+ * evaluation, variable propagation, serialization). It deliberately has NO user-facing structural edit
+ * mutators (entityAdd/Remove/etc) - those are added by the entity-editing mixin (see
+ * {@link ../EntityListPoolEditingMixin.js WithEntityEditing}) and so exist only on editable pools. A
+ * read-only control (e.g. a preset reference) is therefore read-only by construction, with no runtime flag
+ * to check and no guard to forget.
+ *
+ * `entityReplaceForUpgrade` is intentionally here (not in the mixin): it is an upgrade/runtime path used when a
+ * connection upgrades its entities, and must work on every control regardless of editability.
+ */
 export abstract class ControlEntityListPoolBase {
+	/**
+	 * Discriminant for the read-only vs editable pool union. `false` on the read-only base (this class and the
+	 * read-only concrete pools); the editing mixin ({@link ../EntityListPoolEditingMixin.js WithEntityEditing})
+	 * sets it `true`. Code narrows on this (`if (pool.isEditable)`) to reach the structural edit mutators -
+	 * there is no per-control capability flag, the editability lives on the pool itself.
+	 */
+	abstract readonly isEditable: boolean
+
 	/**
 	 * The logger
 	 */
@@ -43,40 +85,57 @@ export abstract class ControlEntityListPoolBase {
 	readonly #instanceDefinitions: InstanceDefinitionsForEntity
 	readonly #internalModule: InternalController
 	readonly #processManager: InstanceProcessManager
-	readonly #variableValues: VariablesValues
-	readonly #isInvertedManager: EntityPoolIsInvertedManager
-	readonly #pageStore: IPageStore
+	protected readonly variableValues: VariablesValues
+	readonly #isLayeredDrawing: boolean
+	readonly #scope: EntityScope
 
-	protected readonly controlId: string
-
-	/**
-	 * Commit changes to the database and disk
-	 */
-	protected readonly commitChange: (redraw?: boolean) => void
+	protected readonly controlId: SomeControlId
 
 	/**
-	 * Trigger a redraw/invalidation of the control
+	 * Report changes to the database and disk
 	 */
-	protected readonly invalidateControl: () => void
+	protected readonly reportChange: (options: ControlEntityListChangeProps) => void
 
-	protected constructor(props: ControlEntityListPoolProps) {
-		this.logger = LogController.createLogger(`Controls/Fragments/EnittyPool/${props.controlId}`)
+	// Public (not protected) so the editing mixins can extend this base via a generic constructor constraint.
+	// The class is abstract, so it still cannot be instantiated directly.
+	/**
+	 * @param props The dependencies of the pool
+	 * @param isLayeredDrawing Whether the control is a layered button
+	 * @param customActionChain The custom actions the entities run inside, which is only the custom action itself for
+	 *   the pool of a custom action
+	 */
+	constructor(props: ControlEntityListPoolProps, isLayeredDrawing: boolean, customActionChain: ReadonlyArray<string>) {
+		this.logger = LogController.createLogger(`Controls/Fragments/EntityPool/${props.controlId}`)
 
 		this.controlId = props.controlId
-		this.commitChange = props.commitChange
-		this.invalidateControl = props.invalidateControl
+		this.reportChange = props.reportChange
 
 		this.#instanceDefinitions = props.instanceDefinitions
 		this.#internalModule = props.internalModule
 		this.#processManager = props.processManager
-		this.#variableValues = props.variableValues
-		this.#pageStore = props.pageStore
+		this.variableValues = props.variableValues
+		this.#isLayeredDrawing = isLayeredDrawing
 
-		this.#isInvertedManager = new EntityPoolIsInvertedManager(
+		const specialExpressionManager = new EntityPoolSpecialExpressionManager(
 			props.controlId,
 			this.createVariablesAndExpressionParser.bind(this),
-			this.updateIsInvertedValues.bind(this)
+			{
+				isInverted: this.updateIsInvertedValues.bind(this),
+				storeResult: this.updateStoreResultValues.bind(this),
+			},
+			props.renderClock,
+			props.variableDependencies
 		)
+		this.#scope = {
+			isTransient: false,
+			specialExpressionManager,
+			customActionChain,
+			customActionInstances: props.customActionInstances,
+			customFeedbackInstances: props.customFeedbackInstances,
+			// The pool reports the changes of its own local variables, in tryTriggerLocalVariablesChanged
+			localVariablesChanged: () => undefined,
+			createVariablesAndExpressionParser: this.createVariablesAndExpressionParser.bind(this),
+		}
 	}
 
 	protected createEntityList(listDefinition: ControlEntityListDefinition): ControlEntityList {
@@ -84,7 +143,7 @@ export abstract class ControlEntityListPoolBase {
 			this.#instanceDefinitions,
 			this.#internalModule,
 			this.#processManager,
-			this.#isInvertedManager,
+			this.#scope,
 			this.controlId,
 			null,
 			listDefinition
@@ -112,35 +171,50 @@ export abstract class ControlEntityListPoolBase {
 		 * The debounce ensures that rapid bursts of local variable updates (including circular
 		 * computed-variable chains) are rate-limited before notifying the rest of the app.
 		 *
-		 * Additionally, we synchronously call internalModule.onVariablesChanged for this control
-		 * so that condition feedbacks inside logic_while / logic_if have their cached values
-		 * updated immediately, without needing a wait action.
+		 * Additionally, we synchronously call internalModule.onVariablesChanged for this control so that
+		 * condition feedbacks inside logic_while / logic_if have their cached values updated immediately,
+		 * without needing a wait action. This also keeps computed (expression-backed) local variable
+		 * feedbacks fresh, which the conditions read via their parser when they are re-evaluated live at
+		 * execution time.
 		 *
-		 * A re-entrance guard on the sync call prevents recursion: if a computed local variable's
-		 * cached value changes as a side effect of the sync update (detected by updateFeedbackValues
-		 * calling tryTriggerLocalVariablesChanged again), that nested call still queues to the
-		 * debounce but does not re-enter the sync path.
+		 * If a computed local variable's cached value changes as a side effect of the sync update (detected by
+		 * updateFeedbackValues calling tryTriggerLocalVariablesChanged again), that nested call queues to the
+		 * debounce and is collected for another sync pass, rather than recursing. Each pass settles one more
+		 * level of a chain of computed local variables. A chain can be no longer than the number of local
+		 * variables, so anything still changing after that many passes is a cycle, which is left to the debounce.
 		 */
 		this.#debouncedLocalVariablesChanged()
 
-		if (!this.#isSyncUpdatingInternalFeedbacks) {
-			this.#isSyncUpdatingInternalFeedbacks = true
-			try {
-				this.#internalModule.onVariablesChanged(changedVariableNames, this.controlId)
-			} finally {
-				this.#isSyncUpdatingInternalFeedbacks = false
+		if (this.#syncNestedChangedVariables) {
+			for (const name of changedVariableNames) {
+				this.#syncNestedChangedVariables.add(name)
 			}
+			return
+		}
+
+		const maxPasses = Math.max(1, this.getLocalVariableEntities().length)
+		let passChangedVariables = changedVariableNames
+		try {
+			for (let pass = 0; pass < maxPasses && passChangedVariables.size > 0; pass++) {
+				const nestedChangedVariables = new Set<string>()
+				this.#syncNestedChangedVariables = nestedChangedVariables
+				this.#internalModule.onVariablesChanged(passChangedVariables, new Set([this.controlId]))
+				passChangedVariables = nestedChangedVariables
+			}
+		} finally {
+			this.#syncNestedChangedVariables = null
 		}
 	}
 
 	#pendingChangedVariables = new Set<string>()
-	#isSyncUpdatingInternalFeedbacks = false
+	/** Collects the local variables changed by a sync update while one is running, for the next pass */
+	#syncNestedChangedVariables: Set<string> | null = null
 	#debouncedLocalVariablesChanged = debounceFn(
 		() => {
 			const allChangedVariables = this.#pendingChangedVariables
 			this.#pendingChangedVariables = new Set()
 
-			this.#variableValues.emit('local_variables_changed', allChangedVariables, this.controlId)
+			this.variableValues.emit('variablesChanged', allChangedVariables, NO_CONNECTION_LABELS, this.controlId)
 		},
 		{
 			wait: 5,
@@ -152,30 +226,41 @@ export abstract class ControlEntityListPoolBase {
 	 * Remove any tracked state for a connection
 	 */
 	clearConnectionState(connectionId: string): void {
+		const localVariablesList = this.getLocalVariablesList()
+
 		let changed = false
+		let changedVariableEntities: ControlEntityInstance[] = []
 		for (const list of this.getAllEntityLists()) {
-			if (list.clearCachedValueForConnectionId(connectionId)) changed = true
+			const changedEntities = list.clearCachedValueForConnectionId(connectionId)
+			if (changedEntities.length === 0) continue
+
+			changed = true
+			if (list === localVariablesList) changedVariableEntities = changedEntities
 		}
-		if (changed) this.invalidateControl()
+		if (!changed) return
+
+		this.reportChange({
+			redraw: true,
+			noSave: true,
+			// Cleared values drop any style overrides they were applying
+			invalidateAllElements: true,
+		})
+
+		this.tryTriggerLocalVariablesChanged(...changedVariableEntities)
 	}
 
-	createVariablesAndExpressionParser(overrideVariableValues: VariableValues | null): VariablesAndExpressionParser {
-		const controlLocation = this.#pageStore.getLocationOfControlId(this.controlId)
-		const variableEntities = this.getLocalVariableEntities()
-
-		return this.#variableValues.createVariablesAndExpressionParser(
-			controlLocation,
-			variableEntities,
-			overrideVariableValues
-		)
-	}
+	/** Build a parser for this control's variables. The injected `this:*` context is control-type specific, so each pool provides its own. */
+	abstract createVariablesAndExpressionParser(
+		overrideVariableValues: VariableValues | null,
+		options?: ExpressionParserOptions
+	): VariablesAndExpressionParser
 
 	/**
 	 * Prepare this control for deletion
 	 * @access public
 	 */
 	destroy(): void {
-		this.#isInvertedManager.destroy()
+		this.#scope.specialExpressionManager.destroy()
 
 		for (const list of this.getAllEntityLists()) {
 			list.cleanup()
@@ -184,8 +269,17 @@ export abstract class ControlEntityListPoolBase {
 
 	protected abstract getEntityList(listId: SomeSocketEntityLocation): ControlEntityList | undefined
 	protected abstract getAllEntityLists(): ControlEntityList[]
+	protected abstract getLocalVariablesList(): ControlEntityList
 
 	abstract getLocalVariableEntities(): ControlEntityInstance[]
+
+	/**
+	 * Get all the style overrides for the layered drawing elements
+	 * @returns A map of elementId -> elementProperty -> resolved override
+	 */
+	abstract getFeedbackStyleOverrides(
+		defaultNoTopBar: boolean | undefined
+	): ReadonlyMap<string, ReadonlyMap<string, ResolvedFeedbackStyleOverride>>
 
 	getLocalVariableValues(): VariableValues {
 		const entities = this.getLocalVariableEntities()
@@ -196,7 +290,7 @@ export abstract class ControlEntityListPoolBase {
 			const variableName = entity.localVariableName
 			if (variableName) {
 				// Strip off the prefix, as the ui doesn't expect that
-				values[variableName.slice('local:'.length)] = entity.getResolvedFeedbackValue()
+				values[variableName.slice('local:'.length)] = entity.getResolvedFeedbackValue(null)
 			}
 		}
 
@@ -225,6 +319,14 @@ export abstract class ControlEntityListPoolBase {
 	}
 
 	/**
+	 * Recursively get all the entities, including those in transient child groups which are never persisted.
+	 * This is for things which run the entities, such as subscribing them to a connection.
+	 */
+	getAllEntitiesWithTransient(): ControlEntityInstance[] {
+		return this.getAllEntityLists().flatMap((entityList) => entityList.getAllEntitiesWithTransient())
+	}
+
+	/**
 	 *
 	 * @param listId
 	 * @returns
@@ -245,202 +347,23 @@ export abstract class ControlEntityListPoolBase {
 	 */
 	resubscribeEntities(onlyType?: EntityModelType, onlyConnectionId?: string): void {
 		for (const list of this.getAllEntityLists()) {
-			list.subscribe(true, onlyType, onlyConnectionId)
+			list.subscribe(onlyType, onlyConnectionId)
 		}
 	}
 
 	/**
-	 * Add an entity to this control
-	 * @param entityModel the item to add
-	 * @param ownerId the ids of parent entity that this entity should be added as a child of
+	 * Replace an entity's stored props with a module-upgraded version.
+	 *
+	 * This is SOLELY the connection/module upgrade path (see {@link ../../Instance/Connection/EntityManagerBase.js}
+	 * and the legacy child handler) - it is invoked when a connection upgrades the definition of one of its
+	 * entities, never as a result of a user edit. That is why it lives on the read-only base (it must work on
+	 * every control, including read-only ones like a preset reference) and is not part of the editable mutator
+	 * surface. Do not call it for user-facing edits.
 	 */
-	entityAdd(
-		listId: SomeSocketEntityLocation,
-		ownerId: EntityOwner | null,
-		...entityModels: SomeEntityModel[]
-	): boolean {
-		if (entityModels.length === 0) return false
-
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		let newEntities: ControlEntityInstance[]
-		if (ownerId) {
-			const parent = entityList.findById(ownerId.parentId)
-			if (!parent) throw new Error(`Failed to find parent entity ${ownerId.parentId} when adding child entity`)
-
-			newEntities = entityModels.map((entity) => parent.addChild(ownerId.childGroup, entity))
-		} else {
-			newEntities = entityModels.map((entity) => entityList.addEntity(entity))
-		}
-
-		// Inform relevant module
-		for (const entity of newEntities) {
-			entity.subscribe(true)
-		}
-
-		this.tryTriggerLocalVariablesChanged(...newEntities)
-
-		this.commitChange()
-
-		return true
-	}
-
-	/**
-	 * Duplicate an entity on this control
-	 */
-	entityDuplicate(listId: SomeSocketEntityLocation, id: string): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const entity = entityList.duplicateEntity(id)
-		if (!entity) return false
-
-		this.tryTriggerLocalVariablesChanged(entity)
-
-		this.commitChange(false)
-
-		return true
-	}
-
-	/**
-	 * Enable or disable an entity
-	 */
-	entityEnabled(listId: SomeSocketEntityLocation, id: string, enabled: boolean): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const entity = entityList.findById(id)
-		if (!entity) return false
-
-		entity.setEnabled(enabled)
-
-		this.tryTriggerLocalVariablesChanged(entity)
-
-		this.commitChange()
-
-		return true
-	}
-
-	/**
-	 * Set headline for the entity
-	 */
-	entityHeadline(listId: SomeSocketEntityLocation, id: string, headline: string): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const entity = entityList.findById(id)
-		if (!entity) return false
-
-		entity.setHeadline(headline)
-
-		this.commitChange()
-
-		return true
-	}
-
-	/**
-	 * Learn the options for an entity, by asking the connection for the current values
-	 */
-	async entityLearn(listId: SomeSocketEntityLocation, id: string): Promise<boolean> {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const entity = entityList.findById(id)
-		if (!entity) return false
-
-		const changed = await entity.learnOptions()
-		if (!changed) return false
-
-		// Time has passed due to the `await`
-		// So the entity may not still exist, meaning we should find it again to be sure
-		const entityAfter = entityList.findById(id)
-		if (!entityAfter) return false
-
-		this.tryTriggerLocalVariablesChanged(entityAfter)
-
-		this.commitChange(true)
-		return true
-	}
-
-	/**
-	 * Remove an entity from this control
-	 */
-	entityRemove(listId: SomeSocketEntityLocation, id: string): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const removedEntity = entityList.removeEntity(id)
-		if (removedEntity) {
-			this.commitChange()
-
-			this.tryTriggerLocalVariablesChanged(removedEntity.localVariableName)
-
-			return true
-		} else {
-			return false
-		}
-	}
-
-	/**
-	 * Move an entity within the hierarchy
-	 * @param moveListId the id of the list to move the entity from
-	 * @param moveEntityId the id of the entity to move
-	 * @param newOwnerId the target new owner of the entity
-	 * @param newListId the id of the list to move the entity to
-	 * @param newIndex the target index of the entity
-	 */
-	entityMoveTo(
-		moveListId: SomeSocketEntityLocation,
-		moveEntityId: string,
-		newOwnerId: EntityOwner | null,
-		newListId: SomeSocketEntityLocation,
-		newIndex: number
-	): boolean {
-		if (newOwnerId && moveEntityId === newOwnerId.parentId) return false
-
-		const oldInfo = this.getEntityList(moveListId)?.findParentAndIndex(moveEntityId)
-		if (!oldInfo) return false
-
-		if (
-			isEqual(moveListId, newListId) &&
-			oldInfo.parent.ownerId?.parentId === newOwnerId?.parentId &&
-			oldInfo.parent.ownerId?.childGroup === newOwnerId?.childGroup
-		) {
-			oldInfo.parent.moveEntity(oldInfo.index, newIndex)
-		} else {
-			const newEntityList = this.getEntityList(newListId)
-			if (!newEntityList) return false
-
-			const newParent = newOwnerId ? newEntityList.findById(newOwnerId.parentId) : null
-			if (newOwnerId && !newParent) return false
-
-			// Ensure the new parent is not a child of the entity being moved
-			if (newOwnerId && oldInfo.item.findChildById(newOwnerId.parentId)) return false
-
-			// Check if the new parent can hold the entity being moved
-			if (newParent && !newParent.canAcceptChild(newOwnerId!.childGroup, oldInfo.item)) return false
-			if (!newParent && !newEntityList.canAcceptEntity(oldInfo.item)) return false
-
-			const poppedEntity = oldInfo.parent.popEntity(oldInfo.index)
-			if (!poppedEntity) return false
-
-			if (newParent) {
-				newParent.pushChild(poppedEntity, newOwnerId!.childGroup, newIndex)
-			} else {
-				newEntityList.pushEntity(poppedEntity, newIndex)
-			}
-		}
-
-		this.commitChange()
-
-		return true
-	}
-
-	/**
-	 * Replace an entity with an updated version
-	 */
-	entityReplace(newProps: SomeReplaceableEntityModel, skipNotifyModule = false): ControlEntityInstance | undefined {
+	entityReplaceForUpgrade(
+		newProps: SomeReplaceableEntityModel,
+		skipNotifyModule = false
+	): ControlEntityInstance | undefined {
 		for (const entityList of this.getAllEntityLists()) {
 			const entity = entityList.findById(newProps.id)
 			if (!entity) continue
@@ -448,11 +371,57 @@ export abstract class ControlEntityListPoolBase {
 			// Ignore if the types do not match
 			if (entity.type !== newProps.type) return undefined
 
+			// A copy is rebuilt from what it copies once that is upgraded, so an upgrade of it is dropped
+			if (entity.isTransient) return undefined
+
+			const oldElementIds = entity.styleOverrideAffectedElementIds
+
+			// If this is a layered drawing, translate the style into the overrides format
+			const existingStyleOverrides = entity.styleOverrides
+			if (
+				this.#isLayeredDrawing &&
+				newProps.type === EntityModelType.Feedback &&
+				newProps.style &&
+				existingStyleOverrides
+			) {
+				const newOverrides: FeedbackEntityStyleOverride[] = []
+
+				const parsedStyle = ParseLegacyStyle(newProps.style, undefined)
+
+				// Translate the old advanced feedback property lookup into the newly produced value
+				for (const override of existingStyleOverrides) {
+					if (override.override.isExpression) {
+						// Preserve any expression values, we don't want to replace the users hard work by accident
+						newOverrides.push(override)
+					} else {
+						const newValue = GetLegacyStyleProperty(
+							parsedStyle,
+							newProps.style,
+							stringifyVariableValue(override.override.value) ?? '',
+							override.elementProperty
+						)
+
+						// Only preserve ones which exist in the new style, otherwise they should be discarded as they wont have a real value to use
+						if (newValue) {
+							newOverrides.push({
+								...override,
+								override: newValue,
+							})
+						}
+					}
+				}
+
+				newProps = { ...newProps, styleOverrides: newOverrides, style: undefined }
+			}
+
 			entity.replaceProps(newProps, skipNotifyModule)
 
 			this.tryTriggerLocalVariablesChanged(entity)
 
-			this.commitChange(true)
+			this.reportChange({
+				redraw: true,
+				changedElementIds: entity.styleOverrideAffectedElementIds?.union(oldElementIds || new Set<string>()),
+			})
 
 			return entity
 		}
@@ -461,125 +430,15 @@ export abstract class ControlEntityListPoolBase {
 	}
 
 	/**
-	 * Replace all the entities in a list
-	 * @param listId the list to update
-	 * @param newEntities entities to populate
-	 */
-	entityReplaceAll(listId: SomeSocketEntityLocation, entities: SomeEntityModel[]): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		entityList.loadStorage(entities, false, false)
-
-		this.commitChange(true)
-
-		return true
-	}
-
-	/**
-	 * Update an option for an entity
+	 * Set the value of a user local-variable entity.
+	 *
+	 * This is runtime state, not configuration - a `local_variable_set_value` action, or an action storing its
+	 * result into a local variable, must work on every control that can run actions. It therefore lives on the
+	 * read-only base rather than the entity-editing mixin, so a read-only control (e.g. a preset reference) can
+	 * still drive its own local variables.
+	 * @param listId the list holding the entity
 	 * @param id the id of the entity
-	 * @param key the key/name of the property
-	 * @param value the new value
-	 */
-	entitySetOption(
-		listId: SomeSocketEntityLocation,
-		id: string,
-		key: string,
-		value: ExpressionOrValue<JsonValue | undefined>
-	): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const entity = entityList.findById(id)
-		if (!entity) return false
-
-		entity.setOption(key, value)
-
-		this.tryTriggerLocalVariablesChanged(entity)
-
-		this.commitChange()
-
-		return true
-	}
-
-	/**
-	 * Set a new connection instance for an entity
-	 * @param id the id of the entity
-	 * @param connectionId the id of the new connection
-	 */
-	entitySetConnection(listId: SomeSocketEntityLocation, id: string, connectionId: string | number): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const entity = entityList.findById(id)
-		if (!entity) return false
-
-		entity.setConnectionId(connectionId)
-
-		this.tryTriggerLocalVariablesChanged(entity)
-
-		this.commitChange()
-
-		return true
-	}
-
-	/**
-	 * Set whether a boolean feedback should be inverted
-	 * @param id the id of the entity
-	 * @param isInverted the new value
-	 */
-	entitySetInverted(listId: SomeSocketEntityLocation, id: string, isInverted: ExpressionOrValue<boolean>): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const entity = entityList.findById(id)
-		if (!entity) return false
-
-		entity.setInverted(isInverted)
-
-		this.tryTriggerLocalVariablesChanged(entity)
-
-		this.commitChange()
-
-		return true
-	}
-
-	/**
-	 * Set the local variable name for an entity
-	 * @param listId The list the entity is in
-	 * @param id The id of the entity
-	 * @param name The new name for the variable
-	 */
-	entitySetVariableName(listId: SomeSocketEntityLocation, id: string, name: string): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const entity = entityList.findById(id)
-		if (!entity) return false
-
-		// Make sure the new name is valid
-		if (name !== '' && !isLabelValid(name)) {
-			// throw new Error(`Invalid local variable name "${name}"`)
-			return false
-		}
-
-		const oldLocalVariableName = entity.localVariableName
-
-		entity.setVariableName(name)
-
-		this.tryTriggerLocalVariablesChanged(entity, oldLocalVariableName)
-
-		this.commitChange()
-
-		return true
-	}
-
-	/**
-	 * Set the variable value for an entity, if this is a user local variable
-	 * @param listId The list the entity is in
-	 * @param id The id of the entity
-	 * @param value The new value for the variable
+	 * @param value the new value for the variable
 	 */
 	entitySetVariableValue(listId: SomeSocketEntityLocation, id: string, value: JsonValue | undefined): boolean {
 		const entityList = this.getEntityList(listId)
@@ -594,65 +453,12 @@ export abstract class ControlEntityListPoolBase {
 
 		// Persist value if needed
 		if (needsPersistence) {
-			this.commitChange(false)
+			this.reportChange({ redraw: false })
 		}
 
 		this.tryTriggerLocalVariablesChanged(entity)
 
 		return true
-	}
-
-	/**
-	 * Update the selected style properties for a boolean feedback
-	 * @param id the id of the entity
-	 * @param selected the properties to be selected
-	 */
-	entitySetStyleSelection(
-		listId: SomeSocketEntityLocation,
-		baseStyle: ButtonStyleProperties,
-		id: string,
-		selected: string[]
-	): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const entity = entityList.findById(id)
-		if (!entity) return false
-
-		// if (this.#booleanOnly) throw new Error('FragmentFeedbacks not setup to use styles')
-
-		if (entity.setStyleSelection(selected, baseStyle)) {
-			this.commitChange()
-
-			return true
-		}
-
-		return false
-	}
-
-	/**
-	 * Update an style property for a boolean feedback
-	 * @param id the id of the entity
-	 * @param key the key/name of the property
-	 * @param value the new value
-	 */
-	// eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
-	entitySetStyleValue(listId: SomeSocketEntityLocation, id: string, key: string, value: any): boolean {
-		const entityList = this.getEntityList(listId)
-		if (!entityList) return false
-
-		const entity = entityList.findById(id)
-		if (!entity) return false
-
-		// if (this.#booleanOnly) throw new Error('FragmentFeedbacks not setup to use styles')
-
-		if (entity.setStyleValue(key, value)) {
-			this.commitChange()
-
-			return true
-		}
-
-		return false
 	}
 
 	/**
@@ -664,7 +470,12 @@ export abstract class ControlEntityListPoolBase {
 			if (list.forgetForConnection(connectionId)) changed = true
 		}
 
-		if (changed) this.commitChange(true)
+		if (changed) {
+			this.reportChange({
+				redraw: true,
+				invalidateAllElements: true,
+			})
+		}
 	}
 
 	/**
@@ -679,7 +490,10 @@ export abstract class ControlEntityListPoolBase {
 		}
 
 		if (changed) {
-			this.commitChange(true)
+			this.reportChange({
+				redraw: true,
+				invalidateAllElements: true,
+			})
 		}
 	}
 
@@ -694,26 +508,33 @@ export abstract class ControlEntityListPoolBase {
 	 * Update the isInverted values on the control with new calculated isInverted values
 	 * @param newValues The new isInverted values
 	 */
-	protected abstract updateIsInvertedValues(newValues: ReadonlyMap<string, NewIsInvertedValue>): void
+	protected abstract updateIsInvertedValues(
+		newValues: ReadonlyMap<string, NewSpecialExpressionValue<'isInverted'>>
+	): void
 
 	/**
-	 * Get all the connectionIds for entities which are active
+	 * Update the storeResult values on the control with new calculated
+	 * storeResult values
+	 * @param newValues The new storeResult values
 	 */
-	getAllEnabledConnectionIds(): Set<string> {
-		const connectionIds = new Set<string>()
+	protected abstract updateStoreResultValues(
+		newValues: ReadonlyMap<string, NewSpecialExpressionValue<'storeResult'>>
+	): void
 
-		for (const list of this.getAllEntityLists()) {
-			list.getAllEnabledConnectionIds(connectionIds)
-		}
-
-		return connectionIds
+	/**
+	 * The entities which are enabled, and those inside them which are. A disabled entity, and everything inside it, is
+	 * left out
+	 * @param includeTransient Whether to include the entities of transient child groups, such as the copy of a custom
+	 * action held by an action which calls it
+	 */
+	getAllEnabledEntities(includeTransient: boolean): ControlEntityInstance[] {
+		return this.getAllEntityLists().flatMap((list) => list.getAllEnabledEntities(includeTransient))
 	}
 
 	/**
-	 * Propagate variable changes
-	 * @param changedVariables - variables with changes
+	 * Get all the connectionIds for entities which are active, including those used by the custom actions they call
 	 */
-	onVariablesChanged(changedVariables: ReadonlySet<string>): void {
-		this.#isInvertedManager.onVariablesChanged(changedVariables)
+	getAllEnabledConnectionIds(): Set<string> {
+		return new Set(this.getAllEnabledEntities(true).map((entity) => entity.connectionId))
 	}
 }

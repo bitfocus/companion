@@ -1,336 +1,329 @@
-import React, { forwardRef, useCallback, useImperativeHandle, useState, useContext } from 'react'
-import { CButton, CForm, CFormCheck, CFormLabel, CModal, CModalBody, CModalFooter, CModalHeader } from '@coreui/react'
+import { faDownload, faKey } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons'
-import { makeAbsolutePath } from '~/Resources/util.js'
-import { ExportFormatDefault, SelectExportFormat } from './ExportFormat.js'
-import { MenuPortalContext } from '~/Components/MenuPortalContext.js'
-import type { ClientExportSelection } from '@companion-app/shared/Model/ImportExport.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { TextInputField } from '~/Components/TextInputField.js'
-import { observer } from 'mobx-react-lite'
-import { InlineHelp } from '~/Components/InlineHelp.js'
 import { useForm } from '@tanstack/react-form'
-import { flattenToQueryParams } from '@companion-app/shared/Util/QueryParamUtil.js'
+import { observer } from 'mobx-react-lite'
+import { useCallback, useContext, useId, useRef, useState } from 'react'
+import { ExportFormatDefault } from '@companion-app/shared/Model/ExportFormat.js'
+import {
+	EXPORT_NOTES_MAX_LENGTH,
+	type ClientExportOutput,
+	type ClientExportSelection,
+} from '@companion-app/shared/Model/ImportExport.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { Button } from '~/Components/Button'
+import { Form, FormLabel } from '~/Components/Form.js'
+import { InlineHelpIcon } from '~/Components/InlineHelp.js'
+import { Modal } from '~/Components/Modal.js'
+import { TextInputField } from '~/Components/TextInputField.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { CONFIG_OPTION_META, ConfigOptionRow, CONTENT_OPTION_KEYS, SURFACE_CHILD_OPTIONS } from './ConfigSelection.js'
+import { SelectExportFormat } from './ExportFormat.js'
+import { useExportDownload } from './useExportDownload.js'
 
-export interface ExportWizardModalRef {
-	show(): void
-}
+export const ExportWizardModal = observer(function ExportWizardModal() {
+	const { userConfig, notifier } = useContext(RootAppStoreContext)
 
-export const ExportWizardModal = observer(
-	forwardRef<ExportWizardModalRef>(function ExportWizardModal(_props, ref) {
-		const { userConfig } = useContext(RootAppStoreContext)
+	const [show, setShow] = useState(false)
 
-		const [show, setShow] = useState(false)
-		const [modalRef, setModalRef] = useState<HTMLDivElement | null>(null)
+	const buttonRef = useRef<HTMLButtonElement>(null)
 
-		const defaultFormValues: ClientExportSelection = {
-			connections: true,
-			buttons: true,
-			surfaces: {
-				known: true,
-				instances: true,
-				remote: true,
-			},
-			triggers: true,
-			customVariables: true,
-			expressionVariables: true,
-			includeSecrets: true,
-			// userconfig: true,
-			format: ExportFormatDefault,
-			filename: userConfig.properties?.default_export_filename ?? '',
-		}
+	const exportDownload = useExportDownload()
 
-		const form = useForm({
-			defaultValues: defaultFormValues,
-			onSubmit: async ({ value }) => {
-				// Use generic flattening function to convert nested object to dot-notation query params
-				const flatParams = flattenToQueryParams(value)
+	const defaultFormValues: ClientExportSelection & ClientExportOutput = {
+		connections: true,
+		buttons: true,
+		surfaces: {
+			known: true,
+			instances: true,
+			remote: true,
+		},
+		triggers: true,
+		customVariables: true,
+		expressionVariables: true,
+		customActions: true,
+		customFeedbacks: true,
+		customElements: true,
+		customPresets: true,
+		includeSecrets: true,
+		imageLibrary: true,
+		// userconfig: true,
+		format: userConfig.properties?.default_export_format ?? ExportFormatDefault,
+		filename: userConfig.properties?.default_export_filename ?? '',
+		notes: '',
+	}
 
-				const params = new URLSearchParams()
-				for (const [key, val] of Object.entries(flatParams)) {
-					params.set(key, val)
-				}
+	const form = useForm({
+		defaultValues: defaultFormValues,
+		onSubmit: async ({ value }) => {
+			const { format, filename, notes, ...selection } = value
 
-				const link = document.createElement('a')
-				link.setAttribute('download', 'export.companionconfig')
-				link.href = makeAbsolutePath(`/int/export/custom?${params}`)
-				document.body.appendChild(link)
-				link.click()
-				link.remove()
-
+			try {
+				await exportDownload({
+					target: { type: 'custom', selection },
+					output: { format, filename, notes },
+				})
 				setShow(false)
-			},
-		})
+			} catch (e) {
+				notifier.show('Export failed', stringifyError(e), 10000)
+			}
+		},
+	})
 
-		const doClose = useCallback(() => {
-			setShow(false)
-			form.reset()
-		}, [form])
+	const onOpenChangeComplete = useCallback(
+		(open: boolean) => {
+			// Clear form data when modal is closed
+			if (!open) {
+				form.reset()
+			}
+		},
+		[form]
+	)
 
-		useImperativeHandle(
-			ref,
-			() => ({
-				show() {
-					form.reset()
-					setShow(true)
-				},
-			}),
-			[form]
-		)
+	const onOpenChange = useCallback(
+		(open: boolean) => {
+			if (open) {
+				form.reset()
+			}
 
-		return (
-			<CModal ref={setModalRef} visible={show} onClose={doClose} className={'wizard'} backdrop="static">
-				<MenuPortalContext.Provider value={modalRef}>
-					<CForm
-						className={'flex-form'}
-						onSubmit={(e) => {
-							e.preventDefault()
-							e.stopPropagation()
-							form.handleSubmit().catch((err) => {
-								console.error('Form submission error', err)
-							})
-						}}
-					>
-						<CModalHeader>
-							<h2>
-								<img src={makeAbsolutePath('/img/icons/48x48.png')} height="30" alt="logo" />
-								Export Configuration
-							</h2>
-						</CModalHeader>
-						<CModalBody>
-							<div>
-								<h5>Export Options</h5>
-								<p>Please select the components you'd like to export:</p>
-								<div className="indent3">
-									<form.Field
-										name="connections"
-										children={(field) => (
-											<CFormCheck
-												id="wizard_connections"
-												checked={field.state.value}
-												onChange={(e) => field.handleChange(e.currentTarget.checked)}
-												onBlur={field.handleBlur}
-												label="Connections"
-											/>
-										)}
-									/>
-								</div>
-								<div className="indent3">
-									<form.Field
-										name="includeSecrets"
-										children={(field) => (
-											<form.Subscribe
-												selector={(state) => [state.values.connections]}
-												children={([connections]) => (
-													<CFormCheck
-														id="wizard_include_secrets"
-														className="ms-4"
-														checked={field.state.value}
-														disabled={!connections}
-														onChange={(e) => field.handleChange(e.currentTarget.checked)}
+			setShow(open)
+		},
+		[form]
+	)
+
+	const exportFormatId = useId()
+	const exportNameId = useId()
+	const exportNotesId = useId()
+
+	return (
+		<Modal.Root open={show} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete}>
+			<Modal.Trigger color="secondary" className="w-full flex items-center justify-center gap-2 font-semibold">
+				<FontAwesomeIcon icon={faDownload} />
+				Export Configuration
+			</Modal.Trigger>
+
+			<Modal.Portal>
+				<Modal.Backdrop />
+				<Modal.Viewport>
+					<Modal.Popup initialFocus={buttonRef}>
+						<Modal.Header closeButton>
+							<Modal.Title>Export Configuration</Modal.Title>
+						</Modal.Header>
+						<Form
+							className={'flex-form'}
+							onSubmit={(e) => {
+								e.preventDefault()
+								e.stopPropagation()
+								form.handleSubmit().catch((err) => {
+									console.error('Form submission error', err)
+								})
+							}}
+						>
+							<Modal.Body>
+								<div className="config-selection">
+									<p className="config-selection-intro">Choose what to include in your export.</p>
+
+									<div className="config-selection-section">
+										<div className="config-selection-title">Connections</div>
+										<div className="config-selection-list">
+											<form.Field
+												name="connections"
+												children={(field) => (
+													<ConfigOptionRow
+														icon={CONFIG_OPTION_META.connections.icon}
+														label={CONFIG_OPTION_META.connections.label}
+														value={field.state.value}
+														setValue={field.handleChange}
 														onBlur={field.handleBlur}
-														label={
-															<>
-																Include secrets
-																<InlineHelp help="Some connections have secret values that can be omitted from the export. Not all modules are compatible with this">
-																	<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-																</InlineHelp>
-															</>
-														}
 													/>
 												)}
 											/>
-										)}
-									/>
-								</div>
-								<div className="indent3">
-									<form.Field
-										name="buttons"
-										children={(field) => (
-											<CFormCheck
-												checked={field.state.value}
-												onChange={(e) => field.handleChange(e.currentTarget.checked)}
-												onBlur={field.handleBlur}
-												label="Buttons"
+											<form.Field
+												name="includeSecrets"
+												children={(field) => (
+													<form.Subscribe
+														selector={(state) => [state.values.connections]}
+														children={([connections]) => (
+															<ConfigOptionRow
+																sub
+																icon={faKey}
+																value={field.state.value}
+																setValue={field.handleChange}
+																disabled={!connections}
+																onBlur={field.handleBlur}
+																label={
+																	<>
+																		Include secrets
+																		<InlineHelpIcon className="ms-1">
+																			Some connections have secret values that can be omitted from the export. Not all
+																			modules are compatible with this.
+																		</InlineHelpIcon>
+																	</>
+																}
+															/>
+														)}
+													/>
+												)}
 											/>
-										)}
-									/>
-								</div>
-								<div className="indent3">
-									<form.Field
-										name="triggers"
-										children={(field) => (
-											<CFormCheck
-												checked={field.state.value}
-												onChange={(e) => field.handleChange(e.currentTarget.checked)}
-												onBlur={field.handleBlur}
-												label="Triggers"
-											/>
-										)}
-									/>
-								</div>
-								<div className="indent3">
-									<form.Field
-										name="customVariables"
-										children={(field) => (
-											<CFormCheck
-												checked={field.state.value}
-												onChange={(e) => field.handleChange(e.currentTarget.checked)}
-												onBlur={field.handleBlur}
-												label="Custom Variables"
-											/>
-										)}
-									/>
-								</div>
-								<div className="indent3">
-									<form.Field
-										name="expressionVariables"
-										children={(field) => (
-											<CFormCheck
-												checked={field.state.value}
-												onChange={(e) => field.handleChange(e.currentTarget.checked)}
-												onBlur={field.handleBlur}
-												label="Expression Variables"
-											/>
-										)}
-									/>
-								</div>
-								<div className="indent3">
-									<form.Field
-										name="surfaces"
-										children={(field) => {
-											const isAChildChecked = !!field.state.value && Object.values(field.state.value).some((v) => !!v)
-											const isAChildUnchecked = !!field.state.value && Object.values(field.state.value).some((v) => !v)
+										</div>
+									</div>
 
-											return (
-												<CFormCheck
-													indeterminate={isAChildChecked && isAChildUnchecked}
-													checked={isAChildChecked}
-													onChange={(e) =>
-														field.handleChange(
-															e.currentTarget.checked
-																? {
-																		known: true,
-																		instances: true,
-																		remote: true,
-																	}
-																: null
-														)
-													}
-													onBlur={field.handleBlur}
-													label="Surfaces"
+									<div className="config-selection-section">
+										<div className="config-selection-title">Content</div>
+										<div className="config-selection-list">
+											{CONTENT_OPTION_KEYS.map((key) => (
+												<form.Field
+													key={key}
+													name={key}
+													children={(field) => (
+														<ConfigOptionRow
+															icon={CONFIG_OPTION_META[key].icon}
+															label={CONFIG_OPTION_META[key].label}
+															value={!!field.state.value}
+															setValue={field.handleChange}
+															onBlur={field.handleBlur}
+														/>
+													)}
 												/>
-											)
-										}}
-									/>
-								</div>
-								<div className="indent3">
-									<form.Field
-										name="surfaces.known"
-										children={(field) => (
-											<CFormCheck
-												className="ms-4"
-												checked={!!field.state.value}
-												onChange={(e) => field.handleChange(e.currentTarget.checked)}
-												onBlur={field.handleBlur}
-												label={
-													<>
-														Known Surfaces
-														<InlineHelp help="The list of known surfaces, and their settings">
-															<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-														</InlineHelp>
-													</>
-												}
-											/>
-										)}
-									/>
-								</div>
-								<div className="indent3">
-									<form.Field
-										name="surfaces.instances"
-										children={(field) => (
-											<CFormCheck
-												className="ms-4"
-												checked={!!field.state.value}
-												onChange={(e) => field.handleChange(e.currentTarget.checked)}
-												onBlur={field.handleBlur}
-												label={
-													<>
-														Surface Integrations
-														<InlineHelp help="The configured surface integrations">
-															<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-														</InlineHelp>
-													</>
-												}
-											/>
-										)}
-									/>
-								</div>
-								<div className="indent3">
-									<form.Field
-										name="surfaces.remote"
-										children={(field) => (
-											<CFormCheck
-												className="ms-4"
-												checked={!!field.state.value}
-												onChange={(e) => field.handleChange(e.currentTarget.checked)}
-												onBlur={field.handleBlur}
-												label={
-													<>
-														Remote Surfaces
-														<InlineHelp help="Connections for surfaces that are connected remotely">
-															<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-														</InlineHelp>
-													</>
-												}
-											/>
-										)}
-									/>
-								</div>
+											))}
+										</div>
+									</div>
 
-								<div style={{ paddingTop: '1em' }}>
-									<CFormLabel>File format</CFormLabel>
-									<form.Field
-										name="format"
-										children={(field) => (
-											<SelectExportFormat value={field.state.value} setValue={(val) => field.handleChange(val)} />
-										)}
-									/>
-								</div>
-								<div style={{ paddingTop: '1em' }}>
-									<CFormLabel>File name</CFormLabel>
-									<form.Field
-										name="filename"
-										children={(field) => (
-											<TextInputField
-												value={String(field.state.value)}
-												setValue={(val) => field.handleChange(val)}
-												useVariables={true}
+									<div className="config-selection-section">
+										<div className="config-selection-title">Surfaces</div>
+										<div className="config-selection-list">
+											<form.Field
+												name="surfaces"
+												children={(field) => {
+													const isAChildChecked =
+														!!field.state.value && Object.values(field.state.value).some((v) => !!v)
+													const isAChildUnchecked =
+														!!field.state.value && Object.values(field.state.value).some((v) => !v)
+
+													return (
+														<ConfigOptionRow
+															icon={CONFIG_OPTION_META.surfaces.icon}
+															label={CONFIG_OPTION_META.surfaces.label}
+															indeterminate={isAChildChecked && isAChildUnchecked}
+															value={isAChildChecked}
+															setValue={(value) =>
+																field.handleChange(
+																	value
+																		? {
+																				known: true,
+																				instances: true,
+																				remote: true,
+																			}
+																		: null
+																)
+															}
+															onBlur={field.handleBlur}
+														/>
+													)
+												}}
 											/>
-										)}
-									/>
+											{SURFACE_CHILD_OPTIONS.map((child) => (
+												<form.Field
+													key={child.key}
+													name={`surfaces.${child.key}`}
+													children={(field) => (
+														<ConfigOptionRow
+															sub
+															icon={child.icon}
+															label={child.label}
+															value={!!field.state.value}
+															setValue={field.handleChange}
+															onBlur={field.handleBlur}
+														/>
+													)}
+												/>
+											))}
+										</div>
+									</div>
+
+									<div className="config-selection-section">
+										<div className="config-selection-title">Output</div>
+										<div className="export-output">
+											<div className="export-output-field">
+												<FormLabel htmlFor={exportFormatId}>File format</FormLabel>
+												<form.Field
+													name="format"
+													children={(field) => (
+														<SelectExportFormat
+															id={exportFormatId}
+															value={field.state.value}
+															setValue={(val) => field.handleChange(val)}
+														/>
+													)}
+												/>
+											</div>
+											<div className="export-output-field">
+												<FormLabel htmlFor={exportNameId}>File name</FormLabel>
+												<form.Field
+													name="filename"
+													children={(field) => (
+														<TextInputField
+															id={exportNameId}
+															value={String(field.state.value)}
+															setValue={(val) => field.handleChange(val)}
+															useVariables
+															immediateValue
+														/>
+													)}
+												/>
+											</div>
+										</div>
+									</div>
+
+									<div className="config-selection-section">
+										<FormLabel htmlFor={exportNotesId} className="config-selection-title">
+											Notes
+										</FormLabel>
+										<form.Field
+											name="notes"
+											validators={{
+												onChange: ({ value }) =>
+													value.length > EXPORT_NOTES_MAX_LENGTH
+														? `Notes must be at most ${EXPORT_NOTES_MAX_LENGTH} characters`
+														: undefined,
+											}}
+											children={(field) => (
+												<TextInputField
+													id={exportNotesId}
+													value={field.state.value}
+													setValue={(val) => field.handleChange(val)}
+													checkValid={(val) => (val.length > EXPORT_NOTES_MAX_LENGTH ? false : undefined)}
+													placeholder="Optional. Describe what changed, for whoever imports this file"
+													multiline
+													immediateValue
+												/>
+											)}
+										/>
+									</div>
 								</div>
-							</div>
-						</CModalBody>
-						<CModalFooter>
-							<form.Subscribe
-								selector={(state) => [state.canSubmit, state.isSubmitting]}
-								children={([canSubmit, isSubmitting]) => (
-									<>
-										<CButton color="secondary" onClick={doClose} disabled={isSubmitting}>
-											Close
-										</CButton>
-										<CButton color="primary" disabled={!canSubmit || isSubmitting} type="submit">
-											Download {isSubmitting ? '...' : ''}
-										</CButton>
-									</>
-								)}
-							/>
-						</CModalFooter>
-					</CForm>
-				</MenuPortalContext.Provider>
-			</CModal>
-		)
-	})
-)
+							</Modal.Body>
+							<Modal.Footer>
+								<form.Subscribe
+									selector={(state) => [state.canSubmit, state.isSubmitting]}
+									children={([canSubmit, isSubmitting]) => (
+										<>
+											<Modal.Close disabled={isSubmitting}>Close </Modal.Close>
+											<Button
+												ref={buttonRef}
+												color="primary"
+												disabled={!canSubmit || isSubmitting}
+												type="submit"
+												aria-busy={isSubmitting}
+											>
+												Download {isSubmitting ? '...' : ''}
+											</Button>
+										</>
+									)}
+								/>
+							</Modal.Footer>
+						</Form>
+					</Modal.Popup>
+				</Modal.Viewport>
+			</Modal.Portal>
+		</Modal.Root>
+	)
+})

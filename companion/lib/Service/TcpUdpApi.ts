@@ -1,11 +1,11 @@
-import { parseColorToNumber } from '../Resources/Util.js'
-import { formatLocation } from '@companion-app/shared/ControlId.js'
-import { RegexRouter } from './RegexRouter.js'
+import { formatLocation, type BankControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { UserConfigModel } from '@companion-app/shared/Model/UserConfigModel.js'
-import type { ServiceApi } from './ServiceApi.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import LogController from '../Log/Controller.js'
+import { parseColorToNumber } from '../Resources/Util.js'
+import { RegexRouter } from './RegexRouter.js'
+import type { ServiceApi } from './ServiceApi.js'
 
 /**
  * Common API command processing for {@link ServiceTcp} and {@link ServiceUdp}.
@@ -355,7 +355,7 @@ export class ServiceTcpUdpApi {
 
 		this.logger.info(`Got location rotate-left at ${formatLocation(location)} (${controlId})`)
 
-		if (!controlId || !this.#serviceApi.rotateControl(controlId, false, this.#protocolName)) {
+		if (!controlId || !this.#serviceApi.rotateControl(controlId, -1, this.#protocolName)) {
 			throw new ApiMessageError('No control at location')
 		}
 	}
@@ -368,7 +368,7 @@ export class ServiceTcpUdpApi {
 
 		this.logger.info(`Got location rotate-right at ${formatLocation(location)} (${controlId})`)
 
-		if (!controlId || !this.#serviceApi.rotateControl(controlId, true, this.#protocolName)) {
+		if (!controlId || !this.#serviceApi.rotateControl(controlId, 1, this.#protocolName)) {
 			throw new ApiMessageError('No control at location')
 		}
 	}
@@ -428,6 +428,7 @@ export class ServiceTcpUdpApi {
 		const control = this.#serviceApi.getControl(controlId)
 		if (control && control.setStyleFields) {
 			const color = parseColorToNumber(match.color)
+			if (typeof color !== 'number') throw new ApiMessageError('Invalid color')
 
 			control.setStyleFields({ color: color })
 		} else {
@@ -449,6 +450,7 @@ export class ServiceTcpUdpApi {
 		const control = this.#serviceApi.getControl(controlId)
 		if (control && control.setStyleFields) {
 			const color = parseColorToNumber(match.bgcolor)
+			if (typeof color !== 'number') throw new ApiMessageError('Invalid color')
 
 			control.setStyleFields({ bgcolor: color })
 		} else {
@@ -493,7 +495,7 @@ export class ServiceTcpUdpApi {
 	/**
 	 * Parse the location and controlId from a request
 	 */
-	#locationParse = (match: Record<string, string>): { location: ControlLocation; controlId: string | null } => {
+	#locationParse = (match: Record<string, string>): { location: ControlLocation; controlId: BankControlId | null } => {
 		const location = {
 			pageNumber: Number(match.page),
 			row: Number(match.row),

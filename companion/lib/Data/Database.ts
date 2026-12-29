@@ -1,10 +1,12 @@
-import { DataStoreBase } from './StoreBase.js'
+import fs from 'node:fs/promises'
+import { backup as SqliteBackup } from 'node:sqlite'
+import type { UserConfigModel } from '@companion-app/shared/Model/UserConfigModel.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { DATA_VERSION, upgradeStartup } from '../Upgrades/UpgradeData.js'
 import { DataLegacyDatabase } from './Legacy/Database.js'
-import { upgradeStartup } from './Upgrade.js'
 import { createTables as createTablesV1 } from './Schema/v1.js'
 import { createTables as createTablesV8 } from './Schema/v8.js'
-import type { UserConfigModel } from '@companion-app/shared/Model/UserConfigModel.js'
-import fs from 'fs/promises'
+import { DataStoreBase, type OperationObserver } from './StoreBase.js'
 
 export interface DataDatabaseDefaultTable {
 	page_config_version: number
@@ -29,9 +31,10 @@ export interface DataDatabaseDefaultTable {
 export class DataDatabase extends DataStoreBase<DataDatabaseDefaultTable> {
 	/**
 	 * @param configDir - the root config directory
+	 * @param operationObserver - sink for per-operation timings
 	 */
-	constructor(configDir: string) {
-		super(configDir, 'db', 'main', 'Data/Database')
+	constructor(configDir: string, operationObserver: OperationObserver) {
+		super(configDir, 'db', 'main', 'Data/Database', operationObserver)
 
 		this.startSQLite()
 
@@ -49,7 +52,7 @@ export class DataDatabase extends DataStoreBase<DataDatabaseDefaultTable> {
 	 * Save the defaults since a file could not be found/loaded/parsed
 	 */
 	protected loadDefaults(): void {
-		this.defaultTableView.set('page_config_version', 6)
+		this.defaultTableView.set('page_config_version', DATA_VERSION)
 
 		this.isFirstRun = true
 	}
@@ -76,17 +79,17 @@ export class DataDatabase extends DataStoreBase<DataDatabaseDefaultTable> {
 	 */
 	public async createBackup(filePath: string): Promise<number> {
 		// Ensure the database is synced to disk before backing up
-		this.store.pragma('wal_checkpoint(TRUNCATE)')
+		this.store.exec('PRAGMA wal_checkpoint(TRUNCATE)')
 
 		// Use SQLite's backup functionality to copy the database
-		await this.store.backup(filePath)
+		await SqliteBackup(this.store, filePath)
 
 		// Get the file size of the created backup
 		try {
 			const stats = await fs.stat(filePath)
 			return stats.size
 		} catch (error) {
-			this.logger.error(`Failed to get file size for backup: ${error}`)
+			this.logger.error(`Failed to get file size for backup: ${stringifyError(error)}`)
 			return 0
 		}
 	}

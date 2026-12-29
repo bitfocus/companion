@@ -1,14 +1,19 @@
+import { nanoid } from 'nanoid'
+import type z from 'zod'
+import { isLabelValid, makeLabelSafe } from '@companion-app/shared/Label.js'
 import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
+import type { ExportInstance } from '@companion-app/shared/Model/Export/Latest.js'
 import {
+	InstanceConfigSchema,
 	ModuleInstanceType,
 	type InstanceConfig,
 	type InstanceVersionUpdatePolicy,
 } from '@companion-app/shared/Model/Instance.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataDatabase } from '../Data/Database.js'
-// import LogController from '../Log/Controller.js'
-import { nanoid } from 'nanoid'
-import { makeLabelSafe } from '@companion-app/shared/Label.js'
-import type { DataStoreTableView } from '../Data/StoreBase.js'
+import type { DataStoreSchemaTableView } from '../Data/Tables/SchemaTableView.js'
+import LogController from '../Log/Controller.js'
+import { exportInstanceConfig } from './ExportInstance.js'
 
 export interface AddInstanceProps {
 	versionId: string | null
@@ -18,24 +23,47 @@ export interface AddInstanceProps {
 	sortOrder?: number
 }
 
-export class InstanceConfigStore {
-	// readonly #logger = LogController.createLogger('Instance/ConnectionConfigStore')
+export interface MoveInstanceOperation {
+	connectionId: string
+	collectionId: string | null
+	position: number
+}
 
-	readonly #dbTable: DataStoreTableView<Record<string, InstanceConfig>>
+export type MoveInstancesResult =
+	{ ok: true } | { ok: false; operationIndex: number; reason: 'not_found' | 'invalid_position'; message: string }
+
+/** A config or secrets that isn't a JSON object is reset, rather than losing the whole instance */
+function repairInstanceConfig(
+	row: unknown,
+	issues: readonly z.core.$ZodIssue[]
+): { row: unknown; repairs: string[] } | null {
+	if (!row || typeof row !== 'object') return null
+
+	const repaired: Record<string, unknown> = { ...row }
+	const resetKeys = new Set<string>()
+	for (const issue of issues) {
+		const key = issue.path[0]
+		if (key !== 'config' && key !== 'secrets') return null
+		resetKeys.add(key)
+	}
+
+	for (const key of resetKeys) repaired[key] = {}
+	return { row: repaired, repairs: [...resetKeys].map((key) => `Reset the ${key}, which wasn't a JSON object`) }
+}
+
+export class InstanceConfigStore {
+	readonly #logger = LogController.createLogger('Instance/ConfigStore')
+
+	readonly #dbTable: DataStoreSchemaTableView<typeof InstanceConfigSchema, string>
 	readonly #afterSave: (instanceIds: string[], updateProcessManager: boolean) => void
 
 	#store: Map<string, InstanceConfig>
 
 	constructor(db: DataDatabase, afterSave: (instanceIds: string[], updateProcessManager: boolean) => void) {
-		this.#dbTable = db.getTableView('instances')
+		this.#dbTable = db.getSchemaTableView('instances', InstanceConfigSchema, { repair: repairInstanceConfig })
 		this.#afterSave = afterSave
 
 		this.#store = new Map(Object.entries(this.#dbTable.all()))
-
-		// Ensure all entries are defined
-		for (const [id, config] of this.#store) {
-			if (!config) this.#store.delete(id)
-		}
 	}
 
 	/**
@@ -45,7 +73,19 @@ export class InstanceConfigStore {
 		for (const instanceId of instanceIds) {
 			const entry = this.#store.get(instanceId)
 			if (entry) {
-				this.#dbTable.set(instanceId, entry)
+				try {
+					this.#dbTable.set(instanceId, entry)
+				} catch (e) {
+					// Discard the change, so the instance matches what is saved, rather than abandon saving the rest
+					this.#logger.error(`Discarding an invalid change to instance "${instanceId}": ${stringifyError(e)}`)
+
+					const saved = this.#dbTable.get(instanceId)
+					if (saved) {
+						this.#store.set(instanceId, saved)
+					} else {
+						this.#store.delete(instanceId)
+					}
+				}
 			} else {
 				this.#dbTable.delete(instanceId)
 			}
@@ -183,30 +223,24 @@ export class InstanceConfigStore {
 		this.commitChanges([id], true)
 	}
 
-	exportAllConnections(includeSecrets: boolean): Record<string, InstanceConfig | undefined> {
-		const result: Record<string, InstanceConfig | undefined> = {}
+	exportAllConnections(includeSecrets: boolean): Record<string, ExportInstance> {
+		const result: Record<string, ExportInstance> = {}
 
 		for (const [id, config] of this.#store) {
 			if (config.moduleInstanceType === ModuleInstanceType.Connection) {
-				if (includeSecrets) {
-					result[id] = config
-				} else {
-					const newConfig = structuredClone(config)
-					delete newConfig.secrets
-					result[id] = newConfig
-				}
+				result[id] = structuredClone(exportInstanceConfig(config, includeSecrets))
 			}
 		}
 
 		return result
 	}
 
-	exportAllSurfaceInstances(): Record<string, InstanceConfig | undefined> {
-		const result: Record<string, InstanceConfig | undefined> = {}
+	exportAllSurfaceInstances(): Record<string, ExportInstance> {
+		const result: Record<string, ExportInstance> = {}
 
 		for (const [id, config] of this.#store) {
 			if (config.moduleInstanceType === ModuleInstanceType.Surface) {
-				result[id] = config
+				result[id] = structuredClone(exportInstanceConfig(config, true))
 			}
 		}
 
@@ -286,6 +320,17 @@ export class InstanceConfigStore {
 		return label
 	}
 
+	/**
+	 * Make a label valid according to the current rules, without changing it if it is already valid.
+	 * A label which is a reserved word is given a suffix, made unique against the other labels
+	 */
+	makeLabelValid(moduleType: ModuleInstanceType, label: string, ignoreId: string): string {
+		const safeLabel = makeLabelSafe(label)
+		if (!safeLabel || isLabelValid(safeLabel)) return safeLabel
+
+		return this.makeLabelUnique(moduleType, `${safeLabel}_1`, ignoreId)
+	}
+
 	moveInstance(
 		collectionId: string | null,
 		moduleType: ModuleInstanceType,
@@ -342,6 +387,103 @@ export class InstanceConfigStore {
 		}
 
 		return true
+	}
+
+	/**
+	 * Atomically move multiple instances. Each operation is evaluated against the
+	 * arrangement produced by the preceding operations, but no changes are applied
+	 * until the complete batch has been validated.
+	 */
+	moveInstances(moduleType: ModuleInstanceType, operations: MoveInstanceOperation[]): MoveInstancesResult {
+		const arrangements = new Map<string | null, string[]>()
+		const collectionByInstanceId = new Map<string, string | null>()
+
+		for (const [id, config] of this.#store) {
+			if (config.moduleInstanceType !== moduleType) continue
+
+			const collectionId = config.collectionId ?? null
+			let arrangement = arrangements.get(collectionId)
+			if (!arrangement) {
+				arrangement = []
+				arrangements.set(collectionId, arrangement)
+			}
+			arrangement.push(id)
+			collectionByInstanceId.set(id, collectionId)
+		}
+
+		for (const arrangement of arrangements.values()) {
+			arrangement.sort((aId, bId) => {
+				const a = this.#store.get(aId)
+				const b = this.#store.get(bId)
+				return (a?.sortOrder ?? 0) - (b?.sortOrder ?? 0) || aId.localeCompare(bId)
+			})
+		}
+
+		for (const [operationIndex, operation] of operations.entries()) {
+			const sourceCollectionId = collectionByInstanceId.get(operation.connectionId)
+			if (sourceCollectionId === undefined) {
+				return {
+					ok: false,
+					operationIndex,
+					reason: 'not_found',
+					message: `Connection ${operation.connectionId} not found`,
+				}
+			}
+
+			const sourceArrangement = arrangements.get(sourceCollectionId)
+			const sourceIndex = sourceArrangement?.indexOf(operation.connectionId) ?? -1
+			if (!sourceArrangement || sourceIndex === -1) {
+				return {
+					ok: false,
+					operationIndex,
+					reason: 'not_found',
+					message: `Connection ${operation.connectionId} not found in its source collection`,
+				}
+			}
+
+			sourceArrangement.splice(sourceIndex, 1)
+
+			let destinationArrangement = arrangements.get(operation.collectionId)
+			if (!destinationArrangement) {
+				destinationArrangement = []
+				arrangements.set(operation.collectionId, destinationArrangement)
+			}
+
+			if (
+				!Number.isInteger(operation.position) ||
+				operation.position < 0 ||
+				operation.position > destinationArrangement.length
+			) {
+				return {
+					ok: false,
+					operationIndex,
+					reason: 'invalid_position',
+					message: `Position ${operation.position} is outside destination collection bounds (0 to ${destinationArrangement.length})`,
+				}
+			}
+
+			destinationArrangement.splice(operation.position, 0, operation.connectionId)
+			collectionByInstanceId.set(operation.connectionId, operation.collectionId)
+		}
+
+		const changedIds: string[] = []
+		for (const [collectionId, arrangement] of arrangements) {
+			for (const [sortOrder, id] of arrangement.entries()) {
+				const config = this.#store.get(id)
+				if (!config) continue
+
+				const currentCollectionId = config.collectionId ?? null
+				if (currentCollectionId !== collectionId || config.sortOrder !== sortOrder) {
+					config.collectionId = collectionId ?? undefined
+					config.sortOrder = sortOrder
+					changedIds.push(id)
+				}
+			}
+		}
+
+		if (changedIds.length > 0) this.commitChanges(changedIds, true)
+
+		return { ok: true }
 	}
 
 	cleanUnknownCollectionIds(moduleType: ModuleInstanceType, validCollectionIds: Set<string>): void {

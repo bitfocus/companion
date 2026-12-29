@@ -1,11 +1,19 @@
 name: Build binaries
-on: [push]
+on:
+  push:
+    branches:
+      - "**"
+    # Only app releases, not the satellite-protocol library (satellite-protocol-v*)
+    tags:
+      - "v*"
 
 permissions:
   contents: read
 
 env:
   API_PRODUCT: companion
+  # Sign (and for macOS, notarize) the builds that are kept (main and release tags), or a push whose head commit message contains [build-signed]. Forks cannot get the signing secrets.
+  SIGN_BUILD: ${{ github.repository == 'bitfocus/companion' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[build-signed]')) }}
 
 jobs:
   check-types:
@@ -13,12 +21,14 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          # Full history for the commit-count version number, but skip historical file contents
+          filter: blob:none
           persist-credentials: false
       - name: Use Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
 
@@ -31,7 +41,7 @@ jobs:
 
           yarn --immutable
 
-          yarn build:ts
+          yarn build:graphics-types
 
       - name: Check types
         run: |
@@ -41,23 +51,28 @@ jobs:
     runs-on: ubuntu-22.04
     needs: check-types
     timeout-minutes: 20
+    # A newer push to the same branch supersedes this build (once its check-types passes). Tag builds are never cancelled.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-linux-x64
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
     outputs:
-      version: ${{ steps.filenames.outputs.longversion }}
-      do-docker: ${{ steps.upload-beta.outputs.upload-url || steps.upload-stable.outputs.upload-url }}
+      targetname: ${{ steps.filenames.outputs.targetname }}
+      longversion: ${{ steps.filenames.outputs.longversion }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none
           submodules: true
           persist-credentials: false
       - name: Use Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
 
       - name: Cache build sources
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .cache
           key: linux-x64-build-cache-${{ hashFiles('assets/nodejs-versions.json') }}
@@ -90,72 +105,46 @@ jobs:
         run: |
           VERSION=$(cat ./dist/BUILD)
 
-          echo "sourcename=electron-output/companion-x64.tar.gz" >> $GITHUB_OUTPUT
+          mv electron-output/companion-x64.tar.gz electron-output/companion-linux-x64-${VERSION}.tar.gz
+
+          echo "sourcename=electron-output/companion-linux-x64-${VERSION}.tar.gz" >> $GITHUB_OUTPUT
           echo "targetname=companion-linux-x64-${VERSION}.tar.gz" >> $GITHUB_OUTPUT
           echo "longversion=${VERSION}" >> $GITHUB_OUTPUT
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
+          # archive: false uploads the file as-is (no extra zip layer); the artifact name
+          # is taken from the filename, so sourcename is renamed to match the s3 targetname
           archive: false
-          name: ${{ steps.filenames.outputs.targetname }}
           path: ${{ steps.filenames.outputs.sourcename }}
           retention-days: 1
-      - name: Upload build (beta)
-        id: upload-beta
-        uses: bitfocus/actions/upload-and-notify-for-branch@main
-        if: ${{ github.repository_owner == 'bitfocus' && github.ref == 'refs/heads/main' }}
-        with:
-          source-filename: ${{ steps.filenames.outputs.sourcename }}
-          destination-filename: ${{ steps.filenames.outputs.targetname }}
-          s3-host: ${{ vars.S3_HOST }}
-          s3-bucket: ${{ vars.S3_BUCKET }}
-          s3-access-key: ${{ secrets.S3_KEY }}
-          s3-secret-key: ${{ secrets.S3_SECRET }}
-
-          api-version: ${{ steps.filenames.outputs.longversion }}
-          api-branch: "beta"
-          api-product: ${{ env.API_PRODUCT }}
-          api-target: "linux-tgz"
-          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
-      - name: Upload build (stable)
-        id: upload-stable
-        uses: bitfocus/actions/upload-and-notify-for-branch@main
-        if: ${{ github.repository_owner == 'bitfocus' && startsWith(github.ref, 'refs/tags/') }}
-        with:
-          source-filename: ${{ steps.filenames.outputs.sourcename }}
-          destination-filename: ${{ steps.filenames.outputs.targetname }}
-          s3-host: ${{ vars.RELEASE_S3_HOST }}
-          s3-bucket: ${{ vars.RELEASE_S3_BUCKET }}/${{ env.API_PRODUCT }}
-          s3-access-key: ${{ secrets.RELEASE_S3_KEY }}
-          s3-secret-key: ${{ secrets.RELEASE_S3_SECRET }}
-
-          upload-url-override: ${{ vars.RELEASE_S3_URL }}/${{ env.API_PRODUCT }}/${{ steps.filenames.outputs.targetname }}
-
-          api-version: ${{ github.ref_name }}
-          api-branch: "stable"
-          api-product: ${{ env.API_PRODUCT }}
-          api-target: "linux-tgz"
-          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
-
   linux-arm64:
     runs-on: ubuntu-22.04-arm
     needs: check-types
     timeout-minutes: 20
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-linux-arm64
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+    outputs:
+      targetname: ${{ steps.filenames.outputs.targetname }}
+      longversion: ${{ steps.filenames.outputs.longversion }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none
           submodules: true
           persist-credentials: false
       - name: Use Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
 
       - name: Cache build sources
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .cache
           key: linux-arm64-build-cache-${{ hashFiles('assets/nodejs-versions.json') }}
@@ -188,79 +177,46 @@ jobs:
         run: |
           VERSION=$(cat ./dist/BUILD)
 
-          echo "sourcename=electron-output/companion-arm64.tar.gz" >> $GITHUB_OUTPUT
+          mv electron-output/companion-arm64.tar.gz electron-output/companion-linux-arm64-${VERSION}.tar.gz
+
+          echo "sourcename=electron-output/companion-linux-arm64-${VERSION}.tar.gz" >> $GITHUB_OUTPUT
           echo "targetname=companion-linux-arm64-${VERSION}.tar.gz" >> $GITHUB_OUTPUT
           echo "longversion=${VERSION}" >> $GITHUB_OUTPUT
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
+          # archive: false uploads the file as-is (no extra zip layer); the artifact name
+          # is taken from the filename, so sourcename is renamed to match the s3 targetname
           archive: false
-          name: ${{ steps.filenames.outputs.targetname }}
           path: ${{ steps.filenames.outputs.sourcename }}
           retention-days: 1
-      - name: Upload build (beta)
-        uses: bitfocus/actions/upload-and-notify-for-branch@main
-        if: ${{ github.repository_owner == 'bitfocus' && github.ref == 'refs/heads/main' }}
-        with:
-          source-filename: ${{ steps.filenames.outputs.sourcename }}
-          destination-filename: ${{ steps.filenames.outputs.targetname }}
-          s3-host: ${{ vars.S3_HOST }}
-          s3-bucket: ${{ vars.S3_BUCKET }}
-          s3-access-key: ${{ secrets.S3_KEY }}
-          s3-secret-key: ${{ secrets.S3_SECRET }}
-
-          api-version: ${{ steps.filenames.outputs.longversion }}
-          api-branch: "beta"
-          api-product: ${{ env.API_PRODUCT }}
-          api-target: "linux-arm64-tgz"
-          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
-      - name: Upload build (stable)
-        uses: bitfocus/actions/upload-and-notify-for-branch@main
-        if: ${{ github.repository_owner == 'bitfocus' && startsWith(github.ref, 'refs/tags/') }}
-        with:
-          source-filename: ${{ steps.filenames.outputs.sourcename }}
-          destination-filename: ${{ steps.filenames.outputs.targetname }}
-          s3-host: ${{ vars.RELEASE_S3_HOST }}
-          s3-bucket: ${{ vars.RELEASE_S3_BUCKET }}/${{ env.API_PRODUCT }}
-          s3-access-key: ${{ secrets.RELEASE_S3_KEY }}
-          s3-secret-key: ${{ secrets.RELEASE_S3_SECRET }}
-
-          upload-url-override: ${{ vars.RELEASE_S3_URL }}/${{ env.API_PRODUCT }}/${{ steps.filenames.outputs.targetname }}
-
-          api-version: ${{ github.ref_name }}
-          api-branch: "stable"
-          api-product: ${{ env.API_PRODUCT }}
-          api-target: "linux-arm64-tgz"
-          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
-
-      - name: Trigger companion-pi build
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          gh workflow run companionpi.yml \
-            --repo bitfocus/companion-pi \
-            --field companion-ref="${{ github.ref_name }}"
-        env:
-          GH_TOKEN: ${{ secrets.SYNC_MODULES_PAT }}
-
   osx-x64:
     runs-on: macos-26
     needs: check-types
     timeout-minutes: 60
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-osx-x64
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+    outputs:
+      targetname: ${{ steps.filenames.outputs.targetname }}
+      longversion: ${{ steps.filenames.outputs.longversion }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none
           submodules: true
           persist-credentials: false
       - name: Use Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
 
       - name: Cache build sources
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .cache
           key: macos-x64-build-cache-${{ hashFiles('assets/nodejs-versions.json') }}
@@ -277,11 +233,11 @@ jobs:
           yarn tsx tools/build/complete.mts darwin-x64
         env:
           CI: 1
-          CSC_LINK: ${{ secrets.OSX_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.OSX_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLEID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLETEAMID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLEIDPASS }}
+          CSC_LINK: ${{ env.SIGN_BUILD == 'true' && secrets.OSX_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ env.SIGN_BUILD == 'true' && secrets.OSX_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ env.SIGN_BUILD == 'true' && secrets.APPLEID || '' }}
+          APPLE_TEAM_ID: ${{ env.SIGN_BUILD == 'true' && secrets.APPLETEAMID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ env.SIGN_BUILD == 'true' && secrets.APPLEIDPASS || '' }}
           SENTRY_DSN: ${{ vars.SENTRY2_DSN }}
           VITE_SENTRY_DSN: ${{ vars.SENTRY2_UI_DSN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY2_AUTH_TOKEN }}
@@ -295,70 +251,46 @@ jobs:
         run: |
           VERSION=$(cat ./dist/BUILD)
 
-          echo "sourcename=electron-output/companion-mac-x64.dmg" >> $GITHUB_OUTPUT
+          mv electron-output/companion-mac-x64.dmg electron-output/companion-mac-x64-${VERSION}.dmg
+
+          echo "sourcename=electron-output/companion-mac-x64-${VERSION}.dmg" >> $GITHUB_OUTPUT
           echo "targetname=companion-mac-x64-${VERSION}.dmg" >> $GITHUB_OUTPUT
           echo "longversion=${VERSION}" >> $GITHUB_OUTPUT
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
+          # archive: false uploads the file as-is (no extra zip layer); the artifact name
+          # is taken from the filename, so sourcename is renamed to match the s3 targetname
           archive: false
-          name: ${{ steps.filenames.outputs.targetname }}
           path: ${{ steps.filenames.outputs.sourcename }}
           retention-days: 1
-      - name: Upload build (beta)
-        uses: bitfocus/actions/upload-and-notify-for-branch@main
-        if: ${{ github.repository_owner == 'bitfocus' && github.ref == 'refs/heads/main' }}
-        with:
-          source-filename: ${{ steps.filenames.outputs.sourcename }}
-          destination-filename: ${{ steps.filenames.outputs.targetname }}
-          s3-host: ${{ vars.S3_HOST }}
-          s3-bucket: ${{ vars.S3_BUCKET }}
-          s3-access-key: ${{ secrets.S3_KEY }}
-          s3-secret-key: ${{ secrets.S3_SECRET }}
-
-          api-version: ${{ steps.filenames.outputs.longversion }}
-          api-branch: "beta"
-          api-product: ${{ env.API_PRODUCT }}
-          api-target: "mac-intel"
-          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
-      - name: Upload build (stable)
-        uses: bitfocus/actions/upload-and-notify-for-branch@main
-        if: ${{ github.repository_owner == 'bitfocus' && startsWith(github.ref, 'refs/tags/') }}
-        with:
-          source-filename: ${{ steps.filenames.outputs.sourcename }}
-          destination-filename: ${{ steps.filenames.outputs.targetname }}
-          s3-host: ${{ vars.RELEASE_S3_HOST }}
-          s3-bucket: ${{ vars.RELEASE_S3_BUCKET }}/${{ env.API_PRODUCT }}
-          s3-access-key: ${{ secrets.RELEASE_S3_KEY }}
-          s3-secret-key: ${{ secrets.RELEASE_S3_SECRET }}
-
-          upload-url-override: ${{ vars.RELEASE_S3_URL }}/${{ env.API_PRODUCT }}/${{ steps.filenames.outputs.targetname }}
-
-          api-version: ${{ github.ref_name }}
-          api-branch: "stable"
-          api-product: ${{ env.API_PRODUCT }}
-          api-target: "mac-intel"
-          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
-
   osx-arm64:
     runs-on: macos-26
     needs: check-types
     timeout-minutes: 60
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-osx-arm64
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+    outputs:
+      targetname: ${{ steps.filenames.outputs.targetname }}
+      longversion: ${{ steps.filenames.outputs.longversion }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none
           submodules: true
           persist-credentials: false
       - name: Use Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
 
       - name: Cache build sources
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .cache
           key: macos-arm64-build-cache-${{ hashFiles('assets/nodejs-versions.json') }}
@@ -378,11 +310,11 @@ jobs:
           yarn tsx tools/build/complete.mts darwin-arm64
         env:
           CI: 1
-          CSC_LINK: ${{ secrets.OSX_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.OSX_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLEID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLETEAMID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLEIDPASS }}
+          CSC_LINK: ${{ env.SIGN_BUILD == 'true' && secrets.OSX_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ env.SIGN_BUILD == 'true' && secrets.OSX_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ env.SIGN_BUILD == 'true' && secrets.APPLEID || '' }}
+          APPLE_TEAM_ID: ${{ env.SIGN_BUILD == 'true' && secrets.APPLETEAMID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ env.SIGN_BUILD == 'true' && secrets.APPLEIDPASS || '' }}
           SENTRY_DSN: ${{ vars.SENTRY2_DSN }}
           VITE_SENTRY_DSN: ${{ vars.SENTRY2_UI_DSN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY2_AUTH_TOKEN }}
@@ -395,70 +327,50 @@ jobs:
         run: |
           VERSION=$(cat ./dist/BUILD)
 
-          echo "sourcename=electron-output/companion-mac-arm64.dmg" >> $GITHUB_OUTPUT
+          mv electron-output/companion-mac-arm64.dmg electron-output/companion-mac-arm64-${VERSION}.dmg
+
+          echo "sourcename=electron-output/companion-mac-arm64-${VERSION}.dmg" >> $GITHUB_OUTPUT
           echo "targetname=companion-mac-arm64-${VERSION}.dmg" >> $GITHUB_OUTPUT
           echo "longversion=${VERSION}" >> $GITHUB_OUTPUT
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
+          # archive: false uploads the file as-is (no extra zip layer); the artifact name
+          # is taken from the filename, so sourcename is renamed to match the s3 targetname
           archive: false
-          name: ${{ steps.filenames.outputs.targetname }}
           path: ${{ steps.filenames.outputs.sourcename }}
           retention-days: 1
-      - name: Upload build (beta)
-        uses: bitfocus/actions/upload-and-notify-for-branch@main
-        if: ${{ github.repository_owner == 'bitfocus' && github.ref == 'refs/heads/main' }}
-        with:
-          source-filename: ${{ steps.filenames.outputs.sourcename }}
-          destination-filename: ${{ steps.filenames.outputs.targetname }}
-          s3-host: ${{ vars.S3_HOST }}
-          s3-bucket: ${{ vars.S3_BUCKET }}
-          s3-access-key: ${{ secrets.S3_KEY }}
-          s3-secret-key: ${{ secrets.S3_SECRET }}
-
-          api-version: ${{ steps.filenames.outputs.longversion }}
-          api-branch: "beta"
-          api-product: ${{ env.API_PRODUCT }}
-          api-target: "mac-arm"
-          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
-      - name: Upload build (stable)
-        uses: bitfocus/actions/upload-and-notify-for-branch@main
-        if: ${{ github.repository_owner == 'bitfocus' && startsWith(github.ref, 'refs/tags/') }}
-        with:
-          source-filename: ${{ steps.filenames.outputs.sourcename }}
-          destination-filename: ${{ steps.filenames.outputs.targetname }}
-          s3-host: ${{ vars.RELEASE_S3_HOST }}
-          s3-bucket: ${{ vars.RELEASE_S3_BUCKET }}/${{ env.API_PRODUCT }}
-          s3-access-key: ${{ secrets.RELEASE_S3_KEY }}
-          s3-secret-key: ${{ secrets.RELEASE_S3_SECRET }}
-
-          upload-url-override: ${{ vars.RELEASE_S3_URL }}/${{ env.API_PRODUCT }}/${{ steps.filenames.outputs.targetname }}
-
-          api-version: ${{ github.ref_name }}
-          api-branch: "stable"
-          api-product: ${{ env.API_PRODUCT }}
-          api-target: "mac-arm"
-          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
-
   win32-x64:
-    runs-on: ${{ (startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[build-signed]')) && fromJSON('["self-hosted", "Windows", "codecert", "X64"]') || 'windows-latest'}}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
     needs: check-types
     timeout-minutes: 60
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-win32-x64
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+    outputs:
+      targetname: ${{ steps.filenames.outputs.targetname }}
+      longversion: ${{ steps.filenames.outputs.longversion }}
+      signed: ${{ env.SIGN_BUILD }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none
           submodules: true
           persist-credentials: false
       - name: Use Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
 
       - name: Cache build sources
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .cache
           key: windows-x64-build-cache-${{ hashFiles('assets/nodejs-versions.json') }}
@@ -466,7 +378,7 @@ jobs:
       - name: build & package
         shell: bash
         run: |
-          corepack enable
+          npm install -g corepack --force
 
           # try and avoid timeout errors
           yarn config set httpTimeout 100000
@@ -475,18 +387,18 @@ jobs:
         env:
           CI: 1
 
-      - name: build & package (unsigned)
-        if: ${{ runner.environment != 'self-hosted' }}
-        run: |
-          yarn tsx tools/build/complete.mts win32-x64
-        env:
-          CI: 1
-          SENTRY_DSN: ${{ vars.SENTRY2_DSN }}
-          VITE_SENTRY_DSN: ${{ vars.SENTRY2_UI_DSN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY2_AUTH_TOKEN }}
+      - name: Setup code signing
+        id: codesign
+        if: ${{ env.SIGN_BUILD == 'true' }}
+        uses: bitfocus/actions/setup-windows-codesign@main
+        with:
+          workload-identity-provider: ${{ secrets.WINDOWS_CODESIGN_WIF_PROVIDER }}
+          service-account: ${{ secrets.WINDOWS_CODESIGN_SERVICE_ACCOUNT }}
+          kms-keyring: ${{ secrets.WINDOWS_CODESIGN_KMS_KEYRING }}
+          kms-key: ${{ secrets.WINDOWS_CODESIGN_KMS_KEY }}
+          certificate: ${{ secrets.WINDOWS_CODESIGN_CERTIFICATE }}
 
-      - name: build & package (signed)
-        if: ${{ runner.environment == 'self-hosted' }}
+      - name: build & package
         run: |
           yarn tsx tools/build/complete.mts win32-x64
         env:
@@ -494,11 +406,17 @@ jobs:
           SENTRY_DSN: ${{ vars.SENTRY2_DSN }}
           VITE_SENTRY_DSN: ${{ vars.SENTRY2_UI_DSN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY2_AUTH_TOKEN }}
-          CSC_LINK: c:\\actions-runner-bitfocusas\\codesign.cer
-          BF_CODECERT_KEY: ${{ secrets.BF_CODECERT_KEY }}
-          # the wincert machine has issues using the default cache location
-          ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
-          NODE_OPTIONS: --max_old_space_size=4096
+          BF_CODESIGN_ACCESS_TOKEN: ${{ steps.codesign.outputs.access-token }}
+
+      - name: Verify signature
+        if: ${{ env.SIGN_BUILD == 'true' }}
+        shell: pwsh
+        run: |
+          $Signature = Get-AuthenticodeSignature -LiteralPath electron-output/companion-win64.exe
+          if ($Signature.Status -ne 'Valid') {
+            throw "Installer signature is not valid: $($Signature.Status) $($Signature.StatusMessage)"
+          }
+          Write-Host "Installer signed by $($Signature.SignerCertificate.Subject)"
 
       - name: Determine files to upload
         id: filenames
@@ -506,59 +424,225 @@ jobs:
         run: |
           VERSION=$(cat ./dist/BUILD)
 
-          echo "sourcename=electron-output/companion-win64.exe" >> $GITHUB_OUTPUT
+          mv electron-output/companion-win64.exe electron-output/companion-win64-${VERSION}.exe
+
+          echo "sourcename=electron-output/companion-win64-${VERSION}.exe" >> $GITHUB_OUTPUT
           echo "targetname=companion-win64-${VERSION}.exe" >> $GITHUB_OUTPUT
           echo "longversion=${VERSION}" >> $GITHUB_OUTPUT
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
+          # archive: false uploads the file as-is (no extra zip layer); the artifact name
+          # is taken from the filename, so sourcename is renamed to match the s3 targetname
           archive: false
-          name: ${{ steps.filenames.outputs.targetname }}
           path: ${{ steps.filenames.outputs.sourcename }}
           retention-days: 1
-      - name: Upload build (beta)
-        uses: bitfocus/actions/upload-and-notify-for-branch@main
-        if: ${{ github.repository_owner == 'bitfocus' && github.ref == 'refs/heads/main' }}
+
+  win32-x64-smoke:
+    needs: win32-x64
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-win32-x64-smoke
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    uses: ./.github/workflows/windows-smoke.yml
+    with:
+      installer: ${{ needs.win32-x64.outputs.targetname }}
+      runner: windows-latest
+      signed: ${{ needs.win32-x64.outputs.signed == 'true' }}
+
+  win32-arm64:
+    runs-on: windows-11-arm
+    permissions:
+      contents: read
+      id-token: write
+    needs: check-types
+    timeout-minutes: 60
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-win32-arm64
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+    outputs:
+      targetname: ${{ steps.filenames.outputs.targetname }}
+      longversion: ${{ steps.filenames.outputs.longversion }}
+      signed: ${{ env.SIGN_BUILD }}
+
+    steps:
+      - uses: actions/checkout@v7
         with:
-          source-filename: ${{ steps.filenames.outputs.sourcename }}
-          destination-filename: ${{ steps.filenames.outputs.targetname }}
-          s3-host: ${{ vars.S3_HOST }}
-          s3-bucket: ${{ vars.S3_BUCKET }}
-          s3-access-key: ${{ secrets.S3_KEY }}
-          s3-secret-key: ${{ secrets.S3_SECRET }}
-
-          api-version: ${{ steps.filenames.outputs.longversion }}
-          api-branch: "beta"
-          api-product: ${{ env.API_PRODUCT }}
-          api-target: "win-x64"
-          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
-      - name: Upload build (stable)
-        uses: bitfocus/actions/upload-and-notify-for-branch@main
-        if: ${{ github.repository_owner == 'bitfocus' && startsWith(github.ref, 'refs/tags/') }}
+          fetch-depth: 0
+          filter: blob:none
+          submodules: true
+          persist-credentials: false
+      - name: Use Node.js
+        uses: actions/setup-node@v7
         with:
-          source-filename: ${{ steps.filenames.outputs.sourcename }}
-          destination-filename: ${{ steps.filenames.outputs.targetname }}
-          s3-host: ${{ vars.RELEASE_S3_HOST }}
-          s3-bucket: ${{ vars.RELEASE_S3_BUCKET }}/${{ env.API_PRODUCT }}
-          s3-access-key: ${{ secrets.RELEASE_S3_KEY }}
-          s3-secret-key: ${{ secrets.RELEASE_S3_SECRET }}
+          node-version-file: ".node-version"
 
-          upload-url-override: ${{ vars.RELEASE_S3_URL }}/${{ env.API_PRODUCT }}/${{ steps.filenames.outputs.targetname }}
+      - name: Cache build sources
+        uses: actions/cache@v6
+        with:
+          path: .cache
+          key: windows-arm64-build-cache-${{ hashFiles('assets/nodejs-versions.json') }}
 
-          api-version: ${{ github.ref_name }}
-          api-branch: "stable"
-          api-product: ${{ env.API_PRODUCT }}
-          api-target: "win-x64"
-          api-secret: ${{ secrets.BITFOCUS_API_PROJECT_SECRET }}
+      - name: install
+        shell: bash
+        run: |
+          npm install -g corepack --force
+
+          # try and avoid timeout errors
+          yarn config set httpTimeout 100000
+
+          yarn --immutable
+        env:
+          CI: 1
+
+      - name: Setup code signing
+        id: codesign
+        if: ${{ env.SIGN_BUILD == 'true' }}
+        uses: bitfocus/actions/setup-windows-codesign@main
+        with:
+          workload-identity-provider: ${{ secrets.WINDOWS_CODESIGN_WIF_PROVIDER }}
+          service-account: ${{ secrets.WINDOWS_CODESIGN_SERVICE_ACCOUNT }}
+          kms-keyring: ${{ secrets.WINDOWS_CODESIGN_KMS_KEYRING }}
+          kms-key: ${{ secrets.WINDOWS_CODESIGN_KMS_KEY }}
+          certificate: ${{ secrets.WINDOWS_CODESIGN_CERTIFICATE }}
+
+      - name: build & package
+        run: |
+          yarn tsx tools/build/complete.mts win32-arm64
+        env:
+          CI: 1
+          SENTRY_DSN: ${{ vars.SENTRY2_DSN }}
+          VITE_SENTRY_DSN: ${{ vars.SENTRY2_UI_DSN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY2_AUTH_TOKEN }}
+          BF_CODESIGN_ACCESS_TOKEN: ${{ steps.codesign.outputs.access-token }}
+
+      - name: Verify signature
+        if: ${{ env.SIGN_BUILD == 'true' }}
+        shell: pwsh
+        run: |
+          $Signature = Get-AuthenticodeSignature -LiteralPath electron-output/companion-winarm64.exe
+          if ($Signature.Status -ne 'Valid') {
+            throw "Installer signature is not valid: $($Signature.Status) $($Signature.StatusMessage)"
+          }
+          Write-Host "Installer signed by $($Signature.SignerCertificate.Subject)"
+
+      - name: Determine files to upload
+        id: filenames
+        shell: bash
+        run: |
+          VERSION=$(cat ./dist/BUILD)
+
+          mv electron-output/companion-winarm64.exe electron-output/companion-winarm64-${VERSION}.exe
+
+          echo "sourcename=electron-output/companion-winarm64-${VERSION}.exe" >> $GITHUB_OUTPUT
+          echo "targetname=companion-winarm64-${VERSION}.exe" >> $GITHUB_OUTPUT
+          echo "longversion=${VERSION}" >> $GITHUB_OUTPUT
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          # archive: false uploads the file as-is (no extra zip layer); the artifact name
+          # is taken from the filename, so sourcename is renamed to match the s3 targetname
+          archive: false
+          path: ${{ steps.filenames.outputs.sourcename }}
+          retention-days: 1
+  win32-arm64-smoke:
+    needs: win32-arm64
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-win32-arm64-smoke
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    uses: ./.github/workflows/windows-smoke.yml
+    with:
+      installer: ${{ needs.win32-arm64.outputs.targetname }}
+      runner: windows-11-arm
+      signed: ${{ needs.win32-arm64.outputs.signed == 'true' }}
+
+  # Each build is published once it, and its smoke test if it has one, has passed. See publish-build.yml
+  publish-linux-x64:
+    needs: linux-x64
+    uses: ./.github/workflows/publish-build.yml
+    with:
+      filename: ${{ needs.linux-x64.outputs.targetname }}
+      version: ${{ needs.linux-x64.outputs.longversion }}
+      target: linux-tgz
+    secrets: inherit
+
+  publish-linux-arm64:
+    needs: linux-arm64
+    uses: ./.github/workflows/publish-build.yml
+    with:
+      filename: ${{ needs.linux-arm64.outputs.targetname }}
+      version: ${{ needs.linux-arm64.outputs.longversion }}
+      target: linux-arm64-tgz
+    secrets: inherit
+
+  publish-osx-x64:
+    needs: osx-x64
+    uses: ./.github/workflows/publish-build.yml
+    with:
+      filename: ${{ needs.osx-x64.outputs.targetname }}
+      version: ${{ needs.osx-x64.outputs.longversion }}
+      target: mac-intel
+    secrets: inherit
+
+  publish-osx-arm64:
+    needs: osx-arm64
+    uses: ./.github/workflows/publish-build.yml
+    with:
+      filename: ${{ needs.osx-arm64.outputs.targetname }}
+      version: ${{ needs.osx-arm64.outputs.longversion }}
+      target: mac-arm
+    secrets: inherit
+
+  publish-win32-x64:
+    needs:
+      - win32-x64
+      - win32-x64-smoke
+    uses: ./.github/workflows/publish-build.yml
+    with:
+      filename: ${{ needs.win32-x64.outputs.targetname }}
+      version: ${{ needs.win32-x64.outputs.longversion }}
+      target: win-x64
+    secrets: inherit
+
+  publish-win32-arm64:
+    needs:
+      - win32-arm64
+      - win32-arm64-smoke
+    uses: ./.github/workflows/publish-build.yml
+    with:
+      filename: ${{ needs.win32-arm64.outputs.targetname }}
+      version: ${{ needs.win32-arm64.outputs.longversion }}
+      target: win-arm64
+    secrets: inherit
+
+  trigger-companion-pi:
+    needs: publish-linux-arm64
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger companion-pi build
+        continue-on-error: true
+        run: |
+          gh workflow run companionpi.yml \
+            --repo bitfocus/companion-pi \
+            --field companion-ref="${{ github.ref_name }}"
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_MODULES_PAT }}
 
   docker-image:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-docker-image
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
     needs:
       - linux-x64
-      - linux-arm64
+      - publish-linux-x64
+      - publish-linux-arm64
 
     permissions:
       contents: read
@@ -566,19 +650,40 @@ jobs:
 
     env:
       IMAGE_NAME: companion
+      # GHCR shows the package description from the index (manifest-list) annotation, so metadata-action
+      # must emit annotations at that level (default is 'manifest' only) for our multi-arch push.
+      DOCKER_METADATA_ANNOTATIONS_LEVELS: index
 
     steps:
+      - uses: actions/checkout@v7
+        if: ${{ needs.publish-linux-x64.outputs.upload-url }}
+        with:
+          persist-credentials: false
+
+      - name: Read image description
+        if: ${{ needs.publish-linux-x64.outputs.upload-url }}
+        run: |
+          {
+            echo 'IMAGE_DESCRIPTION<<EOF'
+            cat assets/docker/README.md
+            echo EOF
+          } >> "$GITHUB_ENV"
+
       - name: Docker meta
-        if: ${{ needs.linux-x64.outputs.do-docker }}
+        if: ${{ needs.publish-linux-x64.outputs.upload-url }}
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: |
             ghcr.io/${{ github.repository }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value=${{ needs.linux-x64.outputs.version }}
+            type=raw,value=${{ needs.linux-x64.outputs.longversion }}
             type=ref,event=tag
             type=ref,event=branch
+          labels: |
+            org.opencontainers.image.description=${{ env.IMAGE_DESCRIPTION }}
+          annotations: |
+            org.opencontainers.image.description=${{ env.IMAGE_DESCRIPTION }}
 
       - name: Set up QEMU
         if: ${{ steps.meta.outputs.tags }}
@@ -595,11 +700,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: actions/checkout@v6
-        if: ${{ steps.meta.outputs.tags }}
-        with:
-          persist-credentials: false
 
       - name: Check s4 cdn
         env:
@@ -620,6 +720,8 @@ jobs:
           platforms: linux/amd64,linux/arm64/v8
           push: true
           labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
           tags: "${{ steps.meta.outputs.tags }}"
           build-args: |
-            build_name=${{ needs.linux-x64.outputs.version }}
+            linux_x64_url=${{ needs.publish-linux-x64.outputs.upload-url }}
+            linux_arm64_url=${{ needs.publish-linux-arm64.outputs.upload-url }}

@@ -1,9 +1,10 @@
-import React, { useCallback } from 'react'
+import { faCaretDown, faCaretRight } from '@fortawesome/free-solid-svg-icons'
+import './CollapsibleTree.css'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faCaretRight, faCaretDown } from '@fortawesome/free-solid-svg-icons'
 import classNames from 'classnames'
-import type { PanelCollapseHelper } from '~/Helpers/CollapseHelper.js'
 import { observer } from 'mobx-react-lite'
+import { useCallback, useMemo } from 'react'
+import type { PanelCollapseHelper } from '~/Helpers/CollapseHelper.js'
 
 /**
  * A node in the collapsible tree. Nodes can have children (making them collapsible groups)
@@ -48,6 +49,8 @@ interface CollapsibleTreeProps<TLeafData, TNodeMeta> {
 	LeafComponent: React.ComponentType<CollapsibleTreeLeafProps<TLeafData>>
 	/** Callback for when a leaf item row is clicked */
 	onLeafClick?: (leaf: TLeafData) => void
+	/** Key of the leaf currently open elsewhere on the page, highlighted as selected. `null` when none is. */
+	selectedLeafKey: string | null
 	/** Content to show when the tree has no nodes or leaves at all */
 	noContent?: React.ReactNode
 	/** Optional extra class name for the root element */
@@ -70,6 +73,7 @@ export const CollapsibleTree = observer(function CollapsibleTree<TLeafData exten
 	HeaderComponent,
 	LeafComponent,
 	onLeafClick,
+	selectedLeafKey,
 	noContent,
 	className,
 }: CollapsibleTreeProps<TLeafData, TNodeMeta>): React.JSX.Element {
@@ -90,6 +94,7 @@ export const CollapsibleTree = observer(function CollapsibleTree<TLeafData exten
 						nestingLevel={0}
 						LeafComponent={LeafComponent}
 						onLeafClick={onLeafClick}
+						selectedLeafKey={selectedLeafKey}
 					/>
 				))}
 
@@ -99,6 +104,7 @@ export const CollapsibleTree = observer(function CollapsibleTree<TLeafData exten
 				HeaderComponent={HeaderComponent}
 				LeafComponent={LeafComponent}
 				onLeafClick={onLeafClick}
+				selectedLeafKey={selectedLeafKey}
 				nestingLevel={0}
 			/>
 
@@ -115,6 +121,7 @@ export const CollapsibleTree = observer(function CollapsibleTree<TLeafData exten
 					HeaderComponent={HeaderComponent}
 					LeafComponent={LeafComponent}
 					onLeafClick={onLeafClick}
+					selectedLeafKey={selectedLeafKey}
 					nestingLevel={0}
 				/>
 			)}
@@ -126,6 +133,7 @@ export const CollapsibleTree = observer(function CollapsibleTree<TLeafData exten
 					nestingLevel={0}
 					LeafComponent={LeafComponent}
 					onLeafClick={onLeafClick}
+					selectedLeafKey={selectedLeafKey}
 				/>
 			))}
 		</div>
@@ -137,30 +145,38 @@ interface CollapsibleTreeLeafWrapperProps<TLeafData> {
 	nestingLevel: number
 	LeafComponent: React.ComponentType<CollapsibleTreeLeafProps<TLeafData>>
 	onLeafClick?: (leaf: TLeafData) => void
+	selectedLeafKey: string | null
 }
 
-function CollapsibleTreeLeafWrapper<TLeafData>({
+/** `disabled` greys a leaf out so it can't be chosen, eg one that can't be used now. Defaults to false */
+function CollapsibleTreeLeafWrapper<TLeafData extends { key: string; disabled?: boolean }>({
 	leaf,
 	nestingLevel,
 	LeafComponent,
 	onLeafClick,
+	selectedLeafKey,
 }: CollapsibleTreeLeafWrapperProps<TLeafData>) {
+	const isSelected = selectedLeafKey !== null && selectedLeafKey === leaf.key
+	const onClick = leaf.disabled ? undefined : onLeafClick
+
 	return (
 		<div
-			className="collapsible-tree-leaf-row"
+			className={classNames('collapsible-tree-leaf-row', { selected: isSelected, disabled: leaf.disabled })}
+			aria-current={isSelected ? 'true' : undefined}
+			aria-disabled={leaf.disabled || undefined}
 			role={onLeafClick ? 'button' : undefined}
-			tabIndex={onLeafClick ? 0 : undefined}
+			tabIndex={onClick ? 0 : undefined}
 			onKeyDown={
-				onLeafClick
+				onClick
 					? (e) => {
 							if (e.key === 'Enter' || e.key === ' ') {
 								e.preventDefault()
-								onLeafClick(leaf)
+								onClick(leaf)
 							}
 						}
 					: undefined
 			}
-			onClick={onLeafClick ? () => onLeafClick(leaf) : undefined}
+			onClick={onClick ? () => onClick(leaf) : undefined}
 		>
 			<CollapsibleTreeNesting nestingLevel={nestingLevel} className="collapsible-tree-leaf-content">
 				<LeafComponent leaf={leaf} />
@@ -175,6 +191,7 @@ interface CollapsibleTreeNodeListProps<TLeafData, TNodeMeta> {
 	HeaderComponent: React.ComponentType<CollapsibleTreeHeaderProps<TLeafData, TNodeMeta>>
 	LeafComponent: React.ComponentType<CollapsibleTreeLeafProps<TLeafData>>
 	onLeafClick?: (leaf: TLeafData) => void
+	selectedLeafKey: string | null
 	nestingLevel: number
 }
 
@@ -187,18 +204,24 @@ const CollapsibleTreeNodeList = observer(function CollapsibleTreeNodeList<
 	HeaderComponent,
 	LeafComponent,
 	onLeafClick,
+	selectedLeafKey,
 	nestingLevel,
 }: CollapsibleTreeNodeListProps<TLeafData, TNodeMeta>): React.JSX.Element {
+	// Ids of every node at this level, so alt+clicking one header can expand/collapse the whole level
+	const siblingIds = useMemo(() => nodes.map((n) => n.id), [nodes])
+
 	return (
 		<>
 			{nodes.map((node) => (
 				<CollapsibleTreeNodeSingle
 					key={node.id}
 					node={node}
+					siblingIds={siblingIds}
 					collapseHelper={collapseHelper}
 					HeaderComponent={HeaderComponent}
 					LeafComponent={LeafComponent}
 					onLeafClick={onLeafClick}
+					selectedLeafKey={selectedLeafKey}
 					nestingLevel={nestingLevel}
 				/>
 			))}
@@ -208,10 +231,13 @@ const CollapsibleTreeNodeList = observer(function CollapsibleTreeNodeList<
 
 interface CollapsibleTreeNodeSingleProps<TLeafData, TNodeMeta> {
 	node: CollapsibleTreeNode<TLeafData, TNodeMeta>
+	/** Ids of all nodes at this level (including this one), for the alt+click "toggle whole level" action */
+	siblingIds: string[]
 	collapseHelper: PanelCollapseHelper | null
 	HeaderComponent: React.ComponentType<CollapsibleTreeHeaderProps<TLeafData, TNodeMeta>>
 	LeafComponent: React.ComponentType<CollapsibleTreeLeafProps<TLeafData>>
 	onLeafClick?: (leaf: TLeafData) => void
+	selectedLeafKey: string | null
 	nestingLevel: number
 }
 
@@ -224,11 +250,24 @@ const CollapsibleTreeNodeSingle = observer(function CollapsibleTreeNodeSingle<
 	HeaderComponent,
 	LeafComponent,
 	onLeafClick,
+	selectedLeafKey,
 	nestingLevel,
+	siblingIds,
 }: CollapsibleTreeNodeSingleProps<TLeafData, TNodeMeta>): React.JSX.Element {
 	// If collapseHelper is null, all nodes are force-expanded (e.g. during search)
 	const isExpanded = collapseHelper ? !collapseHelper.isPanelCollapsed(null, node.id) : true
-	const doToggle = useCallback(() => collapseHelper?.togglePanelCollapsed(null, node.id), [collapseHelper, node.id])
+	const doToggle = useCallback(
+		(wholeLevel: boolean) => {
+			if (!collapseHelper) return
+			// alt+click toggles every sibling at this level to match this node's new state
+			if (wholeLevel && siblingIds.length > 1) {
+				collapseHelper.setMultipleCollapsed(siblingIds, isExpanded)
+			} else {
+				collapseHelper.togglePanelCollapsed(null, node.id)
+			}
+		},
+		[collapseHelper, node.id, siblingIds, isExpanded]
+	)
 
 	return (
 		<>
@@ -237,15 +276,16 @@ const CollapsibleTreeNodeSingle = observer(function CollapsibleTreeNodeSingle<
 				role="button"
 				tabIndex={0}
 				aria-expanded={isExpanded}
+				title={siblingIds.length > 1 ? 'Alt+click to expand/collapse all at this level' : undefined}
 				onKeyDown={(e) => {
 					if (e.key === 'Enter' || e.key === ' ') {
 						e.preventDefault()
-						doToggle()
+						doToggle(e.altKey)
 					}
 				}}
-				onClick={doToggle}
+				onClick={(e) => doToggle(e.altKey)}
 			>
-				<CollapsibleTreeNesting nestingLevel={nestingLevel}>
+				<CollapsibleTreeNesting nestingLevel={nestingLevel} className="collapsible-tree-group-content">
 					<FontAwesomeIcon icon={isExpanded ? faCaretDown : faCaretRight} className="collapsible-tree-caret" />
 					<HeaderComponent node={node} nestingLevel={nestingLevel} />
 				</CollapsibleTreeNesting>
@@ -259,6 +299,7 @@ const CollapsibleTreeNodeSingle = observer(function CollapsibleTreeNodeSingle<
 						HeaderComponent={HeaderComponent}
 						LeafComponent={LeafComponent}
 						onLeafClick={onLeafClick}
+						selectedLeafKey={selectedLeafKey}
 						nestingLevel={nestingLevel + 1}
 					/>
 
@@ -269,6 +310,7 @@ const CollapsibleTreeNodeSingle = observer(function CollapsibleTreeNodeSingle<
 							nestingLevel={nestingLevel + 1}
 							LeafComponent={LeafComponent}
 							onLeafClick={onLeafClick}
+							selectedLeafKey={selectedLeafKey}
 						/>
 					))}
 				</>

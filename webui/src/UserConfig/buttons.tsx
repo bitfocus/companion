@@ -1,50 +1,48 @@
-import React, { memo } from 'react'
-import { CCol, CRow } from '@coreui/react'
+import { faCog } from '@fortawesome/free-solid-svg-icons'
 import { observer } from 'mobx-react-lite'
+import { memo } from 'react'
+import { PageHeader } from '~/Layout/PageHeader.js'
+import { PageIntro } from '~/Layout/PageIntro'
+import { SettingsCard } from './Components/SettingsCard.js'
 import { useUserConfigProps } from './Context.js'
-import { GridConfig } from './Sections/GridConfig.js'
 import { ButtonsConfig } from './Sections/ButtonsConfig.js'
+import { GridConfigRows } from './Sections/GridConfig.js'
+import { SettingsNav } from './SettingsNav.js'
 
 export const SettingsButtonsPage = memo(function UserConfig() {
 	return (
-		<CRow className="split-panels">
-			<CCol xl={6} className="primary-panel">
-				<div className="flex-column-layout">
-					<div className="fixed-header">
-						<div className="d-flex justify-content-between">
-							<div>
-								<h4>Settings - Buttons</h4>
-								<p>Settings apply instantaneously, don't worry about it!</p>
-							</div>
-						</div>
-					</div>
-					<div className="scrollable-content">
+		<div className="page-shell">
+			<PageHeader icon={faCog} title="Settings" helpAction="/user-guide/config/settings#buttons" />
+
+			<div className="page-shell-body">
+				<SettingsNav activeTab="buttons" />
+
+				<div className="page-scroll">
+					<div className="primary-panel max-w-readable">
+						<PageIntro title="Button Settings">
+							Configure button behavior, default press actions, grid dimensions, and surface controls.
+						</PageIntro>
 						<UserConfigTable />
 					</div>
 				</div>
-			</CCol>
-			{/* <CCol xs={12} xl={6} className="secondary-panel">
-				<div className="secondary-panel-header">
-					<h4>Remote control</h4>
-					<p>Companion can be remote controlled in several ways. Below you'll find how to do it.</p>
-				</div>
-				<div className="secondary-panel-inner">
-				</div>
-			</CCol> */}
-		</CRow>
+			</div>
+		</div>
 	)
 })
 
 const UserConfigTable = observer(function UserConfigTable() {
 	const userConfigProps = useUserConfigProps()
+
 	if (!userConfigProps) return null
 
 	return (
-		<table className="table table-responsive-sm table-settings">
-			<tbody>
+		<div className="w-full space-y-4">
+			<SettingsCard>
 				<ButtonsConfig {...userConfigProps} />
-				<GridConfig {...userConfigProps} />
-			</tbody>
-		</table>
+			</SettingsCard>
+			<SettingsCard>
+				<GridConfigRows {...userConfigProps} />
+			</SettingsCard>
+		</div>
 	)
 })

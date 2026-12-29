@@ -1,0 +1,462 @@
+/* App shell, the two-column page layout (primary/secondary panels), and a few generic layout
+   utilities. Component-specific chrome lives with its component: the header in Layout/Header.css,
+   the panel close/help icons (Button variant="icon"), and the dropdown/context menus in
+   Components/ContextMenu.css. */
+@import './breakpoints.css';
+
+body {
+	-webkit-text-size-adjust: 100%;
+	-moz-tab-size: 4;
+	-o-tab-size: 4;
+	tab-size: 4;
+	font-feature-settings: normal;
+	min-width: 350px;
+	font-size: 0.9rem;
+	overflow: hidden;
+}
+
+.wrapper {
+	width: 100%;
+	height: 100dvh;
+	overflow-y: hidden;
+
+	padding-left: var(--sidebar-occupy-start, 0);
+}
+
+.body {
+	padding: 1rem 1rem 1rem 1rem;
+	background-color: var(--color-app-bg);
+
+	display: flex;
+	flex-flow: column;
+
+	/* Fill what the top bar leaves of the frame (the frame is a column: the bar, then this) */
+	min-height: 0;
+	overflow-y: hidden;
+
+	/* Force to fill the screen and scroll internally */
+	> .page-container {
+		height: 100%;
+		max-height: 100%;
+		overflow-y: hidden;
+		flex: 1;
+
+		display: grid;
+		grid-template-rows: 1fr;
+
+		/* The page area spans the body's content box; what sits in it pads its own edges, so that the
+		   secondary panel can sit hard against the right of the frame. */
+		padding-inline: 0;
+
+		> .row,
+		> .split-panels {
+			overflow-y: auto;
+			height: 100%;
+			position: relative;
+
+			/* A single track the height of the page area, rather than of its content, so that panels
+			   filling it (and scrolling inside) measure against the viewport. */
+			grid-template-rows: minmax(0, 1fr);
+		}
+
+		> .row {
+			padding-inline: 0.75rem;
+		}
+
+		/* Only on the left: the primary panel is inset from the frame, the secondary hugs its right. */
+		> .split-panels {
+			padding-left: 0.75rem;
+		}
+	}
+}
+
+.row {
+	> hr {
+		margin-bottom: 0;
+	}
+}
+
+form.row > * {
+	align-content: center;
+}
+
+.secondary-panel-inner {
+	box-shadow: none;
+	overflow-y: hidden;
+}
+
+/* The settings index puts a primary panel in a plain grid row rather than a split, so this is not
+   scoped to `.split-panels`. */
+.primary-panel {
+	height: 100%;
+	overflow-y: auto;
+}
+
+.secondary-panel {
+	display: grid;
+	grid-template-rows: auto 1fr;
+
+	&.fill-height {
+		height: 100%;
+		padding: 0;
+
+		.tab-content,
+		.secondary-panel-simple-body {
+			overflow-y: scroll;
+		}
+	}
+
+	.secondary-panel-header {
+		grid-row: 1;
+		grid-column: 1;
+	}
+
+	.secondary-panel-inner {
+		grid-row: 2;
+		grid-column: 1;
+	}
+}
+
+.secondary-panel .tab-content {
+	border-bottom-width: 0;
+	border-right-width: 0;
+}
+
+.secondary-panel-simple {
+	background: var(--color-surface);
+	/* Same softened border as .list-card, so the two panels of a split read as a pair */
+	border: 1px solid var(--color-border-soft);
+	border-radius: 0.375rem;
+	overflow: hidden;
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	grid-row: 2;
+	margin-right: 0;
+
+	.secondary-panel-simple-header {
+		background: var(--color-surface);
+		border-bottom: 1px solid var(--color-border-soft);
+		padding: 1rem 1.5rem; /* only 1rem y-padding now, to preserve the original header-height now that CloseButton & ContextHelpButton are in almost all panel headers. */
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-shrink: 0;
+
+		.panel-title {
+			margin: 0;
+			font-size: 1.25rem;
+			font-weight: 700;
+			color: var(--color-text-strong);
+		}
+
+		.header-buttons {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+		}
+
+		/* Tighter heading on a muted ground, for panels whose title sits next to a chip or status
+		   badge. `.panel-header-stacked` additionally puts a subtitle line under the title. */
+		&.panel-header-compact {
+			position: relative;
+			padding: 0.75rem 1rem;
+			gap: 0.75rem;
+			background: var(--color-surface-muted);
+		}
+
+		&.panel-header-stacked {
+			flex-direction: column;
+			align-items: stretch;
+			justify-content: center;
+			gap: 0.25rem;
+		}
+	}
+
+	.secondary-panel-simple-body {
+		flex: 1;
+		overflow-y: auto;
+		padding: 1.5rem;
+		/* Create a new stacking context for sticky positioning */
+		position: relative;
+
+		&.no-scroll {
+			overflow-y: auto;
+		}
+
+		.sticky-heading {
+			position: sticky;
+			padding: 1.5rem 1.5rem 0.5rem 1.5rem;
+			margin: -1.5rem -1.5rem 1rem -1.5rem;
+			top: -1.5rem; /* Negate the parent padding */
+			left: 0;
+			background-color: var(--color-surface);
+			box-shadow: 0 2px 4px var(--color-shadow-10);
+			z-index: 1;
+		}
+	}
+}
+
+/* The split-panels container, its responsive columns, and the draggable divide live in
+   Layout/SplitPanels.css, next to the component. The panel *content* classes below stay here as they
+   are shared/reused outside a split. */
+
+.sticky-tabs {
+	position: sticky;
+	top: 0;
+	left: 0;
+	background-color: var(--color-surface);
+	z-index: 1;
+
+	top: -1.5rem;
+	margin: 0;
+	padding: 0.5rem 0 0 0; /* 1.5rem covers the scroll container padding gap + 0.5rem visual breathing room */
+	box-shadow: none;
+}
+
+/* For bigger screens, like 1440p and 4K, allow scaling */
+@media only screen and (min-width: 2000px) {
+	.tab-content {
+		max-width: 100%;
+	}
+}
+
+code {
+	color: var(--color-brand);
+	font-weight: bold;
+}
+
+.img-max-width img {
+	max-width: 100%;
+}
+
+hr.slim {
+	margin: 0;
+}
+
+.gap-b {
+	margin-bottom: 6px;
+}
+
+.block {
+	display: block;
+}
+
+.entity-category:not(:first-child) {
+	margin-top: 2rem;
+}
+
+.shadow-inset {
+	box-shadow: inset 0 10px 20px -10px var(--color-shadow-30);
+}
+
+.compact {
+	width: 0;
+}
+
+.footer-nav {
+	width: 100%;
+
+	margin-top: -15px;
+	padding: 4px 0;
+
+	justify-content: center;
+
+	.nav-link {
+		color: var(--color-muted);
+
+		.nav-icon {
+			margin-right: 2px;
+		}
+	}
+}
+
+.float_right {
+	float: right;
+}
+
+.float_inline {
+	display: inline;
+}
+
+.float_right,
+.float_inline {
+	cursor: pointer;
+	cursor: hand;
+
+	svg {
+		margin-right: 4px;
+	}
+
+	> * {
+		display: inline-block;
+
+		color: inherit;
+		&:hover {
+			color: inherit;
+		}
+	}
+}
+
+/* Unified Page Header Layout */
+/* The standard top-level page shell: a fixed header block above a scrolling body. Repeated on every
+   primary route, so it lives here rather than as utility soup in 19 components. */
+.page-shell {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	overflow: hidden;
+	gap: 0.5rem;
+	padding: 0 0.75rem 0.75rem;
+
+	/* The split takes the space left under the header, rather than the shell's full height. */
+	> .split-panels {
+		flex: 1;
+		height: auto;
+		min-height: 0;
+	}
+
+	/* A page whose header is followed by a tab strip wraps both in this, so the tabs stay put and only
+	   the body below them scrolls. */
+	> .page-shell-body {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+		overflow: hidden;
+	}
+}
+
+/* The scrolling region of a page or panel: takes the leftover height and scrolls on its own. Named
+   because getting one of its three parts wrong silently loses the scroll container. */
+.page-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+/* A selectable row in a page's list: rounded, with its background easing between states, and a focus
+   ring for keyboard users. Rows add their own hover background only while unselected, as that
+   utility would otherwise override .list-row-selected. */
+.list-row {
+	border-radius: 0.5rem;
+	/* Leaves room for the selected row's pill clear of the text, so rows set only their trailing padding */
+	padding-inline-start: 1rem;
+	cursor: pointer;
+	transition: background-color 150ms ease-out;
+
+	&:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+	}
+}
+
+/* The selected row (the item open in the secondary panel): a primary tint with a short pill inside its
+   leading edge. The pill is absolutely positioned so selecting a row doesn't shift its content. */
+.list-row-selected {
+	--list-row-selected-bg: color-mix(in srgb, var(--color-primary) 10%, transparent);
+
+	position: relative;
+	background-color: var(--list-row-selected-bg);
+	border-radius: 0.5rem;
+
+	&:hover {
+		--list-row-selected-bg: color-mix(in srgb, var(--color-primary) 14%, transparent);
+	}
+
+	&::before {
+		content: '';
+		position: absolute;
+		inset-block: 20%;
+		inset-inline-start: 0.375rem;
+		width: 3px;
+		border-radius: 9999px;
+		background-color: var(--color-primary);
+		animation: list-row-indicator-in 150ms ease-out;
+	}
+}
+
+/* A table row can't reliably paint a background or position a pseudo-element, so its cells carry the
+   tint and the first cell carries the pill. */
+tr.list-row-selected {
+	position: static;
+	background-color: transparent;
+	border-radius: 0;
+
+	&::before {
+		content: none;
+	}
+
+	/* A table's rows run edge to edge between dividers, so its selection stays square to match */
+	> td {
+		background-color: var(--list-row-selected-bg);
+		transition: background-color 150ms ease-out;
+	}
+
+	> td:first-child {
+		position: relative;
+
+		&::before {
+			content: '';
+			position: absolute;
+			inset-block: 20%;
+			inset-inline-start: 0.375rem;
+			width: 3px;
+			border-radius: 9999px;
+			background-color: var(--color-primary);
+			animation: list-row-indicator-in 150ms ease-out;
+		}
+	}
+}
+
+@keyframes list-row-indicator-in {
+	from {
+		transform: scaleY(0.4);
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.list-row-selected::before,
+	tr.list-row-selected > td:first-child::before {
+		animation: none;
+	}
+}
+
+/* The bordered card a page's main list sits in, under its toolbar. */
+.list-card {
+	border: 1px solid var(--color-border-soft);
+	border-radius: 0.375rem;
+	background: var(--color-surface);
+}
+
+.page-header {
+	display: flex;
+	flex-flow: row wrap;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 1rem;
+	margin-bottom: 0.25rem;
+	padding-bottom: 0.125rem;
+	flex-shrink: 0;
+}
+
+.page-header-info {
+	flex: 1;
+	min-width: 250px;
+}
+
+.page-title {
+	font-size: 1.5rem; /* 24px */
+	font-weight: 700;
+	color: var(--color-text-strong);
+	margin: 0;
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+}
+
+.page-title-icon {
+	color: var(--color-brand);
+	font-size: 1.1rem;
+}

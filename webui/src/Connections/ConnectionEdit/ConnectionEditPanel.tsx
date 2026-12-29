@@ -1,74 +1,217 @@
-import React, { useCallback, useContext, useMemo, useRef } from 'react'
-import { isCollectionEnabled } from '~/Resources/util.js'
-import { CRow, CCol } from '@coreui/react'
-import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
-import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { observer } from 'mobx-react-lite'
-import { ConnectionEditPanelHeading } from './ConnectionEditPanelHeading.js'
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
+import { faBug, faCogs, faFileLines, faStethoscope } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { trpc, trpcClient, useMutationExt, type RouterInputs } from '~/Resources/TRPC.js'
-import type { InstanceEditPanelStore } from '~/Instances/InstanceEdit/InstanceEditPanelStore.js'
+import classNames from 'classnames'
+import { observer } from 'mobx-react-lite'
+import { useCallback, useContext, useMemo, useRef } from 'react'
+import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
+import { ModuleInstanceType, type InstanceVersionUpdatePolicy } from '@companion-app/shared/Model/Instance.js'
+import { Button } from '~/Components/Button.js'
+import { EditPanelTabLink } from '~/Components/EditPanelTabs.js'
+import {
+	EDIT_TAB_ACTIVE_CLASS,
+	EDIT_TAB_BAR_CLASS,
+	EDIT_TAB_CLASS,
+	EDIT_TAB_INACTIVE_CLASS,
+} from '~/Components/editPanelTabStyles.js'
 import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
-import type { InstanceEditPanelService } from '~/Instances/InstanceEdit/InstanceEditPanelService.js'
+import { Grid } from '~/Components/Grid'
 import { InstanceGenericEditPanel } from '~/Instances/InstanceEdit/InstanceEditPanel.js'
-import type { ClientEditInstanceConfig } from '@companion-app/shared/Model/Common.js'
+import type { InstanceEditPanelService } from '~/Instances/InstanceEdit/InstanceEditPanelService.js'
+import type { InstanceEditPanelStore } from '~/Instances/InstanceEdit/InstanceEditPanelStore.js'
+import { ModuleHelpContent, resolveModuleHelpUrl } from '~/Instances/ModuleHelpContent.js'
+import { getModuleVersionInfo } from '~/Instances/Util.js'
+import { trpc, useMutationExt, type RouterInput } from '~/Resources/TRPC.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { ConnectionDiagnosticsTab } from './ConnectionDiagnosticsTab.js'
+import { ConnectionEditPanelHeading } from './ConnectionEditPanelHeading.js'
+import type { ConnectionEditTab } from './connectionEditTabs.js'
 
 interface ConnectionEditPanelProps {
 	connectionId: string
+	activeTab: ConnectionEditTab
+	setActiveTab: (tab: ConnectionEditTab) => void
 }
 
-export const ConnectionEditPanel = observer(function ConnectionEditPanel({ connectionId }: ConnectionEditPanelProps) {
-	const { connections } = useContext(RootAppStoreContext)
+interface EditTabButtonProps {
+	tab: ConnectionEditTab
+	activeTab: ConnectionEditTab
+	setActiveTab: (tab: ConnectionEditTab) => void
+	icon: IconDefinition
+	label: string
+	showAttentionDot?: boolean
+}
+
+function EditTabButton({ tab, activeTab, setActiveTab, icon, label, showAttentionDot }: EditTabButtonProps) {
+	return (
+		<Button
+			onClick={() => setActiveTab(tab)}
+			className={classNames(EDIT_TAB_CLASS, activeTab === tab ? EDIT_TAB_ACTIVE_CLASS : EDIT_TAB_INACTIVE_CLASS)}
+		>
+			<FontAwesomeIcon icon={icon} className="text-muted" />
+			<span>{label}</span>
+			{showAttentionDot && <span className="w-1.5 h-1.5 rounded-full bg-tone-warning-fill animate-pulse" />}
+		</Button>
+	)
+}
+
+function SidebarHelpTab({ helpPath }: { helpPath: string }) {
+	const helpUrl = resolveModuleHelpUrl(helpPath)
+
+	const {
+		data: markdown,
+		isLoading,
+		error,
+	} = useQuery({
+		queryKey: ['module-help', helpUrl],
+		queryFn: async () => {
+			const response = await fetch(helpUrl)
+			return response.text()
+		},
+		staleTime: Infinity,
+	})
+
+	if (isLoading) {
+		return <div className="p-4 text-xs text-muted">Loading documentation...</div>
+	}
+
+	if (error || !markdown) {
+		return (
+			<div className="p-4 text-xs text-tone-error-text">
+				{error ? `Failed to load help documentation: ${error}` : 'No help documentation available.'}
+			</div>
+		)
+	}
+
+	return (
+		<div className="page-scroll p-4 text-sm text-body leading-relaxed">
+			<div className="max-w-readable space-y-3">
+				<ModuleHelpContent markdown={markdown} helpUrl={helpUrl} />
+			</div>
+		</div>
+	)
+}
+
+export const ConnectionEditPanel = observer(function ConnectionEditPanel({
+	connectionId,
+	activeTab,
+	setActiveTab,
+}: ConnectionEditPanelProps) {
+	const { connections, instanceStatuses, modules } = useContext(RootAppStoreContext)
 
 	const confirmModalRef = useRef<GenericConfirmModalRef>(null)
 	const service = useInstanceEditPanelService(confirmModalRef, connectionId)
 
 	const connectionInfo: ClientConnectionConfig | undefined = connections.getInfo(connectionId)
+	const status = instanceStatuses.getStatus(connectionId)
+	const moduleInfo = connectionInfo
+		? modules.getModuleInfo(connectionInfo.moduleType, connectionInfo.moduleId)
+		: undefined
+	const moduleVersion = getModuleVersionInfo(moduleInfo, connectionInfo ? connectionInfo.moduleVersionId : null)
 
 	if (!connectionInfo) {
 		return (
-			<CRow className="edit-connection">
-				<CCol xs={12}>
+			<Grid.Row className="edit-connection">
+				<Grid.Col xs={12}>
 					<p>Connection not found</p>
-				</CCol>
-			</CRow>
+				</Grid.Col>
+			</Grid.Row>
 		)
 	}
 
 	return (
-		<>
+		<div className="flex flex-col h-full min-h-0 grow overflow-hidden">
 			<GenericConfirmModal ref={confirmModalRef} />
 
 			<ConnectionEditPanelHeading connectionInfo={connectionInfo} closeConfigurePanel={service.closePanel} />
 
-			<InstanceGenericEditPanel<ClientConnectionConfig>
-				instanceInfo={connectionInfo}
-				service={service}
-				changeModuleDangerMessage={
-					<>
-						Changing the module type can break the connection and corrupt any existing actions and feedbacks. Only use
-						this if you are sure of what you are doing.
-					</>
-				}
-			/>
-		</>
+			{/* Segmented Tab Bar */}
+			<div className={EDIT_TAB_BAR_CLASS}>
+				<EditTabButton
+					tab="settings"
+					activeTab={activeTab}
+					setActiveTab={setActiveTab}
+					icon={faCogs}
+					label="Settings"
+				/>
+
+				{moduleVersion?.helpPath && (
+					<EditTabButton tab="docs" activeTab={activeTab} setActiveTab={setActiveTab} icon={faFileLines} label="Docs" />
+				)}
+
+				<EditTabButton
+					tab="diagnostics"
+					activeTab={activeTab}
+					setActiveTab={setActiveTab}
+					icon={faStethoscope}
+					label="Diagnostics"
+					showAttentionDot={!!status?.category && status.category !== 'good'}
+				/>
+
+				{!!moduleInfo?.display?.bugUrl && (
+					<EditPanelTabLink href={moduleInfo.display.bugUrl} icon={faBug} label="Issues" />
+				)}
+			</div>
+
+			{/* Tab 1: Settings Form */}
+			{activeTab === 'settings' && (
+				<InstanceGenericEditPanel<ClientConnectionConfig>
+					instanceInfo={connectionInfo}
+					service={service}
+					changeModuleDangerMessage={
+						<>
+							Changing the module type can break the connection and corrupt any existing actions and feedbacks. Only use
+							this if you are sure of what you are doing.
+						</>
+					}
+				/>
+			)}
+
+			{/* Tab 2: Docs */}
+			{activeTab === 'docs' && moduleVersion?.helpPath && <SidebarHelpTab helpPath={moduleVersion.helpPath} />}
+
+			{/* Tab 3: Diagnostics */}
+			{activeTab === 'diagnostics' && (
+				<ConnectionDiagnosticsTab
+					connectionInfo={connectionInfo}
+					status={status}
+					moduleInfo={moduleInfo}
+					moduleVersion={moduleVersion}
+				/>
+			)}
+		</div>
 	)
 })
 
 function useInstanceEditPanelService(
-	confirmModalRef: React.RefObject<GenericConfirmModalRef>,
+	confirmModalRef: React.RefObject<GenericConfirmModalRef | null>,
 	instanceId: string
 ): InstanceEditPanelService<ClientConnectionConfig> {
-	const { connections } = useContext(RootAppStoreContext)
-
 	const navigate = useNavigate({ from: `/connections/$connectionId` })
 	const closePanel = useCallback(() => {
 		void navigate({ to: `/connections` })
 	}, [navigate])
 
 	const setConfigMutation = useMutationExt(trpc.instances.connections.setConfig.mutationOptions())
+	const setModuleAndVersionMutation = useMutationExt(trpc.instances.connections.setModuleAndVersion.mutationOptions())
 	const deleteMutation = useMutationExt(trpc.instances.connections.delete.mutationOptions())
+	const pressConfigButtonMutation = useMutationExt(trpc.instances.connections.pressConfigButton.mutationOptions())
+
+	const pressConfigButton = useCallback(
+		async (fieldId: string): Promise<void> => {
+			await pressConfigButtonMutation.mutateAsync({ connectionId: instanceId, fieldId })
+		},
+		[pressConfigButtonMutation, instanceId]
+	)
+
+	const setModuleAndVersion = useCallback(
+		async (moduleId: string, versionId: string | null, updatePolicy: InstanceVersionUpdatePolicy): Promise<void> => {
+			await setModuleAndVersionMutation.mutateAsync({ connectionId: instanceId, moduleId, versionId, updatePolicy })
+		},
+		[setModuleAndVersionMutation, instanceId]
+	)
 
 	const deleteInstance = useCallback(
 		(currentLabel: string) => {
@@ -91,45 +234,29 @@ function useInstanceEditPanelService(
 	)
 
 	const saveConfig = useCallback(
-		async (
-			instanceShouldBeRunning: boolean,
-			panelStore: InstanceEditPanelStore<ClientConnectionConfig>
-		): Promise<string | null> => {
+		async (panelStore: InstanceEditPanelStore<ClientConnectionConfig>): Promise<void> => {
 			const saveLabel = panelStore.labelValue
 
-			const saveConfigProps: RouterInputs['instances']['connections']['setConfig'] = {
+			const saveConfigProps: RouterInput['instances']['connections']['setConfig'] = {
 				connectionId: instanceId,
 				label: saveLabel,
 				enabled: panelStore.enabled,
 				updatePolicy: panelStore.updatePolicy,
 			}
 
-			if (instanceShouldBeRunning) {
-				if (panelStore.isLoading) throw new Error('Connection is still loading, cannot save changes')
-
-				const configAndSecrets = panelStore.configAndSecrets
-				if (configAndSecrets) {
-					saveConfigProps.config = configAndSecrets.config
-					saveConfigProps.secrets = configAndSecrets.secrets
-				}
+			// Only present when a running child reported its config fields
+			const configAndSecrets = panelStore.configAndSecrets
+			if (configAndSecrets) {
+				saveConfigProps.config = configAndSecrets.config
+				saveConfigProps.secrets = configAndSecrets.secrets
 			}
 
-			const err: string | null = await setConfigMutation.mutateAsync(saveConfigProps)
+			await setConfigMutation.mutateAsync(saveConfigProps)
 
-			if (err === 'invalid label') {
-				return `The label "${saveLabel}" is not valid`
-			} else if (err === 'duplicate label') {
-				return `The label "${saveLabel}" is already in use. Please use a unique label for this connection`
-			} else if (err) {
-				return `Unable to save connection config: "${err}"`
-			} else {
-				if (instanceShouldBeRunning) {
-					// Perform a reload of the connection config and secrets
-					panelStore.triggerReload()
-				}
-
-				return null
-			}
+			// The subscription will deliver the freshly saved config, but edits are compared with it from now
+			panelStore.markSaved(
+				configAndSecrets ? { config: configAndSecrets.config, secrets: configAndSecrets.secrets } : null
+			)
 		},
 		[setConfigMutation, instanceId]
 	)
@@ -141,19 +268,19 @@ function useInstanceEditPanelService(
 
 			moduleTypeDisplayName: 'connection',
 
-			fetchConfig: async () =>
-				trpcClient.instances.connections.edit.query({
-					connectionId: instanceId,
-				}) as Promise<ClientEditInstanceConfig | null>,
-
-			isCollectionEnabled: (collectionId) => isCollectionEnabled(connections.rootCollections(), collectionId),
+			watchConfig: (handlers) =>
+				trpc.instances.connections.watchEdit.subscriptionOptions({ connectionId: instanceId }, handlers),
 
 			deleteInstance,
 
 			saveConfig,
 
+			setModuleAndVersion,
+
+			pressConfigButton,
+
 			closePanel,
 		}),
-		[instanceId, connections, deleteInstance, saveConfig, closePanel]
+		[instanceId, deleteInstance, saveConfig, setModuleAndVersion, pressConfigButton, closePanel]
 	)
 }

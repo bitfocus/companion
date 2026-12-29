@@ -1,15 +1,19 @@
-import React, { useCallback, useRef, useState } from 'react'
-import { VARIABLE_UNKNOWN_VALUE } from '~/Resources/Constants.js'
-import { VariableTypeIcon, type VariableTypeIconType } from './VariableTypeIcon.js'
-import { CopyToClipboard } from 'react-copy-to-clipboard'
+import { faChevronDown, faChevronUp, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
+import './VariableValueDisplay.css'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faCopy, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
-import { CAlert, CButton, CPopover } from '@coreui/react'
+import { useCallback, useRef, useState } from 'react'
+import type { JsonValue } from 'type-fest'
 import type { PanelCollapseHelperLite } from '~/Helpers/CollapseHelper.js'
+import { VARIABLE_UNKNOWN_VALUE } from '~/Resources/Constants.js'
+import { StaticAlert } from './Alert.js'
+import { Button } from './Button.js'
+import { CopyButton } from './CopyButton.js'
+import { Popover } from './Popover.js'
+import { VariableTypeIcon, type VariableTypeIconType } from './VariableTypeIcon.js'
 
 interface VariableValueDisplay {
 	/** Value to show */
-	value: any
+	value: JsonValue | undefined
 
 	/** An optional collapse helper for collapsing all items in the list, falls back to local state if omitted */
 	panelCollapseHelper?: PanelCollapseHelperLite
@@ -25,9 +29,6 @@ interface VariableValueDisplay {
 
 	/** Use a specific icon for type annotation, optional, by default the icon is derived from the value type */
 	icon?: string
-
-	/** Will be called when copy is clicked, optional */
-	onCopied: () => void
 
 	/** If set, displays the value in an invalid/error style and shows the reason as a tooltip */
 	invalidReason?: string
@@ -54,7 +55,6 @@ export const VariableValueDisplay: React.FC<VariableValueDisplay> = ({
 	showIcon = true,
 	showCopy = true,
 	icon,
-	onCopied = () => {},
 	invalidReason,
 	compact = false,
 	maxLines,
@@ -100,7 +100,7 @@ export const VariableValueDisplay: React.FC<VariableValueDisplay> = ({
 			? compactValue
 			: valueStr
 
-	const elms: Array<string | JSX.Element> = []
+	const elms: Array<string | React.JSX.Element> = []
 	const lines = displayValue.split('\\n')
 	lines.forEach((l, i) => {
 		elms.push(l)
@@ -109,8 +109,10 @@ export const VariableValueDisplay: React.FC<VariableValueDisplay> = ({
 		}
 	})
 
-	const color = invalidReason ? '#c83232' : '#0000c8'
-	const backgroundColor = invalidReason ? '#f9e5e5' : '#e5e5f9'
+	const color = invalidReason ? 'var(--color-tone-error-text)' : 'var(--color-tone-accent-text)'
+	const backgroundColor = invalidReason
+		? 'color-mix(in srgb, var(--color-tone-error-fill) 12%, transparent)'
+		: 'color-mix(in srgb, var(--color-tone-accent-fill) 12%, transparent)'
 
 	let typeDescription = 'unknown'
 	let iconPath: VariableTypeIconType = 'unknown'
@@ -136,8 +138,6 @@ export const VariableValueDisplay: React.FC<VariableValueDisplay> = ({
 		iconPath = 'object'
 		typeDescription = 'JSON Object or Array'
 	}
-
-	const btnstyle = { marginLeft: '4px', borderRadius: '4px' }
 
 	const valuePill = (
 		<div
@@ -214,42 +214,37 @@ export const VariableValueDisplay: React.FC<VariableValueDisplay> = ({
 				title={compact && showHoverTitle ? compactValue : undefined}
 			>
 				{elms /*displayValue */}
-				{!compact &&
-					!forceExpanded &&
-					(valueStr.length <= TRUNCATE_LENGTH ? (
-						''
-					) : collapser.isPanelCollapsed() ? (
-						<button style={btnstyle} onClick={() => collapser.setPanelCollapsed(false)}>
-							More
-						</button>
-					) : (
-						<button style={btnstyle} onClick={() => collapser.setPanelCollapsed(true)}>
-							Less
-						</button>
-					))}
 			</code>
 		</div>
 	)
 
 	return (
 		<div className="variable-value-display" {...props}>
-			<div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+			<div className="flex items-center min-w-0">
 				{valuePill}
 				{showCopy && (
-					<CopyToClipboard text={valueStr} onCopy={onCopied}>
-						<CButton size="sm" title="Copy variable value">
-							<FontAwesomeIcon icon={faCopy} color={color} />
-						</CButton>
-					</CopyToClipboard>
+					<CopyButton size="sm" title="Copy variable value" text={valueStr} color="secondary" variant="ghost" />
 				)}
 			</div>
+			{!compact &&
+				!forceExpanded &&
+				valueStr.length > TRUNCATE_LENGTH &&
+				(collapser.isPanelCollapsed() ? (
+					<Button size="sm" color="secondary" className="mt-2" onClick={() => collapser.setPanelCollapsed(false)}>
+						<FontAwesomeIcon icon={faChevronDown} /> Show more
+					</Button>
+				) : (
+					<Button size="sm" color="secondary" className="mt-2" onClick={() => collapser.setPanelCollapsed(true)}>
+						<FontAwesomeIcon icon={faChevronUp} /> Show less
+					</Button>
+				))}
 		</div>
 	)
 }
 
 interface VariableValueDisplayPopoverProps {
 	/** Value to show */
-	value: any
+	value: JsonValue | undefined
 
 	/** An optional collapse helper for collapsing all items in the list, falls back to local state if omitted */
 	panelCollapseHelper?: PanelCollapseHelperLite
@@ -266,9 +261,6 @@ interface VariableValueDisplayPopoverProps {
 	/** Use a specific icon for type annotation, optional, by default the icon is derived from the value type */
 	icon?: string
 
-	/** Will be called when copy is clicked, optional */
-	onCopied: () => void
-
 	/** If set, displays the value in an invalid/error style and shows the reason as a tooltip */
 	invalidReason?: string
 }
@@ -280,11 +272,11 @@ export const VariableValueDisplayPopover: React.FC<VariableValueDisplayPopoverPr
 	showIcon = true,
 	showCopy = true,
 	icon,
-	onCopied = () => {},
 	invalidReason,
 }) => {
 	const [expanded, setExpanded] = useState(false)
 	const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+	const triggerRef = useRef<HTMLDivElement>(null)
 
 	const cancelClose = useCallback(() => {
 		if (closeTimerRef.current !== null) {
@@ -302,13 +294,29 @@ export const VariableValueDisplayPopover: React.FC<VariableValueDisplayPopoverPr
 	}, [cancelClose])
 
 	return (
-		<CPopover
-			visible={expanded}
-			onHide={() => setExpanded(false)}
-			placement="bottom"
-			fallbackPlacements={['top', 'bottom', 'right', 'left']}
-			className="variable-value-expanded"
-			content={
+		<Popover.Root open={expanded} onOpenChange={setExpanded}>
+			<div
+				ref={triggerRef}
+				onMouseEnter={() => {
+					cancelClose()
+					setExpanded(true)
+				}}
+				onMouseLeave={scheduleClose}
+				className="min-w-0"
+			>
+				<VariableValueDisplay
+					value={value}
+					showCopy={showCopy}
+					showIcon={showIcon}
+					icon={icon}
+					compact
+					showHoverTitle={false}
+					invalidReason={invalidReason}
+					panelCollapseHelper={panelCollapseHelper}
+					collapsePanelId={collapsePanelId}
+				/>
+			</div>
+			<Popover.Popup anchor={triggerRef} side="bottom" align="start" arrow className="variable-value-expanded">
 				<div
 					onMouseEnter={cancelClose}
 					onMouseLeave={scheduleClose}
@@ -320,13 +328,12 @@ export const VariableValueDisplayPopover: React.FC<VariableValueDisplayPopoverPr
 					}}
 				>
 					{invalidReason && (
-						<CAlert color="danger" className="mb-2">
+						<StaticAlert color="danger" className="mb-2">
 							<FontAwesomeIcon icon={faTriangleExclamation} /> {invalidReason}
-						</CAlert>
+						</StaticAlert>
 					)}
 					<VariableValueDisplay
 						value={value}
-						onCopied={onCopied}
 						showCopy={false}
 						showIcon={showIcon}
 						icon={icon}
@@ -335,29 +342,7 @@ export const VariableValueDisplayPopover: React.FC<VariableValueDisplayPopoverPr
 						collapsePanelId={collapsePanelId}
 					/>
 				</div>
-			}
-		>
-			<div
-				onMouseEnter={() => {
-					cancelClose()
-					setExpanded(true)
-				}}
-				onMouseLeave={scheduleClose}
-				style={{ minWidth: 0 }}
-			>
-				<VariableValueDisplay
-					value={value}
-					onCopied={onCopied}
-					showCopy={showCopy}
-					showIcon={showIcon}
-					icon={icon}
-					compact
-					showHoverTitle={false}
-					invalidReason={invalidReason}
-					panelCollapseHelper={panelCollapseHelper}
-					collapsePanelId={collapsePanelId}
-				/>
-			</div>
-		</CPopover>
+			</Popover.Popup>
+		</Popover.Root>
 	)
 }

@@ -1,54 +1,49 @@
-import React, { memo } from 'react'
-import { CCol, CRow } from '@coreui/react'
+import { faCog } from '@fortawesome/free-solid-svg-icons'
+import { Outlet, useMatchRoute } from '@tanstack/react-router'
 import { observer } from 'mobx-react-lite'
-import { AdminPasswordConfig } from './Sections/AdminPasswordConfig.js'
-import { HttpsConfig } from './Sections/HttpsConfig.js'
-import { ExperimentsConfig } from './Sections/ExperimentsConfig.js'
-import { useUserConfigProps } from './Context.js'
+import { PageHeader } from '~/Layout/PageHeader.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
+import { SplitPanels } from '~/Layout/SplitPanels.js'
+import { ADVANCED_ITEMS } from './AdvancedDefinitions.js'
+import { SettingsItemsList } from './SettingsItems.js'
+import { SettingsNav } from './SettingsNav.js'
 
-export const SettingsAdvancedPage = memo(function UserConfig() {
+export const SettingsAdvancedPage = observer(function UserConfig() {
+	const matchRoute = useMatchRoute()
+	const routeMatch = matchRoute({ to: '/settings/advanced/$itemId' })
+	const selectedItemId = routeMatch ? routeMatch.itemId : null
+
 	return (
-		<CRow className="split-panels">
-			<CCol xl={6} className="primary-panel">
-				<div className="flex-column-layout">
-					<div className="fixed-header">
-						<div className="d-flex justify-content-between">
-							<div>
-								<h4>Settings - Advanced</h4>
-								<p>Settings apply instantaneously, don't worry about it!</p>
-							</div>
+		<div className="page-shell">
+			<PageHeader icon={faCog} title="Settings" helpAction="/user-guide/config/settings#advanced" />
+
+			<SettingsNav activeTab="advanced" />
+
+			<SplitPanels.Root
+				empty={null}
+				showing={selectedItemId ? 'secondary' : 'primary'}
+				resize={{ storageKey: 'advanced' }}
+			>
+				<SplitPanels.Primary>
+					<div className="flex flex-col h-full min-h-0 gap-2">
+						<PageToolbar>
+							<p className="text-xs text-muted mb-0">
+								Admin authentication, HTTPS certificates, and experimental features. Select one to change its settings.
+							</p>
+						</PageToolbar>
+
+						<div className="flex-1 min-h-0 scrollable-container list-card p-2">
+							<SettingsItemsList items={ADVANCED_ITEMS} selectedId={selectedItemId} basePath="/settings/advanced" />
 						</div>
 					</div>
-					<div className="scrollable-content">
-						<UserConfigTable />
+				</SplitPanels.Primary>
+
+				<SplitPanels.Secondary>
+					<div className="secondary-panel-simple">
+						<Outlet />
 					</div>
-				</div>
-			</CCol>
-			{/* <CCol xs={12} xl={6} className="secondary-panel">
-				<div className="secondary-panel-header">
-					<h4>Remote control</h4>
-					<p>Companion can be remote controlled in several ways. Below you'll find how to do it.</p>
-				</div>
-				<div className="secondary-panel-inner">
-				</div>
-			</CCol> */}
-		</CRow>
-	)
-})
-
-const UserConfigTable = observer(function UserConfigTable() {
-	const userConfigProps = useUserConfigProps()
-	if (!userConfigProps) return null
-
-	return (
-		<table className="table table-responsive-sm table-settings">
-			<tbody>
-				<AdminPasswordConfig {...userConfigProps} />
-
-				<HttpsConfig {...userConfigProps} />
-
-				<ExperimentsConfig {...userConfigProps} />
-			</tbody>
-		</table>
+				</SplitPanels.Secondary>
+			</SplitPanels.Root>
+		</div>
 	)
 })

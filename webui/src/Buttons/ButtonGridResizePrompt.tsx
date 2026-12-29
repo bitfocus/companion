@@ -1,10 +1,11 @@
-import { CAlert, CButton } from '@coreui/react'
-import { observer } from 'mobx-react-lite'
-import React, { useContext } from 'react'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faExpand } from '@fortawesome/free-solid-svg-icons'
+import { observer } from 'mobx-react-lite'
+import { useContext } from 'react'
+import { Button } from '~/Components/Button'
+import { Note } from '~/Components/Note.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 
 export const ButtonGridResizePrompt = observer(function ButtonGridResizePrompt(): React.ReactNode {
 	const { surfaces, userConfig } = useContext(RootAppStoreContext)
@@ -12,32 +13,41 @@ export const ButtonGridResizePrompt = observer(function ButtonGridResizePrompt()
 	const setConfigKeyMutation = useMutationExt(trpc.userConfig.setConfigKey.mutationOptions())
 
 	const overflowing = userConfig.properties && surfaces.getSurfacesOverflowingBounds(userConfig.properties.gridSize)
-	if (!overflowing || overflowing.surfaces.length === 0) return null
+	if (!overflowing || overflowing.surfaces.length === 0 || !userConfig.properties.gridSizePromptGrow) return null
 
 	const doAutoResize = () => {
 		if (!overflowing) return
-		setConfigKeyMutation.mutate({ key: 'gridSize', value: overflowing.neededBounds })
+		setConfigKeyMutation.mutate({ change: { key: 'gridSize', value: overflowing.neededBounds } })
 	}
 
 	const doDismiss = () => {
 		if (!overflowing) return
-		setConfigKeyMutation.mutate({ key: 'gridSizePromptGrow', value: false })
+		setConfigKeyMutation.mutate({ change: { key: 'gridSizePromptGrow', value: false } })
 	}
 
+	const count = overflowing.surfaces.length
+
 	return (
-		<>
-			<CAlert color="info" onClose={doDismiss} dismissible>
-				You have some surfaces which overflow the current grid bounds
-				<ul>
-					{overflowing.surfaces.map((s) => (
-						<li key={s.id}>{s.displayName}</li>
-					))}
-				</ul>
-				<CButton color="info" onClick={doAutoResize}>
-					<FontAwesomeIcon icon={faExpand} />
-					&nbsp;Resize grid to fit
-				</CButton>
-			</CAlert>
-		</>
+		<Note
+			tone="warning"
+			icon={faTriangleExclamation}
+			actions={
+				<>
+					<Button variant="outline" size="sm" onClick={doAutoResize}>
+						Resize grid to fit
+					</Button>
+					<Button variant="icon" size="sm" onClick={doDismiss} title="Don't ask again">
+						<FontAwesomeIcon icon={faXmark} />
+					</Button>
+				</>
+			}
+		>
+			{count === 1 ? '1 surface overflows' : `${count} surfaces overflow`} the grid:
+			<ul className="mt-1 mb-0 ps-4 list-disc">
+				{overflowing.surfaces.map((s) => (
+					<li key={s.id}>{s.displayName}</li>
+				))}
+			</ul>
+		</Note>
 	)
 })

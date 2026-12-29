@@ -1,15 +1,16 @@
+import { action, observable } from 'mobx'
+import { applyObjectPatch } from '@companion-app/shared/Diff.js'
 import type {
 	ClientDevicesListItem,
-	OutboundSurfaceInfo,
-	SurfacesUpdate,
-	OutboundSurfacesUpdate,
 	ClientSurfaceItem,
 	OutboundSurfaceCollection,
+	OutboundSurfaceInfo,
+	OutboundSurfacesUpdate,
+	SurfacesUpdate,
 } from '@companion-app/shared/Model/Surfaces.js'
-import { action, observable } from 'mobx'
-import { assertNever } from '~/Resources/util.js'
 import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
-import { applyJsonPatchInPlace, updateObjectInPlace } from './ApplyDiffToMap'
+import { assertNever } from '~/Resources/util.js'
+import { updateObjectInPlace } from './ApplyDiffToMap'
 
 export class SurfacesStore {
 	readonly store = observable.map<string, ClientDevicesListItem>()
@@ -38,7 +39,7 @@ export class SurfacesStore {
 				case 'update': {
 					const oldObj = this.store.get(change.itemId)
 					if (!oldObj) throw new Error(`Got update for unknown surface item: ${change.itemId}`)
-					applyJsonPatchInPlace(oldObj, change.patch)
+					applyObjectPatch(oldObj, change.patch)
 					break
 				}
 				default:

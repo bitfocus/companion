@@ -1,14 +1,40 @@
-import { parseColorToNumber, rgb } from '../Resources/Util.js'
-import { formatLocation } from '@companion-app/shared/ControlId.js'
-import { RegexRouter } from './RegexRouter.js'
-import type { OscReceivedMessage } from 'osc'
+import z from 'zod'
+import type { OscMessage, OscMetaArgument } from '@companion-app/osc'
+import { formatLocation, type BankControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import type { ServiceApi } from './ServiceApi.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import LogController from '../Log/Controller.js'
-import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
+import { parseColorToNumber, rgb } from '../Resources/Util.js'
+import { RegexRouter } from './RegexRouter.js'
+import type { ServiceApi } from './ServiceApi.js'
 
 const OSC_API_SURFACE_ID = 'osc'
+
+/** The OSC argument values that can be a variable's value, or text */
+const OscScalarValueSchema = z.union([z.string(), z.number(), z.boolean()])
+
+/** A colour from separate r, g and b arguments, or a single colour, number or css colour string argument */
+function parseOscColor(message: OscMessage): number | false {
+	if (message.args.length === 3) {
+		const r = oscArg(message, 0)?.value
+		const g = oscArg(message, 1)?.value
+		const b = oscArg(message, 2)?.value
+		if (typeof r === 'number' && typeof g === 'number' && typeof b === 'number') {
+			return rgb(r, g, b)
+		}
+		return false
+	}
+
+	const arg = oscArg(message, 0)
+	if (arg?.type === 'r') return rgb(arg.value.r, arg.value.g, arg.value.b)
+	return parseColorToNumber(arg?.value)
+}
+
+/** An argument, or undefined if it is missing or an array */
+function oscArg(message: OscMessage, index: number): OscMetaArgument | undefined {
+	const arg = message.args[index]
+	return arg && !Array.isArray(arg) ? arg : undefined
+}
 
 /**
  * Class providing the OSC API.
@@ -55,16 +81,16 @@ export class ServiceOscApi {
 	}
 
 	#setupLegacyOscRoutes(): void {
-		this.#router.addPath('/press/bank/:page/:bank', (match: Record<string, string>, message: OscReceivedMessage) => {
+		this.#router.addPath('/press/bank/:page/:bank', (match: Record<string, string>, message: OscMessage) => {
 			if (!this.#isLegacyRouteAllowed()) return
 
 			const controlId = this.#serviceApi.getControlIdAtOldBankIndex(Number(match.page), Number(match.bank))
 			if (!controlId) return
 
-			if (message.args.length > 0 && message.args[0].type == 'i' && message.args[0].value == 1) {
+			if (oscArg(message, 0)?.type == 'i' && oscArg(message, 0)?.value == 1) {
 				this.#logger.info(`Got /press/bank/ (press) for ${controlId}`)
 				this.#serviceApi.pressControl(controlId, true, OSC_API_SURFACE_ID)
-			} else if (message.args.length > 0 && message.args[0].type == 'i' && message.args[0].value == 0) {
+			} else if (oscArg(message, 0)?.type == 'i' && oscArg(message, 0)?.value == 0) {
 				this.#logger.info(`Got /press/bank/ (release) for ${controlId}`)
 				this.#serviceApi.pressControl(controlId, false, OSC_API_SURFACE_ID)
 			} else {
@@ -78,13 +104,13 @@ export class ServiceOscApi {
 			}
 		})
 
-		this.#router.addPath('/style/bgcolor/:page/:bank', (match: Record<string, string>, message: OscReceivedMessage) => {
+		this.#router.addPath('/style/bgcolor/:page/:bank', (match: Record<string, string>, message: OscMessage) => {
 			if (!this.#isLegacyRouteAllowed()) return
 
 			if (message.args.length > 2) {
-				const r = message.args[0].value
-				const g = message.args[1].value
-				const b = message.args[2].value
+				const r = oscArg(message, 0)?.value
+				const g = oscArg(message, 1)?.value
+				const b = oscArg(message, 2)?.value
 				if (typeof r === 'number' && typeof g === 'number' && typeof b === 'number') {
 					const controlId = this.#serviceApi.getControlIdAtOldBankIndex(Number(match.page), Number(match.bank))
 					if (!controlId) return
@@ -92,7 +118,7 @@ export class ServiceOscApi {
 					const control = this.#serviceApi.getControl(controlId)
 					if (control && control.setStyleFields) {
 						this.#logger.info(`Got /style/bgcolor for ${controlId}`)
-						control.setStyleFields({ bgcolor: rgb(r, g, b) })
+						control.setStyleFields({ bgcolor: Number(rgb(r, g, b)) })
 					} else {
 						this.#logger.info(`Got /style/bgcolor for unknown control: ${controlId}`)
 					}
@@ -100,13 +126,13 @@ export class ServiceOscApi {
 			}
 		})
 
-		this.#router.addPath('/style/color/:page/:bank', (match: Record<string, string>, message: OscReceivedMessage) => {
+		this.#router.addPath('/style/color/:page/:bank', (match: Record<string, string>, message: OscMessage) => {
 			if (!this.#isLegacyRouteAllowed()) return
 
 			if (message.args.length > 2) {
-				const r = message.args[0].value
-				const g = message.args[1].value
-				const b = message.args[2].value
+				const r = oscArg(message, 0)?.value
+				const g = oscArg(message, 1)?.value
+				const b = oscArg(message, 2)?.value
 				if (typeof r === 'number' && typeof g === 'number' && typeof b === 'number') {
 					const controlId = this.#serviceApi.getControlIdAtOldBankIndex(Number(match.page), Number(match.bank))
 					if (!controlId) return
@@ -114,7 +140,7 @@ export class ServiceOscApi {
 					const control = this.#serviceApi.getControl(controlId)
 					if (control && control.setStyleFields) {
 						this.#logger.info(`Got /style/color for ${controlId}`)
-						control.setStyleFields({ color: rgb(r, g, b) })
+						control.setStyleFields({ color: Number(rgb(r, g, b)) })
 					} else {
 						this.#logger.info(`Got /style/color for unknown control: ${controlId}`)
 					}
@@ -122,11 +148,11 @@ export class ServiceOscApi {
 			}
 		})
 
-		this.#router.addPath('/style/text/:page/:bank', (match: Record<string, string>, message: OscReceivedMessage) => {
+		this.#router.addPath('/style/text/:page/:bank', (match: Record<string, string>, message: OscMessage) => {
 			if (!this.#isLegacyRouteAllowed()) return
 
 			if (message.args.length > 0) {
-				const text = message.args[0].value
+				const text = oscArg(message, 0)?.value
 				if (typeof text === 'string') {
 					const controlId = this.#serviceApi.getControlIdAtOldBankIndex(Number(match.page), Number(match.bank))
 					if (!controlId) return
@@ -142,7 +168,7 @@ export class ServiceOscApi {
 			}
 		})
 
-		this.#router.addPath('/rescan', (_match: Record<string, string>, _message: OscReceivedMessage) => {
+		this.#router.addPath('/rescan', (_match: Record<string, string>, _message: OscMessage) => {
 			if (!this.#isLegacyRouteAllowed()) return
 
 			this.#logger.info('Got /rescan 1')
@@ -185,7 +211,7 @@ export class ServiceOscApi {
 	/**
 	 * Parse the location and controlId from a request
 	 */
-	#locationParse = (match: Record<string, string>): { location: ControlLocation; controlId: string | null } => {
+	#locationParse = (match: Record<string, string>): { location: ControlLocation; controlId: BankControlId | null } => {
 		const location = {
 			pageNumber: Number(match.page),
 			row: Number(match.row),
@@ -203,7 +229,7 @@ export class ServiceOscApi {
 	/**
 	 * Perform control press
 	 */
-	#locationPress = (match: Record<string, string>, _message: OscReceivedMessage): void => {
+	#locationPress = (match: Record<string, string>, _message: OscMessage): void => {
 		const { location, controlId } = this.#locationParse(match)
 		this.#logger.info(`Got OSC control press ${formatLocation(location)} - ${controlId}`)
 		if (!controlId) return
@@ -220,7 +246,7 @@ export class ServiceOscApi {
 	/**
 	 * Perform control down
 	 */
-	#locationDown = (match: Record<string, string>, _message: OscReceivedMessage): void => {
+	#locationDown = (match: Record<string, string>, _message: OscMessage): void => {
 		const { location, controlId } = this.#locationParse(match)
 		this.#logger.info(`Got OSC control down ${formatLocation(location)} - ${controlId}`)
 		if (!controlId) return
@@ -231,7 +257,7 @@ export class ServiceOscApi {
 	/**
 	 * Perform control up
 	 */
-	#locationUp = (match: Record<string, string>, _message: OscReceivedMessage): void => {
+	#locationUp = (match: Record<string, string>, _message: OscMessage): void => {
 		const { location, controlId } = this.#locationParse(match)
 		this.#logger.info(`Got OSC control up ${formatLocation(location)} - ${controlId}`)
 		if (!controlId) return
@@ -242,33 +268,33 @@ export class ServiceOscApi {
 	/**
 	 * Perform control rotate left
 	 */
-	#locationRotateLeft = (match: Record<string, string>, _message: OscReceivedMessage): void => {
+	#locationRotateLeft = (match: Record<string, string>, _message: OscMessage): void => {
 		const { location, controlId } = this.#locationParse(match)
 		this.#logger.info(`Got OSC control rotate left ${formatLocation(location)} - ${controlId}`)
 		if (!controlId) return
 
-		this.#serviceApi.rotateControl(controlId, false, 'osc')
+		this.#serviceApi.rotateControl(controlId, -1, 'osc')
 	}
 
 	/**
 	 * Perform control rotate right
 	 */
-	#locationRotateRight = (match: Record<string, string>, _message: OscReceivedMessage): void => {
+	#locationRotateRight = (match: Record<string, string>, _message: OscMessage): void => {
 		const { location, controlId } = this.#locationParse(match)
 		this.#logger.info(`Got OSC control rotate right ${formatLocation(location)} - ${controlId}`)
 		if (!controlId) return
 
-		this.#serviceApi.rotateControl(controlId, true, 'osc')
+		this.#serviceApi.rotateControl(controlId, 1, 'osc')
 	}
 
 	/**
 	 * Set control step
 	 */
-	#locationStep = (match: Record<string, string>, message: OscReceivedMessage): void => {
+	#locationStep = (match: Record<string, string>, message: OscMessage): void => {
 		if (message.args.length === 0) return
 
 		const { location, controlId } = this.#locationParse(match)
-		const step = Number(message.args[0]?.value)
+		const step = Number(oscArg(message, 0)?.value)
 
 		this.#logger.info(`Got OSC control step ${formatLocation(location)} - ${controlId} to ${step}`)
 		if (!controlId) return
@@ -284,24 +310,24 @@ export class ServiceOscApi {
 	/**
 	 * Perform control style text change
 	 */
-	#locationSetStyleText = (match: Record<string, string>, message: OscReceivedMessage): void => {
+	#locationSetStyleText = (match: Record<string, string>, message: OscMessage): void => {
 		if (message.args.length === 0) return
 
-		const text = message.args[0]?.value
+		const text = OscScalarValueSchema.safeParse(oscArg(message, 0)?.value)
 		const { location, controlId } = this.#locationParse(match)
 		this.#logger.info(`Got OSC control set text ${formatLocation(location)} - ${controlId}`)
 		if (!controlId) return
 
 		const control = this.#serviceApi.getControl(controlId)
-		if (!control || !control.setStyleFields) return
+		if (!control || !control.setStyleFields || !text.success) return
 
-		control.setStyleFields({ text: text })
+		control.setStyleFields({ text: String(text.data) })
 	}
 
 	/**
 	 * Perform control style color change
 	 */
-	#locationSetStyleColor = (match: Record<string, string>, message: OscReceivedMessage): void => {
+	#locationSetStyleColor = (match: Record<string, string>, message: OscMessage): void => {
 		if (message.args.length === 0) return
 
 		const { location, controlId } = this.#locationParse(match)
@@ -311,18 +337,7 @@ export class ServiceOscApi {
 		const control = this.#serviceApi.getControl(controlId)
 		if (!control || !control.setStyleFields) return
 
-		let color: number | false = false
-		if (message.args.length === 3) {
-			const r = message.args[0].value
-			const g = message.args[1].value
-			const b = message.args[2].value
-			if (typeof r === 'number' && typeof g === 'number' && typeof b === 'number') {
-				color = rgb(r, g, b)
-			}
-		} else {
-			color = parseColorToNumber(message.args[0].value)
-		}
-
+		const color = parseOscColor(message)
 		if (color !== false) {
 			control.setStyleFields({ color })
 		}
@@ -330,7 +345,7 @@ export class ServiceOscApi {
 	/**
 	 * Perform control style bgcolor change
 	 */
-	#locationSetStyleBgcolor = (match: Record<string, string>, message: OscReceivedMessage): void => {
+	#locationSetStyleBgcolor = (match: Record<string, string>, message: OscMessage): void => {
 		if (message.args.length === 0) return
 
 		const { location, controlId } = this.#locationParse(match)
@@ -340,18 +355,7 @@ export class ServiceOscApi {
 		const control = this.#serviceApi.getControl(controlId)
 		if (!control || !control.setStyleFields) return
 
-		let color: number | false = false
-		if (message.args.length === 3) {
-			const r = message.args[0].value
-			const g = message.args[1].value
-			const b = message.args[2].value
-			if (typeof r === 'number' && typeof g === 'number' && typeof b === 'number') {
-				color = rgb(r, g, b)
-			}
-		} else {
-			color = parseColorToNumber(message.args[0].value)
-		}
-
+		const color = parseOscColor(message)
 		if (color !== false) {
 			control.setStyleFields({ bgcolor: color })
 		}
@@ -360,13 +364,17 @@ export class ServiceOscApi {
 	/**
 	 * Perform custom variable set value
 	 */
-	#customVariableSetValue = (match: Record<string, string>, message: OscReceivedMessage): void => {
+	#customVariableSetValue = (match: Record<string, string>, message: OscMessage): void => {
 		const variableName = match.name
-		const variableValue = message.args?.[0]?.value
+		// Some argument types (blobs, 64-bit integers, time tags, colours, nil) aren't a variable value
+		const variableValue = OscScalarValueSchema.safeParse(oscArg(message, 0)?.value)
+		if (!variableValue.success) {
+			this.#logger.debug(`Got OSC custom variable set value name "${variableName}" with an unusable value`)
+			return
+		}
 
-		this.#logger.debug(`Got OSC custom variable set value name "${variableName}" to value "${variableValue}"`)
-		if (variableValue === undefined) return
+		this.#logger.debug(`Got OSC custom variable set value name "${variableName}" to value "${variableValue.data}"`)
 
-		this.#serviceApi.setCustomVariableValue(variableName, variableValue as VariableValue)
+		this.#serviceApi.setCustomVariableValue(variableName, variableValue.data)
 	}
 }

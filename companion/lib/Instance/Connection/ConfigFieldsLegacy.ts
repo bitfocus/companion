@@ -1,5 +1,5 @@
+import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
 import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
-import { BANNED_PROPS } from '@companion-app/shared/Expression/ExpressionResolve.js'
 import {
 	CompanionFieldVariablesSupport,
 	type CompanionInputFieldBaseExtended,
@@ -47,6 +47,11 @@ export function translateConnectionConfigFields(fields: SomeEncodedCompanionConf
 						...translateCommonFields(o),
 						type: 'bonjour-device',
 						width: o.width,
+						default: undefined,
+						// Not available to 1.x modules
+						valueFormat: 'address',
+						identityExpression: undefined,
+						labelExpression: undefined,
 					} satisfies Complete<CompanionInputFieldBonjourDeviceExtended>
 				case 'secret-text':
 					return {
@@ -61,7 +66,11 @@ export function translateConnectionConfigFields(fields: SomeEncodedCompanionConf
 				case 'static-text':
 					return translateStaticTextField(o, o.width)
 				case 'textinput':
-					return translateTextInputField(o, o.width, false)
+					return {
+						...translateTextInputField(o, o.width, false),
+						// Some modules use a number, but a textinput holds a string
+						default: o.default === undefined ? undefined : String(o.default),
+					}
 				case 'checkbox':
 					return translateCheckboxField(o, o.width)
 				case 'colorpicker':
@@ -171,6 +180,7 @@ function translateTextInputField(
 		multiline: field.multiline,
 		placeholder: undefined, // Not supported from modules
 		disableSanitisation: false, // Not supported from modules
+		unwrapPastedVariableNamespace: undefined, // Not supported from modules
 	}
 }
 function translateCheckboxField(
@@ -193,8 +203,8 @@ function translateColorPickerField(
 		...translateCommonFields(field),
 		type: 'colorpicker',
 		default: field.default,
-		enableAlpha: field.enableAlpha,
-		returnType: field.returnType,
+		enableAlpha: field.enableAlpha ?? false,
+		returnType: field.returnType ?? 'number',
 		presetColors: field.presetColors,
 		width: width,
 	}
@@ -207,15 +217,18 @@ function translateNumberField(
 		...translateCommonFields(field),
 		type: 'number',
 		default: field.default,
-		min: field.min,
-		max: field.max,
+		// Infinity / -Infinity cannot survive JSON serialisation to the UI, so normalise them to "no limit"
+		// and flag them with the show*Infinity properties instead (fixes #1702).
+		min: field.min === -Infinity ? undefined : field.min,
+		max: field.max === Infinity ? undefined : field.max,
 		step: field.step,
 		width: width,
 		range: field.range,
-		showMinAsNegativeInfinity: field.showMinAsNegativeInfinity,
-		showMaxAsPositiveInfinity: field.showMaxAsPositiveInfinity,
+		showMinAsNegativeInfinity: field.showMinAsNegativeInfinity || field.min === -Infinity,
+		showMaxAsPositiveInfinity: field.showMaxAsPositiveInfinity || field.max === Infinity,
 		clampValues: false,
 		asInteger: false,
+		allowNull: false,
 	}
 }
 function translateDropdownField(
@@ -230,7 +243,7 @@ function translateDropdownField(
 		choices: field.choices,
 		allowCustom: field.allowCustom,
 		regex: field.regex,
-		minChoicesForSearch: field.minChoicesForSearch,
+		dynamicChoices: undefined, // Not supported from old modules
 	}
 }
 function translateMultiDropdownField(
@@ -245,10 +258,10 @@ function translateMultiDropdownField(
 		choices: field.choices,
 		allowCustom: false, // Not supported from modules
 		regex: undefined, // Not supported from modules
-		minChoicesForSearch: field.minChoicesForSearch,
 		minSelection: field.minSelection,
 		maxSelection: field.maxSelection,
 		sortSelection: undefined, // Not supported from old modules
+		dynamicChoices: undefined, // Not supported from old modules
 	}
 }
 function translateCustomVariableField(
@@ -266,7 +279,7 @@ function translateCustomVariableField(
 function translateCommonFields(
 	field: EncodeIsVisible<CompanionInputFieldBase>
 ): Pick<
-	Complete<CompanionInputFieldBaseExtended>,
+	Complete<CompanionInputFieldBaseExtended<undefined>>,
 	| 'id'
 	| 'label'
 	| 'tooltip'
@@ -275,16 +288,24 @@ function translateCommonFields(
 	| 'isVisibleUi'
 	| 'disableAutoExpression'
 	| 'allowInvalidValues'
+	| 'deferParsing'
+	| 'contextVariableResolution'
+	| 'defaultForControlType'
+	| 'disabledForControlTypes'
 > {
 	return {
 		id: field.id,
-		label: field.label,
+		label: field.label ?? '', // Some modules omit this, typically on static-text fields
 		tooltip: field.tooltip,
 		description: field.description,
 		expressionDescription: undefined, // Expressions not supported from 1.x modules
 		isVisibleUi: translateIsVisibleFn(field),
 		disableAutoExpression: true, // Expressions not supported from 1.x modules
 		allowInvalidValues: false, // Shouldn't matter as expressions not supported from 1.x modules, but play it safe
+		deferParsing: undefined,
+		contextVariableResolution: undefined,
+		defaultForControlType: undefined, // Only supported for internal
+		disabledForControlTypes: undefined, // Only supported for internal
 	}
 }
 

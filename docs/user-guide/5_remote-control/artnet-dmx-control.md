@@ -7,7 +7,7 @@ Companion can listen for Artnet messages, allowing lighting consoles and other A
 
 ## Enabling
 
-Artnet control must be enabled in [Settings](../3_config/settings.md#artnet-listener) before it can be used.
+Artnet control must be enabled in [Settings](../3_config/system/settings.md#artnet-ii-listener) before it can be used.
 
 The relevant options are:
 
@@ -26,4 +26,4 @@ Channels are mapped sequentially starting from the configured **Artnet Channel**
 
 ## Fixture File
 
-An example fixture file for GrandMA2 is available at the bottom of the Artnet settings tab in Companion. This can be imported into your lighting console to label the channels correctly.
+Fixture files for Avolites, GrandMA2 and Vista consoles can be downloaded from the Artnet entry in Companion's Protocols settings. This can be imported into your lighting console to label the channels correctly.

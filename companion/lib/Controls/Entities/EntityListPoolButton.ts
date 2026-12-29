@@ -1,26 +1,45 @@
-import type {
-	ButtonModelBase,
-	NormalButtonOptions,
-	NormalButtonSteps,
-} from '@companion-app/shared/Model/ButtonModel.js'
+import { isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
+import { validateActionSetId } from '@companion-app/shared/ControlId.js'
+import { StepExpressionBlockedVariables } from '@companion-app/shared/ControlLocation.js'
+import {
+	ActionStepOptionsSchema,
+	createEmptyActionSet,
+	createEmptyActionSets,
+	setActionSet,
+	type ActionSetId,
+	type ActionSetsModel,
+	type ActionStepOptions,
+	type ControlEventsActionSetId,
+	type SomeActionSetModel,
+	type SomeActionSetProperties,
+} from '@companion-app/shared/Model/ActionModel.js'
+import type { ButtonModelBase, ButtonOptionsBase, NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import {
 	EntityModelType,
 	FeedbackEntitySubType,
-	type SomeSocketEntityLocation,
+	type FeedbackValue,
+	type ResolvedFeedbackStyleOverride,
 	type SomeEntityModel,
+	type SomeSocketEntityLocation,
 } from '@companion-app/shared/Model/EntityModel.js'
-import type { ButtonStyleProperties, UnparsedButtonStyle } from '@companion-app/shared/Model/StyleModel.js'
+import { exprExpr } from '@companion-app/shared/Model/Options.js'
+import { stringifyVariableValue, type VariableValues } from '@companion-app/shared/Model/Variables.js'
+import { assertNever } from '@companion-app/shared/Util.js'
+import type { CompanionFeedbackButtonStyleResult } from '@companion-module/base'
+import type { IPageStore } from '../../Page/Store.js'
+import { GetLegacyStyleProperty, ParseLegacyStyle } from '../../Resources/ConvertLegacyStyleToElements.js'
+import type { VariableDependency, VariableDependencyListener } from '../../Variables/DependencyRegistry.js'
+import type {
+	ExpressionParserOptions,
+	VariablesAndExpressionParser,
+} from '../../Variables/VariablesAndExpressionParser.js'
+import type { ControlStepsRuntimeManager } from './ControlActionSetAndStepsManager.js'
+import type { ControlEntityInstance } from './EntityInstance.js'
 import type { ControlEntityList } from './EntityList.js'
 import { ControlEntityListPoolBase, type ControlEntityListPoolProps } from './EntityListPoolBase.js'
-import { FeedbackStyleBuilder } from './FeedbackStyleBuilder.js'
-import type { ActionSetId, ActionSetsModel, ActionStepOptions } from '@companion-app/shared/Model/ActionModel.js'
-import type { ControlActionSetAndStepsManager } from './ControlActionSetAndStepsManager.js'
-import { validateActionSetId } from '@companion-app/shared/ControlId.js'
-import type { ControlEntityInstance } from './EntityInstance.js'
-import { assertNever } from '@companion-app/shared/Util.js'
-import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
-import type { ExecuteExpressionResult } from '@companion-app/shared/Expression/ExpressionResult.js'
-import type { NewFeedbackValue, NewIsInvertedValue } from './Types.js'
+import { WithEntityEditing, WithStepEditing } from './EntityListPoolEditingMixin.js'
+import type { NewSpecialExpressionValue } from './SpecialExpressions.js'
+import type { NewFeedbackValue } from './Types.js'
 
 interface CurrentStepFromExpression {
 	type: 'expression'
@@ -28,7 +47,6 @@ interface CurrentStepFromExpression {
 	expression: string
 
 	lastStepId: string
-	lastVariables: ReadonlySet<string>
 }
 interface CurrentStepFromId {
 	type: 'id'
@@ -36,82 +54,136 @@ interface CurrentStepFromId {
 	id: string
 }
 
-export class ControlEntityListPoolButton extends ControlEntityListPoolBase implements ControlActionSetAndStepsManager {
-	/**
-	 * The defaults options for a step
-	 */
-	static DefaultStepOptions: ActionStepOptions = {
-		runWhileHeld: [], // array of set ids
-	}
+export interface ControlEntityListActionSet {
+	readonly list: ControlEntityList
+	properties: SomeActionSetProperties
+}
 
+export interface ControlEntityListActionSetActions {
+	readonly actions: ControlEntityInstance[]
+	readonly properties: Readonly<SomeActionSetProperties>
+}
+
+export interface ControlEntityListActionStep {
+	readonly sets: Map<ActionSetId, ControlEntityListActionSet>
+	options: ActionStepOptions
+}
+
+/**
+ * The shared button entity-pool base. Owns the steps/action-sets and all runtime/read behaviour (loading,
+ * step navigation, evaluation, serialization). It is abstract and does not pin the `isEditable` discriminant -
+ * the read-only {@link ControlEntityListPoolButton} and the editable {@link EditableControlEntityListPoolButton}
+ * extend it as siblings, each setting `isEditable`. (Sibling, not parent/child, so each can pin the literal
+ * discriminant without an override conflict.)
+ */
+export abstract class ButtonEntityListPoolBase
+	extends ControlEntityListPoolBase
+	implements VariableDependencyListener<null>
+{
 	readonly #feedbacks: ControlEntityList
 	readonly #localVariables: ControlEntityList
 
-	readonly #steps = new Map<string, ControlEntityListActionStep>()
+	protected readonly steps = new Map<string, ControlEntityListActionStep>()
 
-	readonly #executeExpressionInControl: (
-		expression: string,
-		requiredType?: string,
-		injectedVariableValues?: VariableValues
-	) => ExecuteExpressionResult
-	readonly #sendRuntimePropsChange: () => void
+	readonly #pageStore: IPageStore
+	readonly #getPageVariableEntities: (pageNumber: number) => ControlEntityInstance[] | null
+	protected readonly sendRuntimePropsChange: () => void
 
 	/**
 	 * The current step
 	 */
-	#currentStep: CurrentStepFromExpression | CurrentStepFromId = { type: 'id', id: '0' }
+	protected currentStep: CurrentStepFromExpression | CurrentStepFromId = { type: 'id', id: '0' }
+
+	/** The variables the step expression last read, when the current step comes from an expression */
+	readonly #stepVariables: VariableDependency<null>
 
 	#hasRotaryActions = false
 
 	get currentStepId(): string {
-		switch (this.#currentStep.type) {
+		switch (this.currentStep.type) {
 			case 'id':
-				return this.#currentStep.id
+				return this.currentStep.id
 			case 'expression':
-				return this.#currentStep.lastStepId
+				return this.currentStep.lastStepId
 			default:
-				assertNever(this.#currentStep)
+				assertNever(this.currentStep)
 				throw new Error('Unsupported step mode')
 		}
 	}
 
+	/** The `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
+	readonly #getInputVariables: () => ButtonInputVariables | null
+
+	/** The `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
+	getInputVariables(): ButtonInputVariables | null {
+		return this.#getInputVariables()
+	}
+
+	/** Whether the button has an input with an id, which a local variable can't then be named */
+	protected isInputId(id: string): boolean {
+		const inputVariables = this.#getInputVariables()
+		return (
+			!!inputVariables &&
+			(Object.hasOwn(inputVariables.values, `options:${id}`) ||
+				Object.hasOwn(inputVariables.expressions, `options:${id}`))
+		)
+	}
+
+	/**
+	 * @param getInputVariables The `$(options:*)` variables of the button, which only a custom preset has
+	 */
 	constructor(
 		props: ControlEntityListPoolProps,
 		sendRuntimePropsChange: () => void,
-		executeExpressionInControl: (
-			expression: string,
-			requiredType?: string,
-			injectedVariableValues?: VariableValues
-		) => ExecuteExpressionResult
+		isLayeredButton: boolean,
+		getInputVariables: () => ButtonInputVariables | null
 	) {
-		super(props)
+		super(props, isLayeredButton, [])
 
-		this.#executeExpressionInControl = executeExpressionInControl
-		this.#sendRuntimePropsChange = sendRuntimePropsChange
+		this.#getInputVariables = getInputVariables
 
-		this.#feedbacks = this.createEntityList({ type: EntityModelType.Feedback })
+		this.#pageStore = props.pageStore
+		this.#getPageVariableEntities = props.getPageVariableEntities
+		this.sendRuntimePropsChange = sendRuntimePropsChange
+		this.#stepVariables = props.variableDependencies.create(this, props.controlId, null)
+
+		this.#feedbacks = this.createEntityList({
+			type: EntityModelType.Feedback,
+			feedbackListType: isLayeredButton ? FeedbackEntitySubType.StyleOverride : undefined,
+		})
 		this.#localVariables = this.createEntityList({
 			type: EntityModelType.Feedback,
 			feedbackListType: FeedbackEntitySubType.Value,
 		})
 
-		this.#currentStep = { type: 'id', id: '0' }
+		this.currentStep = { type: 'id', id: '0' }
 
-		this.#steps.set('0', this.#getNewStepValue(null, null))
+		this.steps.set('0', this.getNewStepValue(null, null, false))
 	}
 
-	loadStorage(storage: ButtonModelBase, skipSubscribe: boolean, isImport: boolean): void {
-		this.#feedbacks.loadStorage(storage.feedbacks || [], skipSubscribe, isImport)
-		this.#localVariables.loadStorage(storage.localVariables || [], skipSubscribe, isImport)
+	loadStorage(storage: ButtonModelBase, isImport: boolean): void {
+		this.#feedbacks.loadStorage(storage.feedbacks || [], isImport)
+		this.#localVariables.loadStorage(storage.localVariables || [], isImport)
 
-		// Future:	cleanup the steps/sets
-		this.#steps.clear()
+		// Inform modules of the cleanup of the actions being replaced, as EntityList.loadStorage does for the other lists
+		for (const step of this.steps.values()) {
+			for (const set of step.sets.values()) {
+				set.list.cleanup()
+			}
+		}
+		this.steps.clear()
 
 		for (const [id, stepObj] of Object.entries(storage.steps ?? {})) {
-			this.#steps.set(id, this.#getNewStepValue(stepObj.action_sets, stepObj.options))
+			this.steps.set(id, this.getNewStepValue(stepObj.action_sets, stepObj.options, isImport))
 		}
 
-		this.#currentStep = { type: 'id', id: this.getStepIds()[0] } // TODO - other modes?
+		this.currentStep = { type: 'id', id: this.getStepIds()[0] } // TODO - other modes?
+		this.#stepVariables.set(null)
+	}
+
+	override destroy(): void {
+		super.destroy()
+		this.#stepVariables.dispose()
 	}
 
 	/**
@@ -128,11 +200,34 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 		return this.#localVariables.getAllEntities()
 	}
 
+	/**
+	 * A button lives on the grid, so its parser gets the full `this:*` context from its location, plus
+	 * its page's `$(page:x)` variables.
+	 */
+	createVariablesAndExpressionParser(
+		overrideVariableValues: VariableValues | null,
+		options?: ExpressionParserOptions
+	): VariablesAndExpressionParser {
+		const location = this.#pageStore.getLocationOfControlId(this.controlId)
+
+		const inputVariables = this.#getInputVariables()
+
+		const parser = this.variableValues.createVariablesAndExpressionParser(
+			location,
+			this.getLocalVariableEntities(),
+			inputVariables ? { ...inputVariables.values, ...overrideVariableValues } : overrideVariableValues,
+			location ? this.#getPageVariableEntities(location.pageNumber) : null,
+			options
+		)
+		if (inputVariables) parser.addComputedVariables(inputVariables.expressions)
+		return parser
+	}
+
 	asNormalButtonSteps(): NormalButtonSteps {
 		const stepsJson: NormalButtonSteps = {}
-		for (const [id, step] of this.#steps) {
+		for (const [id, step] of this.steps) {
 			stepsJson[id] = {
-				action_sets: this.#stepAsActionSetsModel(step),
+				action_sets: this.stepAsActionSetsModel(step),
 				options: step.options,
 			}
 		}
@@ -140,15 +235,13 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 		return stepsJson
 	}
 
-	#stepAsActionSetsModel(step: ControlEntityListActionStep): ActionSetsModel {
-		const actionSets: ActionSetsModel = {
-			down: [],
-			up: [],
-			rotate_left: undefined,
-			rotate_right: undefined,
-		}
+	protected stepAsActionSetsModel(step: ControlEntityListActionStep): ActionSetsModel {
+		const actionSets = createEmptyActionSets()
 		for (const [setId, set] of step.sets) {
-			actionSets[setId] = set.getDirectEntities().map((ent) => ent.asEntityModel(true))
+			setActionSet(actionSets, setId, {
+				...set.properties,
+				actions: set.list.getDirectEntities().map((ent) => ent.asEntityModel(true)),
+			})
 		}
 
 		return actionSets
@@ -159,217 +252,227 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 		if (listId === 'local-variables') return this.#localVariables
 
 		if (typeof listId === 'object' && 'setId' in listId && 'stepId' in listId) {
-			return this.#steps.get(listId.stepId)?.sets.get(listId.setId)
+			return this.steps.get(listId.stepId)?.sets.get(listId.setId)?.list
 		}
 
 		return undefined
 	}
 
+	protected getLocalVariablesList(): ControlEntityList {
+		return this.#localVariables
+	}
+
 	protected getAllEntityLists(): ControlEntityList[] {
 		const entityLists: ControlEntityList[] = [this.#feedbacks, this.#localVariables]
 
-		for (const step of this.#steps.values()) {
-			entityLists.push(...step.sets.values())
+		for (const step of this.steps.values()) {
+			for (const set of step.sets.values()) entityLists.push(set.list)
 		}
 
 		return entityLists
 	}
 
-	/**
-	 * Get the unparsed style for the feedbacks
-	 * Note: Does not clone the style
-	 */
-	getUnparsedFeedbackStyle(baseStyle: ButtonStyleProperties): UnparsedButtonStyle {
-		const styleBuilder = new FeedbackStyleBuilder(baseStyle)
-		this.#feedbacks.buildFeedbackStyle(styleBuilder)
-		return styleBuilder.style
+	getFeedbackStyleOverrides(
+		defaultNoTopBar: boolean | undefined
+	): ReadonlyMap<string, ReadonlyMap<string, ResolvedFeedbackStyleOverride>> {
+		const result = new Map<string, Map<string, ResolvedFeedbackStyleOverride>>()
+
+		const pushOverride = (elementId: string, elementProperty: string, override: ResolvedFeedbackStyleOverride) => {
+			const targetMap = result.get(elementId) ?? new Map<string, ResolvedFeedbackStyleOverride>()
+
+			// Hack: merge imageBuffers so that they stack instead of replacing
+			// Only applies to plain (boolean/advanced) overrides, not value-feedback transforms
+			if (elementProperty === 'base64Image' && override.thisContext === null) {
+				const existing = targetMap.get(elementProperty)
+				if (
+					existing &&
+					existing.thisContext === null &&
+					!existing.value.isExpression &&
+					!override.value.isExpression &&
+					Array.isArray(existing.value.value) &&
+					Array.isArray(override.value.value)
+				) {
+					override = {
+						thisContext: null,
+						value: {
+							isExpression: false,
+							value: [...existing.value.value, ...override.value.value],
+						},
+					}
+				}
+			}
+
+			targetMap.set(elementProperty, override)
+			result.set(elementId, targetMap)
+		}
+
+		const processFeedback = (feedback: ControlEntityInstance) => {
+			const overrides = feedback.styleOverrides
+			if (!overrides || overrides.length === 0) return
+
+			// Special case to flatten the 'conditionalise existing feedbacks'
+			if (isInternalConnectionId(feedback.connectionId) && feedback.definitionId === 'logic_conditionalise_advanced') {
+				// Check if the condition (all 'children' boolean feedbacks) is true
+				if (!feedback.getBooleanFeedbackValue(null)) return
+
+				// Get the children to treat as overrides
+				const children = feedback.getChildren('feedbacks')
+				if (!children || children.getAllEntities().length === 0) return
+
+				// Process the children as if they were overrides themselves, allowing nesting of the conditionalise feedback
+				for (const childFeedback of children.getDirectEntities()) {
+					processFeedback(childFeedback)
+				}
+
+				return
+			}
+
+			// Get the definition, to know how to handle it
+			const entityDefinition = feedback.getEntityDefinition()
+			if (entityDefinition?.entityType !== EntityModelType.Feedback) return
+
+			switch (entityDefinition.feedbackType) {
+				case FeedbackEntitySubType.Boolean:
+					// For boolean values, we only care about the true case
+					// And the override stores the value to be applied
+					if (feedback.getBooleanFeedbackValue(null)) {
+						for (const override of overrides) {
+							pushOverride(override.elementId, override.elementProperty, {
+								value: override.override,
+								thisContext: null,
+							})
+						}
+					}
+					break
+				case FeedbackEntitySubType.Advanced: {
+					// For advanced feedbacks, split out the value from the feedback and inject it into the map
+					const style = feedback.feedbackValue
+					if (!isFeedbackStyle(style)) break
+
+					const parsedStyle = ParseLegacyStyle(style, defaultNoTopBar)
+					for (const override of overrides) {
+						const newValue = GetLegacyStyleProperty(
+							parsedStyle,
+							style,
+							stringifyVariableValue(override.override.value) ?? '',
+							override.elementProperty
+						)
+						if (newValue) {
+							pushOverride(override.elementId, override.elementProperty, { value: newValue, thisContext: null })
+						}
+					}
+
+					break
+				}
+				case FeedbackEntitySubType.Value: {
+					// The override is an expression transform of the feedback value, bound to `$(this:value)` and
+					// evaluated at draw time (undefined result = no override). Always coerce to an expression: an
+					// override from an untrusted source (module preset, imported config) could be a plain value.
+					const thisContext = { value: feedback.feedbackValue }
+					for (const override of overrides) {
+						pushOverride(override.elementId, override.elementProperty, {
+							value: exprExpr(stringifyVariableValue(override.override.value) ?? ''),
+							thisContext,
+						})
+					}
+					break
+				}
+				case FeedbackEntitySubType.StyleOverride:
+					// Not a real feedback
+					break
+				default:
+					assertNever(entityDefinition.feedbackType)
+					break
+			}
+		}
+
+		for (const feedback of this.#feedbacks.getDirectEntities()) {
+			processFeedback(feedback)
+		}
+
+		return result
 	}
 
 	getStepIds(): string[] {
-		return this.#steps
+		return this.steps
 			.keys()
 			.toArray()
 			.sort((a, b) => Number(a) - Number(b))
-	}
-
-	actionSetAdd(stepId: string): boolean {
-		const step = this.#steps.get(stepId)
-		if (!step) return false
-
-		const existingKeys = step.sets
-			.keys()
-			.map((k) => Number(k))
-			.filter((k) => !isNaN(k))
-			.toArray()
-		if (existingKeys.length === 0) {
-			// add the default '1000' set
-			step.sets.set(1000, this.#createActionEntityList([], false, false))
-
-			this.commitChange(true)
-
-			return true
-			// return 1000
-		} else {
-			// add one after the last
-			const max = Math.max(...existingKeys)
-			const newIndex = Math.floor(max / 1000) * 1000 + 1000
-
-			step.sets.set(newIndex, this.#createActionEntityList([], false, false))
-
-			this.commitChange(false)
-
-			return true
-			// return newIndex
-		}
-	}
-
-	actionSetRemove(stepId: string, setId: ActionSetId): boolean {
-		const step = this.#steps.get(stepId)
-		if (!step) return false
-
-		// Ensure is a valid number
-		const setIdNumber = Number(setId)
-		if (isNaN(setIdNumber)) return false
-
-		const setToRemove = step.sets.get(setIdNumber)
-		if (!setToRemove) return false
-
-		// Inform modules of the change
-		setToRemove.cleanup()
-
-		// Forget the step from the options
-		step.options.runWhileHeld = step.options.runWhileHeld.filter((id) => id !== setIdNumber)
-
-		// Assume it exists
-		step.sets.delete(setIdNumber)
-
-		// Save the change, and perform a draw
-		this.commitChange(true)
-
-		return true
-	}
-
-	actionSetRename(stepId: string, oldSetId: ActionSetId, newSetId: ActionSetId): boolean {
-		const step = this.#steps.get(stepId)
-		if (!step) return false
-
-		const newSetIdNumber = Number(newSetId)
-		const oldSetIdNumber = Number(oldSetId)
-
-		// Only valid when both are numbers
-		if (isNaN(newSetIdNumber) || isNaN(oldSetIdNumber)) return false
-
-		// Ensure old set exists
-		const oldSet = step.sets.get(oldSetIdNumber)
-		if (!oldSet) return false
-
-		// Ensure new set doesnt already exist
-		if (step.sets.has(newSetIdNumber)) return false
-
-		// Rename the set
-		step.sets.set(newSetIdNumber, oldSet)
-		step.sets.delete(oldSetIdNumber)
-
-		// Update the runWhileHeld options
-		const runWhileHeldIndex = step.options.runWhileHeld.indexOf(oldSetIdNumber)
-		if (runWhileHeldIndex !== -1) step.options.runWhileHeld[runWhileHeldIndex] = newSetIdNumber
-
-		this.commitChange(false)
-
-		return true
-	}
-
-	actionSetRunWhileHeld(stepId: string, setId: ActionSetId, runWhileHeld: boolean): boolean {
-		const step = this.#steps.get(stepId)
-		if (!step) return false
-
-		// Ensure it is a number
-		const setIdNumber = Number(setId)
-
-		// Only valid when step is a number
-		if (isNaN(setIdNumber)) return false
-
-		// Ensure set exists
-		if (!step.sets.get(setIdNumber)) return false
-
-		const runWhileHeldIndex = step.options.runWhileHeld.indexOf(setIdNumber)
-		if (runWhileHeld && runWhileHeldIndex === -1) {
-			step.options.runWhileHeld.push(setIdNumber)
-		} else if (!runWhileHeld && runWhileHeldIndex !== -1) {
-			step.options.runWhileHeld.splice(runWhileHeldIndex, 1)
-		}
-
-		this.commitChange(false)
-
-		return true
 	}
 
 	setupRotaryActionSets(ensureCreated: boolean, skipCommit?: boolean): void {
 		// Cache the value
 		this.#hasRotaryActions = ensureCreated
 
-		for (const step of this.#steps.values()) {
+		for (const step of this.steps.values()) {
 			if (ensureCreated) {
 				// ensure they exist
-				if (!step.sets.has('rotate_left')) step.sets.set('rotate_left', this.#createActionEntityList([], false, false))
+				if (!step.sets.has('rotate_left'))
+					step.sets.set('rotate_left', this.createActionSet('rotate_left', null, false))
 				if (!step.sets.has('rotate_right'))
-					step.sets.set('rotate_right', this.#createActionEntityList([], false, false))
+					step.sets.set('rotate_right', this.createActionSet('rotate_right', null, false))
 			} else {
 				// remove the sets
 				const rotateLeftSet = step.sets.get('rotate_left')
 				const rotateRightSet = step.sets.get('rotate_right')
 
 				if (rotateLeftSet) {
-					rotateLeftSet.cleanup()
+					rotateLeftSet.list.cleanup()
 					step.sets.delete('rotate_left')
 				}
 				if (rotateRightSet) {
-					rotateRightSet.cleanup()
+					rotateRightSet.list.cleanup()
 					step.sets.delete('rotate_right')
 				}
 			}
 		}
 
-		if (!skipCommit) this.commitChange(true)
+		if (!skipCommit) this.reportChange({ redraw: true })
 	}
 
-	#createActionEntityList(entities: SomeEntityModel[], skipSubscribe: boolean, isCloned: boolean): ControlEntityList {
+	/**
+	 * An action set, of the type which belongs at the id. Only the actions are kept of a stored set of another type
+	 * @param isCloned - give the actions fresh ids, as for an import or a duplicated step
+	 */
+	protected createActionSet(
+		setId: ActionSetId,
+		existing: SomeActionSetModel | undefined | null,
+		isCloned: boolean
+	): ControlEntityListActionSet {
+		const empty = createEmptyActionSet(setId)
+		const { actions, ...properties } =
+			existing?.type === empty.type ? existing : { ...empty, actions: existing?.actions ?? [] }
+
 		const list = this.createEntityList({ type: EntityModelType.Action })
-		list.loadStorage(entities, skipSubscribe, isCloned)
-		return list
+		list.loadStorage(actions, isCloned)
+
+		return { list, properties }
 	}
 
-	#getNewStepValue(
+	/**
+	 * @param isCloned - give the actions fresh ids, as for an import or a duplicated step
+	 */
+	protected getNewStepValue(
 		existingActions: ActionSetsModel | null,
-		existingOptions: ActionStepOptions | null
+		existingOptions: ActionStepOptions | null,
+		isCloned: boolean
 	): ControlEntityListActionStep {
-		const options = existingOptions || structuredClone(ControlEntityListPoolButton.DefaultStepOptions)
+		const options = ActionStepOptionsSchema.parse(existingOptions ?? {})
+		const actionSets: Partial<ActionSetsModel> = existingActions ?? {}
 
-		const downList = this.#createActionEntityList(existingActions?.down || [], false, !!existingActions)
-		const upList = this.#createActionEntityList(existingActions?.up || [], false, !!existingActions)
-
-		const sets = new Map<ActionSetId, ControlEntityList>()
-		sets.set('down', downList)
-		sets.set('up', upList)
+		const sets = new Map<ActionSetId, ControlEntityListActionSet>()
+		sets.set('down', this.createActionSet('down', actionSets.down, isCloned))
+		sets.set('up', this.createActionSet('up', actionSets.up, isCloned))
 
 		if (this.#hasRotaryActions) {
-			sets.set(
-				'rotate_left',
-				this.#createActionEntityList(existingActions?.rotate_left || [], false, !!existingActions)
-			)
-			sets.set(
-				'rotate_right',
-				this.#createActionEntityList(existingActions?.rotate_right || [], false, !!existingActions)
-			)
+			sets.set('rotate_left', this.createActionSet('rotate_left', actionSets.rotate_left, isCloned))
+			sets.set('rotate_right', this.createActionSet('rotate_right', actionSets.rotate_right, isCloned))
 		}
 
-		for (const setId in existingActions || {}) {
+		for (const setId in actionSets) {
 			const setIdNumber = validateActionSetId(setId as ActionSetId)
 			if (typeof setIdNumber === 'number') {
-				sets.set(
-					setIdNumber,
-					this.#createActionEntityList(existingActions?.[setIdNumber] || [], false, !!existingActions)
-				)
+				sets.set(setIdNumber, this.createActionSet(setIdNumber, actionSets[setIdNumber], isCloned))
 			}
 		}
 
@@ -377,6 +480,11 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 			sets: sets,
 			options: options,
 		}
+	}
+
+	isActionSetControlEventsEnabled(stepId: string, setId: ControlEventsActionSetId): boolean {
+		const properties = this.steps.get(stepId)?.sets.get(setId)?.properties
+		return !!properties && 'controlEvents' in properties && properties.controlEvents
 	}
 
 	/**
@@ -389,18 +497,33 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 	}
 
 	/**
+	 * Update the storeResult values on the control with new calculated
+	 * storeResult values
+	 * @param newValues The new storeResult values
+	 */
+	override updateStoreResultValues(newValues: ReadonlyMap<string, NewSpecialExpressionValue<'storeResult'>>): void {
+		for (const step of this.steps.values()) {
+			for (const set of step.sets.values()) {
+				set.list.updateStoreResultValues(newValues)
+			}
+		}
+	}
+
+	/**
 	 * Propagate variable changes
 	 */
-	onVariablesChanged(changedVariables: ReadonlySet<string>): void {
-		super.onVariablesChanged(changedVariables)
+	onVariableDependenciesChanged(
+		_hits: ReadonlyArray<VariableDependency<null>>,
+		changedVariables: ReadonlySet<string>
+	): void {
+		if (this.currentStep.type !== 'expression') return
 
-		if (this.#currentStep.type !== 'expression') return
+		const stepVariables = this.#stepVariables.variableIds
+		if (!stepVariables || stepVariables.isDisjointFrom(changedVariables)) return
 
-		if (this.#currentStep.lastVariables.isDisjointFrom(changedVariables)) return
-
-		if (this.#stepCheckExpression(true)) {
+		if (this.stepCheckExpression(true)) {
 			// Something changed, so redraw
-			this.invalidateControl()
+			this.reportChange({ redraw: true })
 		}
 	}
 
@@ -409,14 +532,19 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 	 * @param updateClient Whether to inform the client if the step changed
 	 * @returns Whether a change was made
 	 */
-	#stepCheckExpression(updateClient: boolean): boolean {
-		if (this.#currentStep.type !== 'expression') return false
+	protected stepCheckExpression(updateClient: boolean): boolean {
+		if (this.currentStep.type !== 'expression') return false
 
 		let changed = false
 
 		const stepIds = this.getStepIds()
 
-		const latestValue = this.#executeExpressionInControl(this.#currentStep.expression, 'number')
+		// The expression defines the step, so it must not depend on it
+		const parser = this.createVariablesAndExpressionParser(null, {
+			blockedThisVariables: StepExpressionBlockedVariables,
+		})
+
+		const latestValue = parser.executeExpression(this.currentStep.expression, 'number')
 		if (latestValue.ok) {
 			let latestIndex = Math.max(Math.min(Number(latestValue.value) - 1, stepIds.length - 1), 0)
 			if (isNaN(latestIndex)) latestIndex = 0
@@ -424,11 +552,11 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 			const newStepId = stepIds[latestIndex]
 
 			// Check if this will change the expected state
-			changed = this.#currentStep.lastStepId !== newStepId
+			changed = this.currentStep.lastStepId !== newStepId
 
 			// Update the state
-			this.#currentStep.lastStepId = newStepId
-			this.#currentStep.lastVariables = latestValue.variableIds
+			this.currentStep.lastStepId = newStepId
+			this.#stepVariables.set(latestValue.variableIds)
 		} else {
 			// Lets always go to the first step, to ensure we have a sane and predictable value
 
@@ -437,15 +565,15 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 			const firstStepId = stepIds[0]
 
 			// Check if this will change the expected state
-			changed = this.#currentStep.lastStepId !== firstStepId
+			changed = this.currentStep.lastStepId !== firstStepId
 
 			// Update the state
-			this.#currentStep.lastStepId = firstStepId
-			this.#currentStep.lastVariables = latestValue.variableIds
+			this.currentStep.lastStepId = firstStepId
+			this.#stepVariables.set(latestValue.variableIds)
 		}
 
 		// Inform clients of the change
-		if (changed && updateClient) this.#sendRuntimePropsChange()
+		if (changed && updateClient) this.sendRuntimePropsChange()
 
 		return changed
 	}
@@ -454,44 +582,27 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 	 * Update the step operation mode or expression upon button options change
 	 * @param options
 	 */
-	stepExpressionUpdate(options: NormalButtonOptions): void {
+	stepExpressionUpdate(options: ButtonOptionsBase): void {
 		if (options.stepProgression === 'expression') {
 			// It may have changed, assume it has and purge the existing state
-			this.#currentStep = {
-				type: 'expression',
-				expression: options.stepExpression || '',
-				lastStepId: this.getStepIds()[0],
-				lastVariables: new Set(),
+			if (this.currentStep.type !== 'expression') {
+				this.currentStep = {
+					type: 'expression',
+					expression: options.stepExpression || '',
+					lastStepId: this.getStepIds()[0],
+				}
+			} else {
+				this.currentStep.expression = options.stepExpression || ''
 			}
 
-			this.#stepCheckExpression(true)
+			this.stepCheckExpression(true)
 		} else {
-			if (this.#currentStep.type === 'expression') {
+			if (this.currentStep.type === 'expression') {
 				// Stick to whatever is currently selected
-				this.#currentStep = { type: 'id', id: this.currentStepId }
+				this.currentStep = { type: 'id', id: this.currentStepId }
+				this.#stepVariables.set(null)
 			}
 		}
-	}
-
-	/**
-	 * Add a step to this control
-	 * @returns Id of new step
-	 */
-	stepAdd(): string {
-		const existingKeys = this.getStepIds()
-			.map((k) => Number(k))
-			.filter((k) => !isNaN(k))
-
-		const stepId = existingKeys.length === 0 ? '0' : `${Math.max(...existingKeys) + 1}`
-
-		this.#steps.set(stepId, this.#getNewStepValue(null, null))
-
-		// Ensure current step is valid
-		this.#stepCheckExpression(true)
-
-		this.commitChange(true)
-
-		return stepId
 	}
 
 	/**
@@ -500,12 +611,12 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 	 */
 	stepAdvanceDelta(amount: number): boolean {
 		// If using an expression, don't allow manual progression
-		if (this.#currentStep.type !== 'id') return false
+		if (this.currentStep.type !== 'id') return false
 
 		if (amount && typeof amount === 'number') {
 			const all_steps = this.getStepIds()
 			if (all_steps.length > 0) {
-				const current = all_steps.indexOf(this.#currentStep.id)
+				const current = all_steps.indexOf(this.currentStep.id)
 
 				let newIndex = (current === -1 ? 0 : current) + amount
 				while (newIndex < 0) newIndex += all_steps.length
@@ -520,47 +631,12 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 	}
 
 	/**
-	 * Duplicate a step on this control
-	 * @param stepId the id of the step to duplicate
-	 */
-	stepDuplicate(stepId: string): boolean {
-		const existingKeys = this.getStepIds()
-			.map((k) => Number(k))
-			.filter((k) => !isNaN(k))
-
-		const stepToCopy = this.#steps.get(stepId)
-		if (!stepToCopy) return false
-
-		const newStep = this.#getNewStepValue(
-			structuredClone(this.#stepAsActionSetsModel(stepToCopy)),
-			structuredClone(stepToCopy.options)
-		)
-
-		// add one after the last
-		const max = Math.max(...existingKeys)
-
-		const newStepId = `${max + 1}`
-		this.#steps.set(newStepId, newStep)
-
-		// Ensure current step is valid
-		this.#stepCheckExpression(false)
-
-		// Ensure the ui knows which step is current
-		this.#sendRuntimePropsChange()
-
-		// Save the change, and perform a draw
-		this.commitChange(true)
-
-		return true
-	}
-
-	/**
 	 * Set the current (next to execute) action-set by index
 	 * @param index The step index to make the next
 	 */
 	stepMakeCurrent(index: number): boolean {
 		// If using an expression, don't allow manual progression
-		if (this.#currentStep.type !== 'id') return false
+		if (this.currentStep.type !== 'id') return false
 
 		if (typeof index === 'number') {
 			const stepId = this.getStepIds()[index - 1]
@@ -573,126 +649,55 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 	}
 
 	/**
-	 * Remove an action-set from this control
-	 * @param stepId the id of the action-set
-	 */
-	stepRemove(stepId: string): boolean {
-		const oldKeys = this.getStepIds()
-
-		// Ensure there is at least one step
-		if (oldKeys.length === 1) return false
-
-		const step = this.#steps.get(stepId)
-		if (!step) return false
-
-		for (const set of step.sets.values()) {
-			set.cleanup()
-		}
-		this.#steps.delete(stepId)
-
-		// Update the current step
-		if (this.#currentStep.type === 'id') {
-			const oldIndex = oldKeys.indexOf(stepId)
-			let newIndex = oldIndex + 1
-			if (newIndex >= oldKeys.length) {
-				newIndex = 0
-			}
-			if (newIndex !== oldIndex) {
-				this.#currentStep.id = oldKeys[newIndex]
-
-				this.#sendRuntimePropsChange()
-			}
-		} else {
-			// Ensure current step is valid
-			this.#stepCheckExpression(true)
-		}
-
-		// Save the change, and perform a draw
-		this.commitChange(true)
-
-		return true
-	}
-
-	/**
 	 * Set the current (next to execute) action-set by id
 	 * @param stepId The step id to make the next
 	 */
 	stepSelectCurrent(stepId: string): boolean {
 		// If using an expression, don't allow manual progression
-		if (this.#currentStep.type !== 'id') return false
+		if (this.currentStep.type !== 'id') return false
 
-		const step = this.#steps.get(stepId)
+		const step = this.steps.get(stepId)
 		if (!step) return false
 
 		// Ensure it isn't currently pressed
 		// this.setPushed(false)
 
-		this.#currentStep.id = stepId
+		this.currentStep.id = stepId
 
-		this.#sendRuntimePropsChange()
+		this.sendRuntimePropsChange()
 
-		this.invalidateControl()
-
-		return true
-	}
-
-	/**
-	 * Swap two action-sets
-	 * @param stepId1 One of the action-sets
-	 * @param stepId2 The other action-set
-	 */
-	stepSwap(stepId1: string, stepId2: string): boolean {
-		const step1 = this.#steps.get(stepId1)
-		const step2 = this.#steps.get(stepId2)
-
-		if (!step1 || !step2) return false
-
-		this.#steps.set(stepId1, step2)
-		this.#steps.set(stepId2, step1)
-
-		// Ensure current step is valid
-		this.#stepCheckExpression(true)
-
-		this.commitChange(false)
-
-		return true
-	}
-
-	/**
-	 * Rename step
-	 * @param stepId the id of the action-set
-	 * @param newName the new name of the step
-	 */
-	stepRename(stepId: string, newName: string): boolean {
-		const step = this.#steps.get(stepId)
-		if (!step) return false
-
-		step.options.name = newName
-
-		this.commitChange(false)
+		this.reportChange({
+			redraw: true,
+			noSave: true,
+		})
 
 		return true
 	}
 
 	validateCurrentStepIdAndGetNextProgression(): [string | null, string | null] {
-		if (this.#currentStep.type === 'expression') {
+		if (this.currentStep.type === 'expression') {
 			// When in the expression mode, the next step is unknown, but we can produce a sane current step id
 
-			if (this.#stepCheckExpression(true)) {
+			if (this.stepCheckExpression(true)) {
 				// Something changed, so redraw
-				this.invalidateControl()
+				this.reportChange({
+					redraw: true,
+					noSave: true,
+				})
 			}
 
-			return [this.#currentStep.lastStepId, null]
+			return [this.currentStep.lastStepId, null]
 		}
 
 		const stepIds = this.getStepIds()
 
 		// For the automatic/manual progression
-		const this_step_raw = this.#currentStep.id
+		const this_step_raw = this.currentStep.id
 		if (stepIds.length > 0) {
-			// verify 'this_step_raw' is valid
-			const this_step_index = stepIds.findIndex((s) => s == this_step_raw) || 0
+			// verify 'this_step_raw' is valid, falling back to the first step if it is not
+			// (findIndex returns -1 when not found, and -1 is truthy, so `|| 0` would not catch it)
+			const foundIndex = stepIds.findIndex((s) => s == this_step_raw)
+			const this_step_index = foundIndex === -1 ? 0 : foundIndex
 			const this_step_id = stepIds[this_step_index]
 
 			// figure out the new step
@@ -709,27 +714,27 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 		const [this_step_id] = this.validateCurrentStepIdAndGetNextProgression()
 		if (!this_step_id) return []
 
-		const step = this.#steps.get(this_step_id)
+		const step = this.steps.get(this_step_id)
 		if (!step) return []
 
 		const set = step.sets.get(setId)
 		if (!set) return []
 
-		return set.getDirectEntities()
+		return set.list.getDirectEntities()
 	}
 
 	getStepActions(stepId: string):
 		| {
-				sets: Map<ActionSetId, ControlEntityInstance[]>
+				sets: Map<ActionSetId, ControlEntityListActionSetActions>
 				options: Readonly<ActionStepOptions>
 		  }
 		| undefined {
-		const step = this.#steps.get(stepId)
+		const step = this.steps.get(stepId)
 		if (!step) return undefined
 
-		const sets: Map<ActionSetId, ControlEntityInstance[]> = new Map()
+		const sets = new Map<ActionSetId, ControlEntityListActionSetActions>()
 		for (const [setId, set] of step.sets) {
-			sets.set(setId, set.getDirectEntities())
+			sets.set(setId, { actions: set.list.getDirectEntities(), properties: set.properties })
 		}
 
 		return {
@@ -737,23 +742,23 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 			options: step.options,
 		}
 	}
+
 	/**
 	 * Update the feedbacks on the button with new values
 	 * @param connectionId The instance the feedbacks are for
 	 * @param newValues The new feedback values
 	 */
 	updateFeedbackValues(connectionId: string, newValues: ReadonlyMap<string, NewFeedbackValue>): void {
-		for (const step of this.#steps.values()) {
+		for (const step of this.steps.values()) {
 			for (const set of step.sets.values()) {
-				set.updateFeedbackValues(connectionId, newValues)
+				set.list.updateFeedbackValues(connectionId, newValues)
 			}
 		}
 
 		const changedVariableEntities = this.#localVariables.updateFeedbackValues(connectionId, newValues)
 
-		if (this.#feedbacks.updateFeedbackValues(connectionId, newValues).length > 0) {
-			this.invalidateControl()
-		}
+		const changedFeedbackEntities = this.#feedbacks.updateFeedbackValues(connectionId, newValues)
+		this.#emitFeedbackValueChangesForEntities(changedFeedbackEntities)
 
 		this.tryTriggerLocalVariablesChanged(...changedVariableEntities)
 	}
@@ -762,24 +767,92 @@ export class ControlEntityListPoolButton extends ControlEntityListPoolBase imple
 	 * Update the isInverted values on the control with new calculated isInverted values
 	 * @param newValues The new isInverted values
 	 */
-	updateIsInvertedValues(newValues: ReadonlyMap<string, NewIsInvertedValue>): void {
-		for (const step of this.#steps.values()) {
+	override updateIsInvertedValues(newValues: ReadonlyMap<string, NewSpecialExpressionValue<'isInverted'>>): void {
+		for (const step of this.steps.values()) {
 			for (const set of step.sets.values()) {
-				set.updateIsInvertedValues(newValues)
+				set.list.updateIsInvertedValues(newValues)
 			}
 		}
 
 		const changedVariableEntities = this.#localVariables.updateIsInvertedValues(newValues)
 
-		if (this.#feedbacks.updateIsInvertedValues(newValues).length > 0) {
-			this.invalidateControl()
-		}
+		const changedFeedbackEntities = this.#feedbacks.updateIsInvertedValues(newValues)
+		this.#emitFeedbackValueChangesForEntities(changedFeedbackEntities)
 
 		this.tryTriggerLocalVariablesChanged(...changedVariableEntities)
 	}
+
+	#emitFeedbackValueChangesForEntities(changedFeedbackEntities: ControlEntityInstance[]): void {
+		if (changedFeedbackEntities.length === 0) return
+
+		// Collect affected element IDs from changed feedbacks that have style overrides
+		const affectedElementIds = new Set<string>()
+		for (const entity of changedFeedbackEntities) {
+			// Only consider enabled feedbacks
+			if (entity.disabled || !entity.styleOverrides) continue
+
+			for (const override of entity.styleOverrides) {
+				affectedElementIds.add(override.elementId)
+			}
+		}
+
+		this.reportChange({
+			redraw: true,
+			noSave: true,
+			changedElementIds: affectedElementIds.size > 0 ? affectedElementIds : undefined,
+		})
+	}
 }
 
-interface ControlEntityListActionStep {
-	readonly sets: Map<ActionSetId, ControlEntityList>
-	options: ActionStepOptions
+/**
+ * The read-only button entity pool. Has the runtime step navigation surface ({@link ControlStepsRuntimeManager})
+ * but none of the structural edit mutators - a preset reference constructs this, so it is read-only by
+ * construction.
+ */
+export class ControlEntityListPoolButton extends ButtonEntityListPoolBase implements ControlStepsRuntimeManager {
+	readonly isEditable = false
+}
+
+/**
+ * The editable button entity pool: the shared {@link ButtonEntityListPoolBase} plus the structural entity-edit
+ * and step/action-set-edit mutators (added by the editing mixins, which also set `isEditable = true`). Normal
+ * layered buttons construct this.
+ */
+export class EditableControlEntityListPoolButton extends WithStepEditing(WithEntityEditing(ButtonEntityListPoolBase)) {
+	entitySetVariableName(listId: SomeSocketEntityLocation, id: string, name: string): boolean {
+		// An input becomes a local variable of the same name on each button placed from a custom preset
+		if (this.isInputId(name)) return false
+
+		return super.entitySetVariableName(listId, id, name)
+	}
+}
+
+/**
+ * A button's entity pool: read-only or editable. Buttons hold this union so the button runtime can use the
+ * shared step machinery while callers narrow on `isEditable` to reach the structural mutators.
+ */
+export type SomeButtonEntityPool = ControlEntityListPoolButton | EditableControlEntityListPoolButton
+
+/**
+ * Constructor for a button entity pool. A button control passes the read-only or editable class to its base
+ * constructor, which decides (by construction) whether the control can be structurally edited. `TPool` is
+ * carried through so the control's `entities` is typed as exactly the pool it constructs.
+ */
+export type ButtonEntityPoolConstructor<TPool extends SomeButtonEntityPool> = new (
+	props: ControlEntityListPoolProps,
+	sendRuntimePropsChange: () => void,
+	isLayeredButton: boolean,
+	getInputVariables: () => ButtonInputVariables | null
+) => TPool
+
+/** The `$(options:*)` variables of a button, by id, which only a custom preset has (its inputs) */
+export interface ButtonInputVariables {
+	readonly values: VariableValues
+	/** Those of the expression inputs, worked out when they are read */
+	readonly expressions: Record<string, string>
+}
+
+/** An advanced feedback's value is the style the module gave, which can only be checked to be an object */
+function isFeedbackStyle(value: FeedbackValue): value is CompanionFeedbackButtonStyleResult {
+	return !!value && typeof value === 'object' && !Array.isArray(value)
 }

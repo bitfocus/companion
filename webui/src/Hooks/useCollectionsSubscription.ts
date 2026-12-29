@@ -1,9 +1,15 @@
+import { useSubscription, type DecorateSubscriptionProcedure, type FeatureFlags } from '@trpc/tanstack-react-query'
 import { useState } from 'react'
-import { type FeatureFlags, useSubscription, type DecorateSubscriptionProcedure } from '@trpc/tanstack-react-query'
-import type { GenericCollectionsStore } from '~/Stores/GenericCollectionsStore.js'
 import type { CollectionBase } from '@companion-app/shared/Model/Collections.js'
+import type { GenericCollectionsStore } from '~/Stores/GenericCollectionsStore.js'
 
-export function useGenericCollectionsSubscription<TInput, TOutput, TErrorShape, TFeatureFlags extends FeatureFlags>(
+export function useGenericCollectionsSubscription<
+	TInput,
+	TOutput,
+	TErrorShape,
+	TFeatureFlags extends FeatureFlags,
+	TLinkContext extends object,
+>(
 	store: GenericCollectionsStore<TOutput>,
 	procedure: DecorateSubscriptionProcedure<{
 		input: TInput
@@ -11,6 +17,7 @@ export function useGenericCollectionsSubscription<TInput, TOutput, TErrorShape, 
 		transformer: false
 		errorShape: TErrorShape
 		featureFlags: TFeatureFlags
+		linkContext: TLinkContext
 	}>,
 	input: TInput
 ): boolean {

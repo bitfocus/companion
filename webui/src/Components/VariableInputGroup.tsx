@@ -1,25 +1,31 @@
-import React, { useState, useRef, useEffect } from 'react'
-import { CInputGroup, CButton, CFormInput } from '@coreui/react'
+import { Input } from '@base-ui/react'
+import './text-field.css'
+import classNames from 'classnames'
 import JSON5 from 'json5'
-import { VariableTypeIcon } from './VariableTypeIcon.js'
+import { Braces, Type } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { JsonValue } from 'type-fest'
+import { Button } from '~/Components/Button.js'
+import { InputGroup } from './Form.js'
 
 interface VariableInputGroupProps {
+	id: string | undefined
 	value: JsonValue | undefined // The external variable value
-	setCurrentValue: (name: string, value: JsonValue | undefined) => void
-	name: string
+	setValue: (value: JsonValue | undefined) => void
 	disabled?: boolean
+	title?: string
 }
 
-const VariableInputGroup: React.FC<VariableInputGroupProps> = ({ value, setCurrentValue, name, disabled = false }) => {
+const VariableInputGroup: React.FC<VariableInputGroupProps> = ({ id, value, setValue, disabled = false, title }) => {
 	// Determine initial type
 	const isStringInitial = typeof value === 'string'
 
 	// Local editing state
 	const [isEditing, setIsEditing] = useState(false)
-	const [localValue, setLocalValue] = useState<string>(isStringInitial ? (value ?? '') : JSON.stringify(value))
-	const [isValueValid, setIsValid] = useState<boolean>(true)
-	const [isString, setIsString] = useState<boolean>(isStringInitial)
+	// note: localValue can't be "undefined" in order to avoid React controlled/uncontrolled errors
+	const [localValue, setLocalValue] = useState((isStringInitial ? value : JSON.stringify(value)) ?? '')
+	const [isValueValid, setIsValid] = useState(true)
+	const [isString, setIsString] = useState(isStringInitial)
 
 	// Ref for the input group to manage focus
 	const groupRef = useRef<HTMLDivElement>(null)
@@ -29,7 +35,7 @@ const VariableInputGroup: React.FC<VariableInputGroupProps> = ({ value, setCurre
 		if (!isEditing) {
 			const newIsString = typeof value === 'string'
 			setIsString(newIsString)
-			setLocalValue(newIsString ? (value ?? '') : JSON.stringify(value))
+			setLocalValue((newIsString ? value : JSON.stringify(value)) ?? '')
 			setIsValid(true)
 		}
 	}, [value, isEditing])
@@ -41,7 +47,7 @@ const VariableInputGroup: React.FC<VariableInputGroupProps> = ({ value, setCurre
 
 	const handleBlur = (e: React.FocusEvent<HTMLDivElement>) => {
 		// Only end editing if focus moves outside the group
-		if (groupRef.current && !groupRef.current.contains(e.relatedTarget as Node)) {
+		if (groupRef.current && !groupRef.current.contains(e.relatedTarget)) {
 			setIsEditing(false)
 		}
 	}
@@ -51,7 +57,7 @@ const VariableInputGroup: React.FC<VariableInputGroupProps> = ({ value, setCurre
 		if (isString) {
 			// Switching from string to JSON mode
 			setIsString(false)
-			setLocalValue(JSON.stringify(localValue))
+			setLocalValue(JSON.stringify(localValue) ?? '')
 			// No variable update
 		} else {
 			// Switching from JSON to string mode
@@ -60,10 +66,10 @@ const VariableInputGroup: React.FC<VariableInputGroupProps> = ({ value, setCurre
 				setLocalValue(value ?? '')
 				// No variable update
 			} else {
-				const stringified = JSON.stringify(value)
+				const stringified = JSON.stringify(value) ?? ''
 				setIsString(true)
 				setLocalValue(stringified)
-				setCurrentValue(name, stringified) // Update variable
+				setValue(stringified) // Update variable
 			}
 		}
 		setIsValid(true)
@@ -73,12 +79,12 @@ const VariableInputGroup: React.FC<VariableInputGroupProps> = ({ value, setCurre
 	const handleInputChange = (val: string) => {
 		setLocalValue(val)
 		if (isString) {
-			setCurrentValue(name, val)
+			setValue(val)
 			setIsValid(true)
 		} else {
 			try {
 				const parsed = JSON5.parse(val)
-				setCurrentValue(name, parsed)
+				setValue(parsed)
 				setIsValid(true)
 			} catch {
 				// Do not update if invalid JSON
@@ -90,56 +96,64 @@ const VariableInputGroup: React.FC<VariableInputGroupProps> = ({ value, setCurre
 	// Button appearance
 	const buttonProps = isString
 		? {
-				title: 'String entry',
-				style: { color: '#0000cc', boxSizing: 'content-box' as const, height: '24px' },
-				label: <VariableTypeIcon width={14} height={14} fill="#0000cc" icon="string" />,
+				title: 'Text value. Click to enter JSON instead',
+				label: (
+					<>
+						<Type className="w-3.5 h-3.5" aria-hidden="true" />
+						Text
+					</>
+				),
 			}
 		: {
-				title: 'JSON entry',
-				style: { color: '#cc0000', boxSizing: 'content-box' as const, height: '24px' },
-				label: <VariableTypeIcon width={14} height={14} fill="#cc0000" icon="object" />,
+				title: 'JSON value. Click to enter text instead',
+				label: (
+					<>
+						<Braces className="w-3.5 h-3.5" aria-hidden="true" />
+						JSON
+					</>
+				),
 			}
 
 	return (
 		<div
+			title={title}
 			style={{
 				display: 'inline-block',
 				width: '100%',
 			}}
 		>
-			<CInputGroup
+			<InputGroup
 				ref={groupRef}
 				tabIndex={0}
 				onFocus={handleFocus}
 				onBlur={handleBlur}
-				style={{
-					boxShadow: isEditing && !disabled ? 'rgba(213, 2, 21, 0.25) 0px 0px 0px 0.25rem' : 'none',
-					transition: 'box-shadow 0.15s ease-in-out',
-					borderRadius: 'var(--cui-border-radius)',
-					outline: 'none',
-					marginBottom: '0.5rem',
-				}}
+				className={classNames('variable-input-group', { editing: isEditing && !disabled })}
 			>
-				<CButton
-					color={disabled ? '#888888' : 'info'}
-					style={buttonProps.style}
+				<Button
+					color="secondary"
 					variant="outline"
+					className="variable-input-type-toggle"
 					title={buttonProps.title}
 					onClick={handleToggle}
 					tabIndex={-1} // So the group receives focus, not the button
 					disabled={disabled}
 				>
 					{buttonProps.label}
-				</CButton>
-				<CFormInput
+				</Button>
+
+				<Input
+					id={id}
+					type="text"
+					className="form-input text-input-field no-focus"
+					aria-invalid={!isValueValid}
+					// render={multiline ? <textarea rows={2} /> : undefined}
+					disabled={disabled}
 					value={localValue}
 					onChange={(e) => handleInputChange(e.target.value)}
-					style={{ outline: 'none', boxShadow: 'none', color: !isValueValid ? 'red' : undefined }}
 					onFocus={handleFocus}
 					onBlur={() => {}} // Prevent input blur from ending editing (handled by group)
-					disabled={disabled}
 				/>
-			</CInputGroup>
+			</InputGroup>
 		</div>
 	)
 }

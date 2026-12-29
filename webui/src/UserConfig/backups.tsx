@@ -1,19 +1,29 @@
-import React, { useCallback, useContext, useRef } from 'react'
-import { CButton, CButtonGroup, CCol, CFormSwitch, CRow } from '@coreui/react'
-import { RootAppStoreContext } from '../Stores/RootAppStore.js'
+import { useDragDropMonitor } from '@dnd-kit/react'
+import { isSortable, useSortable } from '@dnd-kit/react/sortable'
+import { faAdd, faBook, faCog, faGripVertical, faTrash } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faAdd, faSort, faTrash } from '@fortawesome/free-solid-svg-icons'
+import { Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
 import classNames from 'classnames'
 import dayjs from 'dayjs'
-import { useDrag, useDrop } from 'react-dnd'
-import { GenericConfirmModal, type GenericConfirmModalRef } from '../Components/GenericConfirmModal.js'
-import type { BackupRulesConfig } from '@companion-app/shared/Model/UserConfigModel.js'
 import { observer } from 'mobx-react-lite'
-import { NonIdealState } from '../Components/NonIdealState.js'
-import { Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
-import { backupTypes } from './BackupConstants.js'
-import { checkDragState, type DragState } from '~/Resources/DragAndDrop.js'
+import { useCallback, useContext, useRef } from 'react'
+import type { BackupRulesConfig } from '@companion-app/shared/Model/UserConfigModel.js'
+import { Button, LinkButtonExternal } from '~/Components/Button'
+import { StatusBadge } from '~/Components/StatusBadge.js'
+import { SwitchInputField } from '~/Components/SwitchInputField.js'
+import type { PageEmptyStateProps } from '~/Layout/PageEmptyState.js'
+import { PageHeader } from '~/Layout/PageHeader.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
+import { SplitPanels } from '~/Layout/SplitPanels.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { makeAbsolutePath } from '~/Resources/util.js'
+import { GenericConfirmModal, type GenericConfirmModalRef } from '../Components/GenericConfirmModal.js'
+import { NonIdealState } from '../Components/NonIdealState.js'
+import { RootAppStoreContext } from '../Stores/RootAppStore.js'
+import { backupStorage, backupTypes } from './BackupConstants.js'
+import { SettingsNav } from './SettingsNav.js'
+
+const backupsHelpPage = '/user-guide/config/settings#backups'
 
 export const SettingsBackupsPage = observer(function UserConfig() {
 	const navigate = useNavigate({ from: '/settings/backups' })
@@ -28,11 +38,9 @@ export const SettingsBackupsPage = observer(function UserConfig() {
 	const createRuleMutation = useMutationExt(trpc.importExport.backupRules.createRule.mutationOptions())
 
 	const doAddNew = useCallback(() => {
-		// Create the new rule using the dedicated endpoint
 		createRuleMutation
 			.mutateAsync({ name: 'New Backup Rule' })
 			.then((ruleId) => {
-				// Navigate to the new rule for editing
 				doEditRule(ruleId)
 			})
 			.catch((err) => {
@@ -44,42 +52,71 @@ export const SettingsBackupsPage = observer(function UserConfig() {
 	const routeMatch = matchRoute({ to: '/settings/backups/$ruleId' })
 	const selectedRuleId = routeMatch ? routeMatch.ruleId : null
 
-	const showPrimaryPanel = !selectedRuleId
-	const showSecondaryPanel = !!selectedRuleId
+	const { userConfig } = useContext(RootAppStoreContext)
+	const empty: PageEmptyStateProps | null =
+		!!userConfig.properties && userConfig.properties.backups.length === 0 && !selectedRuleId
+			? {
+					icon: faCog,
+					title: 'No backup rules yet',
+					description: (
+						<>
+							<p>
+								Backup rules save a copy of your configuration automatically, on a schedule you choose, so you can roll
+								back after a mistake or recover from a failed machine.
+							</p>
+							<p>Each rule sets when to run, where to save the backups, and how many to keep.</p>
+						</>
+					),
+					actions: (
+						<>
+							<Button color="primary" onClick={doAddNew}>
+								<FontAwesomeIcon icon={faAdd} className="me-1.5" /> Add your first backup rule
+							</Button>
+							<LinkButtonExternal color="secondary" href={makeAbsolutePath(backupsHelpPage)}>
+								<FontAwesomeIcon icon={faBook} className="me-1.5" /> Read the guide
+							</LinkButtonExternal>
+						</>
+					),
+				}
+			: null
 
 	return (
-		<CRow className="split-panels">
-			<CCol xs={12} xl={6} className={`primary-panel ${showPrimaryPanel ? '' : 'd-xl-block d-none'}`}>
-				<div className="flex-column-layout">
-					<div className="fixed-header">
-						<div className="d-flex justify-content-between">
-							<div>
-								<h4>Settings - Backups</h4>
-								<p>Scheduled backups of your Companion configuration. Settings apply instantaneously!</p>
+		<div className="page-shell">
+			<PageHeader icon={faCog} title="Settings" helpAction={backupsHelpPage} />
+
+			<SettingsNav activeTab="backups" />
+
+			<SplitPanels.Root
+				empty={empty}
+				showing={selectedRuleId ? 'secondary' : 'primary'}
+				resize={{ storageKey: 'backups' }}
+			>
+				<SplitPanels.Primary>
+					<div className="flex flex-col h-full min-h-0 gap-2">
+						<PageToolbar>
+							<div className="flex flex-wrap items-center gap-2">
+								<Button color="primary" size="sm" onClick={doAddNew}>
+									<FontAwesomeIcon icon={faAdd} className="me-1.5" /> Add Backup Rule
+								</Button>
 							</div>
-						</div>
+							<p className="text-xs text-muted mb-0">
+								Automatically back up Companion configuration files on a schedule.
+							</p>
+						</PageToolbar>
 
-						<div className="mb-2">
-							<CButtonGroup>
-								<CButton color="primary" onClick={doAddNew} size="sm">
-									<FontAwesomeIcon icon={faAdd} /> Add Backup Rule
-								</CButton>
-							</CButtonGroup>
+						<div className="flex-1 min-h-0 scrollable-container list-card p-2">
+							<BackupsTable editRule={doEditRule} />
 						</div>
 					</div>
+				</SplitPanels.Primary>
 
-					<div className="scrollable-content">
-						<BackupsTable editRule={doEditRule} />
+				<SplitPanels.Secondary>
+					<div className="secondary-panel-simple">
+						<Outlet />
 					</div>
-				</div>
-			</CCol>
-
-			<CCol xs={12} xl={6} className={`secondary-panel ${showSecondaryPanel ? '' : 'd-xl-block d-none'}`}>
-				<div className="secondary-panel-simple">
-					<Outlet />
-				</div>
-			</CCol>
-		</CRow>
+				</SplitPanels.Secondary>
+			</SplitPanels.Root>
+		</div>
 	)
 })
 
@@ -103,52 +140,56 @@ const BackupsTable = observer(function BackupsTable({ editRule }: BackupsTablePr
 		[reorderRulesMutation]
 	)
 
+	useDragDropMonitor({
+		onDragEnd(event) {
+			if (event.canceled) return
+			const { source } = event.operation
+			if (!source || source.type !== 'backup-rule' || !isSortable(source)) return
+			const { initialIndex, index } = source
+			if (initialIndex === index) return
+			const targetRule = backupRules[index]
+			if (!targetRule) return
+			moveRule(String(source.id), targetRule.id)
+		},
+	})
+
 	return (
-		<table className="table-tight table-responsive-sm collections-nesting-table" style={{ marginBottom: 10 }}>
-			<tbody>
-				{backupRules.length > 0 ? (
-					backupRules.map((rule) => (
-						<BackupsTableRow key={rule.id} rule={rule} editRule={editRule} moveRule={moveRule} />
-					))
-				) : (
-					<tr>
-						<td colSpan={4} className="currentlyNone">
-							<NonIdealState icon={faAdd} text="No backup rules configured. Add one to get started!" />
-						</td>
-					</tr>
-				)}
-			</tbody>
-		</table>
+		<div className="space-y-1">
+			{backupRules.length > 0 ? (
+				backupRules.map((rule, index) => (
+					<BackupsTableRow key={rule.id} rule={rule} index={index} editRule={editRule} />
+				))
+			) : (
+				<div className="py-8">
+					<NonIdealState icon={faAdd} text="No backup rules yet" />
+				</div>
+			)}
+		</div>
 	)
 })
 
-interface BackupsTableRowDragData {
-	id: string
-
-	dragState: DragState | null
-}
-interface BackupsTableRowDragStatus {
-	isDragging: boolean
-}
-
 interface BackupsTableRowProps {
 	rule: BackupRulesConfig
+	index: number
 	editRule: (ruleId: string) => void
-	moveRule: (itemId: string, targetId: string) => void
 }
 
-function BackupsTableRow({ rule, editRule, moveRule }: BackupsTableRowProps) {
+function BackupsTableRow({ rule, index, editRule }: BackupsTableRowProps) {
 	const confirmRef = useRef<GenericConfirmModalRef>(null)
 
 	const updateRuleFieldMutation = useMutationExt(trpc.importExport.backupRules.updateRuleField.mutationOptions())
 	const deleteRuleMutation = useMutationExt(trpc.importExport.backupRules.deleteRule.mutationOptions())
 
-	const doEnableDisable = useCallback(() => {
-		// Toggle the enabled state using the dedicated endpoint
-		updateRuleFieldMutation.mutateAsync({ ruleId: rule.id, field: 'enabled', value: !rule.enabled }).catch((err) => {
-			console.error('Error updating backup rule enabled state:', err)
-		})
-	}, [updateRuleFieldMutation, rule.id, rule.enabled])
+	const doEnableDisable = useCallback(
+		(enabled: boolean) => {
+			updateRuleFieldMutation
+				.mutateAsync({ ruleId: rule.id, change: { key: 'enabled', value: enabled } })
+				.catch((err) => {
+					console.error('Error updating backup rule enabled state:', err)
+				})
+		},
+		[updateRuleFieldMutation, rule.id]
+	)
 
 	const doDelete = useCallback(() => {
 		confirmRef.current?.show(
@@ -165,84 +206,64 @@ function BackupsTableRow({ rule, editRule, moveRule }: BackupsTableRowProps) {
 
 	const doEdit = useCallback(() => editRule(rule.id), [editRule, rule.id])
 
-	const ref = useRef(null)
-	const [, drop] = useDrop<BackupsTableRowDragData>({
-		accept: 'backup-rule',
-		hover(hoverItem, monitor) {
-			if (!ref.current) {
-				return
-			}
-			// Don't replace items with themselves
-			if (hoverItem.id === rule.id) {
-				return
-			}
-
-			if (!checkDragState(hoverItem, monitor, rule.id)) return
-
-			// Time to actually perform the action
-			moveRule(hoverItem.id, rule.id)
-		},
-	})
-
-	const [{ isDragging }, drag, preview] = useDrag<BackupsTableRowDragData, unknown, BackupsTableRowDragStatus>({
-		type: 'backup-rule',
-		item: {
-			id: rule.id,
-			dragState: null,
-		},
-		collect: (monitor) => ({
-			isDragging: monitor.isDragging(),
-		}),
-	})
-	preview(drop(ref))
+	const { ref, handleRef } = useSortable({ id: rule.id, index, type: 'backup-rule', accept: 'backup-rule' })
 
 	const matchRoute = useMatchRoute()
 	const routeMatch = matchRoute({ to: '/settings/backups/$ruleId' })
 	const isSelected = routeMatch && routeMatch.ruleId === rule.id
 
-	const backupTypeLabel =
-		backupTypes.find((type: { label: string; value: string }) => type.value === rule.backupType)?.label ||
-		rule.backupType
+	const storageLabel = backupStorage[rule.storageType].label
+	const backupTypeLabel = backupTypes.find((type) => type.id === rule.backupType)?.label || rule.backupType
 
 	return (
-		<tr
+		<div
 			ref={ref}
-			className={classNames('collections-nesting-table-row-item', {
-				'row-dragging': isDragging,
-				'row-notdragging': !isDragging,
-				'row-selected': isSelected,
-			})}
+			className={classNames(
+				'list-row flex items-center gap-3 py-2.5 pe-2.5',
+				isSelected ? 'list-row-selected' : 'hover:bg-surface-muted/50'
+			)}
 		>
-			<td ref={drag} className="td-reorder">
-				<FontAwesomeIcon icon={faSort} />
+			<div ref={handleRef} className="cursor-grab text-muted/60 hover:text-muted px-1">
+				<FontAwesomeIcon icon={faGripVertical} />
 				<GenericConfirmModal ref={confirmRef} />
-			</td>
-			<td onClick={doEdit} className="hand">
-				<b>{rule.name}</b>
-				<br />
-				<small>Format: {backupTypeLabel}</small>
-			</td>
-			<td onClick={doEdit} className="hand">
-				<small>Cron: {rule.cron}</small>
-				<br />
-				{rule.lastRan ? <small>Last run: {dayjs(rule.lastRan).format('MM/DD HH:mm:ss')}</small> : ''}
-			</td>
-			<td className="action-buttons">
-				<CButtonGroup>
-					<CFormSwitch
-						className="connection-enabled-switch ms-2"
-						color="success"
-						checked={rule.enabled}
-						onChange={doEnableDisable}
-						title={rule.enabled ? 'Disable rule' : 'Enable rule'}
-						size="xl"
-					/>
-
-					<CButton color="gray" onClick={doDelete} title="Delete">
-						<FontAwesomeIcon icon={faTrash} />
-					</CButton>
-				</CButtonGroup>
-			</td>
-		</tr>
+			</div>
+			<div className={classNames('grow min-w-0', { 'opacity-60': !rule.enabled })} onClick={doEdit}>
+				<b className="text-sm font-semibold text-body-strong truncate block">{rule.name}</b>
+				<span className="text-xs text-muted/80 font-normal">
+					{storageLabel} / {backupTypeLabel}
+				</span>
+			</div>
+			<div
+				className={classNames('min-w-0 text-xs text-muted/80 hidden sm:block font-mono tabular-nums', {
+					'opacity-60': !rule.enabled,
+				})}
+				onClick={doEdit}
+			>
+				<span>Cron: {rule.cron}</span>
+				{rule.lastRan && (
+					<span className="block text-2xs tabular-nums text-muted/70 font-sans">
+						Last run: {dayjs(rule.lastRan).format('MM/DD HH:mm:ss')}
+					</span>
+				)}
+			</div>
+			<div onClick={doEdit} className="shrink-0 flex items-center justify-center">
+				{rule.enabled ? (
+					<StatusBadge tone="good">Enabled</StatusBadge>
+				) : (
+					<StatusBadge tone="disabled">Disabled</StatusBadge>
+				)}
+			</div>
+			<div className="shrink-0 flex items-center gap-2">
+				<SwitchInputField
+					id={undefined}
+					value={rule.enabled}
+					setValue={doEnableDisable}
+					tooltip={rule.enabled ? 'Disable rule' : 'Enable rule'}
+				/>
+				<Button color="danger" size="sm" onClick={doDelete} title="Delete" variant="ghost">
+					<FontAwesomeIcon icon={faTrash} />
+				</Button>
+			</div>
+		</div>
 	)
 }

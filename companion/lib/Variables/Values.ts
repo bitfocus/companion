@@ -9,27 +9,109 @@
  * this program.
  */
 
-import LogController from '../Log/Controller.js'
-import EventEmitter from 'events'
-import type { VariableValueData, VariablesCache } from './Util.js'
+import EventEmitter from 'node:events'
+import z from 'zod'
+import { formatLocation, type SomeControlId } from '@companion-app/shared/ControlId.js'
+import type { ThisLocationVariable, ThisPageVariable } from '@companion-app/shared/ControlLocation.js'
+import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import {
 	stringifyVariableValue,
 	type VariableValue,
 	type VariableValues,
 } from '@companion-app/shared/Model/Variables.js'
-import { router, publicProcedure } from '../UI/TRPC.js'
-import z from 'zod'
-import type { ControlEntityInstance } from '../Controls/Entities/EntityInstance.js'
-import { VariablesAndExpressionParser } from './VariablesAndExpressionParser.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { VARIABLE_UNKNOWN_VALUE } from '@companion-app/shared/Variables.js'
-import { formatLocation } from '@companion-app/shared/ControlId.js'
+import type { ControlEntityInstance } from '../Controls/Entities/EntityInstance.js'
+import type { LabeledValue, MetricsRegistry } from '../Data/Metrics.js'
+import type { DataUserConfig } from '../Data/UserConfig.js'
+import LogController from '../Log/Controller.js'
+import { publicProcedure, router } from '../UI/TRPC.js'
+import type { VariablesCache, VariableValueData } from './Util.js'
+import { VariablesAndExpressionParser, type ExpressionParserOptions } from './VariablesAndExpressionParser.js'
 import { VariablesBlinker } from './VariablesBlinker.js'
-import { BANNED_PROPS } from '@companion-app/shared/Expression/ExpressionResolve.js'
 
 export interface VariablesValuesEvents {
-	variables_changed: [changed: ReadonlySet<string>, connection_labels: ReadonlySet<string>]
-	local_variables_changed: [changed: ReadonlySet<string>, fromControlId: string]
+	/**
+	 * A set of variables changed.
+	 * `targetControlId` is null for a normal (global) change, or the id of the control whose local
+	 * variables changed - in which case only that control need react.
+	 */
+	variablesChanged: [
+		changed: ReadonlySet<string>,
+		connectionLabels: ReadonlySet<string>,
+		targetControlId: SomeControlId | null,
+	]
+}
+
+/** Shared empty set of connection labels, for local variable changes which have no connection */
+export const NO_CONNECTION_LABELS: ReadonlySet<string> = new Set()
+
+const ThisLocationVariables: Record<
+	ThisLocationVariable,
+	(location: ControlLocation | null | undefined) => VariableValue
+> = {
+	'this:page': (location) => location?.pageNumber,
+	'this:column': (location) => location?.column,
+	'this:row': (location) => location?.row,
+	'this:location': (location) => (location ? formatLocation(location) : undefined),
+
+	// The remaining variables simply delegate to internally-defined variables.
+	'this:page_name': (location) =>
+		location ? `$(internal:page_number_${location.pageNumber}_name)` : VARIABLE_UNKNOWN_VALUE,
+	'this:active': (location) =>
+		location
+			? `$(internal:b_active_${location.pageNumber}_${location.row}_${location.column})`
+			: VARIABLE_UNKNOWN_VALUE,
+
+	'this:step': (location) =>
+		location ? `$(internal:b_step_${location.pageNumber}_${location.row}_${location.column})` : VARIABLE_UNKNOWN_VALUE,
+	'this:step_count': (location) =>
+		location
+			? `$(internal:b_step_count_${location.pageNumber}_${location.row}_${location.column})`
+			: VARIABLE_UNKNOWN_VALUE,
+
+	'this:actions_running': (location) =>
+		location
+			? `$(internal:b_actions_running_${location.pageNumber}_${location.row}_${location.column})`
+			: VARIABLE_UNKNOWN_VALUE,
+
+	'this:button_status': (location) =>
+		location
+			? `$(internal:b_status_${location.pageNumber}_${location.row}_${location.column})`
+			: VARIABLE_UNKNOWN_VALUE,
+}
+
+const ThisLocationVariablesSet: ReadonlySet<string> = new Set(Object.keys(ThisLocationVariables))
+
+export function InjectedVariablesForLocation(controlLocation: ControlLocation | null | undefined): VariablesCache {
+	return new Map(
+		Object.entries(ThisLocationVariables).map(([variableId, computeVariable]) => [
+			variableId,
+			computeVariable(controlLocation),
+		])
+	)
+}
+
+/**
+ * The `this:*` variables for a page control (a page has no row/column). Keyed by {@link ThisPageVariable}
+ * so it stays in lockstep with the shared type - and thus with the UI dropdown that is checked against it.
+ */
+const ThisPageVariables: Record<ThisPageVariable, (pageNumber: number) => VariableValue> = {
+	'this:page': (pageNumber) => pageNumber,
+	'this:page_name': (pageNumber) => `$(internal:page_number_${pageNumber}_name)`,
+}
+
+export const ThisPageVariablesSet: ReadonlySet<string> = new Set(Object.keys(ThisPageVariables))
+
+export function InjectedVariablesForPage(pageNumber: number | null | undefined): VariablesCache {
+	const values: VariablesCache = new Map()
+	if (pageNumber != null) {
+		for (const [variableId, computeVariable] of Object.entries(ThisPageVariables)) {
+			values.set(variableId, computeVariable(pageNumber))
+		}
+	}
+	return values
 }
 
 export class VariablesValues extends EventEmitter<VariablesValuesEvents> {
@@ -38,12 +120,30 @@ export class VariablesValues extends EventEmitter<VariablesValuesEvents> {
 	readonly #blinker: VariablesBlinker
 	#variableValues: VariableValueData = Object.create(null)
 
-	constructor() {
+	/**
+	 * Per label, how many values have been reported, and how many of those were a change. Kept for every label
+	 * ever seen, so a connection restarting, or a label reused after a delete or rename, carries on from its
+	 * totals rather than publishing a counter that went down.
+	 */
+	readonly #valueCounts = new Map<string, { reported: number; changed: number }>()
+
+	readonly #userconfig: DataUserConfig
+
+	constructor(userconfig: DataUserConfig) {
 		super()
+
+		this.#userconfig = userconfig
 
 		this.#blinker = new VariablesBlinker((values) => {
 			this.setVariableValues('internal', values)
 		})
+	}
+
+	/**
+	 * Count how many variables a connection (identified by its label) currently exposes values for.
+	 */
+	getVariableCountForLabel(label: string): number {
+		return Object.keys(this.#variableValues[label] ?? {}).length
 	}
 
 	getVariableValue(label: string, name: string): VariableValue | undefined {
@@ -62,17 +162,40 @@ export class VariablesValues extends EventEmitter<VariablesValuesEvents> {
 	createVariablesAndExpressionParser(
 		controlLocation: ControlLocation | null | undefined,
 		localValues: ControlEntityInstance[] | null,
-		overrideVariableValues: VariableValues | null
+		overrideVariableValues: VariableValues | null,
+		pageValues: ControlEntityInstance[] | null,
+		options?: ExpressionParserOptions
 	): VariablesAndExpressionParser {
-		const thisValues: VariablesCache = new Map()
-		this.addInjectedVariablesForLocation(thisValues, controlLocation)
-
 		return new VariablesAndExpressionParser(
+			this.#userconfig,
 			this.#blinker,
 			this.#variableValues,
-			thisValues,
+			InjectedVariablesForLocation(controlLocation),
 			localValues,
-			overrideVariableValues
+			overrideVariableValues,
+			pageValues,
+			options
+		)
+	}
+
+	/** Build a parser for a page control's variables - no grid location, so only `this:page`/`this:page_name` are injected. */
+	createVariablesAndExpressionParserForPage(
+		pageNumber: number | null | undefined,
+		localValues: ControlEntityInstance[] | null,
+		overrideVariableValues: VariableValues | null,
+		options?: ExpressionParserOptions
+	): VariablesAndExpressionParser {
+		return new VariablesAndExpressionParser(
+			this.#userconfig,
+			this.#blinker,
+			this.#variableValues,
+			InjectedVariablesForPage(pageNumber),
+			localValues,
+			overrideVariableValues,
+			// A page control owns these variables, so within its own expressions they resolve both as
+			// `$(local:x)` and `$(page:x)`.
+			localValues,
+			options
 		)
 	}
 
@@ -95,6 +218,8 @@ export class VariablesValues extends EventEmitter<VariablesValuesEvents> {
 	}
 
 	connectionLabelRename(labelFrom: string, labelTo: string): void {
+		if (labelFrom === labelTo) return
+
 		const valuesTo = this.#variableValues[labelTo] || Object.create(null)
 		this.#variableValues[labelTo] = valuesTo
 
@@ -133,8 +258,17 @@ export class VariablesValues extends EventEmitter<VariablesValuesEvents> {
 	}
 
 	setVariableValues(label: string, variables: VariableValueEntry[]): void {
+		if (variables.length === 0) return
+
 		const moduleValues = this.#variableValues[label] ?? Object.create(null)
 		this.#variableValues[label] = moduleValues
+
+		let counts = this.#valueCounts.get(label)
+		if (!counts) {
+			counts = { reported: 0, changed: 0 }
+			this.#valueCounts.set(label, counts)
+		}
+		counts.reported += variables.length
 
 		const all_changed_variables_set = new Set<string>()
 		const connection_labels = new Set<string>()
@@ -142,6 +276,7 @@ export class VariablesValues extends EventEmitter<VariablesValuesEvents> {
 			if (BANNED_PROPS.has(variable.id)) continue
 			if (moduleValues[variable.id] !== variable.value) {
 				moduleValues[variable.id] = variable.value
+				counts.changed++
 
 				all_changed_variables_set.add(`${label}:${variable.id}`)
 
@@ -164,56 +299,41 @@ export class VariablesValues extends EventEmitter<VariablesValuesEvents> {
 	#emitVariablesChanged(all_changed_variables_set: ReadonlySet<string>, connection_labels: ReadonlySet<string>) {
 		try {
 			if (all_changed_variables_set.size > 0) {
-				this.emit('variables_changed', all_changed_variables_set, connection_labels)
+				this.emit('variablesChanged', all_changed_variables_set, connection_labels, null)
 			}
 		} catch (e) {
-			this.#logger.error(`Failed to process variables update: ${e}`)
+			this.#logger.error(`Failed to process variables update: ${stringifyError(e)}`)
 		}
 	}
 
-	/**
-	 * Variables to inject based on location
-	 */
-	addInjectedVariablesForLocation(values: VariablesCache, location: ControlLocation | null | undefined): void {
-		values.set('$(this:page)', location?.pageNumber)
-		values.set('$(this:column)', location?.column)
-		values.set('$(this:row)', location?.row)
-		values.set('$(this:location)', location ? formatLocation(location) : undefined)
+	/** Publish how many values are reported for each label, and how many of those actually change */
+	registerMetrics(metrics: MetricsRegistry): void {
+		metrics.labeledCounter(
+			'companion_variable_values_reported_total',
+			'Variable values reported (by a connection, or for custom/internal variables), changed or not',
+			['label'],
+			() => this.#liveValueCounts('reported')
+		)
+		metrics.labeledCounter(
+			'companion_variable_values_changed_total',
+			'Reported variable values that differed from the previous value',
+			['label'],
+			() => this.#liveValueCounts('changed')
+		)
+	}
 
-		// Reactivity happens for these because of references to the inner variables
-		values.set(
-			'$(this:page_name)',
-			location ? `$(internal:page_number_${location.pageNumber}_name)` : VARIABLE_UNKNOWN_VALUE
-		)
-		// values.set(
-		// 	'$(this:pushed)',
-		// 	location
-		// 		? `$(internal:b_pushed_${location.pageNumber}_${location.row}_${location.column})`
-		// 		: VARIABLE_UNKNOWN_VALUE
-		// )
-		values.set(
-			'$(this:step)',
-			location ? `$(internal:b_step_${location.pageNumber}_${location.row}_${location.column})` : VARIABLE_UNKNOWN_VALUE
-		)
-		values.set(
-			'$(this:step_count)',
-			location
-				? `$(internal:b_step_count_${location.pageNumber}_${location.row}_${location.column})`
-				: VARIABLE_UNKNOWN_VALUE
-		)
+	/** The counts of the labels which currently hold values, so a removed connection's series is retired */
+	#liveValueCounts(kind: 'reported' | 'changed'): LabeledValue[] {
+		const out: LabeledValue[] = []
+		for (const [label, counts] of this.#valueCounts) {
+			if (this.#variableValues[label] === undefined) continue
+			out.push({ labels: { label }, value: counts[kind] })
+		}
+		return out
+	}
 
-		// values.set(
-		// 	'$(this:actions_running)',
-		// 	location
-		// 		? `$(internal:b_actions_running_${location.pageNumber}_${location.row}_${location.column})`
-		// 		: VARIABLE_UNKNOWN_VALUE
-		// )
-		// values.set(
-		// 	'$(this:button_status)',
-		// 	location
-		// 		? `$(internal:b_status_${location.pageNumber}_${location.row}_${location.column})`
-		// 		: VARIABLE_UNKNOWN_VALUE
-		// )
+	triggerLocationVariablesChange(controlId: SomeControlId): void {
+		this.emit('variablesChanged', ThisLocationVariablesSet, NO_CONNECTION_LABELS, controlId)
 	}
 }
 

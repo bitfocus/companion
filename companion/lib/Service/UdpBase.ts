@@ -1,6 +1,6 @@
+import dgram from 'node:dgram'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { ServiceBase } from './Base.js'
-import dgram from 'dgram'
 
 /**
  * Abstract class providing base functionality for UDP services.
@@ -33,7 +33,7 @@ export abstract class ServiceUdpBase extends ServiceBase {
 				this.server = dgram.createSocket('udp4', this.processIncoming.bind(this))
 
 				this.server.on('error', (err) => {
-					this.logger.silly('UDP server error:', err.stack)
+					this.logger.silly(`UDP server error: ${stringifyError(err)}`)
 					//this.server.close();
 				})
 

@@ -1,27 +1,26 @@
 import { parse } from 'marked'
-import React from 'react'
-import sanitizeHtml from 'sanitize-html'
+import './StaticTextField.css'
+import { sanitizeHtmlString } from '~/Resources/SanitizeHtml.js'
 
 export function StaticTextFieldText({
+	id,
 	value,
 	label,
 	tooltip,
 	allowImages,
 }: {
+	id?: string
 	value: string
 	label?: string
 	tooltip?: string
 	allowImages?: boolean
-}): JSX.Element | null {
+}): React.JSX.Element | null {
 	if (value && value != label) {
 		const descriptionHtml = {
-			__html: sanitizeHtml(parse(value?.trim() ?? '') as string, {
-				allowedTags: sanitizeHtml.defaults.allowedTags.concat(allowImages ? ['img'] : []),
-				disallowedTagsMode: 'escape',
-			}),
+			__html: sanitizeHtmlString(parse(value?.trim() ?? '') as string, { allowImages }),
 		}
 
-		return <div title={tooltip} dangerouslySetInnerHTML={descriptionHtml} className="static-text-content"></div>
+		return <div id={id} title={tooltip} dangerouslySetInnerHTML={descriptionHtml} className="static-text-content"></div>
 	}
 
 	return null

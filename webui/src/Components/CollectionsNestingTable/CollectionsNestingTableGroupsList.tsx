@@ -1,12 +1,16 @@
-import React from 'react'
+import { useDragOperation } from '@dnd-kit/react'
+import { faCompressArrowsAlt, faExpandArrowsAlt } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { observer } from 'mobx-react-lite'
-import { usePanelCollapseHelperContextForPanel } from '~/Helpers/CollapseHelper.js'
-import { CollectionsNestingTableDropZone } from './CollectionsNestingTableDropZone.js'
-import type { CollectionsNestingTableCollection, CollectionsNestingTableItem } from './Types.js'
-import { useCollectionListCollectionDrop } from './useCollectionDrop.js'
-import { CollectionsNestingTableCollectionRow } from './CollectionsNestingTableGroupRow.js'
+import { useCallback, useDeferredValue } from 'react'
+import { Button } from '~/Components/Button.js'
+import { usePanelCollapseHelperContext, usePanelCollapseHelperContextForPanel } from '~/Helpers/CollapseHelper.js'
 import { useCollectionsNestingTableContext } from './CollectionsNestingTableContext.js'
+import { collectionDragType, collectionNestDropId, type CntCollectionDragData } from './CollectionsNestingTableDnd.js'
+import { CollectionsNestingTableDropZone } from './CollectionsNestingTableDropZone.js'
 import { CollectionsNestingTableCollectionContents } from './CollectionsNestingTableGroupContents.js'
+import { CollectionsNestingTableCollectionRow } from './CollectionsNestingTableGroupRow.js'
+import type { CollectionsNestingTableCollection, CollectionsNestingTableItem } from './Types.js'
 
 interface CollectionsNestingTableCollectionsListProps<
 	TCollection extends CollectionsNestingTableCollection,
@@ -65,20 +69,35 @@ const CollectionsNestingTableCollectionSingle = observer(function CollectionsNes
 	groupedItems,
 	nestingLevel,
 }: CollectionsNestingTableCollectionSingleProps<TCollection, TItem>) {
-	const { dragId, collectionsApi, GroupHeaderContent } = useCollectionsNestingTableContext<TCollection, TItem>()
+	const { dragId, collectionsApi, GroupHeaderContent, showCollapseButtons } = useCollectionsNestingTableContext<
+		TCollection,
+		TItem
+	>()
 
-	const { canDrop, dragCollectionId, drop } = useCollectionListCollectionDrop(
-		collectionsApi,
-		dragId,
-		collection.id,
-		-1,
-		'contents'
-	)
+	// Track whether a collection is being dragged, so we can collapse the dragged one and offer a nest
+	// dropzone on empty collections (which have no child rows to sort into).
+	//
+	// Deferred by a frame: collections reorder via dnd-kit's native lift, which captures the dragged
+	// element's position when the drag starts. Collapsing the dragged collection and showing the nest
+	// drop zones both shift the layout, so doing it synchronously would move the dragged element before
+	// the position is captured and leave the drag preview offset below the cursor. Deferring lets the
+	// capture happen first (same fix as the empty-collection item drop zones in
+	// CollectionsNestingTableCollectionContents).
+	const { source } = useDragOperation()
+	const rawDraggingCollectionId =
+		!!collectionsApi && source?.type === collectionDragType(dragId)
+			? (source.data as CntCollectionDragData).collectionId
+			: undefined
+	const draggingCollectionId = useDeferredValue(rawDraggingCollectionId)
+	const isCollectionDragging = draggingCollectionId !== undefined
 
 	const collapseHelper = usePanelCollapseHelperContextForPanel(null, collection.id)
 
-	const isCollapsed = collapseHelper.isCollapsed || (!!dragCollectionId && dragCollectionId === collection.id)
+	const isCollapsed = collapseHelper.isCollapsed || draggingCollectionId === collection.id
 	const itemsInCollection = groupedItems.get(collection.id) || []
+
+	const showNestDropZone =
+		isCollectionDragging && draggingCollectionId !== collection.id && collection.children.length === 0
 
 	return (
 		<>
@@ -91,6 +110,9 @@ const CollectionsNestingTableCollectionSingle = observer(function CollectionsNes
 				isCollapsed={isCollapsed}
 				nestingLevel={nestingLevel}
 			>
+				{showCollapseButtons && !isCollapsed && itemsInCollection.length > 1 && (
+					<CollectionItemsCollapseButtons itemIds={itemsInCollection.map((item) => item.id)} />
+				)}
 				{!!GroupHeaderContent && <GroupHeaderContent collection={collection} />}
 			</CollectionsNestingTableCollectionRow>
 
@@ -103,8 +125,13 @@ const CollectionsNestingTableCollectionSingle = observer(function CollectionsNes
 						nestingLevel={nestingLevel + 1}
 					/>
 
-					{canDrop && (!collection.children || collection.children.length === 0) ? (
-						<CollectionsNestingTableDropZone drop={drop} itemName="collection" nestingLevel={nestingLevel + 1} />
+					{showNestDropZone ? (
+						<CollectionsNestingTableDropZone
+							droppableId={collectionNestDropId(collection.id)}
+							accept={collectionDragType(dragId)}
+							itemName="collection"
+							nestingLevel={nestingLevel + 1}
+						/>
 					) : null}
 
 					{/* Render connections in this group */}
@@ -115,6 +142,40 @@ const CollectionsNestingTableCollectionSingle = observer(function CollectionsNes
 						nestingLevel={nestingLevel + 1}
 					/>
 				</>
+			)}
+		</>
+	)
+})
+
+export const CollectionItemsCollapseButtons = observer(function CollectionItemsCollapseButtons({
+	itemIds,
+}: {
+	itemIds: string[]
+}) {
+	const panelCollapseHelper = usePanelCollapseHelperContext()
+
+	const hasCollapsed = itemIds.some((id) => panelCollapseHelper.isPanelCollapsed(null, id))
+	const hasExpanded = itemIds.some((id) => !panelCollapseHelper.isPanelCollapsed(null, id))
+
+	const collapseAll = useCallback(() => {
+		panelCollapseHelper.setMultipleCollapsed(itemIds, true)
+	}, [panelCollapseHelper, itemIds])
+
+	const expandAll = useCallback(() => {
+		panelCollapseHelper.setMultipleCollapsed(itemIds, false)
+	}, [panelCollapseHelper, itemIds])
+
+	return (
+		<>
+			{hasCollapsed && (
+				<Button size="sm" color="secondary" onClick={expandAll} title="Expand all items">
+					<FontAwesomeIcon icon={faExpandArrowsAlt} />
+				</Button>
+			)}
+			{hasExpanded && (
+				<Button size="sm" color="secondary" onClick={collapseAll} title="Collapse all items">
+					<FontAwesomeIcon icon={faCompressArrowsAlt} />
+				</Button>
 			)}
 		</>
 	)

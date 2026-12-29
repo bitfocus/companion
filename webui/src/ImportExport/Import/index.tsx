@@ -1,10 +1,15 @@
-import { CButton } from '@coreui/react'
-import React, { useCallback, useContext, useEffect, useState } from 'react'
-import { ImportPageWizard } from './Page.js'
-import { ImportFullWizard } from './Full.js'
+import { faArrowLeft, faFileImport, faNoteSticky } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { useCallback, useContext, useEffect, useState } from 'react'
+import './import-wizard.css'
 import type { ClientImportObject } from '@companion-app/shared/Model/ImportExport.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { Button } from '~/Components/Button'
+import { Note } from '~/Components/Note.js'
+import { PageHeader } from '~/Layout/PageHeader.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { ImportFullWizard } from './Full.js'
+import { ImportPageWizard } from './Page.js'
 
 interface ImportWizardProps {
 	importInfo: [ClientImportObject, Record<string, string | undefined>]
@@ -34,10 +39,6 @@ export function ImportWizard({ importInfo, clearImport }: ImportWizardProps): Re
 				.then((_res) => {
 					notifier.show(`Import successful`, `Page was imported successfully`, 10000)
 					clearImport()
-					// console.log('remap response', res)
-					// if (res) {
-					// 	setConnectionRemap(res)
-					// }
 				})
 				.catch((e) => {
 					notifier.show(`Import failed`, `Page import failed with: "${e}"`, 10000)
@@ -47,31 +48,44 @@ export function ImportWizard({ importInfo, clearImport }: ImportWizardProps): Re
 		[importSinglePageMutation, clearImport, notifier]
 	)
 
-	return snapshot.type === 'page' ? (
-		<div className="import-wizard single-page px-1">
-			<h4>
-				Import Single Page
-				<CButton color="danger" size="sm" onClick={clearImport}>
-					Cancel
-				</CButton>
-			</h4>
+	const isSinglePage = snapshot.type === 'page'
+	const title = isSinglePage ? 'Import Single Page' : 'Import Configuration'
 
-			<ImportPageWizard
-				snapshot={snapshot}
-				connectionRemap={connectionRemap}
-				setConnectionRemap={setConnectionRemap}
-				doImport={doSinglePageImport}
-			/>
-		</div>
-	) : (
-		<div className="import-wizard import-full">
-			<h4>
-				Import Configuration
-				<CButton color="danger" size="sm" onClick={clearImport}>
-					Cancel
-				</CButton>
-			</h4>
-			<ImportFullWizard snapshot={snapshot} connectionRemap={connectionRemap} setConnectionRemap={setConnectionRemap} />
+	return (
+		<div className="page-shell">
+			<div className="flex items-center justify-between flex-wrap gap-2">
+				<PageHeader icon={faFileImport} title={title} />
+				<Button color="secondary" size="sm" onClick={clearImport} className="flex items-center gap-1.5">
+					<FontAwesomeIcon icon={faArrowLeft} />
+					Cancel Import
+				</Button>
+			</div>
+
+			<div className="page-scroll">
+				{snapshot.notes !== null && (
+					<Note tone="neutral" icon={faNoteSticky} actions={null} className="mb-3">
+						<p className="mb-0 whitespace-pre-wrap break-words">{snapshot.notes}</p>
+					</Note>
+				)}
+				{isSinglePage ? (
+					<div className="import-wizard single-page p-1">
+						<ImportPageWizard
+							snapshot={snapshot}
+							connectionRemap={connectionRemap}
+							setConnectionRemap={setConnectionRemap}
+							doImport={doSinglePageImport}
+						/>
+					</div>
+				) : (
+					<div className="import-wizard import-full">
+						<ImportFullWizard
+							snapshot={snapshot}
+							connectionRemap={connectionRemap}
+							setConnectionRemap={setConnectionRemap}
+						/>
+					</div>
+				)}
+			</div>
 		</div>
 	)
 }

@@ -1,37 +1,44 @@
-import React, { useMemo, useRef } from 'react'
-import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
-import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper.js'
-import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import classNames from 'classnames'
 import { observer } from 'mobx-react-lite'
+import { useMemo, useRef } from 'react'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import {
+	EntityModelType,
 	stringifySocketEntityLocation,
-	type EntityModelType,
+	type FeedbackEntitySubType,
 	type SomeEntityModel,
 	type SomeSocketEntityLocation,
 } from '@companion-app/shared/Model/EntityModel.js'
-import { findAllEntityIdsDeep } from './Util.js'
+import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
+import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper.js'
 import { useControlEntitiesEditorService } from '~/Services/Controls/ControlEntitiesService.js'
+import { EntityEditorContextProvider, type LocalVariableOutputs } from './Components/EntityEditorContext.js'
 import { EditableEntityList } from './Components/EntityList.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
-import type { LocalVariablesStore } from './LocalVariablesStore.js'
-import { EntityEditorContextProvider } from './Components/EntityEditorContext.js'
+import { useEntityListReorderMonitor } from './Components/useEntityListReorderMonitor.js'
+import { EntityListActionContext, type LocalVariablesStore } from './LocalVariablesStore.js'
+import { findAllEntityIdsDeep } from './Util.js'
 
 interface ControlEntitiesEditorProps {
-	controlId: string
+	className?: string
+	controlId: SomeControlId
 	location: ControlLocation | undefined
 	listId: SomeSocketEntityLocation
 	entityType: EntityModelType
 	entityTypeLabel: string
-	feedbackListType: ClientEntityDefinition['feedbackType']
+	feedbackListType: FeedbackEntitySubType | null
 	entities: SomeEntityModel[] | undefined
-	heading: JSX.Element | string | null
-	headingActions?: JSX.Element[]
-	subheading?: JSX.Element | string | null
+	heading: React.JSX.Element | string | null
+	headingActions?: React.JSX.Element[]
+	subheading?: React.JSX.Element | string | null
 	localVariablesStore: LocalVariablesStore | null
 	localVariablePrefix: string | null
+	/** When set, its user value local variables can be outputs, as in a custom action */
+	localVariableOutputs?: LocalVariableOutputs
 }
 
 export const ControlEntitiesEditor = observer(function ControlEntitiesEditor({
+	className,
 	controlId,
 	location,
 	listId,
@@ -44,6 +51,7 @@ export const ControlEntitiesEditor = observer(function ControlEntitiesEditor({
 	subheading,
 	localVariablesStore,
 	localVariablePrefix,
+	localVariableOutputs,
 }: ControlEntitiesEditorProps) {
 	const confirmModal = useRef<GenericConfirmModalRef>(null)
 
@@ -51,8 +59,20 @@ export const ControlEntitiesEditor = observer(function ControlEntitiesEditor({
 
 	const entityIds = useMemo(() => findAllEntityIdsDeep(entities ?? []), [entities])
 
+	// Classify this list's relationship to an action set, which gates the `this:*` execution-context
+	// variables (surface_id for any action, delta only for rotary). Propagated via context to feedbacks
+	// nested under these actions too.
+	const actionContext = useMemo((): EntityListActionContext => {
+		if (entityType !== EntityModelType.Action) return EntityListActionContext.NotActions
+		if (typeof listId === 'object' && (listId.setId === 'rotate_left' || listId.setId === 'rotate_right'))
+			return EntityListActionContext.RotaryActions
+		return EntityListActionContext.Actions
+	}, [entityType, listId])
+
+	useEntityListReorderMonitor(controlId, entityType, serviceFactory)
+
 	return (
-		<div className="entity-category">
+		<div className={classNames('entity-category', className)}>
 			<EntityEditorContextProvider
 				controlId={controlId}
 				location={location}
@@ -60,10 +80,13 @@ export const ControlEntitiesEditor = observer(function ControlEntitiesEditor({
 				readonly={false}
 				localVariablesStore={localVariablesStore}
 				localVariablePrefix={localVariablePrefix}
+				actionContext={actionContext}
+				localVariableOutputs={localVariableOutputs}
 			>
 				<PanelCollapseHelperProvider
 					storageId={`${entityType}_${controlId}_${stringifySocketEntityLocation(listId)}`}
 					knownPanelIds={entityIds}
+					evictionOwner={{ kind: 'control', id: controlId }}
 				>
 					<GenericConfirmModal ref={confirmModal} />
 

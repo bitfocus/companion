@@ -1,28 +1,30 @@
 /* eslint-disable n/no-process-exit */
 
-// Setup some fixes before loading any imports
-import './Resources/FixImports.js'
-
 // Setup segfault handler
+// prettier-ignore
 import '@julusian/segfault-raub'
-
 // Setup logging before anything else runs
+// prettier-ignore
 import logger from './Log/Controller.js'
+// End of special setup imports
 
+import net, { isIPv6 } from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import type { SyslogSinkOptions } from '@logtape/syslog'
 // Now we can think about startup
 import { Command } from 'commander'
-import { Registry } from './Registry.js'
-import os from 'os'
-import path from 'path'
-import fs from 'fs-extra'
 import envPaths from 'env-paths'
+import fs from 'fs-extra'
 import { nanoid } from 'nanoid'
-import { ConfigReleaseDirs } from '@companion-app/shared/Paths.js'
-import { type SyslogTransportOptions } from 'winston-syslog'
-import net, { isIPv6 } from 'net'
+import { parseLogLevel } from '@companion-app/shared/LaunchOptions.js'
 import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
-import { isPackaged } from './Resources/Util.js'
+import { ConfigReleaseDirs } from '@companion-app/shared/Paths.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { registerLaunchOptions } from './LaunchOptionsCli.js'
+import { Registry } from './Registry.js'
 import { DISABLE_IPv6, GLOBAL_BIND_ADDRESS } from './Resources/Constants.js'
+import { isPackaged, isRunningUnderLauncher } from './Resources/Util.js'
 
 const program = new Command()
 
@@ -32,28 +34,20 @@ program.command('check-launches', { hidden: true }).action(() => {
 	process.exit(89)
 })
 
+// Server-only flags that the headless `config-tool` does not manage. These are declared here
+// rather than in the shared list, since the config tool never reads or generates them.
 program
 	.option('--list-interfaces', 'List the available network interfaces that can be passed to --admin-interface')
-	.option('--admin-port <number>', 'Set the port the admin ui should bind to', '8000')
-	.option(
-		'--admin-interface <string>',
-		'Set the interface the admin ui should bind to. The first ip on this interface will be used'
-	)
-	.option('--admin-address <string>', 'Set the ip address the admin ui should bind to (default: "0.0.0.0")')
 	.option(
 		'--config-dir <string>',
 		'Use the specified directory for storing configuration. The default path varies by system, and is different to 2.2 (the old path will be used if existing config is found)'
 	)
-	.option('--extra-module-path <string>', 'Search an extra directory for modules to load')
 	.option('--machine-id <string>', 'Unique id for this installation')
-	.option('--log-level <string>', 'Log level to output to console')
 	.option('--disable-admin-password', 'Disables password lockout for the admin UI')
-	.option('--syslog-enable', 'Enable syslog transport')
-	.option('--syslog-host <string>', 'Syslog server to write to (default: localhost)')
-	.option('--syslog-port <string>', 'Port on syslog server to write to')
-	.option('--syslog-tcp', 'Use TCP for transport (default: udp)')
-	.option('--syslog-localhost <string>', 'Hostname of this machine')
-	.option('--no-notifications', "Don't show version-related notifications in the header.")
+
+// Register the config-tool-managed options from the shared single-source-of-truth list. This
+// keeps the flags the server accepts in sync with what the `config-tool` package generates.
+registerLaunchOptions(program)
 
 program.command('start', { isDefault: true, hidden: true }).action(() => {
 	const options = program.opts()
@@ -76,18 +70,21 @@ program.command('start', { isDefault: true, hidden: true }).action(() => {
 	}
 
 	if (options.syslogEnable) {
-		const opt: SyslogTransportOptions = {}
-		if (net.isIPv4(options.syslogHost)) opt.host = options.syslogHost
+		let port: number | undefined
 		if (options.syslogPort) {
-			const port = Number.parseInt(options.syslogPort)
-			if (!Number.isNaN(port) && port > 100 && port <= 65535) opt.port = port
+			const parsedPort = Number.parseInt(options.syslogPort)
+			if (!Number.isNaN(parsedPort) && parsedPort > 100 && parsedPort <= 65535) port = parsedPort
 		}
-		if (options.syslogTcp) opt.protocol = 'tcp4'
 		const localhost: string = options.syslogLocalhost
 			?.replaceAll(/[^a-zA-Z0-9-_. ]/gm, '')
 			.substring(0, 254)
 			.trim()
-		opt.localhost = localhost || os.hostname()
+		const opt: SyslogSinkOptions = {
+			hostname: net.isIPv4(options.syslogHost) ? options.syslogHost : undefined,
+			port,
+			protocol: options.syslogTcp ? 'tcp' : 'udp',
+			syslogHostname: localhost || os.hostname(),
+		}
 		logger.addSyslogHost(opt)
 	}
 
@@ -206,7 +203,17 @@ program.command('start', { isDefault: true, hidden: true }).action(() => {
 	}
 
 	if (options.logLevel) {
-		logger.setLogLevel(options.logLevel)
+		const logLevel = parseLogLevel(options.logLevel)
+		if (logLevel) {
+			logger.setLogLevel(logLevel)
+			if (logLevel !== options.logLevel) {
+				logger
+					.createLogger('Main')
+					.warn(`Log level "${options.logLevel}" is no longer supported, using "${logLevel}" instead`)
+			}
+		} else {
+			logger.createLogger('Main').warn(`Unknown log level "${options.logLevel}"`)
+		}
 	}
 
 	let machineId = options.machineId
@@ -219,34 +226,59 @@ program.command('start', { isDefault: true, hidden: true }).action(() => {
 					machineId = text.toString()
 				}
 			} catch (e) {
-				console.warn(`Error reading machid file: ${e}`)
+				console.warn(`Error reading machid file: ${stringifyError(e)}`)
 			}
 		} else {
 			machineId = nanoid()
 			try {
 				fs.writeFileSync(machineIdPath, machineId)
 			} catch (e) {
-				console.warn(`Error writing machid file: ${e}`)
+				console.warn(`Error writing machid file: ${stringifyError(e)}`)
 			}
 		}
 	}
 
-	const registry = new Registry({
-		configDir,
-		modulesDirs: {
-			[ModuleInstanceType.Connection]: path.join(rootConfigDir, 'modules'), // Naming for backwards compatibility
-			[ModuleInstanceType.Surface]: path.join(rootConfigDir, 'surfaces'),
+	const isEnvTruthy = (value: string | undefined): boolean =>
+		['1', 'true', 'yes'].includes((value ?? '').toLowerCase().trim())
+
+	const registry = new Registry(
+		{
+			configDir,
+			// The launcher writes rotated log files into `logs` alongside the config dirs.
+			// Only populated when running under the launcher, as that is the only case where these files exist.
+			logsDir: isRunningUnderLauncher() ? path.join(rootConfigDir, 'logs') : undefined,
+			modulesDirs: {
+				[ModuleInstanceType.Connection]: path.join(rootConfigDir, 'modules'), // Naming for backwards compatibility
+				[ModuleInstanceType.Surface]: path.join(rootConfigDir, 'surfaces'),
+			},
+			builtinModuleDirs: {
+				[ModuleInstanceType.Connection]: null,
+				[ModuleInstanceType.Surface]: isPackaged()
+					? path.join(import.meta.dirname, 'builtin-surfaces')
+					: path.join(import.meta.dirname, '../../.cache/builtin-surfaces'),
+			},
+			udevRulesDir: path.join(rootConfigDir, 'udev-rules'),
+			machineId,
+			options: {
+				notifications: options.notifications ?? true, // options magically generates notifications rather than noNotifications (and will make it true if CL flag is omitted)
+				enableShellCommandSupport:
+					!!options.enableShellCommandSupport || isEnvTruthy(process.env.COMPANION_ENABLE_SHELL_COMMAND_SUPPORT),
+				enableRestrictedModules:
+					!!options.enableRestrictedModules || isEnvTruthy(process.env.COMPANION_ENABLE_RESTRICTED_MODULES),
+				trustedProxies: options.trustedProxies ?? process.env.COMPANION_TRUSTED_PROXIES,
+				installNameOverride: (options.installName ?? process.env.COMPANION_INSTALL_NAME)?.trim() || undefined,
+			},
 		},
-		builtinModuleDirs: {
-			[ModuleInstanceType.Connection]: null,
-			[ModuleInstanceType.Surface]: isPackaged()
-				? path.join(import.meta.dirname, 'builtin-surfaces')
-				: path.join(import.meta.dirname, '../../.cache/builtin-surfaces'),
-		},
-		udevRulesDir: path.join(rootConfigDir, 'udev-rules'),
-		machineId,
-		notifications: options.notifications ?? true, // options magically generates notifications rather than noNotifications (and will make it true if CL flag is omitted)
-	})
+		(restart, renderThreadsMayBeStuck) => {
+			if (renderThreadsMayBeStuck) {
+				// process.exit waits for every thread to stop, which a render thread stuck in native code never does. The exit
+				// code is lost, but the launcher goes by the exit message it was sent to decide whether to restart
+				console.log('A render task stalled, so the process is being killed rather than waiting for its threads')
+				process.kill(process.pid, 'SIGKILL')
+			}
+			process.exit(restart ? 1 : 0)
+		}
+	)
 
 	registry
 		.ready(options.extraModulePath, adminIp, Number(options.adminPort))
@@ -257,8 +289,8 @@ program.command('start', { isDefault: true, hidden: true }).action(() => {
 				registry.userconfig.setKey('admin_lockout', false)
 			}
 		})
-		.catch((e) => {
-			console.error(`Startup failed: ${e} ${e.stack}`)
+		.catch((e: unknown) => {
+			console.error(`Startup failed: ${stringifyError(e)}`)
 			process.exit(1)
 		})
 })

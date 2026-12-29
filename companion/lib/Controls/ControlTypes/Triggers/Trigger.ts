@@ -1,33 +1,46 @@
-import { ControlBase } from '../../ControlBase.js'
-import jsonPatch from 'fast-json-patch'
 import debounceFn from 'debounce-fn'
-import { TriggersEventTimer } from './Events/Timer.js'
-import { TriggersEventMisc } from './Events/Misc.js'
-import { clamp } from '../../../Resources/Util.js'
-import { TriggersEventVariables } from './Events/Variable.js'
 import { nanoid } from 'nanoid'
-import { VisitorReferencesUpdater } from '../../../Resources/Visitors/ReferencesUpdater.js'
+import type { JsonValue } from 'type-fest'
+import type z from 'zod'
+import type { TriggerControlId } from '@companion-app/shared/ControlId.js'
+import { diffObject } from '@companion-app/shared/Diff.js'
+import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
+import type { NoRuntimeProps } from '@companion-app/shared/Model/Controls.js'
+import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
+import type { EventInstance } from '@companion-app/shared/Model/EventModel.js'
+import {
+	TriggerOptionsSchema,
+	type ClientTriggerData,
+	type TriggerModel,
+	type TriggerOptions,
+} from '@companion-app/shared/Model/TriggerModel.js'
+import { stringifyVariableValue } from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
+import { clamp } from '../../../Resources/Util.js'
 import { VisitorReferencesCollector } from '../../../Resources/Visitors/ReferencesCollector.js'
-import type { TriggerEvents } from '../../TriggerEvents.js'
+import { VisitorReferencesUpdater } from '../../../Resources/Visitors/ReferencesUpdater.js'
+import { ControlActionRunner } from '../../ActionRunner.js'
+import type { ControlPressSource } from '../../ButtonPressEvents.js'
+import { ControlBase } from '../../ControlBase.js'
+import type { ControlDependencies } from '../../ControlDependencies.js'
+import type { ControlEntityListChangeProps } from '../../Entities/EntityListPoolBase.js'
+import { ControlEntityListPoolTrigger } from '../../Entities/EntityListPoolTrigger.js'
 import type {
 	ControlWithActions,
 	ControlWithEntities,
 	ControlWithEvents,
 	ControlWithOptions,
 	ControlWithoutActionSets,
+	ControlWithoutLayeredStyle,
 	ControlWithoutPushed,
-	ControlWithoutStyle,
 } from '../../IControlFragments.js'
-import type { ClientTriggerData, TriggerModel, TriggerOptions } from '@companion-app/shared/Model/TriggerModel.js'
-import type { EventInstance } from '@companion-app/shared/Model/EventModel.js'
-import type { ControlDependencies } from '../../ControlDependencies.js'
-import { ControlActionRunner } from '../../ActionRunner.js'
-import { ControlEntityListPoolTrigger } from '../../Entities/EntityListPoolTrigger.js'
-import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
+import { parseOptionsField } from '../../OptionsField.js'
+import type { TriggerEvents } from '../../TriggerEvents.js'
+import { TriggersEventMisc } from './Events/Misc.js'
+import { TriggersEventTimer } from './Events/Timer.js'
+import { TriggersEventVariables } from './Events/Variable.js'
 import { TriggerExecutionSource } from './TriggerExecutionSource.js'
-import { stringifyVariableValue } from '@companion-app/shared/Model/Variables.js'
-import { BANNED_PROPS } from '@companion-app/shared/Expression/ExpressionResolve.js'
-import type { JsonValue } from 'type-fest'
 
 /**
  * Class for an interval trigger.
@@ -45,34 +58,30 @@ import type { JsonValue } from 'type-fest'
  * this program.
  */
 export class ControlTrigger
-	extends ControlBase<TriggerModel>
+	extends ControlBase<TriggerControlId, TriggerModel, NoRuntimeProps>
 	implements
 		ControlWithActions,
 		ControlWithEvents,
 		ControlWithEntities,
-		ControlWithoutStyle,
+		ControlWithoutLayeredStyle,
 		ControlWithoutActionSets,
-		ControlWithOptions,
+		ControlWithOptions<TriggerOptions>,
 		ControlWithoutPushed
 {
 	readonly type = 'trigger'
 
 	readonly supportsActions = true
+	readonly supportsConvert = false
 	readonly supportsEvents = true
 	readonly supportsEntities = true
 	readonly supportsStyle = false
+	readonly supportsLayeredStyle = false
 	readonly supportsActionSets = false
 	readonly supportsOptions = true
 	readonly supportsPushed = false
+	readonly supportsBuildingBlockInputs = false
 
-	/**
-	 * The defaults options for a trigger
-	 */
-	static DefaultOptions: TriggerOptions = {
-		name: 'New Trigger',
-		enabled: false,
-		sortOrder: 0,
-	}
+	readonly optionsSchema: z.ZodType<TriggerOptions> = TriggerOptionsSchema
 
 	/**
 	 * Enabled condition_true or condition_false events
@@ -128,6 +137,10 @@ export class ControlTrigger
 
 	readonly entities: ControlEntityListPoolTrigger
 
+	get drawing(): null {
+		return null // Triggers don't draw
+	}
+
 	/**
 	 * Whether this trigger and its parent collection is enabled or not
 	 */
@@ -135,72 +148,75 @@ export class ControlTrigger
 	#collectionEnabled: boolean = false
 
 	/**
-	 * @param registry - the application core
-	 * @param eventBus - the main trigger event bus
+	 * Whether this trigger is currently being rate-limited due to rapid variable-driven firing
+	 */
+	#isRateLimited: boolean = false
+
+	/**
+	 * @param deps - the control dependencies
 	 * @param controlId - id of the control
 	 * @param storage - persisted storage object
-	 * @param isImport - if this is importing a button, not creating at startup
+	 * @param isImport - whether this is an import (or a clone), so its entities need new ids
 	 */
-	constructor(
-		deps: ControlDependencies,
-		eventBus: TriggerEvents,
-		controlId: string,
-		storage: TriggerModel | null,
-		isImport: boolean
-	) {
+	constructor(deps: ControlDependencies, controlId: TriggerControlId, storage: TriggerModel | null, isImport: boolean) {
 		super(deps, controlId, `Controls/ControlTypes/Triggers/${controlId}`)
 
-		this.#actionRunner = new ControlActionRunner(deps.actionRunner, this.controlId, this.triggerRedraw.bind(this))
+		const eventBus = deps.triggerEvents
+
+		this.#actionRunner = new ControlActionRunner(deps.actionRunner, this.controlId, this.triggerInvalidation.bind(this))
 
 		this.entities = new ControlEntityListPoolTrigger({
 			controlId,
-			commitChange: this.commitChange.bind(this),
-			invalidateControl: this.triggerRedraw.bind(this),
+			reportChange: this.#entityListReportChange.bind(this),
 			instanceDefinitions: deps.instance.definitions,
 			internalModule: deps.internalModule,
 			processManager: deps.instance.processManager,
 			variableValues: deps.variableValues,
 			pageStore: deps.pageStore,
+			renderClock: deps.renderClock,
+			variableDependencies: deps.variableDependencies,
+			getPageVariableEntities: deps.getPageVariableEntities,
+			customActionInstances: deps.customActionInstances,
+			customFeedbackInstances: deps.customFeedbackInstances,
 		})
 
 		this.#eventBus = eventBus
-		this.#timerEvents = new TriggersEventTimer(eventBus, controlId, this.executeActions.bind(this))
+		this.#timerEvents = new TriggersEventTimer(deps.userconfig, eventBus, controlId, this.executeActions.bind(this))
 		this.#miscEvents = new TriggersEventMisc(eventBus, controlId, this.executeActions.bind(this))
-		this.#variablesEvents = new TriggersEventVariables(eventBus, controlId, this.executeActions.bind(this))
+		this.#variablesEvents = new TriggersEventVariables(eventBus, controlId, this.executeActions.bind(this), (limited) =>
+			this.#setVariableRateLimited(limited)
+		)
 
-		this.options = structuredClone(ControlTrigger.DefaultOptions)
+		this.options = this.optionsSchema.parse({})
 		this.events = []
 
-		if (!storage) {
-			// New control
-
-			// Save the change
-			this.commitChange()
-
-			// Notify interested
-		} else {
+		if (storage) {
 			if (storage.type !== 'trigger') throw new Error(`Invalid type given to ControlTriggerInterval: "${storage.type}"`)
 
 			this.options = storage.options || this.options
-			this.entities.loadStorage(storage, true, isImport)
+			this.entities.loadStorage(storage, isImport)
 			this.events = storage.events || this.events
-
-			// Ensure control is stored before setup
-			if (isImport) setImmediate(() => this.#postProcessImport())
 		}
-
-		// Ensure trigger is stored before setup
-		setImmediate(() => {
-			this.#setupEvents()
-		})
 	}
 
-	abortDelayedActions(_skip_up: boolean, exceptSignal: AbortSignal | null): void {
+	#entityListReportChange(options: ControlEntityListChangeProps): void {
+		if (!options.noSave) {
+			this.commitChange(false)
+		}
+
+		// Elements are not relevant for triggers
+
+		if (options.redraw) {
+			this.triggerInvalidation()
+		}
+	}
+
+	override abortDelayedActions(_markReleased: boolean, exceptSignal: AbortSignal | null, _linkHops: number): void {
 		this.#actionRunner.abortAll(exceptSignal)
 	}
 
-	abortDelayedActionsSingle(_skip_up: boolean, exceptSignal: AbortSignal): void {
-		this.#actionRunner.abortSingle(exceptSignal)
+	abortDelayedActionsSingle(_markReleased: boolean, onlySignal: AbortSignal): void {
+		this.#actionRunner.abortSingle(onlySignal)
 	}
 
 	checkCollectionIdIsValid(validCollectionIds: ReadonlySet<string>): boolean {
@@ -232,7 +248,7 @@ export class ControlTrigger
 
 			// Ensure the condition passes when it is not part of the event
 			if (source !== TriggerExecutionSource.ConditionChange) {
-				const conditionPasses = this.entities.checkConditionValue()
+				const conditionPasses = this.entities.checkConditionValue(true)
 				if (!conditionPasses) return
 			}
 
@@ -249,9 +265,11 @@ export class ControlTrigger
 			.runActions(actions, {
 				surfaceId: this.controlId,
 				location: undefined,
+				rotationDelta: null,
+				frame: null,
 			})
-			.catch((e) => {
-				this.logger.error(`Failed to run actions: ${e.message}`)
+			.catch((e: unknown) => {
+				this.logger.error(`Failed to run actions: ${stringifyError(e)}`)
 			})
 	}
 
@@ -266,8 +284,14 @@ export class ControlTrigger
 		foundConnectionLabels: Set<string>,
 		foundVariables: Set<string>
 	): void {
-		new VisitorReferencesCollector(this.deps.internalModule, foundConnectionIds, foundConnectionLabels, foundVariables)
-			.visitEntities(this.entities.getAllEntities(), [])
+		new VisitorReferencesCollector(
+			this.deps.internalModule,
+			foundConnectionIds,
+			foundConnectionLabels,
+			foundVariables,
+			undefined
+		)
+			.visitEntityInstances(this.entities.getAllEntities())
 			.visitEvents(this.events)
 	}
 
@@ -281,10 +305,13 @@ export class ControlTrigger
 	/**
 	 * Convert this control to JSON
 	 * To be sent to the client and written to the db
-	 * @param clone - Whether to return a cloned object
 	 */
-	toJSON(clone = true): TriggerModel {
-		const obj: TriggerModel = {
+	toRuntimeJSON(): NoRuntimeProps {
+		return {}
+	}
+
+	toJSON(): TriggerModel {
+		return {
 			type: this.type,
 			options: this.options,
 			actions: this.entities.getActionEntities().map((e) => e.asEntityModel(true)),
@@ -292,7 +319,6 @@ export class ControlTrigger
 			events: this.events,
 			localVariables: this.entities.getLocalVariableEntities().map((e) => e.asEntityModel(true)),
 		}
-		return clone ? structuredClone(obj) : obj
 	}
 
 	toTriggerJSON(): ClientTriggerData {
@@ -355,7 +381,18 @@ export class ControlTrigger
 			lastExecuted: this.#lastExecuted,
 			description: eventStrings.join('<br />'),
 			collectionEnabled: this.#collectionEnabled,
+			isRateLimited: this.#isRateLimited,
 		}
+	}
+
+	/**
+	 * Update whether this trigger is currently being rate-limited, and notify the client if it changed
+	 */
+	#setVariableRateLimited(limited: boolean): void {
+		if (this.#isRateLimited === limited) return
+
+		this.#isRateLimited = limited
+		this.#sendTriggerJsonChange()
 	}
 
 	/**
@@ -383,8 +420,13 @@ export class ControlTrigger
 	 */
 	renameVariables(labelFrom: string, labelTo: string): void {
 		// Fix up references
-		const changed = new VisitorReferencesUpdater(this.deps.internalModule, { [labelFrom]: labelTo }, undefined)
-			.visitEntities(this.entities.getAllEntities(), [])
+		const changed = new VisitorReferencesUpdater(
+			this.deps.internalModule,
+			{ [labelFrom]: labelTo },
+			undefined,
+			undefined
+		)
+			.visitEntityInstances(this.entities.getAllEntities())
 			.visitEvents(this.events)
 			.recheckChangedFeedbacks()
 			.hasChanges()
@@ -427,14 +469,14 @@ export class ControlTrigger
 					this.#miscEvents.setControlPress(event.id, false)
 					break
 				case 'condition_true':
-					this.#conditionCheckLastValue = this.entities.checkConditionValue()
+					this.#conditionCheckLastValue = this.entities.checkConditionValue(false)
 					this.#conditionCheckEvents.add(event.id)
-					this.triggerRedraw() // Recheck the condition
+					this.triggerInvalidation() // Recheck the condition
 					break
 				case 'condition_false':
-					this.#conditionCheckLastValue = this.entities.checkConditionValue()
+					this.#conditionCheckLastValue = this.entities.checkConditionValue(false)
 					this.#conditionCheckEvents.add(event.id)
-					this.triggerRedraw() // Recheck the condition
+					this.triggerInvalidation() // Recheck the condition
 					break
 				case 'variable_changed':
 					this.#variablesEvents.setVariableChanged(event.id, stringifyVariableValue(event.options.variableId) ?? '')
@@ -501,15 +543,16 @@ export class ControlTrigger
 	/**
 	 * Update an option field of this control
 	 */
-	optionsSetField(key: string, value: JsonValue | undefined, forceSet?: boolean): boolean {
-		if (!forceSet && (key === 'sortOrder' || key === 'collectionId'))
+	optionsSetField(change: KeyValueChange<TriggerOptions>, forceSet?: boolean): boolean {
+		if (!forceSet && (change.key === 'sortOrder' || change.key === 'collectionId'))
 			throw new Error('sortOrder cannot be set by the client')
-		if (BANNED_PROPS.has(key)) throw new Error(`Setting option "${key}" is not allowed`)
 
-		// @ts-expect-error mismatch in types
-		this.options[key] = value
+		const options = parseOptionsField(this.optionsSchema, this.options, change)
+		if (!options) return false
 
-		if (key === 'enabled') {
+		this.options = options
+
+		if (change.key === 'enabled') {
 			// Pretend the collection changed, to re-trigger the events
 			this.setCollectionEnabled(this.#collectionEnabled)
 		}
@@ -519,14 +562,13 @@ export class ControlTrigger
 		return true
 	}
 
-	/**
-	 * If this control was imported to a running system, do some data cleanup/validation
-	 */
-	#postProcessImport(): void {
+	override start(save: boolean): void {
 		this.entities.resubscribeEntities()
 
-		this.commitChange()
-		this.sendRuntimePropsChange()
+		// After the entities, as the condition of a trigger is checked from their values
+		this.#setupEvents()
+
+		if (save) this.commitChange()
 	}
 
 	/**
@@ -539,7 +581,7 @@ export class ControlTrigger
 
 		if (this.deps.changeEvents.listenerCount('triggerChange') > 0) {
 			if (this.#lastSentTriggerJson) {
-				const patch = jsonPatch.compare(this.#lastSentTriggerJson || {}, newJson || {})
+				const patch = diffObject(this.#lastSentTriggerJson || {}, newJson || {})
 				if (patch.length > 0) {
 					this.deps.changeEvents.emit('triggerChange', this.controlId, {
 						type: 'update',
@@ -565,9 +607,9 @@ export class ControlTrigger
 		if (this.#enabled !== newEnabled) {
 			this.#enabled = newEnabled
 			if (newEnabled && this.#conditionCheckEvents.size > 0) {
-				// Refresh the last-known condition value so the first triggerRedraw
+				// Refresh the last-known condition value so the first triggerInvalidation
 				// after re-enabling does not mistake a stale transition for a new edge.
-				this.#conditionCheckLastValue = this.entities.checkConditionValue()
+				this.#conditionCheckLastValue = this.entities.checkConditionValue(false)
 			}
 			this.#setupEvents(false)
 		} else {
@@ -584,6 +626,8 @@ export class ControlTrigger
 	}
 
 	destroy(): void {
+		this.#actionRunner.abortAll(null)
+
 		this.#timerEvents.destroy()
 		this.#miscEvents.destroy()
 		this.#variablesEvents.destroy()
@@ -603,10 +647,9 @@ export class ControlTrigger
 	}
 
 	/**
-	 * Trigger a recheck of the condition, as something has changed and it might be the 'condition'
-	 * @access protected
+	 * Trigger a recheck of the condition, as something has changed and it might be the 'condition'.
 	 */
-	triggerRedraw = debounceFn(
+	triggerInvalidation = debounceFn(
 		() => {
 			if (!this.#enabled || this.#conditionCheckEvents.size === 0) {
 				// the condition, above, implies !(this.options.enabled && this.#collectionEnabled)
@@ -616,7 +659,7 @@ export class ControlTrigger
 				return
 			}
 			try {
-				const newStatus = this.entities.checkConditionValue()
+				const newStatus = this.entities.checkConditionValue(false)
 
 				const runOnTrue = this.events.some((event) => event.enabled && event.type === 'condition_true')
 				const runOnFalse = this.events.some((event) => event.enabled && event.type === 'condition_false')
@@ -632,7 +675,7 @@ export class ControlTrigger
 				}
 				this.#conditionCheckLastValue = newStatus
 			} catch (e) {
-				this.logger.warn(`Failed to recheck condition: ${e}`)
+				this.logger.warn(`Failed to recheck condition: ${stringifyError(e)}`)
 			}
 		},
 		{
@@ -777,13 +820,7 @@ export class ControlTrigger
 	/**
 	 * Execute a press of this control
 	 */
-	pressControl(_pressed: boolean, _surfaceId: string | undefined): void {
-		// Nothing to do
-	}
-	getBitmapSize(): { width: number; height: number } | null {
-		return null
-	}
-	onVariablesChanged(_allChangedVariables: ReadonlySet<string>): void {
+	pressControl(_pressed: boolean, _source: ControlPressSource | null): void {
 		// Nothing to do
 	}
 }

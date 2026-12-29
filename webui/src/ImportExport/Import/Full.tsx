@@ -1,31 +1,32 @@
-import React, { useCallback, useContext, useState } from 'react'
-import { makeAbsolutePath } from '~/Resources/util.js'
-import { MyErrorBoundary } from '~/Resources/Error.js'
-import { CAlert, CButton, CCallout, CFormCheck, CNav, CNavItem, CNavLink, CTabContent, CTabPane } from '@coreui/react'
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import {
-	faCircleInfo,
 	faClock,
 	faDownload,
 	faFileImport,
 	faGlobe,
-	faPlug,
-	faQuestionCircle,
 	faTh,
-	faWarning,
+	faTriangleExclamation,
 } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { ImportPageWizard } from './Page.js'
-import { ImportTriggersTab } from './Triggers.js'
+import { createFormHook, createFormHookContexts, formOptions } from '@tanstack/react-form'
+import { when } from 'mobx'
+import { useCallback, useContext, useState } from 'react'
 import type {
 	ClientImportObject,
 	ClientImportOrResetSelection,
 	ImportOrResetType,
 } from '@companion-app/shared/Model/ImportExport.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { trpc, useMutationExt } from '~/Resources/TRPC.js'
-import { createFormHook, createFormHookContexts, formOptions } from '@tanstack/react-form'
-import { InlineHelp } from '~/Components/InlineHelp.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { Button, LinkButtonExternal } from '~/Components/Button.js'
+import { Form } from '~/Components/Form.js'
+import { TabArea } from '~/Components/TabArea.js'
+import { MyErrorBoundary } from '~/Resources/Error.js'
+import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { makeAbsolutePath } from '~/Resources/util.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { CONFIG_OPTION_META, ConfigOptionRow, CONTENT_OPTION_KEYS, SURFACE_CHILD_OPTIONS } from '../ConfigSelection.js'
+import { ImportPageWizard } from './Page.js'
+import { ImportTriggersTab } from './Triggers.js'
 
 // These can't be imported currently
 type ClientImportSelection = Omit<ClientImportOrResetSelection, 'connections' | 'userconfig'>
@@ -54,7 +55,6 @@ export function ImportFullWizard({
 				})
 				.then((res) => {
 					notifier.show(`Import successful`, `Page was imported successfully`, 10000)
-					console.log('remap response', res)
 					if (res) {
 						setConnectionRemap(res)
 					}
@@ -70,70 +70,54 @@ export function ImportFullWizard({
 	const [activeTab, setActiveTab] = useState<'full' | 'buttons' | 'triggers'>('full')
 
 	return (
-		<>
-			<CNav variant="tabs">
-				<CNavItem>
-					<CNavLink active={activeTab === 'full'} onClick={() => setActiveTab('full')}>
-						<FontAwesomeIcon icon={faGlobe} /> Full Import
-					</CNavLink>
-				</CNavItem>
-				<CNavItem>
-					<CNavLink
-						active={activeTab === 'buttons'}
-						onClick={() => setActiveTab('buttons')}
-						disabled={!snapshot.buttons}
-					>
-						<FontAwesomeIcon icon={faTh} /> Buttons
-					</CNavLink>
-				</CNavItem>
-				<CNavItem>
-					<CNavLink
-						active={activeTab === 'triggers'}
-						onClick={() => setActiveTab('triggers')}
-						disabled={!snapshot.triggers}
-					>
-						<FontAwesomeIcon icon={faClock} /> Triggers
-					</CNavLink>
-				</CNavItem>
-			</CNav>
-			<CTabContent className="no-height-limit">
-				<CTabPane visible={activeTab === 'full'}>
+		<TabArea.Root variant="underline" value={activeTab} onValueChange={setActiveTab}>
+			<TabArea.List className="mb-4">
+				<TabArea.Tab value="full">
+					<FontAwesomeIcon icon={faGlobe} className="me-1.5" /> Full Import
+				</TabArea.Tab>
+				<TabArea.Tab value="buttons" disabled={!snapshot.buttons}>
+					<FontAwesomeIcon icon={faTh} className="me-1.5" /> Buttons
+				</TabArea.Tab>
+				<TabArea.Tab value="triggers" disabled={!snapshot.triggers}>
+					<FontAwesomeIcon icon={faClock} className="me-1.5" /> Triggers
+				</TabArea.Tab>
+			</TabArea.List>
+
+			<TabArea.Panel value="full">
+				<MyErrorBoundary>
+					<FullImportTab snapshot={snapshot} />
+				</MyErrorBoundary>
+			</TabArea.Panel>
+			<TabArea.Panel value="buttons" style={{ height: '100%' }}>
+				<div className="flex flex-col h-full space-y-4">
 					<MyErrorBoundary>
-						<FullImportTab snapshot={snapshot} />
-					</MyErrorBoundary>
-				</CTabPane>
-				<CTabPane visible={activeTab === 'buttons'} style={{ height: '100%' }}>
-					<div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-						<h4>Buttons</h4>
-						<MyErrorBoundary>
-							{snapshot.buttons ? (
-								<ImportPageWizard
-									snapshot={snapshot}
-									connectionRemap={connectionRemap}
-									setConnectionRemap={setConnectionRemap}
-									doImport={doSinglePageImport}
-								/>
-							) : (
-								''
-							)}
-						</MyErrorBoundary>
-					</div>
-				</CTabPane>
-				<CTabPane visible={activeTab === 'triggers'}>
-					<MyErrorBoundary>
-						{snapshot.triggers ? (
-							<ImportTriggersTab
+						{snapshot.buttons ? (
+							<ImportPageWizard
 								snapshot={snapshot}
 								connectionRemap={connectionRemap}
 								setConnectionRemap={setConnectionRemap}
+								doImport={doSinglePageImport}
 							/>
 						) : (
-							''
+							<div className="text-muted p-4">No button configuration found in this snapshot file.</div>
 						)}
 					</MyErrorBoundary>
-				</CTabPane>
-			</CTabContent>
-		</>
+				</div>
+			</TabArea.Panel>
+			<TabArea.Panel value="triggers">
+				<MyErrorBoundary>
+					{snapshot.triggers ? (
+						<ImportTriggersTab
+							snapshot={snapshot}
+							connectionRemap={connectionRemap}
+							setConnectionRemap={setConnectionRemap}
+						/>
+					) : (
+						<div className="text-muted p-4">No trigger configuration found in this snapshot file.</div>
+					)}
+				</MyErrorBoundary>
+			</TabArea.Panel>
+		</TabArea.Root>
 	)
 }
 
@@ -147,6 +131,11 @@ const defaultFullImportConfig: ClientImportSelection = {
 	triggers: 'reset-and-import',
 	customVariables: 'reset-and-import',
 	expressionVariables: 'reset-and-import',
+	customActions: 'reset-and-import',
+	customFeedbacks: 'reset-and-import',
+	customElements: 'reset-and-import',
+	customPresets: 'reset-and-import',
+	imageLibrary: 'reset-and-import',
 }
 
 const { fieldContext, useFieldContext, formContext } = createFormHookContexts()
@@ -165,9 +154,7 @@ const { useAppForm } = createFormHook({
 		ImportToggleField,
 		ImportToggleGroup,
 	},
-	formComponents: {
-		// 	FormSubmitButton,
-	},
+	formComponents: {},
 	fieldContext,
 	formContext,
 })
@@ -177,7 +164,7 @@ interface FullImportTabProps {
 }
 
 function FullImportTab({ snapshot }: FullImportTabProps) {
-	const { notifier } = useContext(RootAppStoreContext)
+	const { notifier, importTaskStatus } = useContext(RootAppStoreContext)
 
 	const importFullMutation = useMutationExt(trpc.importExport.importFull.mutationOptions())
 
@@ -188,12 +175,40 @@ function FullImportTab({ snapshot }: FullImportTabProps) {
 			const submitConfig = sanitiseSelection(value, snapshot, fullReset)
 
 			try {
-				await importFullMutation // TODO: 60s timeout?
-					.mutateAsync({
-						config: submitConfig,
-					})
+				const { runId } = await importFullMutation.mutateAsync({
+					config: submitConfig,
+				})
 
-				// notifier.current.show(`Import successful`, `Page was imported successfully`, 10000)
+				// The import runs as a background task on the server; track it via the shared task status
+				// rather than holding the RPC open. First wait (bounded) for the run to appear - the server
+				// sets it before returning the runId, so this only covers subscription propagation; if it
+				// never shows up, the task didn't start as expected.
+				try {
+					await when(() => importTaskStatus.get()?.runId === runId, { timeout: 10000 })
+				} catch {
+					notifier.show(`Import failed`, `The import did not start as expected. Please reload and try again.`, 10000)
+					return
+				}
+
+				// Then wait (unbounded - a large import legitimately takes a while) for it to complete. The
+				// run is alive as long as it is the current task; resolve when it completes, or bail if it
+				// is replaced/disappears (e.g. the server restarted), reloading to re-sync in that case.
+				await when(() => {
+					const task = importTaskStatus.get()
+					return task?.runId !== runId || task.status === 'completed'
+				})
+
+				const task = importTaskStatus.get()
+				if (!task || task.runId !== runId || task.status !== 'completed') {
+					console.log('lost track of import run, reloading to re-sync')
+					window.location.reload()
+					return
+				}
+				if (task.error) {
+					notifier.show(`Import failed`, `Full import failed with: "${task.error}"`, 10000)
+					return
+				}
+
 				window.location.reload()
 			} catch (e) {
 				console.log('import failed', stringifyError(e))
@@ -203,273 +218,238 @@ function FullImportTab({ snapshot }: FullImportTabProps) {
 	})
 
 	return (
-		<>
-			<h4>Full Import</h4>
-			<p>
-				A full import will replace the current system configuration of the selected components with the imported
-				configuration of the components.
-			</p>
-			<CAlert color="info" className="margin-top">
-				<FontAwesomeIcon icon={faCircleInfo} /> Want to import specific buttons or triggers instead? Use the{' '}
-				<strong>Buttons</strong> or <strong>Triggers</strong> tabs at the top.
-			</CAlert>
-			<CCallout color="warning">
-				<h5>
-					<FontAwesomeIcon icon={faWarning} /> Before You Proceed
-				</h5>
-				<p>
-					It is <strong>highly recommended</strong> to export the current system configuration before performing a full
-					import.
-				</p>
-				<CButton color="warning" href={makeAbsolutePath('/int/export/full')} target="_blank">
-					<FontAwesomeIcon icon={faDownload} /> Export Current Configuration
-				</CButton>
-			</CCallout>
-			<h5>Components</h5>
-			<p>
-				Select the components you want to import. This will{' '}
-				<strong>completely reset their existing configuration</strong>, and replace it with the imported state.
-			</p>
-
-			<form.AppForm>
-				<form
-					className={'flex-form'}
-					onSubmit={(e) => {
-						e.preventDefault()
-						e.stopPropagation()
-					}}
+		<div className="space-y-4">
+			{/* Pre-Import Safety / Prerequisite Banner */}
+			<div className="rounded-xl border border-tone-warning-fill/30 bg-tone-warning-fill/10 p-4 flex items-center justify-between flex-wrap gap-3">
+				<div className="flex items-start gap-3 max-w-2xl">
+					<FontAwesomeIcon icon={faTriangleExclamation} className="text-tone-warning-text text-lg mt-0.5 shrink-0" />
+					<div>
+						<h5 className="text-sm font-bold text-body mb-0.5">Pre-Import Recommendation</h5>
+						<p className="text-xs text-muted leading-relaxed mb-0">
+							Importing will overwrite components selected below. We strongly advise taking a backup of your current
+							setup first. Note that all connections are automatically imported to ensure actions and feedbacks resolve
+							correctly.
+						</p>
+					</div>
+				</div>
+				<LinkButtonExternal
+					color="secondary"
+					size="sm"
+					href={makeAbsolutePath('/int/export/full')}
+					className="shrink-0"
 				>
-					{/* <div className="ms-2">
-						<CFormCheck
-							checked={true}
-							disabled
-							label={
-								<>
-									Connections
-									<InlineHelp help="Connections are always imported, as they are referenced by the buttons and triggers.">
-										<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-									</InlineHelp>
-								</>
-							}
-						/>
-					</div> */}
+					<FontAwesomeIcon icon={faDownload} className="me-1.5" /> Quick Backup Current Config
+				</LinkButtonExternal>
+			</div>
 
-					<div className="ms-2">
-						<form.AppField name="buttons">
-							{(field) => <field.ImportToggleField label="Buttons" disabled={!snapshot.buttons} />}
-						</form.AppField>
-					</div>
-					<div className="ms-2">
-						<form.AppField name="triggers">
-							{(field) => <field.ImportToggleField label="Triggers" disabled={!snapshot.triggers} />}
-						</form.AppField>
-					</div>
-					<div className="ms-2">
-						<form.AppField name="customVariables">
-							{(field) => <field.ImportToggleField label="Custom Variables" disabled={!snapshot.customVariables} />}
-						</form.AppField>
-					</div>
-					<div className="ms-2">
-						<form.AppField name="expressionVariables">
-							{(field) => (
-								<field.ImportToggleField label="Expression Variables" disabled={!snapshot.expressionVariables} />
-							)}
-						</form.AppField>
-					</div>
-					<div className="ms-2">
-						<form.AppField name="surfaces">
-							{(field) => (
-								<field.ImportToggleGroup
-									label="Surfaces"
-									disabled={!snapshot.surfacesInstances && !snapshot.surfacesKnown && !snapshot.surfacesRemote}
-									defaultChecked={
-										{
-											known: 'reset-and-import',
-											instances: 'reset-and-import',
-											remote: 'reset-and-import',
-										} satisfies ClientImportSelection['surfaces']
-									}
-									defaultUnchecked={
-										{
-											known: 'unchanged',
-											instances: 'unchanged',
-											remote: 'unchanged',
-										} satisfies ClientImportSelection['surfaces']
-									}
-								/>
-							)}
-						</form.AppField>
-					</div>
+			{/* Components Selection Cards */}
+			<div>
+				<div className="mb-2">
+					<h5 className="text-sm font-bold text-body mb-0.5">Select Components to Import</h5>
+					<p className="text-xs text-muted mb-0">Choose which elements to restore from this snapshot.</p>
+				</div>
 
-					<div className="ms-2">
-						<form.AppField name="surfaces.known">
-							{(field) => (
-								<field.ImportToggleField
-									className="ms-4"
-									disabled={!snapshot.surfacesKnown}
-									label={
-										<>
-											Known Surfaces
-											<InlineHelp help="The list of known surfaces, and their settings">
-												<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-											</InlineHelp>
-										</>
-									}
-								/>
-							)}
-						</form.AppField>
-					</div>
-					<div className="ms-2">
-						<form.AppField name="surfaces.instances">
-							{(field) => (
-								<field.ImportToggleField
-									className="ms-4"
-									disabled={!snapshot.surfacesInstances}
-									label={
-										<>
-											Surface Integrations
-											<InlineHelp help="The configured surface integrations">
-												<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-											</InlineHelp>
-										</>
-									}
-								/>
-							)}
-						</form.AppField>
-					</div>
-					<div className="ms-2">
-						<form.AppField name="surfaces.remote">
-							{(field) => (
-								<field.ImportToggleField
-									className="ms-4"
-									disabled={!snapshot.surfacesRemote}
-									label={
-										<>
-											Remote Surfaces
-											<InlineHelp help="Connections for surfaces that are connected remotely">
-												<FontAwesomeIcon style={{ marginLeft: '5px' }} icon={faQuestionCircle} />
-											</InlineHelp>
-										</>
-									}
-								/>
-							)}
-						</form.AppField>
-					</div>
+				<form.AppForm>
+					<Form
+						onSubmit={(e) => {
+							e.preventDefault()
+							e.stopPropagation()
+						}}
+					>
+						<div className="config-selection space-y-4 my-3">
+							{/* Surfaces Card */}
+							<div className="config-selection-section">
+								<div className="config-selection-title">Surfaces</div>
+								<div className="config-selection-list">
+									<form.AppField name="surfaces">
+										{(field) => (
+											<field.ImportToggleGroup
+												icon={CONFIG_OPTION_META.surfaces.icon}
+												label="Surfaces"
+												disabled={!snapshot.surfacesInstances && !snapshot.surfacesKnown && !snapshot.surfacesRemote}
+												defaultChecked={{
+													known: 'reset-and-import',
+													instances: 'reset-and-import',
+													remote: 'reset-and-import',
+												}}
+												defaultUnchecked={{
+													known: 'unchanged',
+													instances: 'unchanged',
+													remote: 'unchanged',
+												}}
+											/>
+										)}
+									</form.AppField>
 
-					{/* <div className="ms-2">
-								<form.AppField name="userconfig">
-									{(field) => <field.ImportToggleField label="Settings" disabled={!snapshot.userconfig} />}
-								</form.AppField>
-							</div> */}
+									{SURFACE_CHILD_OPTIONS.map((opt) => (
+										<form.AppField key={opt.key} name={`surfaces.${opt.key}`}>
+											{(field) => (
+												<ConfigOptionRow
+													icon={opt.icon}
+													label={opt.label}
+													sub
+													disabled={
+														opt.key === 'known'
+															? !snapshot.surfacesKnown
+															: opt.key === 'instances'
+																? !snapshot.surfacesInstances
+																: !snapshot.surfacesRemote
+													}
+													value={
+														field.state.value !== 'unchanged' &&
+														(opt.key === 'known'
+															? !!snapshot.surfacesKnown
+															: opt.key === 'instances'
+																? !!snapshot.surfacesInstances
+																: !!snapshot.surfacesRemote)
+													}
+													setValue={(val) => field.handleChange(val ? 'reset-and-import' : 'unchanged')}
+													onBlur={field.handleBlur}
+												/>
+											)}
+										</form.AppField>
+									))}
+								</div>
+							</div>
 
-					<CAlert color="info" className="margin-top">
-						<FontAwesomeIcon icon={faPlug} /> All connections will be imported, as they are required to be able to
-						import any actions and feedbacks.
-					</CAlert>
+							{/* Content & Variables Card */}
+							<div className="config-selection-section">
+								<div className="config-selection-title">Content & Variables</div>
+								<div className="config-selection-list">
+									{CONTENT_OPTION_KEYS.map((key) => {
+										const isSnapshotAvailable = !!snapshot[key]
 
-					<CCallout color="success">
-						<h5>Import, Resetting only Selected Components</h5>
-						<p>
-							This option resets <strong>only</strong> the selected components before importing them.
-							<br /> Choosing this option will preserve your <a href="settings">Settings</a> page configurations.
-						</p>
-						<form.Subscribe selector={(form) => [form.values]}>
-							{([values]) => {
-								const anythingEnabled = isAnythingEnabled(sanitiseSelection(values, snapshot, false))
-								return (
-									<>
-										<CButton
-											color="success"
-											type="submit"
-											disabled={!anythingEnabled}
-											onClick={() => {
-												form.handleSubmit({ fullReset: false }).catch((err) => {
-													console.error('Form submission error', err)
-												})
-											}}
-										>
-											<FontAwesomeIcon icon={faFileImport} /> Import Preserving Unselected
-										</CButton>
-									</>
-								)
-							}}
-						</form.Subscribe>
-					</CCallout>
-					<CCallout color="danger">
-						<h5>Full Reset & Import</h5>
-						<p>
-							This option will reset <strong>all</strong> components, including <a href="settings">Settings</a>, before
-							importing the selected ones.
-							<br />
-							Full reset is generally the safer option when some items are deselected, as it reduces the chance of
-							producing an inconsistent setup.
-						</p>
-						<form.Subscribe selector={(form) => [form.values]}>
-							{([values]) => {
-								const anythingEnabled = isAnythingEnabled(sanitiseSelection(values, snapshot, false))
-								return (
-									<CButton
-										color="primary"
-										type="submit"
-										disabled={!anythingEnabled}
-										onClick={() => {
-											// override default specified in onSubmitMeta
-											form.handleSubmit({ fullReset: true }).catch((err) => {
-												console.error('Form submission error', err)
-											})
-										}}
-									>
-										<FontAwesomeIcon icon={faFileImport} /> Full Reset & Import
-									</CButton>
-								)
-							}}
-						</form.Subscribe>
-					</CCallout>
-				</form>
-			</form.AppForm>
-		</>
+										return (
+											<form.AppField key={key} name={key}>
+												{(field) => <field.ImportToggleField name={key} disabled={!isSnapshotAvailable} />}
+											</form.AppField>
+										)
+									})}
+								</div>
+							</div>
+						</div>
+
+						{/* Action Choice Cards */}
+						<div className="space-y-3 pt-2">
+							<div className="rounded-xl border border-tone-good-fill/30 bg-surface p-4 flex flex-col justify-between gap-3 shadow-xs">
+								<div>
+									<h5 className="text-sm font-bold text-body mb-1">Import, Preserving Unselected Components</h5>
+									<p className="text-xs text-muted leading-relaxed mb-0">
+										Resets <strong>only</strong> the selected components before importing. Preserves existing{' '}
+										<a href="settings" className="text-primary hover:underline">
+											Settings
+										</a>{' '}
+										and components not included in this import.
+									</p>
+								</div>
+								<form.Subscribe selector={(form) => [form.values]}>
+									{([values]) => {
+										const anythingEnabled = isAnythingEnabled(sanitiseSelection(values, snapshot, false))
+										return (
+											<div>
+												<Button
+													color="primary"
+													type="submit"
+													disabled={!anythingEnabled}
+													onClick={() => {
+														form.handleSubmit({ fullReset: false }).catch((err) => {
+															console.error('Form submission error', err)
+														})
+													}}
+												>
+													<FontAwesomeIcon icon={faFileImport} className="me-1.5" /> Import (Preserve Unselected)
+												</Button>
+											</div>
+										)
+									}}
+								</form.Subscribe>
+							</div>
+
+							<div className="rounded-xl border border-tone-error-fill/30 bg-surface p-4 flex flex-col justify-between gap-3 shadow-xs">
+								<div>
+									<h5 className="text-sm font-bold text-body mb-1">Full Reset & Import</h5>
+									<p className="text-xs text-muted leading-relaxed mb-0">
+										Resets <strong>all</strong> components including{' '}
+										<a href="settings" className="text-primary hover:underline">
+											Settings
+										</a>{' '}
+										before importing. This ensures a clean slate and avoids potential conflicts with obsolete
+										configurations.
+									</p>
+								</div>
+								<form.Subscribe selector={(form) => [form.values]}>
+									{([values]) => {
+										const anythingEnabled = isAnythingEnabled(sanitiseSelection(values, snapshot, false))
+										return (
+											<div>
+												<Button
+													color="danger"
+													type="submit"
+													disabled={!anythingEnabled}
+													onClick={() => {
+														form.handleSubmit({ fullReset: true }).catch((err) => {
+															console.error('Form submission error', err)
+														})
+													}}
+												>
+													<FontAwesomeIcon icon={faFileImport} className="me-1.5" /> Full Reset & Import
+												</Button>
+											</div>
+										)
+									}}
+								</form.Subscribe>
+							</div>
+						</div>
+					</Form>
+				</form.AppForm>
+			</div>
+		</div>
 	)
 }
 
-interface ImportToggleFieldProps {
-	label: string | React.ReactNode
-	disabled: boolean
-	className?: string
-}
-function ImportToggleField({ label, disabled, className }: ImportToggleFieldProps) {
+function ImportToggleField({ name, disabled }: { name: (typeof CONTENT_OPTION_KEYS)[number]; disabled: boolean }) {
 	const field = useFieldContext<ImportOrResetType>()
+	const meta = CONFIG_OPTION_META[name]
 
 	return (
-		<CFormCheck
-			className={className}
+		<ConfigOptionRow
+			icon={meta.icon}
+			label={meta.label}
 			disabled={disabled}
-			checked={field.state.value !== 'unchanged'}
-			onChange={(e) => field.handleChange(e.currentTarget.checked ? 'reset-and-import' : 'unchanged')}
+			value={field.state.value !== 'unchanged' && !disabled}
+			setValue={(val) => field.handleChange(val ? 'reset-and-import' : 'unchanged')}
 			onBlur={field.handleBlur}
-			label={label}
 		/>
 	)
 }
-interface ImportToggleGroupProps {
-	label: string
+
+function ImportToggleGroup({
+	icon,
+	label,
+	disabled,
+	defaultChecked,
+	defaultUnchecked,
+}: {
+	icon: IconDefinition
+	label: React.ReactNode
 	disabled: boolean
 	defaultChecked: Record<string, ImportOrResetType>
 	defaultUnchecked: Record<string, ImportOrResetType>
-}
-function ImportToggleGroup({ label, disabled, defaultChecked, defaultUnchecked }: ImportToggleGroupProps) {
+}) {
 	const field = useFieldContext<Record<string, ImportOrResetType>>()
 
 	const isAChildChecked = !!field.state.value && Object.values(field.state.value).some((v) => v !== 'unchanged')
 	const isAChildUnchecked = !!field.state.value && Object.values(field.state.value).some((v) => v === 'unchanged')
 
 	return (
-		<CFormCheck
+		<ConfigOptionRow
+			icon={icon}
+			label={label}
 			disabled={disabled}
 			indeterminate={isAChildChecked && isAChildUnchecked}
-			checked={isAChildChecked}
-			onChange={(e) => field.handleChange(e.currentTarget.checked ? defaultChecked : defaultUnchecked)}
+			value={isAChildChecked && !disabled}
+			setValue={(val) => field.handleChange(val ? defaultChecked : defaultUnchecked)}
 			onBlur={field.handleBlur}
-			label={label}
 		/>
 	)
 }
@@ -513,6 +493,11 @@ function sanitiseSelection(
 		triggers: processValue(!!snapshot.triggers, values.triggers),
 		customVariables: processValue(snapshot.customVariables, values.customVariables),
 		expressionVariables: processValue(snapshot.expressionVariables, values.expressionVariables),
+		customActions: processValue(snapshot.customActions, values.customActions),
+		customFeedbacks: processValue(snapshot.customFeedbacks, values.customFeedbacks),
+		customElements: processValue(snapshot.customElements, values.customElements),
+		customPresets: processValue(snapshot.customPresets, values.customPresets),
+		imageLibrary: processValue(snapshot.imageLibrary, values.imageLibrary),
 
 		// These are not user selectable, so simply vary depending on whether this is a full reset or not
 		connections: defaultBehaviour,

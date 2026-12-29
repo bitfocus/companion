@@ -1,37 +1,59 @@
+import { nanoid } from 'nanoid'
+import { getVirtualConnectionIds, INTERNAL_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
+import {
+	CreateCustomActionControlId,
+	CreateCustomElementControlId,
+	CreateCustomFeedbackControlId,
+	CreateCustomPresetControlId,
+	CreateExpressionVariableControlId,
+	CreateTriggerControlId,
+} from '@companion-app/shared/ControlId.js'
+import type { SomeButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type {
-	ExportFullv6,
-	ExportInstancesv6,
-	ExportPageContentv6,
-	ExportTriggerContentv6,
-} from '@companion-app/shared/Model/ExportModel.js'
-import type { ControlsController } from '../Controls/Controller.js'
-import { CreateExpressionVariableControlId, CreateTriggerControlId } from '@companion-app/shared/ControlId.js'
+	ExportFull,
+	ExportInstance,
+	ExportInstances,
+	ExportPageContent,
+	ExportSurface,
+	ExportSurfaceGroupConfig,
+	ExportTriggerContent,
+} from '@companion-app/shared/Model/Export/Latest.js'
 import type {
 	ClientImportOrResetSelection,
 	ConnectionRemappings,
 	ImportOrResetType,
 } from '@companion-app/shared/Model/ImportExport.js'
+import { ModuleInstanceType, type InstanceConfig } from '@companion-app/shared/Model/Instance.js'
+import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { assertNever } from '@companion-app/shared/Util.js'
+import type { ControlsController } from '../Controls/Controller.js'
+import type { DataUserConfig } from '../Data/UserConfig.js'
+import type { GraphicsController } from '../Graphics/Controller.js'
+import type { InstanceController } from '../Instance/Controller.js'
+import type { InternalController } from '../Internal/Controller.js'
+import LogController from '../Log/Controller.js'
+import type { PageController } from '../Page/Controller.js'
+import { yieldToEventLoop } from '../Resources/Util.js'
+import type { SurfaceController } from '../Surface/Controller.js'
+import type { VariablesController } from '../Variables/Controller.js'
 import {
-	fixupControl,
+	fixupButtonReferenceControl,
+	fixupCustomActionControl,
+	fixupCustomElementControl,
+	fixupCustomFeedbackControl,
+	fixupCustomPresetControl,
 	fixupExpressionVariableControl,
+	fixupLayeredButtonControl,
+	fixupLinkButtonControl,
+	fixupPageVariables,
+	fixupPresetReferenceControl,
 	fixupTriggerControl,
+	ImportReferencesUpdater,
 	type InstanceAppliedRemappings,
 } from './ImportFixup.js'
-import type { InternalController } from '../Internal/Controller.js'
-import { nanoid } from 'nanoid'
-import type { InstanceController } from '../Instance/Controller.js'
-import type { GraphicsController } from '../Graphics/Controller.js'
-import type { PageController } from '../Page/Controller.js'
-import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import { VisitorReferencesUpdater } from '../Resources/Visitors/ReferencesUpdater.js'
-import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
-import type { DataUserConfig } from '../Data/UserConfig.js'
 import { find_smallest_grid_for_page } from './Util.js'
-import LogController from '../Log/Controller.js'
-import type { SurfaceConfig, SurfaceGroupConfig } from '@companion-app/shared/Model/Surfaces.js'
-import type { SurfaceController } from '../Surface/Controller.js'
-import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
-import type { VariablesController } from '../Variables/Controller.js'
 
 export class ImportController {
 	readonly #logger = LogController.createLogger('ImportExport/Import')
@@ -65,12 +87,12 @@ export class ImportController {
 		this.#variablesController = variablesController
 	}
 
-	importSinglePage(
-		instances: ExportInstancesv6 | undefined,
+	async importSinglePage(
+		instances: ExportInstances | undefined,
 		connectionIdRemapping: Record<string, string | undefined>,
-		pageInfo: ExportPageContentv6,
+		pageInfo: ExportPageContent,
 		topage: number
-	): ConnectionRemappings {
+	): Promise<ConnectionRemappings> {
 		// Setup the new instances
 		const instanceIdMap = this.#importInstances(instances, connectionIdRemapping)
 
@@ -81,7 +103,8 @@ export class ImportController {
 		}
 		this.#graphicsController.clearAllForPage(topage)
 
-		this.#performPageImport(pageInfo, topage, instanceIdMap)
+		const referencesUpdater = new ImportReferencesUpdater(this.#internalModule, instanceIdMap, undefined)
+		await this.#performPageImport(pageInfo, topage, referencesUpdater)
 
 		// Report the used remap to the ui, for future imports
 		const instanceRemap2: ConnectionRemappings = {}
@@ -93,9 +116,9 @@ export class ImportController {
 	}
 
 	importTriggers(
-		instances: ExportInstancesv6 | undefined,
+		instances: ExportInstances | undefined,
 		connectionIdRemapping: Record<string, string | undefined>,
-		triggers: Record<string, ExportTriggerContentv6>,
+		triggers: Record<string, ExportTriggerContent>,
 		selectedTriggerIds: string[],
 		replaceExisting: boolean
 	): ConnectionRemappings {
@@ -112,6 +135,8 @@ export class ImportController {
 		// Setup the new instances
 		const instanceIdMap = this.#importInstances(instances, connectionIdRemapping)
 
+		const referencesUpdater = new ImportReferencesUpdater(this.#internalModule, instanceIdMap, undefined)
+
 		const idsToImport = new Set(selectedTriggerIds)
 		for (const id of idsToImport) {
 			const trigger = triggers[id]
@@ -120,7 +145,7 @@ export class ImportController {
 			// If trigger already exists, generate a new id
 			if (this.#controlsController.getControl(controlId)) controlId = CreateTriggerControlId(nanoid())
 
-			const fixedControlObj = fixupTriggerControl(this.#internalModule, trigger, instanceIdMap)
+			const fixedControlObj = fixupTriggerControl(trigger, referencesUpdater)
 			this.#controlsController.importTrigger(controlId, fixedControlObj)
 		}
 
@@ -133,38 +158,98 @@ export class ImportController {
 		return instanceRemap2
 	}
 
-	importFull(data: ExportFullv6, config: ClientImportOrResetSelection): void {
+	async importFull(data: ExportFull, config: ClientImportOrResetSelection): Promise<void> {
 		const isImporting = (value: ImportOrResetType): boolean => value === 'reset-and-import'
 
 		const mergeConnections = config.connections === 'unchanged'
 
 		// Import connection collections (replace or merge depending on mode)
 		this.#instancesController.connectionCollections.replaceCollections(
-			data.connectionCollections || [],
+			data.connections?.collections ?? [],
 			mergeConnections
 		)
 
 		// Always Import instances
 		const preserveRemap: ConnectionRemappings = mergeConnections
-			? this.#createDefaultConnectionRemap(data.instances)
+			? this.#createDefaultConnectionRemap(data.connections?.items)
 			: {}
-		const instanceIdMap = this.#importInstances(data.instances, preserveRemap)
+		const instanceIdMap = this.#importInstances(data.connections?.items, preserveRemap)
+
+		// Pre-compute outbound surface ID remap so pages and triggers can reference new IDs
+		const outboundSurfaceIdRemap: Record<string, string> = {}
+		if (isImporting(config.surfaces.remote)) {
+			for (const remoteInfo of Object.values(data.remoteSurfaces ?? {})) {
+				if (remoteInfo && remoteInfo.id) {
+					outboundSurfaceIdRemap[remoteInfo.id] = nanoid()
+				}
+			}
+		}
+
+		const referencesUpdater = new ImportReferencesUpdater(this.#internalModule, instanceIdMap, outboundSurfaceIdRemap)
 
 		// import custom variables
 		if (isImporting(config.customVariables)) {
-			this.#variablesController.custom.replaceCollections(data.customVariablesCollections || [])
-			this.#variablesController.custom.replaceDefinitions(data.custom_variables || {})
+			this.#variablesController.custom.replaceCollections(data.customVariables?.collections ?? [])
+			this.#variablesController.custom.replaceDefinitions(data.customVariables?.items ?? {})
 		}
 
 		// Import expression variables
 		if (isImporting(config.expressionVariables)) {
-			this.#controlsController.replaceExpressionVariableCollections(data.expressionVariablesCollections || [])
+			this.#controlsController.replaceExpressionVariableCollections(data.expressionVariables?.collections ?? [])
 
-			for (const [id, variableDefinition] of Object.entries(data.expressionVariables || {})) {
+			for (const [id, variableDefinition] of Object.entries(data.expressionVariables?.items ?? {})) {
 				const controlId = CreateExpressionVariableControlId(id)
-				const fixedControlObj = fixupExpressionVariableControl(this.#internalModule, variableDefinition, instanceIdMap)
+				const fixedControlObj = fixupExpressionVariableControl(variableDefinition, referencesUpdater)
 
 				this.#controlsController.importExpressionVariable(controlId, fixedControlObj)
+			}
+		}
+
+		// Import custom actions
+		if (isImporting(config.customActions)) {
+			this.#controlsController.replaceCustomActionCollections(data.customActions?.collections ?? [])
+
+			for (const [id, customActionDefinition] of Object.entries(data.customActions?.items ?? {})) {
+				const controlId = CreateCustomActionControlId(id)
+				const fixedControlObj = fixupCustomActionControl(customActionDefinition, referencesUpdater)
+
+				this.#controlsController.importCustomAction(controlId, fixedControlObj)
+			}
+		}
+
+		// Import custom feedbacks
+		if (isImporting(config.customFeedbacks)) {
+			this.#controlsController.replaceCustomFeedbackCollections(data.customFeedbacks?.collections ?? [])
+
+			for (const [id, customFeedbackDefinition] of Object.entries(data.customFeedbacks?.items ?? {})) {
+				const controlId = CreateCustomFeedbackControlId(id)
+				const fixedControlObj = fixupCustomFeedbackControl(customFeedbackDefinition, referencesUpdater)
+
+				this.#controlsController.importCustomFeedback(controlId, fixedControlObj)
+			}
+		}
+
+		// Import custom elements
+		if (isImporting(config.customElements)) {
+			this.#controlsController.replaceCustomElementCollections(data.customElements?.collections ?? [])
+
+			for (const [id, customElementDefinition] of Object.entries(data.customElements?.items ?? {})) {
+				const controlId = CreateCustomElementControlId(id)
+				const fixedControlObj = fixupCustomElementControl(customElementDefinition, referencesUpdater)
+
+				this.#controlsController.importCustomElement(controlId, fixedControlObj)
+			}
+		}
+
+		// Import custom presets
+		if (isImporting(config.customPresets)) {
+			this.#controlsController.replaceCustomPresetCollections(data.customPresets?.collections ?? [])
+
+			for (const [id, customPresetDefinition] of Object.entries(data.customPresets?.items ?? {})) {
+				const controlId = CreateCustomPresetControlId(id)
+				const fixedControlObj = fixupCustomPresetControl(this.#logger, customPresetDefinition, referencesUpdater)
+
+				this.#controlsController.importCustomPreset(controlId, fixedControlObj)
 			}
 		}
 
@@ -189,16 +274,19 @@ export class ImportController {
 					)
 				}
 
-				this.#performPageImport(pageInfo, pageNumber, instanceIdMap)
+				await this.#performPageImport(pageInfo, pageNumber, referencesUpdater)
+
+				// Yield between pages so a large import doesn't block the event loop for its whole duration
+				await yieldToEventLoop()
 			}
 		}
 
 		if (isImporting(config.surfaces.known)) {
-			const surfaces = data.surfaces || ({} as Record<number, SurfaceConfig>)
-			const surfaceGroups = data.surfaceGroups || ({} as Record<number, SurfaceGroupConfig>)
+			const surfaces: Record<string, ExportSurface> = data.surfaces || {}
+			const surfaceGroups: Record<string, ExportSurfaceGroupConfig> = data.surfaceGroups || {}
 			const getPageId = (val: number) =>
 				this.#pagesController.store.getPageId(val) ?? this.#pagesController.store.getFirstPageId()
-			const fixPageId = (groupConfig: SurfaceGroupConfig) => {
+			const fixPageId = (groupConfig: ExportSurfaceGroupConfig | undefined) => {
 				if (!groupConfig) return
 
 				if ('last_page' in groupConfig) {
@@ -229,9 +317,9 @@ export class ImportController {
 		const surfaceInstancesMap = new Map<string, string>()
 
 		if (isImporting(config.surfaces.instances)) {
-			this.#instancesController.surfaceInstanceCollections.replaceCollections(data.surfaceInstanceCollections || [])
+			this.#instancesController.surfaceInstanceCollections.replaceCollections(data.surfaceInstances?.collections ?? [])
 
-			for (const [instanceId, instanceConfig] of Object.entries(data.surfaceInstances || {})) {
+			for (const [instanceId, instanceConfig] of Object.entries(data.surfaceInstances?.items ?? {})) {
 				// Create a new instance
 				const [newId, newConfig] = this.#instancesController.addSurfaceInstanceWithLabel(
 					instanceConfig.moduleId,
@@ -248,11 +336,12 @@ export class ImportController {
 				if (newId && newConfig) {
 					surfaceInstancesMap.set(instanceId, newId)
 
+					const { enabled, config } = getExportedInstanceConfig(instanceConfig)
 					this.#instancesController.setSurfaceInstanceLabelAndConfig(newId, {
 						label: null,
-						enabled: instanceConfig.enabled !== false,
-						config: 'config' in instanceConfig ? instanceConfig.config : null,
-						// secrets: 'secrets' in instanceConfig ? instanceConfig.secrets : null,
+						enabled,
+						config,
+						// secrets,
 						updatePolicy: null,
 						// upgradeIndex: instanceConfig.lastUpgradeIndex,
 					})
@@ -269,7 +358,7 @@ export class ImportController {
 					fallbackSurfaceInstances.set(instance.moduleId, instance.id)
 			}
 
-			for (const remoteInfo of Object.values(data.surfacesRemote || {})) {
+			for (const remoteInfo of Object.values(data.remoteSurfaces ?? {})) {
 				let instanceId = remoteInfo.instanceId
 				if (!surfaceInstances[instanceId]) {
 					// Try and remap the instance id, or fallback to using the module type
@@ -277,34 +366,47 @@ export class ImportController {
 						surfaceInstancesMap.get(instanceId) || fallbackSurfaceInstances.get(remoteInfo.moduleId) || instanceId
 				}
 
-				// Future: validation
-				this.#surfacesController.outbound.addOutboundConnection({
-					...remoteInfo,
-					// Translate the instanceId
-					instanceId: instanceId,
-				})
+				// Use the pre-computed new ID to avoid conflicts
+				const newId = outboundSurfaceIdRemap[remoteInfo.id] ?? remoteInfo.id
+
+				try {
+					this.#surfacesController.outbound.addOutboundConnection({
+						...remoteInfo,
+						// Translate the instanceId
+						instanceId: instanceId,
+						id: newId,
+					})
+				} catch (e) {
+					// Skip it, rather than abandon the rest of the import
+					this.#logger.warn(`Skipping invalid remote surface "${remoteInfo.id}": ${stringifyError(e)}`)
+				}
 			}
 		}
 
 		if (isImporting(config.triggers)) {
-			// Import trigger collections if provided
-			if (data.triggerCollections) {
-				this.#controlsController.replaceTriggerCollections(data.triggerCollections)
-			}
+			this.#controlsController.replaceTriggerCollections(data.triggers?.collections ?? [])
 
-			for (const [id, trigger] of Object.entries(data.triggers || {})) {
+			for (const [id, trigger] of Object.entries(data.triggers?.items ?? {})) {
 				const controlId = CreateTriggerControlId(id)
-				const fixedControlObj = fixupTriggerControl(this.#internalModule, trigger, instanceIdMap)
+				const fixedControlObj = fixupTriggerControl(trigger, referencesUpdater)
 				this.#controlsController.importTrigger(controlId, fixedControlObj)
 			}
 		}
+
+		// Import image library data if present
+		if (isImporting(config.imageLibrary)) {
+			this.#graphicsController.imageLibrary.importImageLibrary(
+				data.imageLibrary?.collections ?? [],
+				data.imageLibrary?.items ?? []
+			)
+		}
 	}
 
-	#performPageImport = (
-		pageInfo: ExportPageContentv6,
+	#performPageImport = async (
+		pageInfo: ExportPageContent,
 		topage: number,
-		instanceIdMap: InstanceAppliedRemappings
-	): void => {
+		referencesUpdater: ImportReferencesUpdater
+	): Promise<void> => {
 		{
 			// Ensure the configured grid size is large enough for the import
 			const requiredSize = pageInfo.gridSize || find_smallest_grid_for_page(pageInfo)
@@ -326,29 +428,31 @@ export class ImportController {
 		// Import the new page
 		this.#pagesController.setPageName(topage, pageInfo.name)
 
-		const connectionLabelRemap: Record<string, string> = {}
-		const connectionIdRemap: Record<string, string> = {}
-		for (const [oldId, info] of Object.entries(instanceIdMap)) {
-			if (info.oldLabel && info.label !== info.oldLabel) {
-				connectionLabelRemap[info.oldLabel] = info.label
-			}
-			if (info.id && info.id !== oldId) {
-				connectionIdRemap[oldId] = info.id
-			}
-		}
-		const referencesUpdater = new VisitorReferencesUpdater(
-			this.#internalModule,
-			connectionLabelRemap,
-			connectionIdRemap
-		)
-
 		// Import the controls
 		for (const [row, rowObj] of Object.entries(pageInfo.controls)) {
 			for (const [column, control] of Object.entries(rowObj)) {
 				if (control) {
 					// Import the control
-					const fixedControlObj = fixupControl(this.#logger, structuredClone(control), referencesUpdater, instanceIdMap)
-					if (!fixedControlObj) continue
+					let fixedControlObj: SomeButtonModel
+					if (control.type === 'pagenum' || control.type === 'pageup' || control.type === 'pagedown') {
+						fixedControlObj = {
+							type: control.type,
+						}
+					} else if (control.type === 'button-layered') {
+						fixedControlObj = fixupLayeredButtonControl(this.#logger, control, referencesUpdater)
+					} else if (control.type === 'preset-reference') {
+						// Keep it a live reference: remap the referenced connection id the same way entity references
+						// are remapped during import, so it re-links to the re-created connection.
+						fixedControlObj = fixupPresetReferenceControl(this.#logger, control, referencesUpdater)
+					} else if (control.type === 'button-reference') {
+						// Keep it a live mirror: remap any connection labels used in the location expression.
+						fixedControlObj = fixupButtonReferenceControl(control, referencesUpdater)
+					} else if (control.type === 'link-button') {
+						fixedControlObj = fixupLinkButtonControl(control, referencesUpdater)
+					} else {
+						this.#logger.warn(`Unknown control type: ${(control as { type: string }).type}`)
+						continue
+					}
 
 					const location: ControlLocation = {
 						pageNumber: Number(topage),
@@ -358,11 +462,24 @@ export class ImportController {
 					this.#controlsController.importControl(location, fixedControlObj)
 				}
 			}
+
+			// Yield between rows so importing a densely-populated page doesn't block the event loop
+			await yieldToEventLoop()
+		}
+
+		// Import the page's local variables into its page control (page:<pageId>), recreated against the
+		// TARGET page's stable id (not the exported source id) so it re-links to the right page.
+		if (pageInfo.pageVariables) {
+			const pageId = this.#pagesController.store.getPageId(Number(topage))
+			if (pageId) {
+				const localVariables = fixupPageVariables(pageInfo.pageVariables, referencesUpdater)
+				this.#controlsController.createPageControl(pageId, { type: 'page', localVariables }, true)
+			}
 		}
 	}
 
 	#importInstances(
-		instances: ExportInstancesv6 | undefined,
+		instances: ExportInstances | undefined,
 		instanceRemapping: ConnectionRemappings
 	): InstanceAppliedRemappings {
 		const instanceIdMap: InstanceAppliedRemappings = {}
@@ -402,9 +519,7 @@ export class ImportController {
 					if (newId && newConfig) {
 						this.#instancesController.setConnectionLabelAndConfig(newId, {
 							label: null,
-							enabled: obj.enabled !== false,
-							config: 'config' in obj ? obj.config : null,
-							secrets: 'secrets' in obj ? obj.secrets : null,
+							...getExportedInstanceConfig(obj),
 							updatePolicy: null,
 							upgradeIndex: obj.lastUpgradeIndex,
 						})
@@ -420,9 +535,11 @@ export class ImportController {
 			}
 		}
 
-		// Force the internal module mapping
-		instanceIdMap['internal'] = { id: 'internal', label: 'internal' }
-		instanceIdMap['bitfocus-companion'] = { id: 'internal', label: 'internal' }
+		// Force the mappings of the connections provided by Companion itself, such as the internal module
+		for (const id of getVirtualConnectionIds()) {
+			instanceIdMap[id] = { id, label: id }
+		}
+		instanceIdMap['bitfocus-companion'] = { id: INTERNAL_CONNECTION_ID, label: INTERNAL_CONNECTION_ID }
 
 		// Ensure any group references are valid
 		this.#instancesController.connectionCollections.removeUnknownCollectionReferences()
@@ -430,7 +547,7 @@ export class ImportController {
 		return instanceIdMap
 	}
 
-	#createDefaultConnectionRemap(instances: ExportInstancesv6 | undefined): ConnectionRemappings {
+	#createDefaultConnectionRemap(instances: ExportInstances | undefined): ConnectionRemappings {
 		const remap: ConnectionRemappings = {}
 		if (!instances) return remap
 
@@ -451,5 +568,28 @@ export class ImportController {
 		}
 
 		return remap
+	}
+}
+
+/** The config of an exported instance. A reference has none, so is given the defaults of its module */
+function getExportedInstanceConfig(instance: ExportInstance): {
+	enabled: boolean
+	config: InstanceConfig['config'] | null
+	secrets: InstanceConfig['secrets'] | null
+} {
+	switch (instance.exported) {
+		case 'reference':
+			return { enabled: true, config: null, secrets: null }
+		case 'withoutSecrets':
+			return { enabled: instance.enabled !== false, config: instance.config ?? null, secrets: null }
+		case 'complete':
+			return {
+				enabled: instance.enabled !== false,
+				config: instance.config ?? null,
+				secrets: instance.secrets ?? null,
+			}
+		default:
+			assertNever(instance)
+			return { enabled: true, config: null, secrets: null }
 	}
 }

@@ -1,11 +1,13 @@
-import { CButton, CButtonGroup, CCallout, CFormCheck } from '@coreui/react'
-import React, { useCallback, useEffect, useState, useContext } from 'react'
-import { ImportRemap } from './Page.js'
-import type { ClientImportObject } from '@companion-app/shared/Model/ImportExport.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { trpc, useMutationExt } from '~/Resources/TRPC.js'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faFileCircleExclamation, faFileCirclePlus } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { useCallback, useContext, useEffect, useState } from 'react'
+import type { ClientImportObject } from '@companion-app/shared/Model/ImportExport.js'
+import { Button, ButtonGroup } from '~/Components/Button'
+import { CheckboxInputField } from '~/Components/CheckboxInputField.js'
+import { Table } from '~/Components/Table.js'
+import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { ImportRemap } from './Page.js'
 
 interface ImportTriggersTabProps {
 	snapshot: ClientImportObject
@@ -40,18 +42,14 @@ export function ImportTriggersTab({
 
 	useEffect(() => selectAllTriggers(), [selectAllTriggers])
 
-	const toggleTrigger = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-		const id = e.target.getAttribute('data-id')
-		const checked = e.target.checked
-		if (id) {
-			setSelectedTriggers((oldTriggers) => {
-				if (checked) {
-					return [...oldTriggers, id]
-				} else {
-					return oldTriggers.filter((v) => v !== id)
-				}
-			})
-		}
+	const toggleTrigger = useCallback((id: string, checked: boolean) => {
+		setSelectedTriggers((oldTriggers) => {
+			if (checked) {
+				return [...oldTriggers, id]
+			} else {
+				return oldTriggers.filter((v) => v !== id)
+			}
+		})
 	}, [])
 
 	const importTriggersMutation = useMutationExt(trpc.importExport.importTriggers.mutationOptions())
@@ -81,62 +79,89 @@ export function ImportTriggersTab({
 	)
 
 	return (
-		<>
-			<h4>Triggers</h4>
-			<p>Select the triggers you want to import.</p>
-			<table className="table table-responsive-sm mb-3">
-				<colgroup>
-					<col style={{ width: '5rem' }}></col>
-					<col style={{ width: 'auto' }}></col>
-				</colgroup>
-				<thead>
-					<tr>
-						<th>Import</th>
-						<th>Name</th>
-					</tr>
-				</thead>
-				<tbody>
-					{Object.entries(snapshot.triggers || {}).map(([id, info]) => (
-						<tr key={id}>
-							<td className="compact text-center">
-								<div className="form-check form-check-inline mr-1 mt-1">
-									<CFormCheck data-id={id} checked={selectedTriggers.includes(id)} onChange={toggleTrigger} />
-								</div>
-							</td>
-							<td>{info.name}</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-			<CButtonGroup className="mb-3">
-				<CButton
-					color="info"
-					onClick={selectAllTriggers}
-					disabled={selectedTriggers.length === Object.keys(snapshot.triggers || {}).length}
-				>
-					Select all
-				</CButton>
-				<CButton color="info" onClick={unselectAllTriggers} disabled={selectedTriggers.length === 0}>
-					Unselect all
-				</CButton>
-			</CButtonGroup>
+		<div className="space-y-4">
+			<div className="surface-card">
+				<div className="p-4 border-b border-border/70 bg-surface-muted/30 flex items-center justify-between flex-wrap gap-2">
+					<div>
+						<h5 className="text-sm font-bold text-body mb-0.5">Select Triggers</h5>
+						<p className="text-xs text-muted mb-0">Choose which triggers to import from this snapshot.</p>
+					</div>
+					<ButtonGroup>
+						<Button
+							color="secondary"
+							size="sm"
+							onClick={selectAllTriggers}
+							disabled={selectedTriggers.length === Object.keys(snapshot.triggers || {}).length}
+						>
+							Select All
+						</Button>
+						<Button color="secondary" size="sm" onClick={unselectAllTriggers} disabled={selectedTriggers.length === 0}>
+							Unselect All
+						</Button>
+					</ButtonGroup>
+				</div>
+
+				<div className="overflow-x-auto">
+					<Table className="mb-0">
+						<colgroup>
+							<col className="w-16" />
+							<col className="w-auto" />
+						</colgroup>
+						<thead>
+							<tr className="bg-surface-muted/50 text-xs text-muted uppercase">
+								<th className="py-2.5 px-3 text-center">Import</th>
+								<th className="py-2.5 px-3">Trigger Name</th>
+							</tr>
+						</thead>
+						<tbody className="divide-y divide-border/60">
+							{Object.entries(snapshot.triggers || {}).map(([id, info]) => (
+								<tr key={id} className="hover:bg-surface-hover/60 transition-colors">
+									<td className="compact text-center py-2 px-3">
+										<CheckboxInputField
+											id={undefined}
+											value={selectedTriggers.includes(id)}
+											setValue={(value) => toggleTrigger(id, value)}
+										/>
+									</td>
+									<td className="py-2 px-3 font-medium text-sm text-body">{info.name}</td>
+								</tr>
+							))}
+						</tbody>
+					</Table>
+				</div>
+			</div>
 
 			<ImportRemap snapshot={snapshot} connectionRemap={connectionRemap} setConnectionRemap={setConnectionRemap2} />
 
-			<CCallout color="success">
-				<h5>Import to Existing Triggers</h5>
-				<p>This will import the selected triggers, while keeping your existing triggers.</p>
-				<CButton color="success" data-replace={false} onClick={doImport} disabled={selectedTriggers.length === 0}>
-					<FontAwesomeIcon icon={faFileCirclePlus} /> Add to existing triggers
-				</CButton>
-			</CCallout>
-			<CCallout color="warning">
-				<h5>Reset & Import Triggers</h5>
-				<p>This will remove all existing triggers and replace them with the selected ones.</p>
-				<CButton color="warning" data-replace={true} onClick={doImport} disabled={selectedTriggers.length === 0}>
-					<FontAwesomeIcon icon={faFileCircleExclamation} /> Reset and import triggers
-				</CButton>
-			</CCallout>
-		</>
+			<div className="space-y-3 pt-2">
+				<div className="rounded-xl border border-tone-good-fill/30 bg-surface p-4 flex flex-col justify-between gap-3 shadow-xs">
+					<div>
+						<h5 className="text-sm font-bold text-body mb-1">Add to Existing Triggers</h5>
+						<p className="text-xs text-muted leading-relaxed mb-0">
+							Imports the selected triggers alongside your current trigger list without modifying existing triggers.
+						</p>
+					</div>
+					<div>
+						<Button color="primary" data-replace={false} onClick={doImport} disabled={selectedTriggers.length === 0}>
+							<FontAwesomeIcon icon={faFileCirclePlus} className="me-1.5" /> Add to Existing Triggers
+						</Button>
+					</div>
+				</div>
+
+				<div className="rounded-xl border border-tone-error-fill/30 bg-surface p-4 flex flex-col justify-between gap-3 shadow-xs">
+					<div>
+						<h5 className="text-sm font-bold text-body mb-1">Reset & Import Triggers</h5>
+						<p className="text-xs text-muted leading-relaxed mb-0">
+							Permanently deletes all existing triggers and replaces them entirely with the selected triggers.
+						</p>
+					</div>
+					<div>
+						<Button color="danger" data-replace={true} onClick={doImport} disabled={selectedTriggers.length === 0}>
+							<FontAwesomeIcon icon={faFileCircleExclamation} className="me-1.5" /> Reset and Import Triggers
+						</Button>
+					</div>
+				</div>
+			</div>
+		</div>
 	)
 }

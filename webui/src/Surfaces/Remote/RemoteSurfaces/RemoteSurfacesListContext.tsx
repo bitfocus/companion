@@ -1,9 +1,9 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, type RefObject, useContext, useMemo } from 'react'
+import { createContext, useContext, useMemo, type RefObject } from 'react'
 import type { GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 
 export interface RemoteSurfacesListContextType {
-	deleteModalRef: RefObject<GenericConfirmModalRef>
+	deleteModalRef: RefObject<GenericConfirmModalRef | null>
 	configureRemoteConnection: (connectionId: string | null) => void
 }
 

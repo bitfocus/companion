@@ -1,22 +1,22 @@
-import { EmberServer, Model as EmberModel } from 'emberplus-connection'
+import debounceFn from 'debounce-fn'
+import { Model as EmberModel, EmberServer } from 'emberplus-connection'
 // eslint-disable-next-line n/no-missing-import
 import { getPath } from 'emberplus-connection/dist/Ember/Lib/util.js'
-import { ServiceBase } from './Base.js'
-import { formatLocation, xyToOldBankIndex } from '@companion-app/shared/ControlId.js'
-import { pad } from '@companion-app/shared/Util.js'
-import { parseColorToNumber } from '../Resources/Util.js'
-import { LEGACY_MAX_BUTTONS } from '../Resources/Constants.js'
-import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
 // eslint-disable-next-line n/no-missing-import
 import type { EmberValue } from 'emberplus-connection/dist/types/types.js'
-import type { ImageResult } from '../Graphics/ImageResult.js'
+import { formatLocation, oldBankIndexToXY, xyToOldBankIndex } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import type { ServiceApi } from './ServiceApi.js'
-import type { DataUserConfig } from '../Data/UserConfig.js'
-import type { IPageStore } from '../Page/Store.js'
-import debounceFn from 'debounce-fn'
+import type { UserConfigGridSize, UserConfigKeyChange } from '@companion-app/shared/Model/UserConfigModel.js'
 import { stringifyVariableValue, type VariableValue } from '@companion-app/shared/Model/Variables.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { pad } from '@companion-app/shared/Util.js'
+import type { DataUserConfig } from '../Data/UserConfig.js'
+import type { ImageResult } from '../Graphics/ImageResult.js'
+import type { IPageStore } from '../Page/Store.js'
+import { LEGACY_MAX_BUTTONS } from '../Resources/Constants.js'
+import { parseColorToNumber } from '../Resources/Util.js'
+import { ServiceBase } from './Base.js'
+import type { ServiceApi } from './ServiceApi.js'
 
 // const LOCATION_NODE_CONTROLID = 0
 const LOCATION_NODE_PRESSED = 1
@@ -68,7 +68,7 @@ function buildPathForVariable(name: string, type: 'internal' | 'custom', variabl
 /**
  * Convert internal color to hex
  */
-function formatColorAsHex(color: any): string {
+function formatColorAsHex(color: number): string {
 	const newColor = parseColorToNumber(color)
 	if (newColor === false) return '#000000'
 	return `#${pad(newColor.toString(16).slice(-6), '0', 6)}`
@@ -140,7 +140,8 @@ export class ServiceEmberPlus extends ServiceBase {
 			this.#updateButtonState(location, pushed, surfaceId)
 		})
 
-		this.#serviceApi.on('variables_changed', (variables, connection_labels) => {
+		this.#serviceApi.on('variablesChanged', (variables, connection_labels, targetControlId) => {
+			if (targetControlId) return // Per-control (local) variable changes are not relevant here
 			if ((!connection_labels.has('internal') && !connection_labels.has('custom')) || this.#server == undefined) return // We don't care about any other variables
 			variables.forEach((changedVariable) => {
 				//if (this.#server == undefined) return
@@ -208,11 +209,8 @@ export class ServiceEmberPlus extends ServiceBase {
 		for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
 			const children: Record<number, EmberModel.NumberedTreeNodeImpl<any>> = {}
 			for (let bank = 1; bank <= LEGACY_MAX_BUTTONS; bank++) {
-				const controlId = this.#pageStore.getControlIdAtOldBankIndex(pageNumber, bank)
-				const control = controlId ? this.#serviceApi.getControl(controlId) : undefined
-
-				let drawStyle = control?.getDrawStyle?.() || null
-				if (drawStyle?.style !== 'button') drawStyle = null
+				const xy = oldBankIndexToXY(bank)
+				const drawStyle = xy && this.#serviceApi.getCachedRender({ pageNumber, column: xy[0], row: xy[1] })?.style
 
 				children[bank] = new EmberModel.NumberedTreeNodeImpl(
 					bank,
@@ -236,7 +234,7 @@ export class ServiceEmberPlus extends ServiceBase {
 								EmberModel.ParameterType.String,
 								'Label',
 								undefined,
-								drawStyle?.text || '',
+								drawStyle?.text?.text || '',
 								undefined,
 								undefined,
 								EmberModel.ParameterAccess.ReadWrite
@@ -248,7 +246,7 @@ export class ServiceEmberPlus extends ServiceBase {
 								EmberModel.ParameterType.String,
 								'Text_Color',
 								undefined,
-								formatColorAsHex(drawStyle?.color || 0),
+								formatColorAsHex(drawStyle?.text?.color || 0),
 								undefined,
 								undefined,
 								EmberModel.ParameterAccess.ReadWrite
@@ -260,7 +258,7 @@ export class ServiceEmberPlus extends ServiceBase {
 								EmberModel.ParameterType.String,
 								'Background_Color',
 								undefined,
-								formatColorAsHex(drawStyle?.bgcolor || 0),
+								formatColorAsHex(drawStyle?.color?.color || 0),
 								undefined,
 								undefined,
 								EmberModel.ParameterAccess.ReadWrite
@@ -306,16 +304,13 @@ export class ServiceEmberPlus extends ServiceBase {
 				for (let colI = 0; colI < columnCount; colI++) {
 					const column = gridSize.minColumn + colI
 
-					const location = {
+					const location: ControlLocation = {
 						pageNumber,
 						row,
 						column,
 					}
-					const controlId = this.#pageStore.getControlIdAt(location)
-					const control = controlId ? this.#serviceApi.getControl(controlId) : undefined
 
-					let drawStyle = control?.getDrawStyle?.() || null
-					if (drawStyle?.style !== 'button') drawStyle = null
+					const drawStyle = this.#serviceApi.getCachedRender(location)?.style
 
 					rowColumns[colI] = new EmberModel.NumberedTreeNodeImpl(
 						colI,
@@ -343,7 +338,7 @@ export class ServiceEmberPlus extends ServiceBase {
 									EmberModel.ParameterType.String,
 									'Label',
 									undefined,
-									drawStyle?.text || '',
+									drawStyle?.text?.text || '',
 									undefined,
 									undefined,
 									EmberModel.ParameterAccess.ReadWrite
@@ -355,7 +350,7 @@ export class ServiceEmberPlus extends ServiceBase {
 									EmberModel.ParameterType.String,
 									'Text_Color',
 									undefined,
-									formatColorAsHex(drawStyle?.color || 0),
+									formatColorAsHex(drawStyle?.text?.color || 0),
 									undefined,
 									undefined,
 									EmberModel.ParameterAccess.ReadWrite
@@ -367,7 +362,7 @@ export class ServiceEmberPlus extends ServiceBase {
 									EmberModel.ParameterType.String,
 									'Background_Color',
 									undefined,
-									formatColorAsHex(drawStyle?.bgcolor || 0),
+									formatColorAsHex(drawStyle?.color?.color || 0),
 									undefined,
 									undefined,
 									EmberModel.ParameterAccess.ReadWrite
@@ -614,7 +609,7 @@ export class ServiceEmberPlus extends ServiceBase {
 
 					const control = this.#serviceApi.getControl(controlId)
 					if (control && control.setStyleFields) {
-						control.setStyleFields({ text: value })
+						control.setStyleFields({ text: String(value) })
 
 						// Note: this will be replaced shortly after with the value with feedbacks applied
 						this.#server?.update(parameter, { value })
@@ -679,7 +674,7 @@ export class ServiceEmberPlus extends ServiceBase {
 
 					const control = this.#serviceApi.getControl(controlId)
 					if (control && control.setStyleFields) {
-						control.setStyleFields({ text: value })
+						control.setStyleFields({ text: String(value) })
 
 						// Note: this will be replaced shortly after with the value with feedbacks applied
 						this.#server?.update(parameter, { value })
@@ -786,19 +781,19 @@ export class ServiceEmberPlus extends ServiceBase {
 		if (!this.#server) return
 		//this.logger.info(`Updating ${page}.${bank} label ${this.banks[page][bank].text}`)
 
-		const style = typeof render.style !== 'string' ? render.style : undefined
+		const style = render.style
 
 		// New 'location' path
 		const gridSize = this.userconfig.getKey('gridSize')
 		if (gridSize) {
-			this.#updateNodePath(buildPathForLocation(gridSize, location, LOCATION_NODE_TEXT), style?.text || '')
+			this.#updateNodePath(buildPathForLocation(gridSize, location, LOCATION_NODE_TEXT), style?.text?.text || '')
 			this.#updateNodePath(
 				buildPathForLocation(gridSize, location, LOCATION_NODE_TEXT_COLOR),
-				formatColorAsHex(style?.color || 0)
+				formatColorAsHex(style?.text?.color || 0)
 			)
 			this.#updateNodePath(
 				buildPathForLocation(gridSize, location, LOCATION_NODE_BG_COLOR),
-				formatColorAsHex(style?.bgcolor || 0)
+				formatColorAsHex(style?.color?.color || 0)
 			)
 		}
 
@@ -807,14 +802,14 @@ export class ServiceEmberPlus extends ServiceBase {
 		if (bank === null) return
 
 		// Update ember+ with internal state of button
-		this.#updateNodePath(buildPathForButton(location.pageNumber, bank, LEGACY_NODE_TEXT), style?.text || '')
+		this.#updateNodePath(buildPathForButton(location.pageNumber, bank, LEGACY_NODE_TEXT), style?.text?.text || '')
 		this.#updateNodePath(
 			buildPathForButton(location.pageNumber, bank, LEGACY_NODE_TEXT_COLOR),
-			formatColorAsHex(style?.color || 0)
+			formatColorAsHex(style?.text?.color || 0)
 		)
 		this.#updateNodePath(
 			buildPathForButton(location.pageNumber, bank, LEGACY_NODE_BG_COLOR),
-			formatColorAsHex(style?.bgcolor || 0)
+			formatColorAsHex(style?.color?.color || 0)
 		)
 	}
 
@@ -853,9 +848,9 @@ export class ServiceEmberPlus extends ServiceBase {
 	/**
 	 * Process an updated userconfig value and enable/disable the module, if necessary.
 	 */
-	updateUserConfig(key: string, value: boolean | number | string): void {
-		super.updateUserConfig(key, value)
-		if (key == 'gridSize') {
+	updateUserConfig(change: UserConfigKeyChange): void {
+		super.updateUserConfig(change)
+		if (change.key === 'gridSize') {
 			this.logger.debug(`Grid Size change restarting server`)
 			this.debounceRestart()
 		}

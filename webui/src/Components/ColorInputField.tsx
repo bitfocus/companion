@@ -1,18 +1,19 @@
-import React, { useState, useCallback, useContext } from 'react'
-import { SketchPicker } from './ColorPicker/Sketch.js'
-import type { ColorResult } from './ColorPicker/colors.js'
-import { createPortal } from 'react-dom'
-import { useOnClickOutsideExt } from '~/Resources/util.js'
-import { useFloating, autoUpdate, flip, shift } from '@floating-ui/react'
-import { MenuPortalContext } from './MenuPortalContext.js'
+import { autoUpdate, flip, shift, useFloating } from '@floating-ui/react'
+import './ColorPicker/sketch-picker.css'
 import { colord } from 'colord'
+import { useCallback, useContext, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { CompanionColorPresetValue } from '@companion-app/shared/Model/Options.js'
+import { useOnClickOutsideExt } from '~/Resources/util.js'
+import type { ColorResult } from './ColorPicker/colors.js'
+import { SketchPicker } from './ColorPicker/Sketch.js'
+import { MenuPortalContext } from './MenuPortalContext.js'
 
-function splitColor(color: number | string) {
+function splitColor(color: number | string, enableAlpha: boolean) {
 	if (typeof color === 'number' || !isNaN(Number(color))) {
 		color = Number(color)
 
-		if (color > 0xffffff) {
+		if (enableAlpha) {
 			return {
 				r: (color >> 16) & 0xff,
 				g: (color >> 8) & 0xff,
@@ -47,31 +48,36 @@ function splitColor(color: number | string) {
 
 const toReturnType = <T extends 'string' | 'number'>(
 	value: ColorResult,
-	returnType: 'string' | 'number'
+	returnType: T,
+	enableAlpha: boolean | undefined
 ): AsType<T> => {
+	// Checking returnType can't narrow T, so each branch is asserted to the type it is for
 	if (returnType === 'string') {
-		return `rgba(${value.rgb.r}, ${value.rgb.g}, ${value.rgb.b}, ${value.rgb.a})` as any // TODO - typings
+		return `rgba(${value.rgb.r}, ${value.rgb.g}, ${value.rgb.b}, ${value.rgb.a ?? 1})` as AsType<T>
 	} else {
 		let colorNumber = parseInt(value.hex.slice(1, 7), 16)
-		if (value.rgb.a && value.rgb.a !== 1) {
+		if (enableAlpha && value.rgb.a !== undefined && value.rgb.a !== 1) {
 			colorNumber += 0x1000000 * Math.round(255 * (1 - value.rgb.a)) // add possible transparency to number
 		}
-		return colorNumber as any // TODO - typings
+		return colorNumber as AsType<T>
 	}
 }
 
 type AsType<T extends 'string' | 'number'> = T extends 'string' ? string : number
 
 interface ColorInputFieldProps<T extends 'string' | 'number'> {
-	value: AsType<T>
+	id: string | undefined
+	/** Either form is shown, whatever the returnType */
+	value: number | string
 	setValue: (value: AsType<T>) => void
 	disabled?: boolean
 	enableAlpha?: boolean
-	returnType: 'string' | 'number'
+	returnType: T
 	presetColors?: CompanionColorPresetValue[]
 }
 
 export function ColorInputField<T extends 'string' | 'number'>({
+	id,
 	value,
 	setValue,
 	// disabled,
@@ -96,23 +102,23 @@ export function ColorInputField<T extends 'string' | 'number'>({
 
 	const onChange = useCallback(
 		(c: ColorResult) => {
-			const newValue = toReturnType<T>(c, returnType)
+			const newValue = toReturnType<T>(c, returnType, enableAlpha)
 			setValue(newValue)
 			setCurrentColor(newValue)
 		},
-		[setValue, returnType]
+		[setValue, returnType, enableAlpha]
 	)
 
 	const onChangeComplete = useCallback(
 		(c: ColorResult) => {
-			const newValue = toReturnType<T>(c, returnType)
+			const newValue = toReturnType<T>(c, returnType, enableAlpha)
 			setValue(newValue)
 			setCurrentColor(null)
 		},
-		[setValue, returnType]
+		[setValue, returnType, enableAlpha]
 	)
 
-	const color = splitColor(currentColor ?? value ?? 0)
+	const color = splitColor(currentColor ?? value ?? 0, enableAlpha ?? false)
 
 	const styles = {
 		color: {
@@ -123,11 +129,14 @@ export function ColorInputField<T extends 'string' | 'number'>({
 		},
 		swatch: {
 			padding: '2px',
-			background:
-				'url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAMUlEQVQ4T2NkYGAQAWJ84A0+ScZRAxiGSRgQSAb40wkoDAgBvAlt1AAGcEIiBGgbiAAgXwixcH9GzgAAAABJRU5ErkJggg==") left center',
+			// An opaque backing keeps the transparency checkerboard readable on dark panels.
+			backgroundColor: 'var(--color-surface-muted)',
+			backgroundImage:
+				'url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAMUlEQVQ4T2NkYGAQAWJ84A0+ScZRAxiGSRgQSAb40wkoDAgBvAlt1AAGcEIiBGgbiAAgXwixcH9GzgAAAABJRU5ErkJggg==")',
+			backgroundPosition: 'left center',
 			backgroundClip: 'content-box',
 			borderRadius: '3px',
-			boxShadow: '0 0 0 1px rgba(0,0,0,.3)',
+			boxShadow: '0 0 0 1px var(--color-border-strong)',
 			display: 'inline-block',
 			cursor: 'pointer',
 		},
@@ -145,7 +154,23 @@ export function ColorInputField<T extends 'string' | 'number'>({
 	return (
 		<>
 			<div style={{ lineHeight: 0 }}>
-				<div style={styles.swatch} onClick={handleClick} ref={setReferenceElement}>
+				<div
+					id={id}
+					style={styles.swatch}
+					onClick={handleClick}
+					ref={setReferenceElement}
+					role="button"
+					tabIndex={0}
+					onKeyDown={(e) => {
+						if (e.key === 'Enter' || e.key === ' ') {
+							e.preventDefault()
+							handleClick()
+						}
+					}}
+					aria-expanded={displayPicker}
+					aria-haspopup="dialog"
+					aria-label="Color picker"
+				>
 					<div style={styles.color} />
 				</div>
 				{displayPicker &&
@@ -157,7 +182,7 @@ export function ColorInputField<T extends 'string' | 'number'>({
 								onChange={onChange}
 								onChangeComplete={onChangeComplete}
 								disableAlpha={enableAlpha ? false : true}
-								presetColors={Array.isArray(presetColors) ? (presetColors as any) : PICKER_COLORS}
+								presetColors={Array.isArray(presetColors) ? presetColors : PICKER_COLORS}
 							/>
 						</div>,
 						menuPortal || document.body

@@ -1,19 +1,17 @@
-import React, { useCallback, useContext, useMemo, useRef } from 'react'
-import { isCollectionEnabled } from '~/Resources/util.js'
-import { CRow, CCol } from '@coreui/react'
-import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { observer } from 'mobx-react-lite'
-import { SurfaceInstanceEditPanelHeading } from './SurfaceInstanceEditPanelHeading.js'
 import { useNavigate } from '@tanstack/react-router'
-import { type RouterInputs, trpc, trpcClient, useMutationExt } from '~/Resources/TRPC.js'
-import type { InstanceEditPanelStore } from '~/Instances/InstanceEdit/InstanceEditPanelStore.js'
-import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
-import type { InstanceEditPanelService } from '~/Instances/InstanceEdit/InstanceEditPanelService.js'
-import { InstanceGenericEditPanel } from '~/Instances/InstanceEdit/InstanceEditPanel.js'
-import type { ClientEditInstanceConfig } from '@companion-app/shared/Model/Common.js'
+import { observer } from 'mobx-react-lite'
+import { useCallback, useContext, useMemo, useRef } from 'react'
+import { ModuleInstanceType, type InstanceVersionUpdatePolicy } from '@companion-app/shared/Model/Instance.js'
 import type { ClientSurfaceInstanceConfig } from '@companion-app/shared/Model/SurfaceInstance.js'
+import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
+import { Grid } from '~/Components/Grid'
+import { InstanceGenericEditPanel } from '~/Instances/InstanceEdit/InstanceEditPanel.js'
+import type { InstanceEditPanelService } from '~/Instances/InstanceEdit/InstanceEditPanelService.js'
+import type { InstanceEditPanelStore } from '~/Instances/InstanceEdit/InstanceEditPanelStore.js'
+import { trpc, useMutationExt, type RouterInput } from '~/Resources/TRPC.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import { getSurfaceInstanceCannotEnableReason } from '../SurfaceInstanceValidation.js'
+import { SurfaceInstanceEditPanelHeading } from './SurfaceInstanceEditPanelHeading.js'
 
 interface SurfaceInstanceEditPanelProps {
 	instanceId: string
@@ -31,11 +29,11 @@ export const SurfaceInstanceEditPanel = observer(function SurfaceInstanceEditPan
 
 	if (!instanceInfo) {
 		return (
-			<CRow className="edit-connection">
-				<CCol xs={12}>
+			<Grid.Row className="edit-connection">
+				<Grid.Col xs={12}>
 					<p>Instance not found</p>
-				</CCol>
-			</CRow>
+				</Grid.Col>
+			</Grid.Row>
 		)
 	}
 
@@ -62,21 +60,27 @@ export const SurfaceInstanceEditPanel = observer(function SurfaceInstanceEditPan
 })
 
 function useInstanceEditPanelService(
-	confirmModalRef: React.RefObject<GenericConfirmModalRef>,
+	confirmModalRef: React.RefObject<GenericConfirmModalRef | null>,
 	instanceId: string
 ): InstanceEditPanelService<ClientSurfaceInstanceConfig> {
-	const { surfaceInstances } = useContext(RootAppStoreContext)
-
 	const navigate = useNavigate()
 
 	const closePanel = useCallback(() => {
-		// it's always safe to return to /surfaces/configured/integrations (i.e. it will always display correctly)
+		// it's always safe to return to /surfaces/integrations (i.e. it will always display correctly)
 		// if the window is wide-enough, ConfigureSurfacesPage will remove the last part of the path.
-		void navigate({ to: '/surfaces/configured/integrations' })
+		void navigate({ to: '/surfaces/integrations' })
 	}, [navigate])
 
 	const setConfigMutation = useMutationExt(trpc.instances.surfaces.setConfig.mutationOptions())
+	const setModuleAndVersionMutation = useMutationExt(trpc.instances.surfaces.setModuleAndVersion.mutationOptions())
 	const deleteMutation = useMutationExt(trpc.instances.surfaces.delete.mutationOptions())
+
+	const setModuleAndVersion = useCallback(
+		async (moduleId: string, versionId: string | null, updatePolicy: InstanceVersionUpdatePolicy): Promise<void> => {
+			await setModuleAndVersionMutation.mutateAsync({ instanceId, moduleId, versionId, updatePolicy })
+		},
+		[setModuleAndVersionMutation, instanceId]
+	)
 
 	const deleteInstance = useCallback(
 		(currentLabel: string) => {
@@ -99,45 +103,27 @@ function useInstanceEditPanelService(
 	)
 
 	const saveConfig = useCallback(
-		async (
-			instanceShouldBeRunning: boolean,
-			panelStore: InstanceEditPanelStore<ClientSurfaceInstanceConfig>
-		): Promise<string | null> => {
+		async (panelStore: InstanceEditPanelStore<ClientSurfaceInstanceConfig>): Promise<void> => {
 			const saveLabel = panelStore.labelValue
 
-			const saveConfigProps: RouterInputs['instances']['surfaces']['setConfig'] = {
+			const saveConfigProps: RouterInput['instances']['surfaces']['setConfig'] = {
 				instanceId: instanceId,
 				label: saveLabel,
 				enabled: panelStore.enabled,
 				updatePolicy: panelStore.updatePolicy,
 			}
 
-			if (instanceShouldBeRunning) {
-				if (panelStore.isLoading) throw new Error('Surface integration is still loading, cannot save changes')
-
-				const configAndSecrets = panelStore.configAndSecrets
-				if (configAndSecrets) {
-					saveConfigProps.config = configAndSecrets.config
-					// saveConfigProps.secrets = configAndSecrets.secrets
-				}
+			// Only present when a running child reported its config fields
+			const configAndSecrets = panelStore.configAndSecrets
+			if (configAndSecrets) {
+				saveConfigProps.config = configAndSecrets.config
+				// saveConfigProps.secrets = configAndSecrets.secrets
 			}
 
-			const err: string | null = await setConfigMutation.mutateAsync(saveConfigProps)
+			await setConfigMutation.mutateAsync(saveConfigProps)
 
-			if (err === 'invalid label') {
-				return `The label "${saveLabel}" is not valid`
-			} else if (err === 'duplicate label') {
-				return `The label "${saveLabel}" is already in use. Please use a unique label for this surface integration`
-			} else if (err) {
-				return `Unable to save surface integration config: "${err}"`
-			} else {
-				if (instanceShouldBeRunning) {
-					// Perform a reload of the surface instance config and secrets
-					panelStore.triggerReload()
-				}
-
-				return null
-			}
+			// The subscription will deliver the freshly saved config, but edits are compared with it from now
+			panelStore.markSaved(configAndSecrets ? { config: configAndSecrets.config, secrets: null } : null)
 		},
 		[setConfigMutation, instanceId]
 	)
@@ -149,19 +135,18 @@ function useInstanceEditPanelService(
 
 			moduleTypeDisplayName: 'surface integration',
 
-			fetchConfig: async () =>
-				trpcClient.instances.surfaces.edit.query({
-					instanceId,
-				}) as Promise<ClientEditInstanceConfig | null>,
-
-			isCollectionEnabled: (collectionId) => isCollectionEnabled(surfaceInstances.rootCollections(), collectionId),
+			watchConfig: (handlers) => trpc.instances.surfaces.watchEdit.subscriptionOptions({ instanceId }, handlers),
 
 			deleteInstance,
 
 			saveConfig,
 
+			setModuleAndVersion,
+
+			pressConfigButton: null,
+
 			closePanel,
 		}),
-		[instanceId, surfaceInstances, deleteInstance, saveConfig, closePanel]
+		[instanceId, deleteInstance, saveConfig, setModuleAndVersion, closePanel]
 	)
 }

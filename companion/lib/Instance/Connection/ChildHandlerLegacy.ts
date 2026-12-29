@@ -1,95 +1,88 @@
-import LogController, { type Logger } from '../../Log/Controller.js'
-import {
-	IpcWrapper as IpcWrapperEJSON,
-	type IpcEventHandlers,
-	// eslint-disable-next-line n/no-missing-import
-} from '@companion-module/base-old/dist/host-api/ipc-wrapper.js'
-import semver from 'semver'
 import type express from 'express'
-import type {
-	ActionInstance as ModuleActionInstance,
-	FeedbackInstance as ModuleFeedbackInstance,
-	HostToModuleEventsV0,
-	ModuleToHostEventsV0,
-	LogMessageMessage,
-	SetStatusMessage,
-	SetActionDefinitionsMessage,
-	SetFeedbackDefinitionsMessage,
-	UpdateFeedbackValuesMessage,
-	SetVariableValuesMessage,
-	SetVariableDefinitionsMessage,
-	SetPresetDefinitionsMessage,
-	SaveConfigMessage,
-	SendOscMessage,
-	ParseVariablesInStringMessage,
-	ParseVariablesInStringResponseMessage,
-	RecordActionMessage,
-	SetCustomVariableMessage,
-	UpgradedDataResponseMessage,
-	SharedUdpSocketMessageJoin,
-	SharedUdpSocketMessageLeave,
-	SharedUdpSocketMessageSend,
-	UpdateActionInstancesMessage,
-	UpdateFeedbackInstancesMessage,
-	// eslint-disable-next-line n/no-missing-import
-} from '@companion-module/base-old/dist/host-api/api.js'
-import type {
-	ModuleRegisterMessage,
-	ModuleToHostEventsInit,
-	// eslint-disable-next-line n/no-missing-import
-} from '@companion-module/base-old/dist/host-api/versions.js'
-import type { InstanceConfig } from '@companion-app/shared/Model/Instance.js'
-import type {
-	OptionsObject,
-	CompanionHTTPRequest,
-	CompanionInputFieldBase,
-	CompanionOptionValues,
-	LogLevel,
-} from '@companion-module/base-old'
+import semver from 'semver'
+import type { RespawnMonitor } from 'thread-tools'
+import { isSomeControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
+import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
 import {
 	EntityModelType,
 	isValidFeedbackEntitySubType,
-	type ReplaceableActionEntityModel,
-	type ReplaceableFeedbackEntityModel,
 	type ActionEntityModel,
 	type FeedbackEntityModel,
+	type ReplaceableActionEntityModel,
+	type ReplaceableFeedbackEntityModel,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
-import type { Complete } from '@companion-module/base'
-import type { RespawnMonitor } from '@companion-app/shared/Respawn.js'
-import {
-	doesModuleExpectLabelUpdates,
-	doesModuleUseSeparateUpgradeMethod,
-	doesModuleUseNewConfigLayout,
-} from './ApiVersions.js'
-import {
-	ConnectionEntityManager,
-	type EntityManagerActionEntity,
-	type EntityManagerAdapter,
-	type EntityManagerFeedbackEntity,
-} from './EntityManager.js'
-import type { ControlEntityInstance } from '../../Controls/Entities/EntityInstance.js'
-import { translateConnectionConfigFields, translateEntityInputFields } from './ConfigFieldsLegacy.js'
-import type { ChildProcessHandlerBase } from '../ProcessManager.js'
-import type { VariableDefinition } from '@companion-app/shared/Model/Variables.js'
+import type { InstanceConfig } from '@companion-app/shared/Model/Instance.js'
 import {
 	convertExpressionOptionsWithoutParsing,
 	exprVal,
 	optionsObjectToExpressionOptions,
 	type ExpressionableOptionsObject,
 	type SomeCompanionInputField,
+	type UntrustedCertificate,
 } from '@companion-app/shared/Model/Options.js'
+import type { VariableDefinition } from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { assertNever } from '@companion-app/shared/Util.js'
+import type { Complete } from '@companion-module/base'
+import type { CompanionHTTPRequest, CompanionInputFieldBase, LogLevel, OptionsObject } from '@companion-module/base-old'
+import type {
+	HostToModuleEventsV0,
+	LogMessageMessage,
+	ActionInstance as ModuleActionInstance,
+	FeedbackInstance as ModuleFeedbackInstance,
+	ModuleToHostEventsV0,
+	ParseVariablesInStringMessage,
+	ParseVariablesInStringResponseMessage,
+	RecordActionMessage,
+	SaveConfigMessage,
+	SendOscMessage,
+	SetActionDefinitionsMessage,
+	SetCustomVariableMessage,
+	SetFeedbackDefinitionsMessage,
+	SetPresetDefinitionsMessage,
+	SetStatusMessage,
+	SetVariableDefinitionsMessage,
+	SetVariableValuesMessage,
+	SharedUdpSocketMessageJoin,
+	SharedUdpSocketMessageLeave,
+	SharedUdpSocketMessageSend,
+	UpdateActionInstancesMessage,
+	UpdateFeedbackInstancesMessage,
+	UpdateFeedbackValuesMessage,
+	UpgradedDataResponseMessage,
+	// eslint-disable-next-line n/no-missing-import
+} from '@companion-module/base-old/dist/host-api/api.js'
+import {
+	IpcWrapper as IpcWrapperEJSON,
+	type IpcEventHandlers,
+	// eslint-disable-next-line n/no-missing-import
+} from '@companion-module/base-old/dist/host-api/ipc-wrapper.js'
+import type {
+	ModuleRegisterMessage,
+	ModuleToHostEventsInit,
+	// eslint-disable-next-line n/no-missing-import
+} from '@companion-module/base-old/dist/host-api/versions.js'
+import type { CompanionOptionValues as CompanionOptionValuesNew } from '@companion-module/host'
+import type { ControlEntityInstance } from '../../Controls/Entities/EntityInstance.js'
+import type { IControlStore } from '../../Controls/IControlStore.js'
+import LogController, { stringifyLogValue, type Logger } from '../../Log/Controller.js'
+import type { ActionDefinition, FeedbackDefinition } from '../Definitions.js'
+import type { ChildProcessHandlerBase } from '../ProcessManager.js'
+import { ActionEntityManager } from './ActionEntityManager.js'
+import { doesModuleExpectLabelUpdates, doesModuleUseSeparateUpgradeMethod } from './ApiVersions.js'
 import type {
 	ConnectionChildHandlerApi,
 	ConnectionChildHandlerDependencies,
 	RunActionExtras,
 } from './ChildHandlerApi.js'
+import { translateConnectionConfigFields, translateEntityInputFields } from './ConfigFieldsLegacy.js'
+import type { ConfigPanelOverlay } from './ConfigPanelOverlay.js'
+import type { EntityManagerAdapter, EntityManagerEntity, EntityManagerUpgradeEntity } from './EntityManagerBase.js'
+import { FeedbackEntityManager } from './FeedbackEntityManager.js'
+import { getFeedbackImageSizeForControl } from './FeedbackImageSize.js'
 import { ConvertPresetDefinitions } from './PresetsLegacy.js'
-import { assertNever } from '@companion-app/shared/Util.js'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
-import { BANNED_PROPS } from '@companion-app/shared/Expression/ExpressionResolve.js'
-import type { CompanionOptionValues as CompanionOptionValuesNew } from '@companion-module/host'
+import { VariableValueBatcher } from './VariableValueBatcher.js'
 
 export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, ConnectionChildHandlerApi {
 	logger: Logger
@@ -98,16 +91,29 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 
 	readonly #deps: ConnectionChildHandlerDependencies
 
+	/**
+	 * Coalesce variable value updates from the module, to avoid flooding the render pipeline when a module
+	 * pushes values very frequently (e.g. a stopwatch). Legacy modules run in a child process using an
+	 * external base library, so unlike the new module system this throttles after the IPC hop rather than before.
+	 */
+	readonly #variableValuesBatcher = new VariableValueBatcher<SetVariableValuesMessage['newValues'][number]>((values) =>
+		this.#deps.variables.values.setVariableValues(this.#label, values)
+	)
+
 	readonly connectionId: string
 
 	#hasHttpHandler = false
 
 	hasRecordActionsHandler: boolean = false
-	usesNewConfigLayout: boolean = false
+	usesNewConfigLayout: boolean = true
 
 	#expectsLabelUpdates: boolean = false
 
-	readonly #entityManager: ConnectionEntityManager | null
+	readonly #usesSeparateUpgradeMethod: boolean
+	readonly #actionManager: ActionEntityManager | null
+	readonly #feedbackManager: FeedbackEntityManager | null
+
+	readonly sendVariablesChanged: ((changedVariableIds: string[]) => void) | undefined
 
 	#currentUpgradeIndex: number | null = null
 
@@ -168,6 +174,9 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 			(msg) => {
 				if (monitor.child) {
 					monitor.child.send(msg)
+					// payload is already an EJSON string (base-old IpcWrapper serializes it); measure for free
+					const bytes = 'payload' in msg && typeof msg.payload === 'string' ? Buffer.byteLength(msg.payload, 'utf8') : 0
+					this.#deps.trackIpcMessage(this.connectionId, 'sent', bytes)
 				} else {
 					this.logger.debug(`Child is not running, unable to send message: ${JSON.stringify(msg)}`)
 				}
@@ -175,23 +184,50 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 			5000
 		)
 
-		this.usesNewConfigLayout = doesModuleUseNewConfigLayout(apiVersion0)
-
-		this.#entityManager = doesModuleUseSeparateUpgradeMethod(apiVersion)
-			? new ConnectionEntityManager(
-					new ConnectionLegacyEntityManagerAdapter(this.#ipcWrapper),
+		this.#usesSeparateUpgradeMethod = doesModuleUseSeparateUpgradeMethod(apiVersion)
+		this.#actionManager = this.#usesSeparateUpgradeMethod
+			? new ActionEntityManager(
+					new ConnectionLegacyActionManagerAdapter(this.#ipcWrapper),
 					this.#deps.controls,
-					this.connectionId
+					this.connectionId,
+					this.#deps.variables.dependencies
 				)
 			: null
+		this.#feedbackManager = this.#usesSeparateUpgradeMethod
+			? new FeedbackEntityManager(
+					new ConnectionLegacyFeedbackManagerAdapter(this.#ipcWrapper, this.#deps.controls),
+					this.#deps.controls,
+					this.connectionId,
+					this.#deps.variables.dependencies,
+					this.#deps.renderClock
+				)
+			: null
+		// With entity managers, the variable dependency registry tells them about the changes they read
+		this.sendVariablesChanged = this.#usesSeparateUpgradeMethod ? undefined : this.#sendVariablesChanged.bind(this)
 
 		const messageHandler = (msg: any) => {
+			// payload is an EJSON string here (parsed inside receivedMessage); count it before that
+			const bytes = typeof msg?.payload === 'string' ? Buffer.byteLength(msg.payload, 'utf8') : 0
+			this.#deps.trackIpcMessage(this.connectionId, 'received', bytes)
 			this.#ipcWrapper.receivedMessage(msg)
 		}
 		monitor.on('message', messageHandler)
 
 		this.#unsubListeners = () => {
 			monitor.off('message', messageHandler)
+		}
+	}
+
+	/** The manager of the entities of a type, if the module uses the separate upgrade method */
+	#getEntityManager(entityType: EntityModelType): ActionEntityManager | FeedbackEntityManager | null {
+		switch (entityType) {
+			case EntityModelType.Action:
+				return this.#actionManager
+			case EntityModelType.Feedback:
+				return this.#feedbackManager
+			default:
+				assertNever(entityType)
+				return null
 		}
 	}
 
@@ -207,14 +243,14 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 		for (const [controlId, control] of allControls.entries()) {
 			if (!control.supportsEntities) continue
 
-			for (const entity of control.entities.getAllEntities()) {
+			for (const entity of control.entities.getAllEntitiesWithTransient()) {
 				if (entity.connectionId !== this.connectionId) continue
 
 				if (entity.upgradeIndex === undefined) {
 					entity.setMissingUpgradeIndex(config.lastUpgradeIndex)
 				}
 
-				this.#entityManager?.trackEntity(entity, controlId)
+				this.#getEntityManager(entity.type)?.trackEntity(entity, controlId)
 			}
 		}
 
@@ -229,8 +265,8 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				lastUpgradeIndex: config.lastUpgradeIndex,
 
 				// If using the old flow, pass all actions and feedbacks for upgrading and initial subscribe calls
-				actions: this.#entityManager ? {} : this.#getAllActionInstances(),
-				feedbacks: this.#entityManager ? {} : this.#getAllFeedbackInstances(),
+				actions: this.#actionManager ? {} : this.#getAllActionInstances(),
+				feedbacks: this.#feedbackManager ? {} : this.#getAllFeedbackInstances(),
 			},
 			undefined,
 			10000 // Allow more time before timeout, as init is likely to have a lot to do or high cpu contention
@@ -239,11 +275,12 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 		// Save the resulting values
 		this.#hasHttpHandler = !!msg.hasHttpHandler
 		this.hasRecordActionsHandler = !!msg.hasRecordActionsHandler
-		this.usesNewConfigLayout = this.usesNewConfigLayout && !msg.disableNewConfigLayout
+		this.usesNewConfigLayout = !msg.disableNewConfigLayout
 		this.#currentUpgradeIndex = config.lastUpgradeIndex = msg.newUpgradeIndex
 		this.#deps.setConnectionConfig(this.connectionId, msg.updatedConfig, msg.updatedSecrets, msg.newUpgradeIndex)
 
-		this.#entityManager?.start(config.lastUpgradeIndex)
+		this.#actionManager?.start(config.lastUpgradeIndex)
+		this.#feedbackManager?.start(config.lastUpgradeIndex)
 
 		// Inform action recorder
 		this.#deps.actionRecorder.connectionAvailabilityChange(this.connectionId, true)
@@ -265,6 +302,21 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 		} else {
 			await this.#ipcWrapper.sendWithCb('updateConfig', config.config)
 		}
+	}
+
+	/** Config panel sessions are not supported by modules of this api */
+	readonly hasConfigPanelHandler = false
+	startConfigPanelSession(): void {}
+	stopConfigPanelSession(): void {}
+	async pressConfigPanelButton(_fieldId: string): Promise<void> {
+		throw new Error('Config panel buttons are not supported')
+	}
+	getConfigPanelOverlay(): ConfigPanelOverlay | null {
+		return null
+	}
+	/** tls-trust fields are not supported by modules of this api */
+	getUntrustedCertificates(): ReadonlyMap<string, UntrustedCertificate> {
+		return new Map()
 	}
 
 	/**
@@ -296,7 +348,6 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 			const controlEntities = control.entities.getAllEntities()
 			if (!controlEntities || controlEntities.length === 0) continue
 
-			const imageSize = control.getBitmapSize()
 			for (const entity of controlEntities) {
 				if (entity.connectionId !== this.connectionId) continue
 				if (entity.type !== EntityModelType.Feedback) continue
@@ -313,7 +364,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 					upgradeIndex: entityModel.upgradeIndex ?? null,
 					disabled: !!entityModel.disabled,
 
-					image: imageSize ?? undefined,
+					image: getFeedbackImageSizeForControl(control),
 				}
 			}
 		}
@@ -326,8 +377,8 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	 * @access public - needs to be re-run when the topbar setting changes
 	 */
 	async sendAllFeedbackInstances(): Promise<void> {
-		if (this.#entityManager) {
-			this.#entityManager.resendFeedbacks()
+		if (this.#feedbackManager) {
+			this.#feedbackManager.resendFeedbacks()
 			return
 		}
 
@@ -339,20 +390,10 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	}
 
 	/**
-	 * Send the list of changed variables to the child process
-	 * @access public - called whenever variables change
+	 * Send the list of changed variables to the child process, for the old flow (without an entity manager)
+	 * which checks them itself for anything to invalidate
 	 */
-	async sendVariablesChanged(
-		changedVariableIdSet: ReadonlySet<string>,
-		changedVariableIds: string[],
-		fromControlId: string | null
-	): Promise<void> {
-		if (this.#entityManager) {
-			this.#entityManager.onVariablesChanged(changedVariableIdSet, fromControlId)
-			return
-		}
-
-		// Old flow means informing the module about any variable changes so that it can check for anything to invalidate
+	#sendVariablesChanged(changedVariableIds: string[]): void {
 		this.#ipcWrapper.sendWithNoCb('variablesChanged', {
 			variablesIds: changedVariableIds,
 		})
@@ -389,11 +430,12 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 		return allActions
 	}
 
-	async entityUpdate(entity: ControlEntityInstance, controlId: string): Promise<void> {
-		if (this.#entityManager) {
+	async entityUpdate(entity: ControlEntityInstance, controlId: SomeControlId): Promise<void> {
+		const entityManager = this.#getEntityManager(entity.type)
+		if (entityManager) {
 			if (entity.connectionId !== this.connectionId) throw new Error(`Feedback is for a different connection`)
 
-			this.#entityManager.trackEntity(entity, controlId)
+			entityManager.trackEntity(entity, controlId)
 			return
 		}
 
@@ -409,7 +451,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	/**
 	 * Inform the child instance class about an updated feedback
 	 */
-	async #feedbackUpdate(feedback: FeedbackEntityModel, controlId: string): Promise<void> {
+	async #feedbackUpdate(feedback: FeedbackEntityModel, controlId: SomeControlId): Promise<void> {
 		if (feedback.connectionId !== this.connectionId) throw new Error(`Feedback is for a different connection`)
 		if (feedback.disabled) return
 
@@ -425,7 +467,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 
 					isInverted: typeof feedback.isInverted?.value === 'boolean' ? feedback.isInverted.value : false, // This is fine, there should be no expressions here
 
-					image: control?.getBitmapSize() ?? undefined,
+					image: getFeedbackImageSizeForControl(control),
 
 					upgradeIndex: feedback.upgradeIndex ?? null,
 					disabled: !!feedback.disabled,
@@ -439,9 +481,12 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	 */
 	async entityLearnValues(
 		entity: SomeEntityModel,
-		controlId: string
+		controlId: SomeControlId,
+		signal: AbortSignal
 	): Promise<ExpressionableOptionsObject | undefined | void> {
 		if (entity.connectionId !== this.connectionId) throw new Error(`Entity is for a different connection`)
+
+		if (signal.aborted) return
 
 		const entityDefinition = this.#deps.instanceDefinitions.getEntityDefinition(
 			entity.type,
@@ -453,21 +498,26 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 		try {
 			switch (entity.type) {
 				case EntityModelType.Action: {
-					const msg = await this.#ipcWrapper.sendWithCb(
-						'learnAction',
-						{
-							action: {
-								id: entity.id,
-								controlId: controlId,
-								actionId: entity.definitionId,
-								options: convertExpressionOptionsWithoutParsing(entity.options) as OptionsObject, // This is fine, there should be no expressions here
+					// The old ipc protocol can't cancel a call, so stop waiting for it instead
+					const msg = await rejectOnAbort(
+						this.#ipcWrapper.sendWithCb(
+							'learnAction',
+							{
+								action: {
+									// The module knows the entity by its subscription, if it has one
+									id: this.#getEntityManager(entity.type)?.getSubscriptionId(entity.id) ?? entity.id,
+									controlId: controlId,
+									actionId: entity.definitionId,
+									options: convertExpressionOptionsWithoutParsing(entity.options) as OptionsObject, // This is fine, there should be no expressions here
 
-								upgradeIndex: null,
-								disabled: !!entity.disabled,
+									upgradeIndex: null,
+									disabled: !!entity.disabled,
+								},
 							},
-						},
-						undefined,
-						learnTimeout
+							undefined,
+							learnTimeout
+						),
+						signal
 					)
 
 					// This will replace any user expressions, if they were able to define any
@@ -476,25 +526,30 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				case EntityModelType.Feedback: {
 					const control = this.#deps.controls.getControl(controlId)
 
-					const msg = await this.#ipcWrapper.sendWithCb(
-						'learnFeedback',
-						{
-							feedback: {
-								id: entity.id,
-								controlId: controlId,
-								feedbackId: entity.definitionId,
-								options: convertExpressionOptionsWithoutParsing(entity.options) as OptionsObject, // This is fine, there should be no expressions here
+					// The old ipc protocol can't cancel a call, so stop waiting for it instead
+					const msg = await rejectOnAbort(
+						this.#ipcWrapper.sendWithCb(
+							'learnFeedback',
+							{
+								feedback: {
+									// The module knows the entity by its subscription, if it has one
+									id: this.#getEntityManager(entity.type)?.getSubscriptionId(entity.id) ?? entity.id,
+									controlId: controlId,
+									feedbackId: entity.definitionId,
+									options: convertExpressionOptionsWithoutParsing(entity.options) as OptionsObject, // This is fine, there should be no expressions here
 
-								isInverted: !!entity.isInverted?.value, // This is fine, there should be no expressions here
+									isInverted: !!entity.isInverted?.value, // This is fine, there should be no expressions here
 
-								image: control?.getBitmapSize() ?? undefined,
+									image: getFeedbackImageSizeForControl(control),
 
-								upgradeIndex: null,
-								disabled: !!entity.disabled,
+									upgradeIndex: null,
+									disabled: !!entity.disabled,
+								},
 							},
-						},
-						undefined,
-						learnTimeout
+							undefined,
+							learnTimeout
+						),
+						signal
 					)
 
 					// This will replace any user expressions, if they were able to define any
@@ -505,6 +560,9 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 					break
 			}
 		} catch (e) {
+			// A cancelled learn is not an error
+			if (signal.aborted) return
+
 			this.logger.warn('Error learning options: ' + stringifyError(e))
 			this.#sendToModuleLog('error', 'Error learning options: ' + stringifyError(e))
 		}
@@ -514,8 +572,9 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	 * Inform the child instance class about an entity that has been deleted
 	 */
 	async entityDelete(oldEntity: SomeEntityModel): Promise<void> {
-		if (this.#entityManager) {
-			this.#entityManager.forgetEntity(oldEntity.id)
+		const entityManager = this.#getEntityManager(oldEntity.type)
+		if (entityManager) {
+			entityManager.forgetEntity(oldEntity.id)
 			return
 		}
 
@@ -547,7 +606,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	/**
 	 * Inform the child instance class about an updated action
 	 */
-	async #actionUpdate(action: ActionEntityModel, controlId: string): Promise<void> {
+	async #actionUpdate(action: ActionEntityModel, controlId: SomeControlId): Promise<void> {
 		if (action.connectionId !== this.connectionId) throw new Error(`Action is for a different connection`)
 		if (action.disabled) return
 
@@ -569,12 +628,12 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	/**
 	 * Tell the child instance class to execute an action
 	 */
-	async actionRun(action: ActionEntityModel, extras: RunActionExtras): Promise<void> {
+	async actionRun(action: ActionEntityModel, extras: RunActionExtras): Promise<undefined> {
 		if (action.connectionId !== this.connectionId) throw new Error(`Action is for a different connection`)
 
 		try {
 			let actionOptions: CompanionOptionValuesNew
-			if (this.#entityManager) {
+			if (this.#actionManager) {
 				// This means the new flow is being done, and the options must be parsed at this stage
 				const actionDefinition = this.#deps.instanceDefinitions.getEntityDefinition(
 					EntityModelType.Action,
@@ -584,8 +643,8 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				if (!actionDefinition) throw new Error(`Failed to find action definition for ${action.definitionId}`)
 
 				// Note: for actions, this doesn't need to be reactive
-				const parser = this.#deps.controls.createVariablesAndExpressionParser(extras.controlId, null)
-				const parseRes = parser.parseEntityOptions(actionDefinition, action.options)
+				const parser = this.#deps.controls.createActionExecutionParser(extras)
+				const parseRes = parser.parseEntityOptions(actionDefinition, action.options, extras.controlId)
 				if (!parseRes.ok) {
 					this.logger.warn(
 						`Failed to parse action options for action ${action.definitionId}: ${JSON.stringify(parseRes.optionErrors)}`
@@ -599,7 +658,8 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 
 			const result = await this.#ipcWrapper.sendWithCb('executeAction', {
 				action: {
-					id: action.id,
+					// The module knows the action by its subscription, if it has one
+					id: this.#actionManager?.getSubscriptionId(action.id) ?? action.id,
 					controlId: extras?.controlId,
 					actionId: action.definitionId,
 					options: actionOptions as OptionsObject,
@@ -621,18 +681,23 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 
 			throw e
 		}
+
+		// Legacy actions can't return results.
+		return undefined
 	}
 
 	/**
 	 * Tell the child instance class to 'destroy' itself
 	 */
 	async destroy(): Promise<void> {
-		// Cleanup the system once the module is destroyed
+		// Stop sending entity updates first, so a variable change while the module shuts down can't reach it
+		this.#actionManager?.destroy()
+		this.#feedbackManager?.destroy()
 
 		try {
 			await this.#ipcWrapper.sendWithCb('destroy', {})
 		} catch (e) {
-			console.warn(`Destroy for "${this.connectionId}" errored: ${e}`)
+			console.warn(`Destroy for "${this.connectionId}" errored: ${stringifyError(e)}`)
 		}
 
 		// Stop ipc commands being received
@@ -647,10 +712,13 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	 * Perform any cleanup
 	 */
 	cleanup(): void {
+		this.#variableValuesBatcher.destroy()
+
 		this.#deps.actionRecorder.connectionAvailabilityChange(this.connectionId, false)
 		this.#deps.sharedUdpManager.leaveAllFromOwner(this.connectionId)
 
-		this.#entityManager?.destroy()
+		this.#actionManager?.destroy()
+		this.#feedbackManager?.destroy()
 
 		this.#deps.instanceDefinitions.forgetConnection(this.connectionId)
 		this.#deps.variables.values.forgetConnection(this.connectionId, this.#label)
@@ -700,8 +768,8 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 					res.set(data.headers)
 					res.send(data.body)
 				})
-				.catch((err) => {
-					if (err.message.endsWith(timeoutMessage)) {
+				.catch((err: unknown) => {
+					if (err instanceof Error && err.message.endsWith(timeoutMessage)) {
 						res.status(504).send(JSON.stringify({ status: 504, message: 'Gateway Timeout' }))
 					} else {
 						res.status(500).send(JSON.stringify({ status: 500, message: 'Internal Server Error' }))
@@ -718,11 +786,11 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	async #handleLogMessage(msg: LogMessageMessage): Promise<void> {
 		if (msg.level === 'error' || msg.level === 'warn' || msg.level === 'info') {
 			// Ignore debug from modules in main log
-			this.logger.log(msg.level, msg.message)
+			this.logger.log(msg.level, stringifyLogValue(msg.message))
 		}
 
 		// Send everything to the 'debug' page
-		this.#sendToModuleLog(msg.level, msg.message.toString())
+		this.#sendToModuleLog(msg.level, stringifyLogValue(msg.message))
 	}
 
 	/**
@@ -747,42 +815,46 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	 * Handle settings action definitions from the child process
 	 */
 	async #handleSetActionDefinitions(msg: SetActionDefinitionsMessage): Promise<void> {
-		const actions: Record<string, ClientEntityDefinition> = {}
+		const actions: Record<string, ActionDefinition> = {}
 
 		this.#sendToModuleLog('debug', `Updating action definitions (${(msg.actions || []).length} actions)`)
 
 		for (const rawAction of msg.actions || []) {
 			if (BANNED_PROPS.has(rawAction.id)) continue
 			const optionsToIgnoreForSubscribeSet = new Set<string>(rawAction.optionsToIgnoreForSubscribe || [])
-			const options = translateEntityInputFields(rawAction.options || [], EntityModelType.Action, !!this.#entityManager)
+			const options = translateEntityInputFields(rawAction.options || [], EntityModelType.Action, !!this.#actionManager)
 
 			actions[rawAction.id] = {
 				entityType: EntityModelType.Action,
 				label: rawAction.name,
 				sortKey: null,
-				description: rawAction.description,
+				description: rawAction.description ?? null,
 				options: options,
 				optionsToMonitorForInvalidations: options
 					.map((o) => o.id)
 					.filter((o) => !optionsToIgnoreForSubscribeSet.has(o)),
-				hasLifecycleFunctions: !this.#entityManager || !!rawAction.hasLifecycleFunctions,
+				hasLifecycleFunctions: !this.#actionManager || !!rawAction.hasLifecycleFunctions,
 				hasLearn: !!rawAction.hasLearn,
 				learnTimeout: rawAction.learnTimeout,
 
-				showInvert: false,
+				actionHasResult: false,
+				actionExecutionTimeout: undefined, // not supported from 1.x modules
+				actionOutputs: null,
+				warning: null,
+
 				showButtonPreview: false,
 				supportsChildGroups: [],
 
-				feedbackType: null,
-				feedbackStyle: undefined,
-				optionsSupportExpressions: false, // Expressions not supported from 1.x modules
-			} satisfies Complete<ClientEntityDefinition>
+				hiddenFromPicker: false,
+				hiddenForControlTypes: undefined,
+				legacyOptions: true, // Expressions not supported from 1.x modules
+			} satisfies Complete<ActionDefinition>
 		}
 
 		this.#deps.instanceDefinitions.setActionDefinitions(this.connectionId, actions)
 
-		if (this.#entityManager) {
-			this.#entityManager.onEntityDefinitionsChanged(EntityModelType.Action)
+		if (this.#actionManager) {
+			this.#actionManager.onEntityDefinitionsChanged()
 		}
 	}
 
@@ -790,7 +862,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	 * Handle settings feedback definitions from the child process
 	 */
 	async #handleSetFeedbackDefinitions(msg: SetFeedbackDefinitionsMessage): Promise<void> {
-		const feedbacks: Record<string, ClientEntityDefinition> = {}
+		const feedbacks: Record<string, FeedbackDefinition> = {}
 
 		this.#sendToModuleLog('debug', `Updating feedback definitions (${(msg.feedbacks || []).length} feedbacks)`)
 
@@ -802,26 +874,36 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				entityType: EntityModelType.Feedback,
 				label: rawFeedback.name,
 				sortKey: null,
-				description: rawFeedback.description,
-				options: translateEntityInputFields(rawFeedback.options || [], EntityModelType.Feedback, !!this.#entityManager),
-				optionsToMonitorForInvalidations: null, // All should be monitored
+				description: rawFeedback.description ?? null,
+				options: translateEntityInputFields(
+					rawFeedback.options || [],
+					EntityModelType.Feedback,
+					!!this.#feedbackManager
+				),
 				feedbackType: rawFeedback.type,
 				feedbackStyle: rawFeedback.defaultStyle,
-				hasLifecycleFunctions: true, // Feedbacks always have lifecycle functions
 				hasLearn: !!rawFeedback.hasLearn,
 				learnTimeout: rawFeedback.learnTimeout,
 				showInvert: rawFeedback.showInvert ?? shouldShowInvertForFeedback(rawFeedback.options || []),
 
+				warning: null,
+
+				feedbackAffectedProperties: undefined,
+				feedbackDisableStyleOverrides: false,
+				feedbackStyleOverridesUnsupported: false,
 				showButtonPreview: false,
 				supportsChildGroups: [],
-				optionsSupportExpressions: false, // Expressions not supported from 1.x modules
-			} satisfies Complete<ClientEntityDefinition>
+				hiddenFromPicker: false,
+				hiddenForControlTypes: undefined,
+				legacyOptions: true, // Expressions not supported from 1.x modules
+				invertDisableAutoExpression: true, // The module applies the invert itself
+			} satisfies Complete<FeedbackDefinition>
 		}
 
 		this.#deps.instanceDefinitions.setFeedbackDefinitions(this.connectionId, feedbacks)
 
-		if (this.#entityManager) {
-			this.#entityManager.onEntityDefinitionsChanged(EntityModelType.Feedback)
+		if (this.#feedbackManager) {
+			this.#feedbackManager.onEntityDefinitionsChanged()
 		}
 	}
 
@@ -829,13 +911,28 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	 * Handle updating feedback values from the child process
 	 */
 	async #handleUpdateFeedbackValues(msg: UpdateFeedbackValuesMessage): Promise<void> {
+		this.#deps.trackFeedbackValuesReceived(this.connectionId, msg.values.length)
+
+		if (this.#feedbackManager) {
+			// The values are for subscriptions, which can be shared by multiple entities
+			this.#feedbackManager.handleFeedbackValues(msg.values)
+			return
+		}
+
 		this.#deps.controls.updateFeedbackValues(
 			this.connectionId,
-			msg.values.map((val) => ({
-				entityId: val.id,
-				controlId: val.controlId,
-				value: val.value,
-			}))
+			// The control ids come back from the module, so are only trusted once checked
+			msg.values.flatMap((val) =>
+				isSomeControlId(val.controlId)
+					? [
+							{
+								entityId: val.id,
+								controlId: val.controlId,
+								value: val.value,
+							},
+						]
+					: []
+			)
 		)
 	}
 
@@ -845,7 +942,9 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	async #handleSetVariableValues(msg: SetVariableValuesMessage): Promise<void> {
 		if (!this.#label) throw new Error(`Got call to handleSetVariableValues before init was called`)
 
-		this.#deps.variables.values.setVariableValues(this.#label, msg.newValues)
+		this.#deps.trackVariableValuesReceived(this.connectionId, msg.newValues.length)
+
+		this.#variableValuesBatcher.add(msg.newValues)
 	}
 
 	/**
@@ -878,6 +977,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 		this.#deps.variables.definitions.setVariableDefinitions(this.#label, newVariables)
 
 		if (msg.newValues) {
+			this.#deps.trackVariableValuesReceived(this.connectionId, msg.newValues.length)
 			this.#deps.variables.values.setVariableValues(this.#label, msg.newValues)
 		}
 
@@ -901,11 +1001,12 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				msg.presets
 			)
 
-			this.#deps.instanceDefinitions.setPresetDefinitions(this.connectionId, presets, uiPresets)
+			// This legacy handler only serves pre-2.0 modules, which should not be used as references due to ids not being very stable
+			this.#deps.instanceDefinitions.setPresetDefinitions(this.connectionId, presets, uiPresets, false)
 		} catch (e) {
-			this.logger.error(`setPresetDefinitions: ${e}`)
+			this.logger.error(`setPresetDefinitions: ${stringifyError(e)}`)
 
-			throw new Error(`Failed to set Preset Definitions: ${e}`)
+			throw new Error(`Failed to set Preset Definitions: ${stringifyError(e)}`)
 		}
 	}
 
@@ -925,13 +1026,41 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	}
 
 	/**
+	 * Find the entity the module refers to by an id it was given, including the copies held by calls of custom actions
+	 */
+	#findEntityForModule(
+		controlId: SomeControlId,
+		entityType: EntityModelType,
+		id: string
+	): ControlEntityInstance | undefined {
+		// From 1.13 the module knows an entity by its subscription
+		const subscribed = this.#getEntityManager(entityType)?.getSubscriptionEntity(id, controlId)
+		if (subscribed) return subscribed
+
+		const control = this.#deps.controls.getControl(controlId)
+		if (!control?.supportsEntities) return undefined
+		return control.entities.getAllEntitiesWithTransient().find((entity) => entity.id === id)
+	}
+
+	/**
 	 * Handle request to parse variables in a string
 	 */
 	async #handleParseVariablesInString(
 		msg: ParseVariablesInStringMessage
 	): Promise<ParseVariablesInStringResponseMessage> {
 		try {
-			const parser = this.#deps.controls.createVariablesAndExpressionParser(msg.controlId, null)
+			const controlId = msg.controlId && isSomeControlId(msg.controlId) ? msg.controlId : null
+			const instance = msg.actionInstanceId
+				? { type: EntityModelType.Action, id: msg.actionInstanceId }
+				: msg.feedbackInstanceId
+					? { type: EntityModelType.Feedback, id: msg.feedbackInstanceId }
+					: null
+			// An entity in a custom action sees its inputs and local variables, rather than those of the control
+			const entity =
+				controlId && instance ? this.#findEntityForModule(controlId, instance.type, instance.id) : undefined
+			const parser = entity
+				? entity.createVariablesAndExpressionParser(null)
+				: this.#deps.controls.createVariablesAndExpressionParser(controlId, null)
 			const result = parser.parseVariables(msg.text)
 
 			return {
@@ -939,7 +1068,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				variableIds: Array.from(result.variableIds),
 			}
 		} catch (e) {
-			this.logger.error(`Parse variables failed: ${e}`)
+			this.logger.error(`Parse variables failed: ${stringifyError(e)}`)
 
 			throw new Error(`Failed to parse variables in string`)
 		}
@@ -961,7 +1090,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				msg.uniquenessId ?? undefined
 			)
 		} catch (e) {
-			this.logger.error(`Record action failed: ${e}`)
+			this.logger.error(`Record action failed: ${stringifyError(e)}`)
 		}
 	}
 
@@ -975,7 +1104,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				this.logger.warn(`Unable to set the value of variable $(custom:${msg.customVariableId}): ${failure}`)
 			}
 		} catch (e) {
-			this.logger.error(`Set custom variable failed: ${e}`)
+			this.logger.error(`Set custom variable failed: ${stringifyError(e)}`)
 		}
 	}
 
@@ -983,7 +1112,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	 * Handle the module informing us of some actions/feedbacks which have been run through upgrade scripts
 	 */
 	async #handleUpgradedItems(msg: UpgradedDataResponseMessage): Promise<void> {
-		if (this.#entityManager) {
+		if (this.#usesSeparateUpgradeMethod) {
 			this.logger.error(`Module should not be using 'upgradedItems' as it uses the new upgrade flow`)
 			throw new Error(`Module should not be using 'upgradedItems' as it uses the new upgrade flow`)
 		}
@@ -993,15 +1122,17 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 
 			for (const feedback of Object.values(msg.updatedFeedbacks)) {
 				if (feedback) {
-					const control = this.#deps.controls.getControl(feedback.controlId)
+					const control = isSomeControlId(feedback.controlId)
+						? this.#deps.controls.getControl(feedback.controlId)
+						: undefined
 					const found =
 						control?.supportsEntities &&
-						control.entities.entityReplace(
+						control.entities.entityReplaceForUpgrade(
 							{
 								type: EntityModelType.Feedback,
 								id: feedback.id,
 								definitionId: feedback.feedbackId,
-								options: optionsObjectToExpressionOptions(feedback.options as CompanionOptionValues, false), // This will replace any user expressions, if they were able to define any
+								options: optionsObjectToExpressionOptions(feedback.options, false), // This will replace any user expressions, if they were able to define any
 								style: feedback.style,
 								isInverted: exprVal(feedback.isInverted),
 								upgradeIndex: feedback.upgradeIndex ?? this.#currentUpgradeIndex ?? undefined,
@@ -1016,15 +1147,17 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 
 			for (const action of Object.values(msg.updatedActions)) {
 				if (action) {
-					const control = this.#deps.controls.getControl(action.controlId)
+					const control = isSomeControlId(action.controlId)
+						? this.#deps.controls.getControl(action.controlId)
+						: undefined
 					const found =
 						control?.supportsEntities &&
-						control.entities.entityReplace(
+						control.entities.entityReplaceForUpgrade(
 							{
 								type: EntityModelType.Action,
 								id: action.id,
 								definitionId: action.actionId,
-								options: optionsObjectToExpressionOptions(action.options as CompanionOptionValues, false), // This will replace any user expressions, if they were able to define any
+								options: optionsObjectToExpressionOptions(action.options, false), // This will replace any user expressions, if they were able to define any
 								upgradeIndex: action.upgradeIndex ?? this.#currentUpgradeIndex ?? undefined,
 							},
 							true
@@ -1035,7 +1168,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				}
 			}
 		} catch (e) {
-			this.logger.error(`Upgrades failed to save: ${e}`)
+			this.logger.error(`Upgrades failed to save: ${stringifyError(e)}`)
 		}
 	}
 
@@ -1090,20 +1223,20 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	}
 }
 
-class ConnectionLegacyEntityManagerAdapter implements EntityManagerAdapter {
+class ConnectionLegacyActionManagerAdapter implements EntityManagerAdapter<ActionEntityModel> {
 	readonly #ipcWrapper: IpcWrapperEJSON<HostToModuleEventsV0, ModuleToHostEventsV0>
 
 	constructor(ipcWrapper: IpcWrapperEJSON<HostToModuleEventsV0, ModuleToHostEventsV0>) {
 		this.#ipcWrapper = ipcWrapper
 	}
 
-	async updateActions(actions: Map<string, EntityManagerActionEntity | null>) {
+	async update(actions: Map<string, EntityManagerEntity<ActionEntityModel> | null>) {
 		const updateMessage: UpdateActionInstancesMessage = { actions: {} }
 
 		for (const [id, value] of actions) {
 			if (value) {
 				updateMessage.actions[id] = {
-					id: value.entity.id,
+					id: id,
 					controlId: value.controlId,
 					actionId: value.entity.definitionId,
 					options: value.parsedOptions as OptionsObject,
@@ -1119,33 +1252,7 @@ class ConnectionLegacyEntityManagerAdapter implements EntityManagerAdapter {
 		return this.#ipcWrapper.sendWithCb('updateActions', updateMessage)
 	}
 
-	async updateFeedbacks(feedbacks: Map<string, EntityManagerFeedbackEntity | null>) {
-		const updateMessage: UpdateFeedbackInstancesMessage = { feedbacks: {} }
-
-		for (const [id, value] of feedbacks) {
-			if (value) {
-				updateMessage.feedbacks[id] = {
-					id: value.entity.id,
-					controlId: value.controlId,
-					feedbackId: value.entity.definitionId,
-					options: value.parsedOptions as OptionsObject,
-
-					image: value.imageSize,
-
-					isInverted: typeof value.entity.isInverted?.value === 'boolean' ? value.entity.isInverted.value : false, // This is fine, there should be no expressions here
-
-					upgradeIndex: value.entity.upgradeIndex ?? null,
-					disabled: !!value.entity.disabled,
-				}
-			} else {
-				updateMessage.feedbacks[id] = null
-			}
-		}
-
-		return this.#ipcWrapper.sendWithCb('updateFeedbacks', updateMessage)
-	}
-
-	async upgradeActions(actions: Omit<EntityManagerActionEntity, 'parsedOptions'>[], currentUpgradeIndex: number) {
+	async upgrade(actions: EntityManagerUpgradeEntity<ActionEntityModel>[], currentUpgradeIndex: number) {
 		return this.#ipcWrapper
 			.sendWithCb('upgradeActionsAndFeedbacks', {
 				actions: actions.map((act) => ({
@@ -1167,14 +1274,52 @@ class ConnectionLegacyEntityManagerAdapter implements EntityManagerAdapter {
 							id: action.id,
 							type: EntityModelType.Action,
 							definitionId: action.actionId,
-							options: optionsObjectToExpressionOptions(action.options as CompanionOptionValues, false), // This will replace any user expressions, if they were able to define any
+							options: optionsObjectToExpressionOptions(action.options, false), // This will replace any user expressions, if they were able to define any
 							upgradeIndex: currentUpgradeIndex,
 						}) satisfies ReplaceableActionEntityModel
 				)
 			})
 	}
+}
 
-	async upgradeFeedbacks(feedbacks: Omit<EntityManagerFeedbackEntity, 'parsedOptions'>[], currentUpgradeIndex: number) {
+class ConnectionLegacyFeedbackManagerAdapter implements EntityManagerAdapter<FeedbackEntityModel> {
+	readonly #ipcWrapper: IpcWrapperEJSON<HostToModuleEventsV0, ModuleToHostEventsV0>
+	readonly #controlsStore: IControlStore
+
+	constructor(ipcWrapper: IpcWrapperEJSON<HostToModuleEventsV0, ModuleToHostEventsV0>, controlsStore: IControlStore) {
+		this.#ipcWrapper = ipcWrapper
+		this.#controlsStore = controlsStore
+	}
+
+	async update(feedbacks: Map<string, EntityManagerEntity<FeedbackEntityModel> | null>) {
+		const updateMessage: UpdateFeedbackInstancesMessage = { feedbacks: {} }
+
+		for (const [id, value] of feedbacks) {
+			if (value) {
+				const control = this.#controlsStore.getControl(value.controlId)
+
+				updateMessage.feedbacks[id] = {
+					id: id,
+					controlId: value.controlId,
+					feedbackId: value.entity.definitionId,
+					options: value.parsedOptions as OptionsObject,
+
+					image: getFeedbackImageSizeForControl(control),
+
+					isInverted: typeof value.entity.isInverted?.value === 'boolean' ? value.entity.isInverted.value : false, // This is fine, there should be no expressions here
+
+					upgradeIndex: value.entity.upgradeIndex ?? null,
+					disabled: !!value.entity.disabled,
+				}
+			} else {
+				updateMessage.feedbacks[id] = null
+			}
+		}
+
+		return this.#ipcWrapper.sendWithCb('updateFeedbacks', updateMessage)
+	}
+
+	async upgrade(feedbacks: EntityManagerUpgradeEntity<FeedbackEntityModel>[], currentUpgradeIndex: number) {
 		return this.#ipcWrapper
 			.sendWithCb('upgradeActionsAndFeedbacks', {
 				actions: [],
@@ -1198,7 +1343,7 @@ class ConnectionLegacyEntityManagerAdapter implements EntityManagerAdapter {
 							id: feedback.id,
 							type: EntityModelType.Feedback,
 							definitionId: feedback.feedbackId,
-							options: optionsObjectToExpressionOptions(feedback.options as CompanionOptionValues, false), // This will replace any user expressions, if they were able to define any
+							options: optionsObjectToExpressionOptions(feedback.options, false), // This will replace any user expressions, if they were able to define any
 							style: feedback.style,
 							isInverted: exprVal(feedback.isInverted),
 							upgradeIndex: currentUpgradeIndex,
@@ -1218,4 +1363,21 @@ function shouldShowInvertForFeedback(options: CompanionInputFieldBase[]): boolea
 
 	// Nothing looked to be a user defined invert field
 	return true
+}
+
+/**
+ * Reject when the signal aborts, without waiting for the promise to settle
+ */
+async function rejectOnAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+	signal.throwIfAborted()
+
+	const aborted = Promise.withResolvers<never>()
+	const onAbort = () => aborted.reject(signal.reason)
+	signal.addEventListener('abort', onAbort, { once: true })
+
+	try {
+		return await Promise.race([promise, aborted.promise])
+	} finally {
+		signal.removeEventListener('abort', onAbort)
+	}
 }

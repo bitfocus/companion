@@ -1,10 +1,12 @@
-import { useComputed } from '~/Resources/util.js'
-import { go as fuzzySearch } from 'fuzzysort'
+import { useContext } from 'react'
+import type { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import type { ClientModuleInfo } from '@companion-app/shared/Model/ModuleInfo.js'
 import type { ModuleStoreListCacheEntry } from '@companion-app/shared/Model/ModulesStore.js'
-import type { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
-import { useContext } from 'react'
+import { getModuleProductEntries, getModuleProducts } from '~/Modules/ModuleCatalog.js'
+import { getPreferredModuleVersion } from '~/Modules/ModuleInstallState.js'
+import { useComputed } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore'
+import { fuzzySearchByKeys } from '~/util/fuzzy.js'
 
 export function useAllModuleProducts(
 	onlyModuleType: ModuleInstanceType | null,
@@ -21,11 +23,11 @@ export function useAllModuleProducts(
 		for (const moduleInfo of modules.allModules.values()) {
 			if (onlyModuleType && moduleInfo.moduleType !== onlyModuleType) continue
 
-			const latestVersion =
-				moduleInfo.stableVersion ?? moduleInfo.betaVersion ?? moduleInfo.builtinVersion ?? moduleInfo.devVersion
+			const latestVersion = getPreferredModuleVersion(moduleInfo)
 			if (!latestVersion) continue // shouldn't happen, but just in case
 
-			for (const product of moduleInfo.display.products) {
+			const productInfo = getModuleProducts(moduleInfo.display, null)
+			for (const { product, label } of getModuleProductEntries(productInfo, moduleInfo.display.name)) {
 				const key = `${moduleInfo.moduleType}-${moduleInfo.display.id}-${product}`
 				allProducts[key] = {
 					moduleType: moduleInfo.moduleType,
@@ -34,7 +36,9 @@ export function useAllModuleProducts(
 					installedInfo: moduleInfo,
 					storeInfo: null,
 
+					manufacturer: productInfo.manufacturer,
 					product,
+					label,
 					keywords: moduleInfo.display.keywords?.join(';') ?? '',
 					name: moduleInfo.display.name,
 					shortname: moduleInfo.display.shortname,
@@ -54,12 +58,18 @@ export function useAllModuleProducts(
 			// If we are hiding deprecated modules, skip these
 			if (!includeDeprecated && moduleInfo.deprecationReason) continue
 
-			for (const product of moduleInfo.products) {
+			const productInfo = getModuleProducts(null, moduleInfo)
+			for (const { product, label } of getModuleProductEntries(productInfo, moduleInfo.name)) {
 				const key = `${moduleInfo.moduleType}-${moduleInfo.id}-${product}`
 
 				const installedInfo = allProducts[key]
 				if (installedInfo) {
 					installedInfo.storeInfo = moduleInfo
+					// Surface manifests don't declare a manufacturer, but the store does
+					if (installedInfo.manufacturer === null && productInfo.manufacturer !== null) {
+						installedInfo.manufacturer = productInfo.manufacturer
+						installedInfo.label = label
+					}
 				} else {
 					allProducts[key] = {
 						moduleType: moduleInfo.moduleType,
@@ -68,7 +78,9 @@ export function useAllModuleProducts(
 						installedInfo: null,
 						storeInfo: moduleInfo,
 
+						manufacturer: productInfo.manufacturer,
 						product,
+						label,
 						keywords: moduleInfo.keywords?.join(';') ?? '',
 						name: moduleInfo.name,
 						shortname: moduleInfo.shortname,
@@ -87,17 +99,11 @@ export function useAllModuleProducts(
 export function filterProducts(allProducts: FuzzyProduct[], filter: string, includeType: boolean): FuzzyProduct[] {
 	if (!filter) return allProducts //.map((p) => p.info)
 
-	const keys: Array<keyof FuzzyProduct> = ['product', 'name', 'keywords']
+	const keys: Array<keyof FuzzyProduct> = ['label', 'name', 'keywords']
 	if (includeType) keys.push('moduleType')
 
-	const result = fuzzySearch(filter, allProducts, {
-		keys,
-		// threshold is 0 - 1, where 1 is "perfect". But note that even exact word matches may not get a score of 1!
-		// ("Elgato", for example scores 0.8 - 0.9. -- you may need the whole field to match for 1.0...)
-		// Version 2.0 of fuzzysort used a range of -Infinity to 0. Apparently the old value of 10,000 is equivalent to 0.5
-		threshold: 0.5, // 0.5 looks like a good "strict" threshold; 0.3 tolerates some typos.
-	})
-	return result.map((x) => x.obj)
+	// Even exact word matches may not score 1 ("Elgato" scores 0.8 - 0.9). 0.5 is a good "strict" threshold; 0.3 tolerates some typos.
+	return fuzzySearchByKeys(allProducts, filter, keys, 0.5, 0)
 }
 
 export interface FuzzyProduct {
@@ -107,7 +113,11 @@ export interface FuzzyProduct {
 	installedInfo: ClientModuleInfo | null
 	storeInfo: ModuleStoreListCacheEntry | null
 
+	manufacturer: string | null
+	/** The product name as declared, without the manufacturer */
 	product: string
+	/** "Manufacturer: Product", as listed and searched */
+	label: string
 	keywords: string
 	name: string
 	shortname: string

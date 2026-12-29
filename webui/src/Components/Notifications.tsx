@@ -1,93 +1,107 @@
-import { CToast, CToastBody, CToaster, CToastHeader } from '@coreui/react'
-import React, { forwardRef, useCallback, useImperativeHandle, useState } from 'react'
+import { Toast } from '@base-ui/react/toast'
+import './Notifications.css'
+import { faCircleExclamation, faInfoCircle, faTimes } from '@fortawesome/free-solid-svg-icons'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import classNames from 'classnames'
 import { nanoid } from 'nanoid'
+import { forwardRef, useImperativeHandle } from 'react'
 
 export interface NotificationsManagerRef {
 	show(title: string, message: string, duration?: number | null, stickyId?: string): string
 	close(messageId: string): void
 }
 
-interface CurrentToast {
-	id: string
-	message: string
-	title: string
-	show: boolean
-	autohide: number | undefined
+interface NotificationData {
+	isError: boolean
+}
 
-	closeButton?: boolean
+const toastManager = Toast.createToastManager()
+
+/**
+ * Until `show()` carries an explicit severity, "is this an error" is inferred from the text. Done
+ * once when the toast is created rather than on every render of the list.
+ */
+function inferIsError(title: string, message: string | undefined): boolean {
+	const text = `${title} ${message ?? ''}`.toLowerCase()
+	return text.includes('fail') || text.includes('error')
+}
+
+function ToastList() {
+	const { toasts } = Toast.useToastManager()
+	return (
+		<Toast.Portal>
+			<Toast.Viewport className="notification-viewport">
+				{toasts.map((toast) => {
+					const isSticky = toast.timeout === 0
+					const showHeader = !!toast.title || isSticky
+					const isError = !!(toast.data as NotificationData | undefined)?.isError
+
+					return (
+						<Toast.Root
+							key={toast.id}
+							toast={toast}
+							className={classNames(
+								'notification rounded-xl border border-border/80 bg-surface shadow-xl overflow-hidden transition-all',
+								isError ? 'border-l-4 border-l-tone-error-fill' : 'border-l-4 border-l-primary'
+							)}
+						>
+							<Toast.Content className="notification-content">
+								{showHeader && (
+									<div className="notification-header">
+										<div className="flex items-center gap-2 min-w-0">
+											<FontAwesomeIcon
+												icon={isError ? faCircleExclamation : faInfoCircle}
+												className={classNames(
+													'notification-icon shrink-0',
+													isError ? 'text-tone-error-text' : 'text-primary'
+												)}
+											/>
+											{toast.title && (
+												<Toast.Title className="notification-title font-bold text-sm text-body truncate">
+													{toast.title}
+												</Toast.Title>
+											)}
+										</div>
+										<Toast.Close
+											className="w-6 h-6 inline-flex items-center justify-center rounded-md text-muted hover:text-body hover:bg-surface-muted transition-colors cursor-pointer border-0 bg-transparent shrink-0"
+											aria-label="Close notification"
+										>
+											<FontAwesomeIcon icon={faTimes} className="text-xs" />
+										</Toast.Close>
+									</div>
+								)}
+								<Toast.Description className="notification-body text-muted">{toast.description}</Toast.Description>
+							</Toast.Content>
+						</Toast.Root>
+					)
+				})}
+			</Toast.Viewport>
+		</Toast.Portal>
+	)
 }
 
 export const NotificationsManager = forwardRef<NotificationsManagerRef>(function NotificationsManager(_props, ref) {
-	const [toasts, setToasts] = useState<CurrentToast[]>([])
-
-	const doPruneToastIdInner = useCallback((id: string) => {
-		setToasts((oldToasts) => oldToasts.filter((t) => t.id !== id))
-	}, [])
-	const doPruneToastId = useCallback(
-		(id: string, duration: number) => {
-			setTimeout(() => {
-				// now prune them
-				doPruneToastIdInner(id)
-			}, 3000 + duration)
+	useImperativeHandle(ref, () => ({
+		show(title, message, duration, stickyId) {
+			const id = stickyId ?? nanoid()
+			const timeout = duration === null ? 0 : (duration ?? 10000)
+			toastManager.add({
+				id,
+				title: title || undefined,
+				description: message ?? title,
+				timeout,
+				data: { isError: inferIsError(title, message) } satisfies NotificationData,
+			})
+			return id
 		},
-		[doPruneToastIdInner]
-	)
-	const doDisposeToastId = useCallback(
-		(id: string) => {
-			// hide them
-			setToasts((oldToasts) => oldToasts.map((t) => (t.id === id ? { ...t, autohide: 1 } : t)))
-
-			doPruneToastIdInner(id)
+		close(id) {
+			toastManager.close(id)
 		},
-		[doPruneToastIdInner]
-	)
-
-	// Expose reload to the parent
-	useImperativeHandle(
-		ref,
-		() => ({
-			show(title, message, duration, stickyId) {
-				const id = stickyId ?? nanoid()
-
-				const autohide = duration === null ? undefined : (duration ?? 10000)
-				if (typeof autohide === 'number') {
-					doPruneToastId(id, autohide)
-				}
-
-				setToasts((oldToasts) => [
-					...oldToasts.filter((t) => t.id !== id),
-					{
-						id: id,
-						message: message ?? title,
-						title: title,
-						show: true,
-						autohide: autohide,
-					},
-				])
-
-				return id
-			},
-			close(id) {
-				doDisposeToastId(id)
-			},
-		}),
-		[doDisposeToastId, doPruneToastId]
-	)
+	}))
 
 	return (
-		<CToaster placement={'top-end'}>
-			{toasts.map((toast) => {
-				const autohide = (toast.autohide ?? 0) > 0
-				const closeButton = !autohide || toast.closeButton
-				return (
-					<React.Fragment key={toast.id}>
-						<CToast visible={toast.show} autohide={autohide} delay={toast.autohide} className="w-auto">
-							{(toast.title || closeButton) && <CToastHeader closeButton={closeButton}>{toast.title}</CToastHeader>}
-							<CToastBody>{toast.message}</CToastBody>
-						</CToast>
-					</React.Fragment>
-				)
-			})}
-		</CToaster>
+		<Toast.Provider toastManager={toastManager} timeout={10000} limit={20}>
+			<ToastList />
+		</Toast.Provider>
 	)
 })

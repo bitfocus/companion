@@ -1,8 +1,8 @@
-import type { CollectionBase } from '@companion-app/shared/Model/Collections.js'
-import { CollectionsBaseController } from './CollectionsBase.js'
-import type { DataStoreTableView } from '../Data/StoreBase.js'
-import { publicProcedure } from '../UI/TRPC.js'
 import z from 'zod'
+import type { CollectionBase } from '@companion-app/shared/Model/Collections.js'
+import type { DataStoreSchemaTableView } from '../Data/Tables/SchemaTableView.js'
+import { publicProcedure } from '../UI/TRPC.js'
+import { CollectionsBaseController } from './CollectionsBase.js'
 
 export abstract class EnabledCollectionsBaseController<
 	TCollectionMetadata extends { enabled: boolean },
@@ -13,7 +13,7 @@ export abstract class EnabledCollectionsBaseController<
 		return this.#enabledCollectionIds
 	}
 
-	constructor(dbTable: DataStoreTableView<Record<string, CollectionBase<TCollectionMetadata>>>) {
+	constructor(dbTable: DataStoreSchemaTableView<z.ZodType<CollectionBase<TCollectionMetadata>>, string>) {
 		super(dbTable)
 
 		this.rebuildEnabledCollectionIds()

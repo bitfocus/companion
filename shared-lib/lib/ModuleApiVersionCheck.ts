@@ -2,8 +2,13 @@ import semver from 'semver'
 import { ModuleInstanceType } from './Model/Instance.js'
 import { assertNever } from './Util.js'
 
-export const MODULE_BASE_VERSIONS = ['1.14.0', '2.0.0']
-export const SURFACE_BASE_VERSION = '1.1.0'
+export const MODULE_BASE_VERSIONS = [
+	'1.15.0',
+	'2.3.0',
+	// '2.3.0-nightly-main-20261223-224204-449503d', // DEV version
+]
+// typos:disable-line this is often a git hash
+export const SURFACE_BASE_VERSION = '1.5.0'
 
 const moduleBaseRules = MODULE_BASE_VERSIONS.map((v) => {
 	const parsedVersion = semver.parse(v)

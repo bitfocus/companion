@@ -1,29 +1,37 @@
-import { describe, expect, it } from 'vitest'
-import { visitEntityOptionsForVariables } from '../../lib/Variables/Util.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
+import { describe, expect, it, test } from 'vitest'
+import { CreateBankControlId, CreateCustomActionControlId } from '@companion-app/shared/ControlId.js'
+import { EntityModelType, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import {
-	type SomeCompanionInputField,
-	type ExpressionableOptionsObject,
 	CompanionFieldVariablesSupport,
 	exprVal,
+	type ExpressionableOptionsObject,
+	type SomeCompanionInputField,
 } from '@companion-app/shared/Model/Options.js'
-import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
+import { stringifyVariableValue } from '@companion-app/shared/Model/Variables.js'
+import type { RunActionExtras } from '../../lib/Instance/Connection/ChildHandlerApi.js'
+import type { ActionDefinition } from '../../lib/Instance/Definitions.js'
+import {
+	buildActionExecutionOverrides,
+	injectOverriddenLocalVariableValues,
+	visitEntityOptionsForVariables,
+} from '../../lib/Variables/Util.js'
 
 function createDefinition(
-	partial: Pick<ClientEntityDefinition, 'label' | 'options'> & Partial<ClientEntityDefinition>
-): ClientEntityDefinition {
+	partial: Pick<ActionDefinition, 'label' | 'options'> & Partial<ActionDefinition>
+): ActionDefinition {
 	return {
 		entityType: EntityModelType.Action,
 		sortKey: null,
 		description: '',
 		optionsToMonitorForInvalidations: [],
-		feedbackType: undefined,
-		feedbackStyle: undefined,
 		hasLifecycleFunctions: false,
 		hasLearn: false,
 		learnTimeout: undefined,
-		showInvert: false,
-		optionsSupportExpressions: false,
+		actionHasResult: false,
+		actionExecutionTimeout: undefined,
+		actionOutputs: null,
+		warning: null,
+		legacyOptions: true,
 		showButtonPreview: false,
 		supportsChildGroups: [],
 		...partial,
@@ -31,11 +39,11 @@ function createDefinition(
 }
 
 describe('visitEntityOptionsForVariables', () => {
-	describe('legacy mode (optionsSupportExpressions: false)', () => {
+	describe('legacy mode (legacyOptions: true)', () => {
 		it('should process textinput with useVariables', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: false,
+				legacyOptions: true,
 				options: [
 					{
 						id: 'field1',
@@ -66,9 +74,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should pass through textinput without useVariables', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: false,
+				legacyOptions: true,
 				options: [
 					{
 						id: 'field1',
@@ -95,9 +103,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should pass through non-textinput fields with null', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: false,
+				legacyOptions: true,
 				options: [
 					{
 						id: 'field1',
@@ -142,9 +150,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should handle mixed fields', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: false,
+				legacyOptions: true,
 				options: [
 					{
 						id: 'field1',
@@ -191,11 +199,27 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 	})
 
-	describe('modern mode (optionsSupportExpressions: true)', () => {
-		it('should set allowExpression for all fields by default', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+	describe('modern mode (legacyOptions: false)', () => {
+		it('is used when legacyOptions is not set', () => {
+			const { legacyOptions: _legacyOptions, ...definition } = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				options: [{ id: 'field1', type: 'number', label: 'Field 1', min: 0, max: 100, default: 0 }],
+			})
+
+			const fieldTypes: any[] = []
+			visitEntityOptionsForVariables(definition, { field1: exprVal(50) }, (_field, value, fieldType) => {
+				fieldTypes.push(fieldType)
+				return value
+			})
+
+			// The legacy path would pass a number field through, with no field type
+			expect(fieldTypes).toEqual([{ allowExpression: true, parseVariables: false }])
+		})
+
+		it('should set allowExpression for all fields by default', () => {
+			const definition: ActionDefinition = createDefinition({
+				label: 'Test',
+				legacyOptions: false,
 				options: [
 					{
 						id: 'field1',
@@ -249,9 +273,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should set parseVariables for textinput with useVariables', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'field1',
@@ -281,9 +305,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should set forceExpression for expression type fields', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'field1',
@@ -313,9 +337,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should respect disableAutoExpression flag', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'field1',
@@ -358,9 +382,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should handle textinput with useVariables and disableAutoExpression', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'field1',
@@ -391,9 +415,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should handle all field combinations in modern mode', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'field1',
@@ -472,9 +496,9 @@ describe('visitEntityOptionsForVariables', () => {
 
 	describe('visitor function behavior', () => {
 		it('should call visitor for each field with correct parameters', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'field1',
@@ -501,7 +525,7 @@ describe('visitEntityOptionsForVariables', () => {
 			const visitorCalls: Array<{ field: SomeCompanionInputField; value: any; fieldType: any }> = []
 			visitEntityOptionsForVariables(definition, options, (field, value, fieldType) => {
 				visitorCalls.push({ field, value, fieldType })
-				return `transformed_${value}`
+				return `transformed_${stringifyVariableValue(value)}`
 			})
 
 			expect(visitorCalls).toHaveLength(2)
@@ -512,9 +536,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should return object with visitor results keyed by field id', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'field1',
@@ -538,7 +562,7 @@ describe('visitEntityOptionsForVariables', () => {
 				field2: exprVal(50),
 			}
 
-			const result = visitEntityOptionsForVariables(definition, options, (field, value, fieldType) => {
+			const result = visitEntityOptionsForVariables(definition, options, (field, _value, _fieldType) => {
 				return `transformed_${field.id}`
 			})
 
@@ -549,9 +573,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should handle undefined option values', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'field1',
@@ -576,7 +600,7 @@ describe('visitEntityOptionsForVariables', () => {
 			}
 
 			const visitorCalls: Array<{ field: SomeCompanionInputField; value: any }> = []
-			const result = visitEntityOptionsForVariables(definition, options, (field, value, fieldType) => {
+			const result = visitEntityOptionsForVariables(definition, options, (field, value, _fieldType) => {
 				visitorCalls.push({ field, value })
 				return value ?? 'default'
 			})
@@ -589,15 +613,15 @@ describe('visitEntityOptionsForVariables', () => {
 
 	describe('edge cases', () => {
 		it('should handle definition with no options', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [],
 			})
 
 			const options: ExpressionableOptionsObject = {}
 
-			const result = visitEntityOptionsForVariables(definition, options, (field, value, fieldType) => {
+			const result = visitEntityOptionsForVariables(definition, options, (_field, value, _fieldType) => {
 				return value
 			})
 
@@ -605,9 +629,9 @@ describe('visitEntityOptionsForVariables', () => {
 		})
 
 		it('should handle empty options object', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'field1',
@@ -621,7 +645,7 @@ describe('visitEntityOptionsForVariables', () => {
 			const options: ExpressionableOptionsObject = {}
 
 			const visitorCalls: Array<{ value: any }> = []
-			visitEntityOptionsForVariables(definition, options, (field, value, fieldType) => {
+			visitEntityOptionsForVariables(definition, options, (_field, value, _fieldType) => {
 				visitorCalls.push({ value })
 				return value
 			})
@@ -630,8 +654,8 @@ describe('visitEntityOptionsForVariables', () => {
 			expect(visitorCalls[0].value).toBeUndefined()
 		})
 
-		it('should handle optionsSupportExpressions: undefined (treated as legacy)', () => {
-			const definition: ClientEntityDefinition = createDefinition({
+		it('should handle the default of the test definition (legacy)', () => {
+			const definition: ActionDefinition = createDefinition({
 				label: 'Test',
 				options: [
 					{
@@ -668,5 +692,86 @@ describe('visitEntityOptionsForVariables', () => {
 			})
 			expect(results[1].fieldType).toBe(null)
 		})
+	})
+})
+
+describe('buildActionExecutionOverrides', () => {
+	function makeExtras(overrides: Partial<RunActionExtras>): RunActionExtras {
+		return {
+			controlId: CreateBankControlId('control1'),
+			surfaceId: undefined,
+			location: undefined,
+			abortDelayed: new AbortController().signal,
+			executionMode: 'concurrent',
+			rotationDelta: null,
+			frame: null,
+			...overrides,
+		}
+	}
+
+	test('exposes this:surface_id and this:delta for a rotary execution', () => {
+		const overrides = buildActionExecutionOverrides(makeExtras({ surfaceId: 'surface0', rotationDelta: -3 }))
+		expect(overrides['this:surface_id']).toBe('surface0')
+		expect(overrides['this:delta']).toBe(-3)
+	})
+
+	test('this:delta is undefined for a non-rotary execution', () => {
+		const overrides = buildActionExecutionOverrides(makeExtras({ surfaceId: 'surface0', rotationDelta: null }))
+		expect(overrides['this:surface_id']).toBe('surface0')
+		expect(overrides['this:delta']).toBeUndefined()
+	})
+
+	test('exposes the inputs of a custom action as options:*', () => {
+		const overrides = buildActionExecutionOverrides(
+			makeExtras({
+				frame: {
+					customActionControlId: CreateCustomActionControlId('abc'),
+					inputValues: { count: 3, name: 'cam' },
+					localValues: new Map(),
+					getLocalVariableEntities: () => [],
+					localValueChanged: () => {},
+				},
+			})
+		)
+		expect(overrides['options:count']).toBe(3)
+		expect(overrides['options:name']).toBe('cam')
+	})
+
+	test('has no options:* outside of a custom action', () => {
+		const overrides = buildActionExecutionOverrides(makeExtras({}))
+		expect(Object.keys(overrides).filter((key) => key.startsWith('options:'))).toEqual([])
+	})
+})
+
+describe('injectOverriddenLocalVariableValues', () => {
+	function makeLocalVariable(variableName: string, connectionId: string, definitionId: string): SomeEntityModel {
+		return {
+			id: variableName,
+			type: EntityModelType.Feedback,
+			connectionId,
+			definitionId,
+			upgradeIndex: undefined,
+			variableName,
+			options: { startup_value: exprVal(0) },
+		}
+	}
+
+	test('overrides the startup value of matching user values', () => {
+		const localVariables = [
+			makeLocalVariable('a', 'internal', 'user_value'),
+			makeLocalVariable('b', 'internal', 'user_value'),
+		]
+
+		expect(injectOverriddenLocalVariableValues(localVariables, { a: 5, missing: 1 })).toEqual({ a: 5 })
+		expect(localVariables[0].options.startup_value).toEqual(exprVal(5))
+		expect(localVariables[1].options.startup_value).toEqual(exprVal(0))
+	})
+
+	test('ignores local variables which are not user values', () => {
+		const localVariables = [makeLocalVariable('a', 'conn1', 'fb1'), makeLocalVariable('b', 'internal', 'other_fb')]
+
+		expect(injectOverriddenLocalVariableValues(localVariables, { a: 5, b: 6 })).toEqual({})
+		expect(localVariables[0].options.startup_value).toEqual(exprVal(0))
+		expect(localVariables[1].options.startup_value).toEqual(exprVal(0))
 	})
 })

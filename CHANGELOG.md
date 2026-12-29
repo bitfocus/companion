@@ -1,8 +1,517 @@
 # Bitfocus Companion
 
-## Companion v4.3.0 - Release Notes
+## Companion v5.2.0 - Release Notes
 
 <!-- DRAFT -->
+
+### 📣 CORE FEATURES AND IMPROVEMENTS
+
+- UI/UX
+  - label linked preset variables by their headline
+  - updated installer art (#4582)
+  - launcher + advanced settings ui refresh (#4536)
+  - add an internal placeholder for an entity that couldn't be loaded
+  - use the new config layout for all modules
+  - track and show when a surface was last seen (#4524)
+  - view as surface (#4469)
+  - web ui design refresh (#4474)
+  - press a button from any grid tool with ctrl+shift+click or Enter
+  - use bundled Inter and Fira Code fonts everywhere
+  - show a dropdown value which isn't one of the choices with a status badge (#4662)
+  - static config fields and live config panel content (#4661)
+
+- Import / Export
+  - let an export carry notes for whoever imports it
+  - stricter validation of import files, to ensure system predictability
+  - export the control event names and parsers
+
+- Graphics
+  - animated GIF, APNG and WebP images on buttons #262 (#4533)
+  - store style element colours as css strings
+  - tracing of stalled render threads (#4622)
+  - create the overrides an advanced feedback declares even when the button lacks their element, as a starting point
+
+- Building Blocks
+  - add custom feedbacks (#4607)
+  - custom actions (#4576)
+  - add custom elements (#4611)
+
+- Companion Link
+  - Next generation of Companion Cloud
+  - Companion Cloud is scheduled for removal in Companion 5.3
+  - TODO: fill out more here
+
+- Satellite
+  - allow variable values to be sent as json (API 1.16.0)
+  - let satellite clients cache bitmaps, so repeated frames are sent once (#4534)
+  - extract satellite protocol into @companion-app/satellite-protocol (#4511)
+  - check a satellite subscription's STYLE against its schema
+
+- REST API
+  - add image library resource to the REST API
+  - REST API feedback definitions, and definitions by connection and id
+  - REST API to list action and style element definitions (#4615)
+
+- Misc
+  - force node18 based modules to be run on node22
+  - stricter validation of db data
+  - bonjour-device fields can give the module the discovered service (#4663)
+  - handle dev modules using node type stripping
+  - let presets give their local variables an input field
+  - actions and feedbacks to enable or disable surfaces and surface integrations
+
+### 🐞 BUG FIXES
+
+- Graphics
+  - clamp the topbar label's inset by the bar height, so wide buttons aren't over-padded
+  - draw the surface lockout keys with the bundled font
+  - don't mark images as modified when they are reordered
+  - add NotoSansThai font #4645 (#4646)
+
+- API
+  - only set a custom variable over OSC to a string, number or boolean
+  - only warn once about an invalid api key
+
+- UI
+  - normalise infinite number-field min/max to no limit (#1702) (#4658)
+  - don't show a preset template group with no values, or a section with no groups left
+  - dialog shifting sideways for a frame when opening a dropdown in a scrollable modal
+  - show a single $ icon for fields that support variables
+  - title module catalog rows by the module name, not a list of every product
+
+- Misc
+  - don't update the surfaces list after quit, when the db is closed
+  - discard an invalid instance change rather than keeping it unsaved
+  - disable surface integrations in a child of a disabled collection
+  - persist sibling order when removing a collection, and merge by nested ids
+  - keep importing remote surfaces after an invalid one
+  - update bonjour-service, which advertises on every interface and renames when a name is taken
+  - log the name advertised when the install name is in use on the network
+  - log mDNS errors rather than letting them become uncaught exceptions
+  - clear custom variable values during resets and handle overlapping grid swaps (#4644)
+
+## Companion v5.1.5 - Release Notes
+
+### 🐞 BUG FIXES
+
+- Update Node.JS for CVE-2026-143945
+- add NotoSansThai font #4645 (#4646)
+- modules failing to load from a path containing # #4637
+- clear custom variable values during resets and handle overlapping grid swaps (#4644)
+- hide surface config fields when their isVisible says so
+- don't count a draw as stalled when the main thread was blocked
+- don't count a render thread starting up as a stalled draw
+
+## Companion v5.1.4 - Release Notes
+
+### 🐞 BUG FIXES
+
+- a button whose drawing stalls the renderer is shown as a placeholder, rather than eventually stopping all drawing, and is logged so the cause can be found
+- expressions for an action's stored result or a feedback's inversion take effect from startup, rather than only once edited
+- fix several cases where modules were left with missing or stale action and feedback subscriptions (actions inside logic groups, disabled entities, preset buttons, imports)
+- settle a chain of computed local variables before the next action runs (#4595)
+- PIN lockout keys drawing tiny, or blank on some Windows machines
+- handle the companion cloud service being shut down gracefully
+- log mDNS errors rather than letting them become uncaught exceptions
+- REST config-fields endpoint failing for modules with loosely typed fields (#4626)
+- tablet page height on mobile (#4602)
+- prevent moving an action or feedback to or from the internal connection, which left it broken
+
+## Companion v5.1.3 - Release Notes
+
+### 🐞 BUG FIXES
+
+- renaming a connection updates its variables in where an action stores its result and in a feedback's inversion
+- keep the button editor on a button after moving it
+- resolve symlinks before serving module help assets
+- list a device once in the Bonjour dropdown when it announces several service types
+- keep mDNS service types within the 15 characters RFC 6763 allows
+- keep the selection that page up/down moves to the new page
+- remap the connection id of composite elements on import
+- keep the ids of a button's actions when it is loaded
+- stop the running actions of a button or trigger when it is deleted
+- stop the running actions of a button when it is moved or swapped
+- hot abort from the button editor only aborts that button's delayed actions
+- grant the macOS audio-input entitlement so modules can read audio inputs
+
+## Companion v5.1.2 - Release Notes
+
+### 📣 CORE FEATURES AND IMPROVEMENTS
+
+- allow modules using api 1.15
+
+### 🐞 BUG FIXES
+
+- show which connection a composite element comes from #4539
+- don't drop the UI connection while the backend is briefly busy
+- notify dependents when a connection's cleared state resets local variables
+- Mobile Web UI & emulator sometimes cut off at bottom (#4574)
+- show the native date/time picker button in chromium
+- wait for a button image to decode before showing it
+- only override the startup value of user value local variables
+- drop style overrides of feedbacks when their connection stops
+- hide style overrides of a feedback with no definition
+- improve performance and minimise risk of drops during imports
+- optimise button drawing
+
+## Companion v5.1.1 - Release Notes
+
+### 🐞 BUG FIXES
+
+- offer page variables in step progression expression #4545
+- default local variable location to `this` on triggers #4526
+- block isVisibleExpression from referencing expression type fields
+- Support isVisibleExpression on composite element options #4531
+- emulator buttons blanking on first press when not 4x8 #4527
+- add fallback font to make missing glyphs consistent #4519
+- add NotoSansTamil font #4519
+- detect when usb is not available and don't enable hotplug
+- highlight missing composite elements in the layer list #4514
+- resolve through references for bank_pushed feedback
+- resolve through references for internal step actions and feedbacks
+- RecentlyUsedIdsStore wrong storage key
+- skip extra history entry when visiting /buttons
+
+## Companion v5.1.0 - Release Notes
+
+### 📣 CORE FEATURES AND IMPROVEMENTS
+
+- Graphics improvements
+  - pinned properties for quicker access to commonly used properties in the style editor #4324 (#4442)
+  - wysiwyg toolbar for basic edits to a button's style (#4341)
+  - better custom preview aspect ratios (#4450)
+  - surface gauge leds (#4314)
+  - show expression value previews for elements and style overrides
+  - add fill width setting and alpha support for fill colors #4359
+  - allow value feedbacks as layered-button style overrides (#4379)
+  - make button preview aspect entry more robust and more flexible
+  - text style properties (#4337)
+  - smooth text autosizing
+  - support corner radius for box elements #4359
+  - allow rotating composite elements
+
+- Misc UX
+  - rework button grid interactions (#4434)
+  - support alt+click on CollapsibleTree nodes to expand all at that level
+  - make split panel layouts resizable #2781
+  - Show local variable value when collapsed (#4386)
+  - configurable default export format #4349
+  - make module deprecation more visible to users (#4495)
+
+- APIs
+  - Prototype of new full system REST API (#4259)
+  - REST API to list surfaces and set brightness (#4405)
+  - REST API token management (#4453)
+
+- Expressions
+  - new maths functions (#4388)
+  - expression oscillator function (#4328)
+
+- Variables
+  - Local Variables on pages (#4332)
+  - expose $(this:delta) for rotary actions and carry rotation amount (#4387)
+
+- Controls
+  - reference/mirror control type (#4339)
+  - linked presets (#4284)
+
+- Misc
+  - lazily evaluate internal feedbacks that are children of an action (#4378)
+  - Add milliseconds to log entries #2891
+  - add COMPANION_INSTALL_NAME env var to set the installation name
+  - prometheus metrics for monitoring (#4304)
+  - streaming json parsing/generation (#4390)
+  - report collection-disabled connections as disabled, add connection collection status variables #4479
+  - add 'Surface: When connected' feedback #4124
+  - randomInt() is not re-evaluated in Trigger conditions #3297
+  - Add duration to press and release internal action #3389
+  - add $(internal:date_monthname) variable #3819
+
+### 🐞 BUG FIXES
+
+- module versions refresh button not indicating progress
+- keep unicode glyphs together when breaking a line #3671
+- rework line breaking to work as is was long ago (#4372)
+- font size scaling not always consider whether topbar is visible
+- keep preset definition ids stable across re-conversion
+- surface page-change defer condition and rescanUsb error reporting
+- propagate image import errors #4438
+- better report import progress to the ui
+- sort to the connection selection dropdown (#4402)
+- backup file renaming failing #4394
+- try to ensure module are shutdown cleanly when companion exits
+- adjust line draw bounds to not hide the line #4359
+- measure font ascent/descent for better positioning #4359
+- avoid excessive button-drawn events upon a cache hit
+- colors when downscaling oversampled images
+- dropdown freezing when selecting from a large list #4494
+- expose pressed state to surfaces
+- don't recreate desktop shortcut when updating
+- static-text fields should not show expression toggles
+- draw a placeholder for missing or cyclic composite elements
+- update bonjour lib to limit query answer rate #4499
+- logging stopping entirely after a non-string message is logged #4509
+
+## Companion v5.0.7 - Release Notes
+
+### 🐞 BUG FIXES
+
+- only add imageBuffers layer to simple presets when a feedback declares imageBuffer #4490
+- limit preset advanced-feedback style overrides to affectedProperties #4410 #4490
+- some surface open race conditions
+- update elgato-stream-deck surface module
+- layered presets lose all feedbacks when style overrides use plain values (#4477)
+- late closeSurface closing a reopened plugin surface
+- abort signal not being propagated into module action callback
+- move expression stream re-evaluation log to silly level #4489
+
+## Companion v5.0.6 - Release Notes
+
+### 🐞 BUG FIXES
+
+- surface module compatibility check using wrong versions #4472
+- improve UX of `internal: Local Variable: Set value` name field, clarifying what is valid input #4467
+- unable to change version of surface module
+- better logging in internal actions when not finding local variable to update #4466
+- Page dropdown not scrolling to the current page #4456
+- respect explicit show_topbar when scaling legacy font sizes
+- suppress logging for rosstalk noop commands #4463
+- sanitise custom-variable option values
+- update canvas library to fix png containing svg issue #4438
+
+## Companion v5.0.5 - Release Notes
+
+### 🐞 BUG FIXES
+
+- variables not being updated in feedbacks or localvariables in presets
+- hidden elements not being invalidated when variables/dependencies change #4380
+- catch variable changes that happen during async getDrawStyle #4380
+- ensure ui font metrics are cleared after fonts are loaded
+- feedbacks not updating while editing button in ui
+- limit number of in flight updates/upgrades to each connection
+- yield during import to ensure connections dont timeout
+- loosen variable name rule
+- preserve add entity modal expanded collections #4433
+- UI Crash in TextInputField when label is not a string #4435
+- exclude copyleft packages from offline bundle
+
+## Companion v5.0.4 - Release Notes
+
+### 🐞 BUG FIXES
+
+- load modules through a symlinked config dir #4418 #3971
+- enforce variable id format
+- parsing some expressions could throw an error and stall the resolver loop #4427
+- allow loading modules from symlink dirs #3971 #4418
+- allow feedback local variables in simple presets #4416
+- only show colour decorators inside expression strings
+- Set Brightness of Surface Group has no effect #4408
+- only validate option fields which are visible.
+- gauge stop colours not parsing css color strings (#4400)
+- ping permissions in docker #4365
+- disable macos LSBackgroundOnly #4419
+
+## Companion v5.0.3 - Release Notes
+
+### 🐞 BUG FIXES
+
+- add gauge 'auto' origin to default to grow from minimum on negative ranges
+- form-labels with missing formatting
+- push drawing bounds lines outside the bounds #4359
+- image library size adjustment #4360
+- various image library fixes #4360
+- attempt to be more tolerant of mangled base64 images
+- various image library fixes #4360
+- adjust gauge track movement to avoid marker spilling over #4359
+- correct straight alpha handling when stripping alpha #4359
+- missing blockquote css #4351
+- missing close button for remote surface edit panel
+- Topbar text can draw outside of preview area #4359
+- short help modals close automatically #4367
+- 0 width line still visible
+- line position value fixup #4359
+- line position not implemented #4359
+- remember open graphics properties sections #4359
+- insert elements above the currently selected #4359
+- clip preview drawing to the content bounds #4359
+- group compositions can be clipped unexpectedly #4359
+- group and reference elements using wrong center point for rotation #4359
+- preview marker lines not following rotation #4359
+- allow picking translucent text color #4359
+- rename 'layer' property group to 'drawing' #4359
+- make color spelling consistent #4359
+- match field alpha requirement when parsing elements
+- accept css color strings for colors from modules
+- enable more polyfills for older browsers
+- useLocalStorage unexpectedly propagating to other tabs
+
+## Companion v5.0.2 - Release Notes
+
+### 🐞 BUG FIXES
+
+- make element type clearer in list #4320
+- make element editor remember which element was last selected (by type and instance number) #4324
+- button element editor DND behaving weirdly
+- canvas element not showing as selected
+- bad default values for layered preset definitions
+- emulator long presses not possible #4322
+- Event On Sunrise/Sunset wrong time after DST switch #3737 #3754
+- allow double CC prefix for rosstalk commands #4323
+- enable tcp no-delay for satellite and tcp clients
+- local variable name copy button alignment
+
+## Companion v5.0.1 - Release Notes
+
+### 🐞 BUG FIXES
+
+- macos mdns collision messages
+- ensure control elements are cloned when imported/loaded #4306
+- launch gui button broken if all interfaces ipv4+ipv6 selected #4308
+- preserve first line of text when font is too tall to fit the bounding box
+- allow negative rotation values for graphics elements #4313
+- topbar border not very visible
+- surface config not allowing static-text fields
+- ensure connection thread is ready before init is executed
+- suppress udev rules sync messages when running in docker #4318
+- reduce default intensity of gauge tracks
+
+## Companion v5.0.0 - Release Notes
+
+### IMPORTANT CHANGES
+
+- This version of Companion requires macOS 13.5 or later
+- Shell command execution and installing modules over the network from another machine are now disabled by default, and must be explicitly enabled. Installing modules from the store, or from the local machine, is unaffected. (#4252)
+- The dedicated Elgato plugin server has been removed (#4123)
+
+### 📣 CORE FEATURES AND IMPROVEMENTS
+
+- Graphics overhaul (#4098)
+  - Button drawing is built up of a fully customisable stack of elements
+  - Support non-square drawing on various streamdeck models
+  - Split text element fontsize into two properties
+  - Image library for easier image reuse (#4111)
+  - Font selection #1533 (#4152)
+  - Lazy render buttons to reduce cpu cost of inactive pages (#4191)
+  - Remove remaining legacy button rotation support
+- Advanced expressions (#4274)
+  - more expression math utils (#4260)
+  - loops, ifs and control statements
+  - more array methods
+- Variables
+  - Access local variable from another button #3723 (#4234)
+  - Support feedback based local variables from presets #3893
+  - Allow actions that return a result, to permit storing that result in a local or custom variable #4065
+  - Fuzzy search in variables table
+- Surfaces
+  - Action to adjust surface brightness (#4273)
+  - Variable for surface brightness (#4266)
+  - Add action and feedback to enable/monitor active remote surfaces #4194 (#4206)
+  - Page number button takes surfaces to their startup page
+  - mdns announce satellite ports (#4288)
+  - add support for sending compressed images over satellite
+  - rework confusing 'never lock' property (#4290)
+- Editor and UI improvements
+  - Better indicator of regex invalid/valid (#4271)
+  - Add notes to control editors #760 (#4202)
+  - Context menu for grid buttons (#4203)
+  - One click convert page buttons to be editable (#4208)
+  - Indicate disabled actions/feedbacks/events/triggers etc better #4030
+  - Option to hide the status icons #3805 (#4143)
+  - Improved drag and drop support for touchscreen
+- Platform and system
+  - Configurable timezone (#4285)
+  - Show path to configuration folder on log screen #4236
+  - Include date and source in connection debug log csv
+  - Windows arm64 build #2933 (#4270)
+  - Package linux install script
+  - Linux desktop udev sync (#4248)
+  - Companion PI config tool (#4256)
+  - Support headless config file format in docker images
+
+### 🐞 BUG FIXES
+
+- add receive buffer cap for satellite and tcp listener
+- add gunzip limits
+- protect against dns-rebind
+- stricter origin validation
+- sanitise rosstalk messages
+- auto-add windows firewall rules
+- add resume/online watchdog to recover dead ws connections
+- don't permanently close ws client when entering Safari bfcache
+- add connect timeout to webui WebSocket to unwedge Safari reconnects
+- make local variables editor handle non-string values #3166
+- avoid duplicate value preview in expression variable editor
+- rate limit triggers when responding to rapid variable changes #3312
+- remember active button edit tab
+- tab scrollbar not always showing in safari #4103
+- allow data images in markdown #3408
+- add deprecation marker to old 'Button: set X' actions
+- clarify deprecation of 'use another buttons style'
+- show better failure when encountering invalid image
+- implement custom monaco drag handle for safari #4265
+- rate limit variables updates from modules to be at most 50hz #3859
+- running packaged module from dev modules folder #3930
+- page numbers not invalidating on page move
+
+## Companion v4.3.4 - Release Notes
+
+### 🐞 BUG FIXES
+
+- excessive sorting of entities in add modal
+- References to local variables in module actions/feedbacks not being invalidated when control is moved #4192
+- use module manifest name field from newer modules #4121
+- respect isVisibleExpression for remote surface config fields #4188
+- grid size grow prompt for surfaces not dismissing
+- importing pagenum buttons show broken page number
+- update elgato-stream-deck surface module
+- run `yarn build` for dev modules in docker #4177
+
+## Companion v4.3.3 - Release Notes
+
+### 🐞 BUG FIXES
+
+- disable --use-system-ca if encountering openssl launch errors
+- improve DropdownInputField performance
+
+## Companion v4.3.2 - Release Notes
+
+### 🐞 BUG FIXES
+
+- surface locked rotation #4105
+- button status icons not showing when topbar hidden #4134
+- reword abort action special options #4140
+- Limit scope of sidebar context menu (#4151)
+- expand sidebar when clicking on toggler (#4136)
+- importing config not fixing up some ids #4156
+- local-variables in presets should enable persist-value
+- warn about upcoming minimum macos
+- rework 'loose' dropdown option matching
+- upgrading 'set_page' action page number lost 'this page' value
+- reword abort action special options
+- inconsistent height of settings cards
+- inconsistent surface module naming in add list
+
+## Companion v4.3.1 - Release Notes
+
+### 🐞 BUG FIXES
+
+- update release notes to include section on the sidebar
+- canvas crashing on empty png buffers #4107
+- ensure processes exit when parent terminates
+- unable to change module version when current is invalid
+- missing pageNumber for surface plugins #4057
+- update elgato-stream-deck
+- low contrast in browse-entities table (#4106)
+- rotate buttons on locked surfaces #4105
+- show description for surface option fields
+- restore legacy rotation for stream decks #4105
+- field with `allowInvalidValues: true` should not show error on value preview
+- multidropdown should indicate when no more elements can be removed
+- handle variable replacement for nested variables in presets
+- include rotation in satellite LOCKED-STATE message
+- dont repeat manufacturer for modules with many products #4121
+
+## Companion v4.3.0 - Release Notes
 
 ### IMPORTANT CHANGES
 
@@ -22,16 +531,26 @@
   - add URI encode/decode functions #3771
   - Add `blink()` function to expressions. This can be used in feedbacks to provide customisable blinking behaviour
   - Extended time formatting options
+  - Date expression functions (#4021)
 - Rework various panels/lists to group connections by collections instead of as a flat list
 - Improve performance of some button drawing #3902 #3891
+- Add a context menu for managing the sidebar
+  - Free up space by removing the now-redundant sidebar help section
+  - Reduce the number of items in the Variables sidebar group
+  - Manage expand/collapse of sidebar groups (Auto-close aka. Accordion Mode)
+  - Add a new "Always-Narrow" sidebar mode
 - Various styling refinement
   - Rework button grid presentation
   - Add help icon to header bar
   - improve drag and drop previews
   - Update app icon on macos
+  - add collapse/expand all buttons for collection items (#4063)
+  - add or update help and close icons in panel headers (#4053)
 - Add support for `SENTRY_DISABLE` environment variable, to disable sentry reporting
 - Option to suppress header notifications (#4004)
 - Add docker COMPANION_ADMIN_PORT environment variable for admin port configuration (#4042)
+- Expand satellite api to cover full module and elgato plugin functionality
+- Add HTTP API endpoints for connection management (#4048)
 
 ### 🐞 BUG FIXES
 
@@ -47,6 +566,9 @@
 - preserve type of expressions when writing to custom/local variables #3954
 - child entities not being upgraded #3924
 - improve confusing trigger terminology "depress" (#3922)
+- ensure module manifest doesn't load root file from outside of package
+- Launch main companion process with the `--use-system-ca` flag (#4060)
+- Improve relevance of search results (#3976)
 
 ## Companion v4.2.6 - Release Notes
 

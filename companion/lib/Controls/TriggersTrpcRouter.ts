@@ -1,26 +1,27 @@
-import { CreateTriggerControlId } from '@companion-app/shared/ControlId.js'
-import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
-import { ControlTrigger } from './ControlTypes/Triggers/Trigger.js'
-import type { TriggerCollections } from './TriggerCollections.js'
+import type EventEmitter from 'node:events'
 import { nanoid } from 'nanoid'
-import type { ControlChangeEvents, ControlDependencies } from './ControlDependencies.js'
 import z from 'zod'
-import { validateTriggerControlId } from './Util.js'
-import { TriggerExecutionSource } from './ControlTypes/Triggers/TriggerExecutionSource.js'
-import type EventEmitter from 'events'
+import { CreateTriggerControlId, zodControlIds } from '@companion-app/shared/ControlId.js'
 import type {
 	ClientTriggerData,
 	TriggersUpdate,
 	TriggersUpdateInitOp,
 } from '@companion-app/shared/Model/TriggerModel.js'
+import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
+import type { ControlChangeEvents } from './ControlDependencies.js'
+import { moveControlInCollection } from './ControlOrder.js'
 import type { ControlStore } from './ControlStore.js'
+import { ControlTrigger } from './ControlTypes/Triggers/Trigger.js'
+import { TriggerExecutionSource } from './ControlTypes/Triggers/TriggerExecutionSource.js'
+import type { ControlsFactory } from './Factory.js'
+import type { TriggerCollections } from './TriggerCollections.js'
 
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export function createTriggersTrpcRouter(
 	changeEvents: EventEmitter<ControlChangeEvents>,
 	triggerCollections: TriggerCollections,
 	controlStore: ControlStore,
-	deps: ControlDependencies
+	factory: ControlsFactory
 ) {
 	return router({
 		collections: triggerCollections.createTrpcRouter(),
@@ -49,7 +50,7 @@ export function createTriggersTrpcRouter(
 		create: publicProcedure.mutation(() => {
 			const controlId = CreateTriggerControlId(nanoid())
 
-			const newControl = new ControlTrigger(deps, controlStore.triggerEvents, controlId, null, false)
+			const newControl = factory.createTrigger(controlId)
 			controlStore.controls.set(controlId, newControl)
 
 			// Add trigger to the end of the list
@@ -60,22 +61,17 @@ export function createTriggersTrpcRouter(
 				}
 			}
 			const maxRank = Math.max(0, ...allTriggers.map((control) => control.options.sortOrder))
-			newControl.optionsSetField('sortOrder', maxRank, true)
+			newControl.optionsSetField({ key: 'sortOrder', value: maxRank }, true)
 
-			// Ensure it is stored to the db
-			newControl.commitChange()
+			newControl.start(true)
 
 			// No collectionId yet so mark as enabled
 			newControl.setCollectionEnabled(true)
 
 			return controlId
 		}),
-		delete: publicProcedure.input(z.object({ controlId: z.string() })).mutation(({ input }) => {
+		delete: publicProcedure.input(z.object({ controlId: zodControlIds.trigger })).mutation(({ input }) => {
 			const { controlId } = input
-			if (!validateTriggerControlId(controlId)) {
-				// Control id is not valid!
-				return false
-			}
 
 			const control = controlStore.controls.get(controlId)
 			if (control) {
@@ -88,38 +84,28 @@ export function createTriggersTrpcRouter(
 
 			return false
 		}),
-		clone: publicProcedure.input(z.object({ controlId: z.string() })).mutation(({ input }) => {
+		clone: publicProcedure.input(z.object({ controlId: zodControlIds.trigger })).mutation(({ input }) => {
 			const { controlId } = input
-			if (!validateTriggerControlId(controlId)) {
-				// Control id is not valid!
-				return false
-			}
 
 			const newControlId = CreateTriggerControlId(nanoid())
 
 			const fromControl = controlStore.controls.get(controlId)
 			if (fromControl && fromControl instanceof ControlTrigger) {
-				const controlJson = fromControl.toJSON(true)
+				const controlJson = structuredClone(fromControl.toJSON())
 
-				const newControl = new ControlTrigger(deps, controlStore.triggerEvents, newControlId, controlJson, true)
+				const newControl = factory.createTrigger(newControlId, controlJson)
 				controlStore.controls.set(newControlId, newControl)
+				newControl.start(true)
 
-				setImmediate(() => {
-					// Ensure the trigger is enabled, on a slight debounce
-					newControl.setCollectionEnabled(triggerCollections.isCollectionEnabled(newControl.options.collectionId))
-				})
+				newControl.setCollectionEnabled(triggerCollections.isCollectionEnabled(newControl.options.collectionId))
 
 				return newControlId
 			}
 
 			return false
 		}),
-		testActions: publicProcedure.input(z.object({ controlId: z.string() })).mutation(({ input }) => {
+		testActions: publicProcedure.input(z.object({ controlId: zodControlIds.trigger })).mutation(({ input }) => {
 			const { controlId } = input
-			if (!validateTriggerControlId(controlId)) {
-				// Control id is not valid!
-				return false
-			}
 
 			const control = controlStore.controls.get(controlId)
 			if (control && control instanceof ControlTrigger) {
@@ -132,7 +118,7 @@ export function createTriggersTrpcRouter(
 			.input(
 				z.object({
 					collectionId: z.string().nullable(),
-					controlId: z.string(),
+					controlId: zodControlIds.trigger,
 					dropIndex: z.number(),
 				})
 			)
@@ -144,38 +130,15 @@ export function createTriggersTrpcRouter(
 
 				if (!triggerCollections.doesCollectionIdExist(collectionId)) return false
 
-				// update the collectionId of the trigger being moved if needed
-				if (thisTrigger.options.collectionId !== (collectionId ?? undefined)) {
-					thisTrigger.optionsSetField('collectionId', collectionId ?? undefined, true)
-					thisTrigger.setCollectionEnabled(triggerCollections.isCollectionEnabled(collectionId))
-				}
+				const collectionChanged = thisTrigger.options.collectionId !== (collectionId ?? undefined)
 
-				// find all the other triggers with the matching collectionId
-				const sortedTriggers = controlStore.controls
+				const allTriggers = controlStore.controls
 					.values()
-					.filter(
-						(control): control is ControlTrigger =>
-							control.controlId !== controlId &&
-							control instanceof ControlTrigger &&
-							((!control.options.collectionId && !collectionId) || control.options.collectionId === collectionId)
-					)
+					.filter((control) => control instanceof ControlTrigger)
 					.toArray()
-					.sort((a, b) => (a.options.sortOrder || 0) - (b.options.sortOrder || 0))
+				moveControlInCollection(allTriggers, thisTrigger, collectionId, dropIndex)
 
-				if (dropIndex < 0) {
-					// Push the trigger to the end of the array
-					sortedTriggers.push(thisTrigger)
-				} else {
-					// Insert the trigger at the drop index
-					sortedTriggers.splice(dropIndex, 0, thisTrigger)
-				}
-
-				// update the sort order of the connections in the store, tracking which ones changed
-				sortedTriggers.forEach((trigger, index) => {
-					if (trigger.options.sortOrder === index) return // No change
-
-					trigger.optionsSetField('sortOrder', index, true)
-				})
+				if (collectionChanged) thisTrigger.setCollectionEnabled(triggerCollections.isCollectionEnabled(collectionId))
 
 				return true
 			}),

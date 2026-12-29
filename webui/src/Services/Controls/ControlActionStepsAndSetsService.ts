@@ -1,10 +1,12 @@
 import { useMemo } from 'react'
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import type { ControlEventsActionSetId } from '@companion-app/shared/Model/ActionModel.js'
 import type { GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
 
 export interface IControlActionStepsAndSetsService {
 	// readonly listId: SomeSocketEntityLocation
-	readonly confirmModal: React.RefObject<GenericConfirmModalRef>
+	readonly confirmModal: React.RefObject<GenericConfirmModalRef | null>
 
 	appendStep: () => void
 	removeStep: (stepId: string) => void
@@ -13,11 +15,12 @@ export interface IControlActionStepsAndSetsService {
 	setCurrentStep: (stepId: string) => void
 	appendSet: (stepId: string) => void
 	removeSet: (stepId: string, setId: number) => void
+	setControlEvents: (stepId: string, setId: ControlEventsActionSetId, enabled: boolean) => void
 }
 
 export function useControlActionStepsAndSetsService(
-	controlId: string,
-	confirmModal: React.RefObject<GenericConfirmModalRef>,
+	controlId: SomeControlId,
+	confirmModal: React.RefObject<GenericConfirmModalRef | null>,
 	setSelectedStep: (stepId: string) => void
 ): IControlActionStepsAndSetsService {
 	const addStepMutation = useMutationExt(trpc.controls.steps.add.mutationOptions())
@@ -28,6 +31,7 @@ export function useControlActionStepsAndSetsService(
 
 	const addSetMutation = useMutationExt(trpc.controls.actionSets.add.mutationOptions())
 	const removeSetMutation = useMutationExt(trpc.controls.actionSets.remove.mutationOptions())
+	const setControlEventsMutation = useMutationExt(trpc.controls.actionSets.setControlEvents.mutationOptions())
 
 	return useMemo(
 		() => ({
@@ -90,6 +94,12 @@ export function useControlActionStepsAndSetsService(
 					})
 				})
 			},
+
+			setControlEvents: (stepId: string, setId: ControlEventsActionSetId, enabled: boolean) => {
+				setControlEventsMutation.mutateAsync({ controlId, stepId, setId, enabled }).catch((e) => {
+					console.error('Failed to set surface cue:', e)
+				})
+			},
 		}),
 		[
 			controlId,
@@ -102,6 +112,7 @@ export function useControlActionStepsAndSetsService(
 			setCurrentStepMutation,
 			addSetMutation,
 			removeSetMutation,
+			setControlEventsMutation,
 		]
 	)
 }

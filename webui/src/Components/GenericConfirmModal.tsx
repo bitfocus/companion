@@ -1,13 +1,13 @@
-import { CButton, CModalBody, CModalFooter, CModalHeader } from '@coreui/react'
-import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react'
-import { CModalExt } from './CModalExt.js'
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react'
+import { Button } from '~/Components/Button'
+import { Modal } from './Modal.js'
 
 export interface GenericConfirmModalRef {
 	show(title: string, message: string | string[] | null, buttonLabel: string, completeCallback: () => void): void
 }
 
 interface GenericConfirmModalProps {
-	content?: string | JSX.Element | JSX.Element[]
+	content?: string | React.JSX.Element | React.JSX.Element[]
 }
 
 interface GenericConfirmModalData {
@@ -24,14 +24,6 @@ export const GenericConfirmModal = forwardRef<GenericConfirmModalRef, GenericCon
 
 		const buttonRef = useRef<HTMLButtonElement>(null)
 
-		const buttonFocus = () => {
-			if (buttonRef.current) {
-				buttonRef.current.focus()
-			}
-		}
-
-		const doClose = useCallback(() => setShow(false), [])
-		const onClosed = useCallback(() => setData(null), [])
 		const doAction = useCallback(() => {
 			setShow(false)
 
@@ -46,15 +38,12 @@ export const GenericConfirmModal = forwardRef<GenericConfirmModalRef, GenericCon
 				show(title, message, buttonLabel, completeCallback) {
 					setData({ title, message, buttonLabel, completeCallback })
 					setShow(true)
-
-					// Focus the button asap. It also gets focused once the open is complete
-					setTimeout(buttonFocus, 50)
 				},
 			}),
 			[]
 		)
 
-		let content: JSX.Element | JSX.Element[] | string = props.content ?? ''
+		let content: React.JSX.Element | React.JSX.Element[] | string = props.content ?? ''
 		if (data?.message) {
 			if (Array.isArray(data.message)) {
 				content = data.message.map((line, i) => <p key={i}>{line}</p>)
@@ -63,21 +52,32 @@ export const GenericConfirmModal = forwardRef<GenericConfirmModalRef, GenericCon
 			}
 		}
 
+		const onOpenChangeComplete = useCallback((open: boolean) => {
+			if (!open) setData(null)
+		}, [])
+
 		return (
-			<CModalExt visible={show} onClose={doClose} onClosed={onClosed} onOpened={buttonFocus} transition={false}>
-				<CModalHeader closeButton>
-					<h5>{data?.title}</h5>
-				</CModalHeader>
-				<CModalBody>{content}</CModalBody>
-				<CModalFooter>
-					<CButton color="secondary" onClick={doClose}>
-						Cancel
-					</CButton>
-					<CButton ref={buttonRef} color="primary" onClick={doAction} autoFocus>
-						{data?.buttonLabel}
-					</CButton>
-				</CModalFooter>
-			</CModalExt>
+			<Modal.Root open={show} onOpenChange={setShow} onOpenChangeComplete={onOpenChangeComplete}>
+				<Modal.Portal>
+					<Modal.Backdrop />
+					<Modal.Viewport>
+						<Modal.Popup initialFocus={buttonRef}>
+							<Modal.Header closeButton>
+								<Modal.Title>{data?.title}</Modal.Title>
+							</Modal.Header>
+							<Modal.Body>{content}</Modal.Body>
+							<Modal.Footer>
+								<Modal.Close>Cancel</Modal.Close>
+								{/* Every caller of this modal is confirming something destructive (delete / remove / clear),
+								    so the confirm button is the destructive colour, not the primary one. */}
+								<Button ref={buttonRef} color="danger" onClick={doAction} autoFocus>
+									{data?.buttonLabel}
+								</Button>
+							</Modal.Footer>
+						</Modal.Popup>
+					</Modal.Viewport>
+				</Modal.Portal>
+			</Modal.Root>
 		)
 	}
 )

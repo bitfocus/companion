@@ -25,10 +25,14 @@ Remote triggering can be done by sending OSC commands to port `12321` (the port 
   _Change background color of button_
 - `/location/<page>/<row>/<column>/style/bgcolor <css color>`  
   _Change background color of button_
+- `/location/<page>/<row>/<column>/style/bgcolor <rgba color>`  
+  _Change background color of button, from an OSC color (`r`) argument_
 - `/location/<page>/<row>/<column>/style/color <red 0-255> <green 0-255> <blue 0-255>`  
   _Change color of text on button_
 - `/location/<page>/<row>/<column>/style/color <css color>`  
   _Change color of text on button_
+- `/location/<page>/<row>/<column>/style/color <rgba color>`  
+  _Change color of text on button, from an OSC color (`r`) argument_
 - `/location/<page>/<row>/<column>/style/text <text>`  
   _Change text on a button_
 
@@ -39,7 +43,7 @@ Remote triggering can be done by sending OSC commands to port `12321` (the port 
 
 ## Examples
 
-Press row 0, column 5 on page 1 down and hold  
+Press the button at row 0, column 5 on page 1 and release immediately  
 `/location/1/0/5/press`
 
 Change button background color of row 0, column 5 on page 1 to red  

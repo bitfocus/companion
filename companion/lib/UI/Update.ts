@@ -9,17 +9,19 @@
  * this program.
  */
 
+import { EventEmitter } from 'node:events'
+import os from 'node:os'
+import pRetry, { AbortError } from 'p-retry'
+import z from 'zod'
+import type { AppUpdateInfo } from '@companion-app/shared/Model/Common.js'
+import { createClient, createConfig, type Client } from '@companion-app/shared/OpenApi/CompanionUpdates/client/index.js'
+import { updatesPost } from '@companion-app/shared/OpenApi/CompanionUpdates/index.js'
 import LogController from '../Log/Controller.js'
 import type { AppInfo } from '../Registry.js'
-import type { AppUpdateInfo } from '@companion-app/shared/Model/Common.js'
-import { compileUpdatePayload } from './UpdatePayload.js'
+import { throwTransportErrors } from '../Resources/OpenApiClient.js'
+import { isRunningUnderLauncher } from '../Resources/Util.js'
 import { publicProcedure, router, toIterable } from './TRPC.js'
-import { EventEmitter } from 'events'
-import type { paths as CompanionUpdatesApiPaths } from '@companion-app/shared/OpenApi/CompanionUpdates.js'
-import createClient, { type Client } from 'openapi-fetch'
-import pRetry, { AbortError } from 'p-retry'
-import os from 'os'
-import z from 'zod'
+import { compileUpdatePayload } from './UpdatePayload.js'
 
 type UpdateEvents = {
 	info: [info: AppUpdateInfo]
@@ -32,7 +34,7 @@ export class UIUpdate {
 	readonly #logger = LogController.createLogger('UI/Update')
 
 	readonly #appInfo: AppInfo
-	readonly #openApiClient: Client<CompanionUpdatesApiPaths>
+	readonly #openApiClient: Client
 
 	readonly #updateEvents = new EventEmitter<UpdateEvents>()
 
@@ -43,22 +45,27 @@ export class UIUpdate {
 	 */
 	#latestUpdateData: AppUpdateInfo | null = null
 
+	#cycleInterval: NodeJS.Timeout | undefined
+
 	constructor(appInfo: AppInfo) {
 		this.#logger.silly('loading update')
 		this.#appInfo = appInfo
 
-		this.#openApiClient = createClient<CompanionUpdatesApiPaths>({
-			baseUrl,
-			headers: {
-				'User-Agent': `Companion ${appInfo.appVersion}`,
-			},
-		})
+		this.#openApiClient = createClient(
+			createConfig({
+				baseUrl,
+				headers: {
+					'User-Agent': `Companion ${appInfo.appVersion}`,
+				},
+			})
+		)
+		this.#openApiClient.interceptors.error.use(throwTransportErrors)
 	}
 
 	startCycle(): void {
 		// Make a request now
 		this.#requestUpdate()
-		setInterval(
+		this.#cycleInterval = setInterval(
 			() => {
 				// Do a check every day, in case this installation is being left on constantly
 				this.#requestUpdate()
@@ -68,12 +75,23 @@ export class UIUpdate {
 	}
 
 	/**
+	 * Stop the update check cycle. Used during application shutdown.
+	 */
+	destroy(): void {
+		if (this.#cycleInterval) {
+			clearInterval(this.#cycleInterval)
+			this.#cycleInterval = undefined
+		}
+	}
+
+	/**
 	 * Perform the update request
 	 */
 	#requestUpdate(): void {
 		pRetry(
 			async () => {
-				const res = await this.#openApiClient.POST('/updates', {
+				const res = await updatesPost({
+					client: this.#openApiClient,
 					body: compileUpdatePayload(this.#appInfo),
 					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 				})
@@ -84,7 +102,7 @@ export class UIUpdate {
 				}
 
 				this.#logger.debug(`fresh update data received ${JSON.stringify(res.data)}`)
-				if (!this.#appInfo.notifications) {
+				if (!this.#appInfo.options.notifications) {
 					this.#logger.debug(
 						'Notification display has been disabled by the command-line: not showing the update message.'
 					)
@@ -104,9 +122,9 @@ export class UIUpdate {
 				maxRetryTime: REQUEST_TIMEOUT_MS * 2,
 				onFailedAttempt: (error) => {
 					if ((error instanceof Error && error.name === 'AbortError') || error instanceof AbortError) {
-						this.#logger.verbose(`update request aborted after ${REQUEST_TIMEOUT_MS}ms`)
+						this.#logger.debug(`update request aborted after ${REQUEST_TIMEOUT_MS}ms`)
 					} else {
-						this.#logger.verbose('update server said something unexpected!', error)
+						this.#logger.debug('update server said something unexpected!', error)
 					}
 				},
 			}
@@ -126,7 +144,7 @@ export class UIUpdate {
 						})
 						.optional()
 				)
-				.query(({ input }) => {
+				.query(({ input, ctx }) => {
 					let osName = os.type()
 					if (/windows/i.test(osName)) {
 						osName = os.version()
@@ -135,6 +153,16 @@ export class UIUpdate {
 						appVersion: this.#appInfo.appVersion,
 						appBuild: this.#appInfo.appBuild,
 						os: input?.all ? `${osName} (v${os.release()}; ${os.arch()})` : undefined,
+
+						// The on-disk logs folder, when available (only when running under the launcher)
+						logsDir: this.#appInfo.logsDir,
+
+						// Dangerous features (read-only - these can only be changed via launcher/CLI/env)
+						shellCommandSupportEnabled: this.#appInfo.options.enableShellCommandSupport,
+						// Computed per requesting client: local clients are always allowed
+						customModuleImportAllowed: this.#appInfo.options.enableRestrictedModules || ctx.isLocalClient(),
+						// So the UI can tailor "how to enable" hints to how Companion is being run
+						runningUnderLauncher: isRunningUnderLauncher(),
 					}
 				}),
 

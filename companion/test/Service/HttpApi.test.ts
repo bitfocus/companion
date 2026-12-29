@@ -1,13 +1,17 @@
-import { describe, test, expect, beforeEach, vi } from 'vitest'
-import { mock, mockDeep } from 'vitest-mock-extended'
-import { ServiceHttpApi } from '../../lib/Service/HttpApi.js'
-import express from 'express'
-import supertest from 'supertest'
 import Express from 'express'
-import { rgb } from '../../lib/Resources/Util.js'
-import type { UIExpress } from '../../lib/UI/Express.js'
+import supertest from 'supertest'
+import type { JsonValue } from 'type-fest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { mock, mockDeep } from 'vitest-mock-extended'
+import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
+import type { ClientConnectionConfig } from '../../../shared-lib/lib/Model/Connections.js'
+import { InstanceVersionUpdatePolicy, ModuleInstanceType } from '../../../shared-lib/lib/Model/Instance.js'
 import type { DataUserConfig } from '../../lib/Data/UserConfig.js'
+import { rgb } from '../../lib/Resources/Util.js'
+import { ServiceHttpApi } from '../../lib/Service/HttpApi.js'
 import type { ServiceApi, ServiceApiControl } from '../../lib/Service/ServiceApi.js'
+import type { UIExpress } from '../../lib/UI/Express.js'
+import { mockGetKey } from '../utils/MockUserConfig.js'
 
 const mockOptions = {
 	fallbackMockImplementation: () => {
@@ -19,20 +23,19 @@ describe('HttpApi', () => {
 	function createService() {
 		const serviceApi = mockDeep<ServiceApi>(mockOptions)
 		const userconfig = mockDeep<DataUserConfig>(mockOptions, {
-			// Force config to return true
-			getKey: () => true,
+			getKey: mockGetKey({ http_api_enabled: true, http_legacy_api_enabled: true }, 'throw'),
 		})
 
-		let router = express.Router()
-		let legacyRouter = express.Router()
+		let router = Express.Router()
+		let legacyRouter = Express.Router()
 
-		const app = express()
+		const app = Express()
 
 		const appHandler = {
-			set apiRouter(newRouter: express.Router) {
+			set apiRouter(newRouter: Express.Router) {
 				router = newRouter
 			},
-			set legacyApiRouter(newRouter: express.Router) {
+			set legacyApiRouter(newRouter: Express.Router) {
 				legacyRouter = newRouter
 			},
 		} as any as UIExpress
@@ -52,7 +55,6 @@ describe('HttpApi', () => {
 			serviceApi,
 			userconfig,
 			service,
-			// logger,
 		}
 	}
 
@@ -67,10 +69,9 @@ describe('HttpApi', () => {
 
 					// Perform the request
 					const res = await supertest(app).get('/set/custom-variable/my-var-name').send()
-					expect(res.status).toBe(200)
-					expect(res.text).toBe('ok')
-					expect(mockFn).toHaveBeenCalledTimes(1)
-					expect(mockFn).toHaveBeenCalledWith('my-var-name', 'undefined')
+					expect(res.status).toBe(400)
+					expect(res.text).toBe('No value')
+					expect(mockFn).not.toHaveBeenCalled()
 				})
 
 				test('ok from query', async () => {
@@ -103,6 +104,18 @@ describe('HttpApi', () => {
 					expect(mockFn).toHaveBeenCalledWith('unknown-var-name', '42')
 				})
 			})
+		})
+
+		test('refuses a bank location that is not numbers', async () => {
+			const { app, serviceApi } = createService()
+
+			for (const url of ['/press/bank/1a/2', '/press/bank/1/2a/down', '/style/bank/1/x?text=a']) {
+				const res = await supertest(app).get(url).send()
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
+			}
+
+			expect(serviceApi.getControlIdAtOldBankIndex).not.toHaveBeenCalled()
 		})
 	})
 
@@ -190,6 +203,18 @@ describe('HttpApi', () => {
 
 				expect(mockFn).toHaveBeenCalledTimes(1)
 				expect(mockFn).toHaveBeenCalledWith('my-var-name', 'def')
+			})
+
+			test('refuses a value given more than once', async () => {
+				const { app, serviceApi } = createService()
+
+				for (const query of ['value=a&value=b']) {
+					const res = await supertest(app).post(`/api/custom-variable/my-var-name/value?${query}`).send()
+					expect(res.status).toBe(400)
+					expect(res.text).toBe('Bad value')
+				}
+
+				expect(serviceApi.setCustomVariableValue).not.toHaveBeenCalled()
 			})
 		})
 
@@ -306,7 +331,7 @@ describe('HttpApi', () => {
 				mockFn.mockReturnValue({
 					a: 1,
 					b: 'str',
-				} as any)
+				})
 
 				// Perform the request
 				const res = await supertest(app).get('/api/custom-variable/my-var-name/value').send()
@@ -344,7 +369,7 @@ describe('HttpApi', () => {
 
 			test('ok', async () => {
 				const { app, serviceApi } = createService()
-				serviceApi.getControlIdAt.mockReturnValue('control123')
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('control123'))
 				serviceApi.pressControl.mockReturnValue(true)
 
 				// Perform the request
@@ -359,7 +384,7 @@ describe('HttpApi', () => {
 					column: 3,
 				})
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(1)
-				expect(serviceApi.pressControl).toHaveBeenCalledWith('control123', true, 'http')
+				expect(serviceApi.pressControl).toHaveBeenCalledWith(CreateBankControlId('control123'), true, 'http')
 			})
 
 			test('bad page', async () => {
@@ -369,14 +394,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1a/2/3/down').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: NaN,
-					row: 2,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -387,14 +408,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2a/3/down').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: NaN,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -405,14 +422,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2/3a/down').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: 2,
-					column: NaN,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(0)
 			})
 		})
@@ -441,7 +454,7 @@ describe('HttpApi', () => {
 
 			test('ok', async () => {
 				const { app, serviceApi } = createService()
-				serviceApi.getControlIdAt.mockReturnValue('control123')
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('control123'))
 				serviceApi.pressControl.mockReturnValue(true)
 
 				// Perform the request
@@ -456,7 +469,7 @@ describe('HttpApi', () => {
 					column: 3,
 				})
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(1)
-				expect(serviceApi.pressControl).toHaveBeenCalledWith('control123', false, 'http')
+				expect(serviceApi.pressControl).toHaveBeenCalledWith(CreateBankControlId('control123'), false, 'http')
 			})
 
 			test('bad page', async () => {
@@ -466,14 +479,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1a/2/3/up').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: NaN,
-					row: 2,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -484,14 +493,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2a/3/up').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: NaN,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -502,14 +507,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2/3a/up').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: 2,
-					column: NaN,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(0)
 			})
 		})
@@ -542,7 +543,7 @@ describe('HttpApi', () => {
 
 			test('ok', async () => {
 				const { app, serviceApi } = createService()
-				serviceApi.getControlIdAt.mockReturnValue('control123')
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('control123'))
 				serviceApi.pressControl.mockReturnValue(true)
 
 				// Perform the request
@@ -557,12 +558,12 @@ describe('HttpApi', () => {
 					column: 3,
 				})
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(1)
-				expect(serviceApi.pressControl).toHaveBeenCalledWith('control123', true, 'http')
+				expect(serviceApi.pressControl).toHaveBeenCalledWith(CreateBankControlId('control123'), true, 'http')
 
 				vi.advanceTimersByTime(100)
 
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(2)
-				expect(serviceApi.pressControl).toHaveBeenLastCalledWith('control123', false, 'http')
+				expect(serviceApi.pressControl).toHaveBeenLastCalledWith(CreateBankControlId('control123'), false, 'http')
 			})
 
 			test('bad page', async () => {
@@ -572,14 +573,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1a/2/3/press').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: NaN,
-					row: 2,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -590,14 +587,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2a/3/press').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: NaN,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -608,14 +601,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2/3a/press').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: 2,
-					column: NaN,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.pressControl).toHaveBeenCalledTimes(0)
 			})
 		})
@@ -644,7 +633,7 @@ describe('HttpApi', () => {
 
 			test('ok', async () => {
 				const { app, serviceApi } = createService()
-				serviceApi.getControlIdAt.mockReturnValue('control123')
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('control123'))
 				serviceApi.rotateControl.mockReturnValue(true)
 
 				// Perform the request
@@ -659,7 +648,7 @@ describe('HttpApi', () => {
 					column: 3,
 				})
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(1)
-				expect(serviceApi.rotateControl).toHaveBeenCalledWith('control123', false, 'http')
+				expect(serviceApi.rotateControl).toHaveBeenCalledWith(CreateBankControlId('control123'), -1, 'http')
 			})
 
 			test('bad page', async () => {
@@ -669,14 +658,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1a/2/3/rotate-left').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: NaN,
-					row: 2,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -687,14 +672,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2a/3/rotate-left').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: NaN,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -705,14 +686,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2/3a/rotate-left').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: 2,
-					column: NaN,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 		})
@@ -741,7 +718,7 @@ describe('HttpApi', () => {
 
 			test('ok', async () => {
 				const { app, serviceApi } = createService()
-				serviceApi.getControlIdAt.mockReturnValue('control123')
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('control123'))
 				serviceApi.rotateControl.mockReturnValue(true)
 
 				// Perform the request
@@ -756,7 +733,7 @@ describe('HttpApi', () => {
 					column: 3,
 				})
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(1)
-				expect(serviceApi.rotateControl).toHaveBeenCalledWith('control123', true, 'http')
+				expect(serviceApi.rotateControl).toHaveBeenCalledWith(CreateBankControlId('control123'), 1, 'http')
 			})
 
 			test('bad page', async () => {
@@ -766,14 +743,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1a/2/3/rotate-right').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: NaN,
-					row: 2,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -784,14 +757,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2a/3/rotate-right').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: NaN,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -802,14 +771,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2/3a/rotate-right').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: 2,
-					column: NaN,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 		})
@@ -837,7 +802,7 @@ describe('HttpApi', () => {
 
 			test('no payload', async () => {
 				const { app, serviceApi } = createService()
-				serviceApi.getControlIdAt.mockReturnValue('test')
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('test'))
 
 				const mockControl = mock<ServiceApiControl>(
 					{
@@ -858,16 +823,12 @@ describe('HttpApi', () => {
 					row: 2,
 					column: 3,
 				})
-				expect(serviceApi.getControl).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControl).toHaveBeenCalledWith('test')
-
-				expect(mockControl.setCurrentStep).toHaveBeenCalledTimes(1)
-				expect(mockControl.setCurrentStep).toHaveBeenCalledWith(NaN)
+				expect(mockControl.setCurrentStep).not.toHaveBeenCalled()
 			})
 
 			test('ok', async () => {
 				const { app, serviceApi } = createService()
-				serviceApi.getControlIdAt.mockReturnValue('control123')
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('control123'))
 
 				const mockControl = mock<ServiceApiControl>(
 					{
@@ -898,14 +859,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1a/2/3/step').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: NaN,
-					row: 2,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -916,14 +873,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2a/3/step').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: NaN,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -934,15 +887,24 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2/3a/step').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: 2,
-					column: NaN,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
+			})
+
+			test('a step that is not a whole number', async () => {
+				const { app, serviceApi } = createService()
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('test'))
+				const mockControl = mock<ServiceApiControl>({ setCurrentStep: vi.fn() }, mockOptions)
+				serviceApi.getControl.mockReturnValue(mockControl)
+
+				const res = await supertest(app).post('/api/location/1/2/3/step?step=1.5').send()
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad step')
+
+				expect(mockControl.setCurrentStep).not.toHaveBeenCalled()
 			})
 		})
 
@@ -966,7 +928,7 @@ describe('HttpApi', () => {
 
 			test('control without style', async () => {
 				const { app, serviceApi } = createService()
-				serviceApi.getControlIdAt.mockReturnValue('abc')
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('abc'))
 
 				serviceApi.getControl.mockReturnValue({ abc: null } as any)
 
@@ -983,7 +945,7 @@ describe('HttpApi', () => {
 				})
 
 				expect(serviceApi.getControl).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControl).toHaveBeenCalledWith('abc')
+				expect(serviceApi.getControl).toHaveBeenCalledWith(CreateBankControlId('abc'))
 			})
 
 			test('bad page', async () => {
@@ -993,14 +955,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1a/2/3/style').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: NaN,
-					row: 2,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -1011,14 +969,10 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2a/3/style').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: NaN,
-					column: 3,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 
@@ -1029,20 +983,16 @@ describe('HttpApi', () => {
 
 				// Perform the request
 				const res = await supertest(app).post('/api/location/1/2/3a/style').send()
-				expect(res.status).toBe(204)
+				expect(res.status).toBe(400)
+				expect(res.text).toBe('Bad location')
 
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControlIdAt).toHaveBeenCalledWith({
-					pageNumber: 1,
-					row: 2,
-					column: NaN,
-				})
+				expect(serviceApi.getControlIdAt).not.toHaveBeenCalled()
 				expect(serviceApi.rotateControl).toHaveBeenCalledTimes(0)
 			})
 
-			async function testSetStyle(queryStr, body, expected) {
+			async function testSetStyle(queryStr: string, body: JsonValue | undefined, expected: Record<string, any> | null) {
 				const { app, serviceApi } = createService()
-				serviceApi.getControlIdAt.mockReturnValue('abc')
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('abc'))
 
 				const mockControl = mock<ServiceApiControl>(
 					{
@@ -1057,7 +1007,7 @@ describe('HttpApi', () => {
 					? supertest(app)
 							.post(`/api/location/1/2/3/style?${queryStr}`)
 							.set('Content-Type', 'application/json')
-							.send(body)
+							.send(body as any)
 					: supertest(app).post(`/api/location/1/2/3/style?${queryStr}`).send())
 				expect(res.status).toBe(200)
 				expect(res.text).toBe('ok')
@@ -1070,7 +1020,7 @@ describe('HttpApi', () => {
 				})
 
 				expect(serviceApi.getControl).toHaveBeenCalledTimes(1)
-				expect(serviceApi.getControl).toHaveBeenCalledWith('abc')
+				expect(serviceApi.getControl).toHaveBeenCalledWith(CreateBankControlId('abc'))
 
 				if (expected) {
 					expect(mockControl.setStyleFields).toHaveBeenCalledTimes(1)
@@ -1159,6 +1109,25 @@ describe('HttpApi', () => {
 
 			test('set pngalignment', async () => {
 				await testSetStyle('', { pngalignment: 'left:top' }, { pngalignment: 'left:top' })
+			})
+
+			test('set text size number from a json body', async () => {
+				await testSetStyle('', { size: 20 }, { size: 20 })
+			})
+
+			test('refuses a style field given more than once', async () => {
+				const { app, serviceApi } = createService()
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('abc'))
+				const mockControl = mock<ServiceApiControl>({ setStyleFields: vi.fn() }, mockOptions)
+				serviceApi.getControl.mockReturnValue(mockControl)
+
+				for (const query of ['text=a&text=b', 'color=red&color=blue']) {
+					const res = await supertest(app).post(`/api/location/1/2/3/style?${query}`).send()
+					expect(res.status).toBe(400)
+					expect(res.text).toBe('Bad style')
+				}
+
+				expect(mockControl.setStyleFields).not.toHaveBeenCalled()
 			})
 		})
 	})
@@ -1275,7 +1244,7 @@ describe('HttpApi', () => {
 				mockFn.mockReturnValue({
 					a: 1,
 					b: 'str',
-				} as any)
+				})
 
 				// Perform the request
 				const res = await supertest(app).get('/api/variable/ConnectionLabel/variableName/value').send()
@@ -1284,6 +1253,248 @@ describe('HttpApi', () => {
 
 				expect(mockFn).toHaveBeenCalledTimes(1)
 				expect(mockFn).toHaveBeenCalledWith('ConnectionLabel', 'variableName')
+			})
+		})
+	})
+
+	describe('connections', () => {
+		function createConnectionConfigs(): Record<string, ClientConnectionConfig> {
+			return {
+				'conn-1': {
+					id: 'conn-1',
+					label: 'My OBS',
+					moduleId: 'obs-websocket',
+					enabled: true,
+					sortOrder: 0,
+					moduleType: ModuleInstanceType.Connection,
+					moduleVersionId: null,
+					updatePolicy: InstanceVersionUpdatePolicy.Stable,
+					hasRecordActionsHandler: false,
+					collectionId: null,
+				},
+				'conn-2': {
+					id: 'conn-2',
+					label: 'My ATEM',
+					moduleId: 'bmd-atem',
+					enabled: false,
+					sortOrder: 1,
+					moduleType: ModuleInstanceType.Connection,
+					moduleVersionId: null,
+					updatePolicy: InstanceVersionUpdatePolicy.Stable,
+					hasRecordActionsHandler: false,
+					collectionId: null,
+				},
+			}
+		}
+
+		const mockStatus = { category: 'good', level: 'ok', message: 'Connected' }
+
+		describe('list connections', () => {
+			test('returns array of connections', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+				serviceApi.getConnectionStatus.mockImplementation((id: string) => {
+					if (id === 'conn-1') return mockStatus
+					return undefined
+				})
+
+				const res = await supertest(app).get('/api/connections').send()
+				expect(res.status).toBe(200)
+				expect(res.body).toEqual([
+					{
+						id: 'conn-1',
+						label: 'My OBS',
+						moduleId: 'obs-websocket',
+						enabled: true,
+						status: mockStatus,
+					},
+					{
+						id: 'conn-2',
+						label: 'My ATEM',
+						moduleId: 'bmd-atem',
+						enabled: false,
+						status: null,
+					},
+				])
+
+				expect(serviceApi.getConnectionsList).toHaveBeenCalledTimes(1)
+			})
+
+			test('returns empty array when no connections', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue({})
+
+				const res = await supertest(app).get('/api/connections').send()
+				expect(res.status).toBe(200)
+				expect(res.body).toEqual([])
+			})
+		})
+
+		describe('get connection status', () => {
+			test('returns status for existing connection', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+				serviceApi.getConnectionStatus.mockReturnValue(mockStatus)
+
+				const res = await supertest(app).get('/api/connections/conn-1/status').send()
+				expect(res.status).toBe(200)
+				expect(res.body).toEqual({
+					id: 'conn-1',
+					label: 'My OBS',
+					enabled: true,
+					status: mockStatus,
+				})
+
+				expect(serviceApi.getConnectionStatus).toHaveBeenCalledWith('conn-1')
+			})
+
+			test('returns null status when no status available', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+				serviceApi.getConnectionStatus.mockReturnValue(undefined)
+
+				const res = await supertest(app).get('/api/connections/conn-1/status').send()
+				expect(res.status).toBe(200)
+				expect(res.body).toEqual({
+					id: 'conn-1',
+					label: 'My OBS',
+					enabled: true,
+					status: null,
+				})
+			})
+
+			test('returns 404 for unknown connection', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+
+				const res = await supertest(app).get('/api/connections/unknown-id/status').send()
+				expect(res.status).toBe(404)
+				expect(res.body).toEqual({ status: 404, message: 'Connection not found' })
+			})
+		})
+
+		describe('restart connection', () => {
+			test('triggers restart for existing enabled connection', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+				serviceApi.restartConnection.mockReturnValue(true)
+
+				const res = await supertest(app).post('/api/connections/conn-1/restart').send()
+				expect(res.status).toBe(200)
+				expect(res.body).toEqual({ id: 'conn-1', message: 'Restart triggered' })
+
+				expect(serviceApi.restartConnection).toHaveBeenCalledTimes(1)
+				expect(serviceApi.restartConnection).toHaveBeenCalledWith('conn-1')
+			})
+
+			test('returns 409 for inactive connection', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+				serviceApi.restartConnection.mockReturnValue(false)
+
+				const res = await supertest(app).post('/api/connections/conn-2/restart').send()
+				expect(res.status).toBe(409)
+				expect(res.body).toEqual({
+					status: 409,
+					message: 'Connection is inactive and cannot be restarted',
+				})
+			})
+
+			test('returns 404 for unknown connection', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+
+				const res = await supertest(app).post('/api/connections/unknown-id/restart').send()
+				expect(res.status).toBe(404)
+				expect(res.body).toEqual({ status: 404, message: 'Connection not found' })
+			})
+		})
+
+		describe('enable connection', () => {
+			test('enables existing connection', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+				serviceApi.enableDisableConnection.mockReturnValue(undefined)
+
+				const res = await supertest(app).post('/api/connections/conn-2/enable').send()
+				expect(res.status).toBe(200)
+				expect(res.body).toEqual({ id: 'conn-2', enabled: true })
+
+				expect(serviceApi.enableDisableConnection).toHaveBeenCalledTimes(1)
+				expect(serviceApi.enableDisableConnection).toHaveBeenCalledWith('conn-2', true)
+			})
+
+			test('returns 404 for unknown connection', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+
+				const res = await supertest(app).post('/api/connections/unknown-id/enable').send()
+				expect(res.status).toBe(404)
+				expect(res.body).toEqual({ status: 404, message: 'Connection not found' })
+			})
+
+			test('enables already-enabled connection (idempotent)', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+				serviceApi.enableDisableConnection.mockReturnValue(undefined)
+
+				const res = await supertest(app).post('/api/connections/conn-1/enable').send()
+				expect(res.status).toBe(200)
+				expect(res.body).toEqual({ id: 'conn-1', enabled: true })
+
+				expect(serviceApi.enableDisableConnection).toHaveBeenCalledTimes(1)
+				expect(serviceApi.enableDisableConnection).toHaveBeenCalledWith('conn-1', true)
+			})
+		})
+
+		describe('disable connection', () => {
+			test('disables existing connection', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+				serviceApi.enableDisableConnection.mockReturnValue(undefined)
+
+				const res = await supertest(app).post('/api/connections/conn-1/disable').send()
+				expect(res.status).toBe(200)
+				expect(res.body).toEqual({ id: 'conn-1', enabled: false })
+
+				expect(serviceApi.enableDisableConnection).toHaveBeenCalledTimes(1)
+				expect(serviceApi.enableDisableConnection).toHaveBeenCalledWith('conn-1', false)
+			})
+
+			test('returns 404 for unknown connection', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+
+				const res = await supertest(app).post('/api/connections/unknown-id/disable').send()
+				expect(res.status).toBe(404)
+				expect(res.body).toEqual({ status: 404, message: 'Connection not found' })
+			})
+
+			test('disables already-disabled connection (idempotent)', async () => {
+				const { app, serviceApi } = createService()
+
+				serviceApi.getConnectionsList.mockReturnValue(createConnectionConfigs())
+				serviceApi.enableDisableConnection.mockReturnValue(undefined)
+
+				const res = await supertest(app).post('/api/connections/conn-2/disable').send()
+				expect(res.status).toBe(200)
+				expect(res.body).toEqual({ id: 'conn-2', enabled: false })
+
+				expect(serviceApi.enableDisableConnection).toHaveBeenCalledTimes(1)
+				expect(serviceApi.enableDisableConnection).toHaveBeenCalledWith('conn-2', false)
 			})
 		})
 	})

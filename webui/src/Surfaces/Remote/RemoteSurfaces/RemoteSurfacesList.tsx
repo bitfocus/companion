@@ -1,23 +1,25 @@
-import React, { useCallback, useContext, useRef } from 'react'
-import { CButton, CButtonGroup, CFormSwitch } from '@coreui/react'
+import { faLayerGroup, faPlug } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faPlug, faLayerGroup } from '@fortawesome/free-solid-svg-icons'
-import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { useNavigate } from '@tanstack/react-router'
 import { observer } from 'mobx-react-lite'
+import { useCallback, useContext, useRef } from 'react'
+import type { OutboundSurfaceCollection, OutboundSurfaceInfo } from '@companion-app/shared/Model/Surfaces.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { Button } from '~/Components/Button'
+import { CollectionsNestingTable } from '~/Components/CollectionsNestingTable/CollectionsNestingTable.js'
+import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
 import { NonIdealState } from '~/Components/NonIdealState.js'
+import { SwitchInputField } from '~/Components/SwitchInputField.js'
 import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
+import { MyErrorBoundary } from '~/Resources/Error.js'
+import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { useComputed } from '~/Resources/util.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { AddRemoteSurfaceButton } from './AddRemoteSurfaceButton.js'
 import { useRemoteSurfacesCollectionsApi } from './RemoteSurfacesCollectionsApi.js'
 import { RemoteSurfacesListContextProvider } from './RemoteSurfacesListContext.js'
-import { useComputed } from '~/Resources/util.js'
 import { RemoteSurfaceTableRow } from './RemoteSurfaceTableRow.js'
-import { useNavigate } from '@tanstack/react-router'
-import { trpc, useMutationExt } from '~/Resources/TRPC.js'
-import { MyErrorBoundary } from '~/Resources/Error.js'
-import type { OutboundSurfaceInfo, OutboundSurfaceCollection } from '@companion-app/shared/Model/Surfaces.js'
-import { CollectionsNestingTable } from '~/Components/CollectionsNestingTable/CollectionsNestingTable.js'
-import { AddRemoteSurfaceButton } from './AddRemoteSurfaceButton.js'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
 
 interface RemoteSurfacesListProps {
 	selectedRemoteConnectionId: string | null
@@ -56,34 +58,33 @@ export const RemoteSurfacesList = observer(function RemoteSurfacesList({
 
 	return (
 		<div className="connections-list-container flex-column-layout">
-			<div className="connections-list-header fixed-header">
-				<h4>Remote Surfaces</h4>
-
-				<p style={{ marginBottom: '0.5rem' }}>
-					The Stream Deck Studio and Network Dock support network connections. You can set up the connection from
-					Companion here, or use the Discovered Surfaces tab.
-					<br />
-					This is not suitable for all remote surfaces such as Satellite, as that opens the connection to Companion
-					itself.
-				</p>
+			<div className="fixed-header">
+				<PageToolbar>
+					<div>
+						<h2 className="text-sm font-semibold mb-1">Remote Surfaces</h2>
+						<p className="text-xs text-muted mb-0">
+							Connect supported devices such as Stream Deck Studio and Network Dock, or find them in Discovered
+							Surfaces. Satellite connects to Companion instead and is not configured here.
+						</p>
+					</div>
+					<div className="flex flex-wrap items-center gap-2">
+						<AddRemoteSurfaceButton />
+						<Button
+							color="secondary"
+							size="sm"
+							className="xl:hidden"
+							onClick={() => void navigate({ to: '/surfaces/remote/discover' })}
+						>
+							<FontAwesomeIcon icon={faPlug} className="me-1.5" /> Discover Remote Surfaces
+						</Button>
+						<CreateCollectionButton />
+					</div>
+				</PageToolbar>
 
 				<GenericConfirmModal ref={confirmModalRef} />
-
-				<CButtonGroup size="sm" className="connection-group-actions mb-2">
-					<AddRemoteSurfaceButton />
-					<CButton
-						color="warning"
-						className="d-xl-none"
-						onClick={() => void navigate({ to: '/surfaces/remote/discover' })}
-					>
-						<FontAwesomeIcon icon={faPlug} className="me-1" />
-						Discover Remote Surfaces
-					</CButton>
-					<CreateCollectionButton />
-				</CButtonGroup>
 			</div>
 
-			<div className="connections-list-table-container scrollable-content">
+			<div className="connections-list-table-container scrollable-content mt-2">
 				<PanelCollapseHelperProvider
 					storageId="connection-collections"
 					knownPanelIds={surfaces.allOutboundSurfaceCollectionIds}
@@ -119,9 +120,7 @@ function RemoteSurfacesGroupHeaderContent({ collection }: { collection: Outbound
 	const setEnabledMutation = useMutationExt(trpc.surfaces.outbound.collections.setEnabled.mutationOptions())
 
 	const setEnabled = useCallback(
-		(e: React.ChangeEvent<HTMLInputElement>) => {
-			const enabled = e.target.checked
-
+		(enabled: boolean) => {
 			setEnabledMutation.mutateAsync({ collectionId: collection.id, enabled }).catch((e) => {
 				console.error('Failed to set collection enabled state', stringifyError(e))
 			})
@@ -130,14 +129,14 @@ function RemoteSurfacesGroupHeaderContent({ collection }: { collection: Outbound
 	)
 
 	return (
-		<CFormSwitch
-			className="ms-1"
-			color="success"
-			checked={collection.metaData.enabled}
-			onChange={setEnabled}
-			title={collection.metaData.enabled ? 'Disable collection' : 'Enable collection'}
-			size="xl"
-		/>
+		<div className="ms-1">
+			<SwitchInputField
+				id={undefined}
+				value={collection.metaData.enabled}
+				setValue={setEnabled}
+				tooltip={collection.metaData.enabled ? 'Disable collection' : 'Enable collection'}
+			/>
+		</div>
 	)
 }
 
@@ -159,8 +158,8 @@ function CreateCollectionButton() {
 	}, [createMutation])
 
 	return (
-		<CButton color="info" size="sm" onClick={doCreateCollection}>
+		<Button color="secondary" size="sm" onClick={doCreateCollection}>
 			<FontAwesomeIcon icon={faLayerGroup} /> Create Collection
-		</CButton>
+		</Button>
 	)
 }

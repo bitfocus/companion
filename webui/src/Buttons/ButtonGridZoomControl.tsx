@@ -1,61 +1,64 @@
-import {
-	CButton,
-	CDropdown,
-	CDropdownMenu,
-	CDropdownToggle,
-	CFormRange,
-	CInputGroup,
-	CInputGroupText,
-	CLink,
-} from '@coreui/react'
-import React from 'react'
+import { faCheck, faMagnifyingGlass, faMinus, faPlus } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faMagnifyingGlass, faMinus, faPlus } from '@fortawesome/free-solid-svg-icons'
-import { NumberInputField } from '~/Components/NumberInputField.js'
-import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type GridZoomController } from './GridZoom.js'
+import { Button } from '~/Components/Button.js'
+import { InputGroup, InputGroupText } from '~/Components/Form.js'
+import { NumberInputField, SliderInputField } from '~/Components/NumberInputField.js'
+import { Popover } from '~/Components/Popover.js'
+import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type GridZoomController, type ZoomFit } from './GridZoom.js'
 
 export interface ButtonGridZoomControlProps {
 	useCompactButtons: boolean
 	gridZoomValue: number
 	gridZoomController: GridZoomController
+	/** The fit mode, for a zoom which can follow the space it is shown in; null where there is none */
+	fit: ZoomFit | null
 }
 export function ButtonGridZoomControl({
 	useCompactButtons,
 	gridZoomValue,
 	gridZoomController,
+	fit,
 }: ButtonGridZoomControlProps): React.JSX.Element {
 	return (
-		<CDropdown className="dropdown-zoom btn-right" autoClose="outside" title="View Scale">
-			<CDropdownToggle caret={!useCompactButtons} color="light">
-				{/* <span className="sr-only">View Scale</span> */}
+		<Popover.Root>
+			<Popover.Trigger color="secondary" caret={!useCompactButtons} title="View Scale">
 				<FontAwesomeIcon icon={faMagnifyingGlass} /> {useCompactButtons ? '' : `${Math.round(gridZoomValue)}%`}
-			</CDropdownToggle>
-			<CDropdownMenu>
-				<CInputGroup>
-					<CButton onClick={() => gridZoomController.zoomOut()}>
+			</Popover.Trigger>
+			<Popover.Popup>
+				<div className="flex items-center gap-2 px-2 pt-2">
+					<Button variant="icon" onClick={() => gridZoomController.zoomOut()} title="Zoom out">
 						<FontAwesomeIcon icon={faMinus} />
-					</CButton>
-					<CFormRange
-						name="scale"
+					</Button>
+					<SliderInputField
+						className="w-full"
 						min={ZOOM_MIN}
 						max={ZOOM_MAX}
 						step={ZOOM_STEP}
-						title="Scale"
+						tooltip="Scale"
 						value={gridZoomValue}
-						onChange={(e) => gridZoomController.setZoom(parseInt(e.currentTarget.value))}
+						setValue={(val) => gridZoomController.setZoom(val)}
 					/>
-					<CButton onClick={() => gridZoomController.zoomIn()}>
+					<Button variant="icon" onClick={() => gridZoomController.zoomIn()} title="Zoom in">
 						<FontAwesomeIcon icon={faPlus} />
-					</CButton>
-				</CInputGroup>
-				<CInputGroup className="dropdown-item-padding">
-					<NumberInputField value={gridZoomValue} setValue={gridZoomController.setZoom} min={ZOOM_MIN} max={ZOOM_MAX} />
-					<CInputGroupText>%</CInputGroupText>
-				</CInputGroup>
-				<CLink className="dropdown-item" onClick={gridZoomController.zoomReset}>
-					Scale to 100%
-				</CLink>
-			</CDropdownMenu>
-		</CDropdown>
+					</Button>
+				</div>
+				<InputGroup className="py-2 px-2">
+					<NumberInputField
+						id={undefined}
+						value={gridZoomValue}
+						setValue={gridZoomController.setZoom}
+						min={ZOOM_MIN}
+						max={ZOOM_MAX}
+					/>
+					<InputGroupText>%</InputGroupText>
+				</InputGroup>
+				<Popover.Item onClick={gridZoomController.zoomReset}>Scale to 100%</Popover.Item>
+				{fit && (
+					<Popover.Item onClick={fit.enable} title="Keep the whole surface in view as the space changes">
+						Fit to panel {fit.active && <FontAwesomeIcon icon={faCheck} className="ms-1" />}
+					</Popover.Item>
+				)}
+			</Popover.Popup>
+		</Popover.Root>
 	)
 }

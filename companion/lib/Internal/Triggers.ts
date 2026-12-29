@@ -9,23 +9,22 @@
  * this program.
  */
 
+import { EventEmitter } from 'node:events'
 import debounceFn from 'debounce-fn'
-import type {
-	ActionForVisitor,
-	FeedbackForVisitor,
-	InternalModuleFragment,
-	InternalVisitor,
-	InternalActionDefinition,
-	InternalFeedbackDefinition,
-	InternalModuleFragmentEvents,
-	FeedbackForInternalExecution,
-	ActionForInternalExecution,
-} from './Types.js'
+import { isControlIdOfKind } from '@companion-app/shared/ControlId.js'
+import { FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
+import { stringifyVariableValue } from '@companion-app/shared/Model/Variables.js'
 import type { ControlsController } from '../Controls/Controller.js'
 import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
-import { FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
-import { EventEmitter } from 'events'
-import { stringifyVariableValue } from '@companion-app/shared/Model/Variables.js'
+import type {
+	ActionForInternalExecution,
+	FeedbackForInternalExecution,
+	InternalActionDefinition,
+	InternalActionResult,
+	InternalFeedbackDefinition,
+	InternalModuleFragment,
+	InternalModuleFragmentEvents,
+} from './Types.js'
 
 export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents> implements InternalModuleFragment {
 	readonly #controlsController: ControlsController
@@ -64,12 +63,13 @@ export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents>
 		return {
 			trigger_enabled: {
 				label: 'Trigger: Enable or disable trigger',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'internal:trigger',
 						label: 'Trigger',
 						id: 'trigger_id',
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -81,19 +81,19 @@ export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'true', label: 'Yes' },
 							{ id: 'false', label: 'No' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
 			},
 			trigger_collection_enabled: {
 				label: 'Trigger: Enable or disable trigger collection',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'internal:trigger_collection',
 						label: 'Collection',
 						id: 'collection_id',
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -105,41 +105,45 @@ export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'true', label: 'Yes' },
 							{ id: 'false', label: 'No' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
 			},
 		}
 	}
 
-	executeAction(action: ActionForInternalExecution, _extras: RunActionExtras): boolean {
-		if (action.definitionId === 'trigger_enabled') {
-			const triggerId = stringifyVariableValue(action.options.trigger_id)
-			if (!triggerId) return true
+	executeAction(action: ActionForInternalExecution, _extras: RunActionExtras): InternalActionResult {
+		switch (action.definitionId) {
+			case 'trigger_enabled': {
+				const triggerId = stringifyVariableValue(action.options.trigger_id)
+				if (!triggerId || !isControlIdOfKind(triggerId, 'trigger')) break
 
-			const control = this.#controlsController.getControl(triggerId)
-			if (!control || control.type !== 'trigger' || !control.supportsOptions) return false
+				const control = this.#controlsController.getControl(triggerId)
+				if (!control || control.type !== 'trigger' || !control.supportsOptions) return null
 
-			let newState = action.options.enable == 'true'
-			if (action.options.enable == 'toggle') newState = !control.options.enabled
+				let newState = action.options.enable == 'true'
+				if (action.options.enable == 'toggle') newState = !control.options.enabled
 
-			control.optionsSetField('enabled', newState)
+				control.optionsSetField({ key: 'enabled', value: newState })
 
-			return true
-		} else if (action.definitionId === 'trigger_collection_enabled') {
-			const collectionId = stringifyVariableValue(action.options.collection_id)
-			if (!collectionId) return true
+				break
+			}
+			case 'trigger_collection_enabled': {
+				const collectionId = stringifyVariableValue(action.options.collection_id)
+				if (!collectionId) break
 
-			let newState: boolean | 'toggle' = action.options.enable == 'true'
-			if (action.options.enable == 'toggle') newState = 'toggle'
+				let newState: boolean | 'toggle' = action.options.enable == 'true'
+				if (action.options.enable == 'toggle') newState = 'toggle'
 
-			this.#controlsController.setTriggerCollectionEnabled(collectionId, newState)
+				this.#controlsController.setTriggerCollectionEnabled(collectionId, newState)
 
-			return true
-		} else {
-			return false
+				break
+			}
+			default:
+				return null
 		}
+
+		return { result: undefined }
 	}
 
 	getFeedbackDefinitions(): Record<string, InternalFeedbackDefinition> {
@@ -147,7 +151,7 @@ export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents>
 			trigger_enabled: {
 				feedbackType: FeedbackEntitySubType.Boolean,
 				label: 'Trigger: When enabled or disabled',
-				description: undefined,
+				description: null,
 				feedbackStyle: {
 					color: 0xffffff,
 					bgcolor: 0xff0000,
@@ -158,6 +162,7 @@ export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents>
 						type: 'internal:trigger',
 						label: 'Trigger',
 						id: 'trigger_id',
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -168,15 +173,14 @@ export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'true', label: 'Yes' },
 							{ id: 'false', label: 'No' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
 			},
 			trigger_collection_enabled: {
 				feedbackType: FeedbackEntitySubType.Boolean,
 				label: 'Trigger: When collection enabled or disabled',
-				description: undefined,
+				description: null,
 				feedbackStyle: {
 					color: 0xffffff,
 					bgcolor: 0xff0000,
@@ -187,6 +191,7 @@ export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents>
 						type: 'internal:trigger_collection',
 						label: 'Collection',
 						id: 'collection_id',
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -197,10 +202,9 @@ export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'true', label: 'Yes' },
 							{ id: 'false', label: 'No' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
 			},
 		}
 	}
@@ -208,7 +212,7 @@ export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents>
 	executeFeedback(feedback: FeedbackForInternalExecution): boolean | void {
 		if (feedback.definitionId === 'trigger_enabled') {
 			const triggerId = stringifyVariableValue(feedback.options.trigger_id)
-			if (!triggerId) return false
+			if (!triggerId || !isControlIdOfKind(triggerId, 'trigger')) return false
 
 			const control = this.#controlsController.getControl(triggerId)
 			if (!control || control.type !== 'trigger' || !control.supportsOptions) return false
@@ -224,9 +228,5 @@ export class InternalTriggers extends EventEmitter<InternalModuleFragmentEvents>
 			const target = feedback.options.enable == 'true'
 			return state == target
 		}
-	}
-
-	visitReferences(_visitor: InternalVisitor, _actions: ActionForVisitor[], _feedbacks: FeedbackForVisitor[]): void {
-		// Nothing to do
 	}
 }

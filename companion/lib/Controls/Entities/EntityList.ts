@@ -1,3 +1,5 @@
+import type { SomeControlId } from '@companion-app/shared/ControlId.js'
+import { canAddEntityToFeedbackList } from '@companion-app/shared/Entity.js'
 import {
 	EntityModelType,
 	FeedbackEntitySubType,
@@ -5,18 +7,18 @@ import {
 	type EntitySupportedChildGroupDefinition,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
-import { ControlEntityInstance } from './EntityInstance.js'
-import type { FeedbackStyleBuilder } from './FeedbackStyleBuilder.js'
 import { clamp } from '../../Resources/Util.js'
+import { ControlEntityInstance } from './EntityInstance.js'
+import type { NewSpecialExpressionValue } from './SpecialExpressions.js'
 import type {
+	EntityScope,
+	FeedbackExecutionContext,
 	InstanceDefinitionsForEntity,
 	InternalControllerForEntity,
+	NewEntityIds,
 	NewFeedbackValue,
-	NewIsInvertedValue,
 	ProcessManagerForEntity,
 } from './Types.js'
-import { canAddEntityToFeedbackList } from '@companion-app/shared/Entity.js'
-import type { EntityPoolIsInvertedManager } from './EntityIsInvertedManager.js'
 
 export type ControlEntityListDefinition = Pick<
 	EntitySupportedChildGroupDefinition,
@@ -27,12 +29,12 @@ export class ControlEntityList {
 	readonly #instanceDefinitions: InstanceDefinitionsForEntity
 	readonly #internalModule: InternalControllerForEntity
 	readonly #processManager: ProcessManagerForEntity
-	readonly #isInvertedManager: EntityPoolIsInvertedManager
+	readonly #scope: EntityScope
 
 	/**
 	 * Id of the control this belongs to
 	 */
-	readonly #controlId: string
+	readonly #controlId: SomeControlId
 
 	readonly #ownerId: EntityOwner | null
 
@@ -52,15 +54,15 @@ export class ControlEntityList {
 		instanceDefinitions: InstanceDefinitionsForEntity,
 		internalModule: InternalControllerForEntity,
 		processManager: ProcessManagerForEntity,
-		isInvertedManager: EntityPoolIsInvertedManager,
-		controlId: string,
+		scope: EntityScope,
+		controlId: SomeControlId,
 		ownerId: EntityOwner | null,
 		listDefinition: ControlEntityListDefinition
 	) {
 		this.#instanceDefinitions = instanceDefinitions
 		this.#internalModule = internalModule
 		this.#processManager = processManager
-		this.#isInvertedManager = isInvertedManager
+		this.#scope = scope
 		this.#controlId = controlId
 		this.#ownerId = ownerId
 		this.#listDefinition = listDefinition
@@ -74,6 +76,13 @@ export class ControlEntityList {
 	}
 
 	/**
+	 * Recursively get all the entities, including those in transient child groups
+	 */
+	getAllEntitiesWithTransient(): ControlEntityInstance[] {
+		return this.#entities.flatMap((e) => [e, ...e.getAllChildrenWithTransient()])
+	}
+
+	/**
 	 * Get the entities directly contained in this list
 	 */
 	getDirectEntities(): ControlEntityInstance[] {
@@ -81,12 +90,12 @@ export class ControlEntityList {
 	}
 
 	/**
-	 * Initialise from storage
+	 * Initialise from storage, replacing (and cleaning up) any existing entities.
+	 * The new entities are not subscribed, the caller must call subscribe() when ready
 	 * @param entities
-	 * @param skipSubscribe Whether to skip calling subscribe for the new entities
-	 * @param isCloned Whether this is a cloned instance
+	 * @param newIds How the entities get their ids
 	 */
-	loadStorage(entities: SomeEntityModel[], skipSubscribe: boolean, isCloned: boolean): void {
+	loadStorage(entities: SomeEntityModel[], newIds: NewEntityIds): void {
 		// Inform modules of entity cleanup
 		for (const entity of this.#entities) {
 			entity.cleanup()
@@ -106,16 +115,12 @@ export class ControlEntityList {
 						this.#instanceDefinitions,
 						this.#internalModule,
 						this.#processManager,
-						this.#isInvertedManager,
+						this.#scope,
 						this.#controlId,
 						entity,
-						!!isCloned
+						newIds
 					)
 			) || []
-
-		if (!skipSubscribe) {
-			this.subscribe(true)
-		}
 	}
 
 	/**
@@ -129,14 +134,13 @@ export class ControlEntityList {
 	}
 
 	/**
-	 * Inform the instance of an updated entity
-	 * @param recursive whether to call recursively
+	 * Inform the instance of updated entities, and the entities inside them. The counterpart of cleanup
 	 * @param onlyType If set, only re-subscribe entities of this type
 	 * @param onlyConnectionId If set, only re-subscribe entities for this connection
 	 */
-	subscribe(recursive: boolean, onlyType?: EntityModelType, onlyConnectionId?: string): void {
+	subscribe(onlyType?: EntityModelType, onlyConnectionId?: string): void {
 		for (const entity of this.#entities) {
-			entity.subscribe(recursive, onlyType, onlyConnectionId)
+			entity.subscribe(onlyType, onlyConnectionId)
 		}
 	}
 
@@ -183,7 +187,7 @@ export class ControlEntityList {
 			this.#instanceDefinitions,
 			this.#internalModule,
 			this.#processManager,
-			this.#isInvertedManager,
+			this.#scope,
 			this.#controlId,
 			entityModel,
 			!!isCloned
@@ -220,14 +224,16 @@ export class ControlEntityList {
 	}
 
 	/**
-	 * Reorder an entity directly in in the list
+	 * Reorder an entity directly in in the list, where newIndex is its desired final index.
 	 */
-	moveEntity(oldIndex: number, newIndex: number): void {
+	moveEntity(oldIndex: number, newIndex: number): ControlEntityInstance | undefined {
 		oldIndex = clamp(oldIndex, 0, this.#entities.length)
 		newIndex = clamp(newIndex, 0, this.#entities.length)
-		if (oldIndex < newIndex) newIndex -= 1
+		if (oldIndex === newIndex) return undefined
 
 		this.#entities.splice(newIndex, 0, ...this.#entities.splice(oldIndex, 1))
+
+		return this.#entities[newIndex]
 	}
 
 	/**
@@ -299,7 +305,7 @@ export class ControlEntityList {
 				this.#instanceDefinitions,
 				this.#internalModule,
 				this.#processManager,
-				this.#isInvertedManager,
+				this.#scope,
 				this.#controlId,
 				entityModel,
 				true
@@ -307,7 +313,7 @@ export class ControlEntityList {
 
 			this.#entities.splice(entityIndex + 1, 0, newEntity)
 
-			newEntity.subscribe(true)
+			newEntity.subscribe()
 
 			return newEntity
 		}
@@ -361,19 +367,20 @@ export class ControlEntityList {
 		return changed
 	}
 
-	clearCachedValueForConnectionId(connectionId: string): boolean {
-		let changed = false
-		for (const entity of this.#entities) {
-			if (entity.clearCachedValueForConnectionId(connectionId)) changed = true
-		}
-
-		return changed
+	/**
+	 * Clear cached values for any feedback belonging to the given connection
+	 * @returns The top-level entities whose value (or that of a child) was cleared
+	 */
+	clearCachedValueForConnectionId(connectionId: string): ControlEntityInstance[] {
+		return this.#entities.filter((entity) => entity.clearCachedValueForConnectionId(connectionId))
 	}
 
 	/**
-	 * Get the value of this feedback as a boolean
+	 * Get the combined value of this feedback list as a single boolean (logical AND of all children).
+	 * @param context Lazy-evaluation context, or `null` to use cached values. See
+	 * {@link ControlEntityInstance.getBooleanFeedbackValue}.
 	 */
-	getBooleanFeedbackValue(): boolean {
+	getBooleanFeedbackValue(context: FeedbackExecutionContext | null): boolean {
 		if (
 			this.#listDefinition.type !== EntityModelType.Feedback ||
 			this.#listDefinition.feedbackListType !== FeedbackEntitySubType.Boolean
@@ -385,13 +392,17 @@ export class ControlEntityList {
 		for (const entity of this.#entities) {
 			if (entity.disabled) continue
 
-			result = result && entity.getBooleanFeedbackValue()
+			result = result && entity.getBooleanFeedbackValue(context)
 		}
 
 		return result
 	}
 
-	getChildBooleanFeedbackValues(): boolean[] {
+	/**
+	 * Get the individual boolean values of each enabled child feedback (used by logic operators).
+	 * @param context Lazy-evaluation context, or `null` to use cached values.
+	 */
+	getChildBooleanFeedbackValues(context: FeedbackExecutionContext | null): boolean[] {
 		if (
 			this.#listDefinition.type !== EntityModelType.Feedback ||
 			this.#listDefinition.feedbackListType !== FeedbackEntitySubType.Boolean
@@ -403,25 +414,10 @@ export class ControlEntityList {
 		for (const entity of this.#entities) {
 			if (entity.disabled) continue
 
-			values.push(entity.getBooleanFeedbackValue())
+			values.push(entity.getBooleanFeedbackValue(context))
 		}
 
 		return values
-	}
-
-	/**
-	 * Get the unparsed style for the feedbacks
-	 * Note: Does not clone the style
-	 */
-	buildFeedbackStyle(styleBuilder: FeedbackStyleBuilder): void {
-		if (this.#listDefinition.type !== EntityModelType.Feedback || !!this.#listDefinition.feedbackListType)
-			throw new Error('ControlEntityList is not style feedbacks')
-
-		// Note: We don't need to consider children of the feedbacks here, as that can only be from boolean feedbacks which are handled by the `getBooleanValue`
-
-		for (const entity of this.#entities) {
-			entity.buildFeedbackStyle(styleBuilder)
-		}
 	}
 
 	/**
@@ -433,23 +429,52 @@ export class ControlEntityList {
 		connectionId: string,
 		newValues: ReadonlyMap<string, NewFeedbackValue>
 	): ControlEntityInstance[] {
-		return this.#entities.flatMap((entity) => entity.updateFeedbackValues(connectionId, newValues))
+		const changed = this.#entities.flatMap((entity) => entity.updateFeedbackValues(connectionId, newValues))
+		this.#reportLocalVariablesChanged(changed)
+		return changed
 	}
 
 	/**
 	 * Update the isInverted values on the control with new calculated isInverted values
 	 * @param newValues The new isInverted values
 	 */
-	updateIsInvertedValues(newValues: ReadonlyMap<string, NewIsInvertedValue>): ControlEntityInstance[] {
-		return this.#entities.flatMap((entity) => entity.updateIsInvertedValues(newValues))
+	updateIsInvertedValues(
+		newValues: ReadonlyMap<string, NewSpecialExpressionValue<'isInverted'>>
+	): ControlEntityInstance[] {
+		const changed = this.#entities.flatMap((entity) => entity.updateIsInvertedValues(newValues))
+		this.#reportLocalVariablesChanged(changed)
+		return changed
 	}
 
 	/**
-	 * Get all the connection ids that are enabled
+	 * Tell the scope which of the local variables in this list have changed value, as for a copy nothing else will
+	 * @param changed The entities which changed, in this list or inside its entities
 	 */
-	getAllEnabledConnectionIds(connectionIds: Set<string>): void {
-		for (const entity of this.#entities) {
-			entity.getAllEnabledConnectionIds(connectionIds)
+	#reportLocalVariablesChanged(changed: ControlEntityInstance[]): void {
+		const names = new Set<string>()
+		for (const entity of changed) {
+			if (entity.localVariableName && this.#entities.includes(entity)) names.add(entity.localVariableName)
 		}
+		if (names.size > 0) this.#scope.localVariablesChanged(names)
+	}
+
+	/**
+	 * Update the storeResult values on the control with new calculated
+	 * storeResult values
+	 * @param newValues The new storeResult values
+	 */
+	updateStoreResultValues(
+		newValues: ReadonlyMap<string, NewSpecialExpressionValue<'storeResult'>>
+	): ControlEntityInstance[] {
+		return this.#entities.flatMap((entity) => entity.updateStoreResultValues(newValues))
+	}
+
+	/**
+	 * The entities which are enabled, and those inside them which are. A disabled entity, and everything inside it, is
+	 * left out
+	 * @param includeTransient Whether to include the entities of transient child groups
+	 */
+	getAllEnabledEntities(includeTransient: boolean): ControlEntityInstance[] {
+		return this.#entities.flatMap((entity) => entity.getAllEnabledEntities(includeTransient))
 	}
 }

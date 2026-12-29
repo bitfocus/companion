@@ -1,10 +1,10 @@
-import { describe, test, expect } from 'vitest'
-import { parseVariablesInString } from '../../lib/Variables/Util.js'
+import { describe, expect, test } from 'vitest'
 import { VARIABLE_UNKNOWN_VALUE } from '@companion-app/shared/Variables.js'
+import { parseVariablesInString } from '../../lib/Variables/Util.js'
 
 describe('variable parsing', () => {
 	test('undefined string', () => {
-		expect(parseVariablesInString(undefined as any, {}, new Map(), VARIABLE_UNKNOWN_VALUE)).toMatchObject({
+		expect(parseVariablesInString(undefined, {}, new Map(), VARIABLE_UNKNOWN_VALUE)).toMatchObject({
 			text: '',
 			variableIds: new Set([]),
 		})
@@ -120,6 +120,22 @@ describe('variable parsing', () => {
 		})
 	})
 
+	test('many variable references', () => {
+		const variables = {
+			abc: {
+				def: 'val1',
+				second: 'val2',
+			},
+		}
+
+		// More references than the iteration limit, all should be resolved
+		const input = '$(abc:def),$(abc:second),'.repeat(150)
+		expect(parseVariablesInString(input, variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toMatchObject({
+			text: 'val1,val2,'.repeat(150),
+			variableIds: new Set(['abc:def', 'abc:second']),
+		})
+	})
+
 	test('infinite referencing variable', () => {
 		const variables = {
 			abc: {
@@ -130,10 +146,12 @@ describe('variable parsing', () => {
 		expect(parseVariablesInString('$(abc:def)', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: '$RE_2_1',
 			variableIds: new Set(['abc:def', 'abc:second', 'abc:def']),
+			clockCycleMs: 0,
 		})
 		expect(parseVariablesInString('$(abc:second)', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: '$RE_1_2',
 			variableIds: new Set(['abc:second', 'abc:def', 'abc:second']),
+			clockCycleMs: 0,
 		})
 	})
 
@@ -148,14 +166,57 @@ describe('variable parsing', () => {
 		expect(parseVariablesInString('$(abc:def)', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: 'second',
 			variableIds: new Set(['abc:def']),
+			clockCycleMs: 0,
 		})
 		expect(parseVariablesInString('$(abc:$(abc:def))', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: 'val2',
 			variableIds: new Set(['abc:def', 'abc:second']),
+			clockCycleMs: 0,
 		})
 		expect(parseVariablesInString('$(abc:$(abc:third))', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
 			text: VARIABLE_UNKNOWN_VALUE,
 			variableIds: new Set(['abc:third', 'abc:nope']),
+			clockCycleMs: 0,
+		})
+	})
+
+	test('internal:custom_* -> custom:* mapping and rewriting', () => {
+		const variables = {
+			custom: {
+				textual: 'hello',
+				numeric: 42,
+				bool: false,
+			},
+		}
+
+		expect(parseVariablesInString('$(internal:custom_textual)', variables, new Map(), VARIABLE_UNKNOWN_VALUE)).toEqual({
+			text: 'hello',
+			variableIds: new Set(['custom:textual']),
+			clockCycleMs: 0,
+		})
+		expect(
+			parseVariablesInString(
+				'The answer to the Ultimate Question of Life, the Universe and Everything: $(internal:custom_numeric)',
+				variables,
+				new Map(),
+				VARIABLE_UNKNOWN_VALUE
+			)
+		).toEqual({
+			text: 'The answer to the Ultimate Question of Life, the Universe and Everything: 42',
+			variableIds: new Set(['custom:numeric']),
+			clockCycleMs: 0,
+		})
+		expect(
+			parseVariablesInString(
+				'$(internal:custom_bool): now place variable ref at start',
+				variables,
+				new Map(),
+				VARIABLE_UNKNOWN_VALUE
+			)
+		).toEqual({
+			text: 'false: now place variable ref at start',
+			variableIds: new Set(['custom:bool']),
+			clockCycleMs: 0,
 		})
 	})
 })

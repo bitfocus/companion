@@ -1,10 +1,12 @@
-import React, { memo, useCallback, useMemo } from 'react'
-import { ButtonPreview } from '~/Components/ButtonPreview.js'
+import { memo, useCallback, useMemo } from 'react'
 import { useInView } from 'react-intersection-observer'
 import { formatLocation } from '@companion-app/shared/ControlId.js'
-import { useButtonImageForLocation } from '~/Hooks/useButtonImageForLocation.js'
-import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import { DEFAULT_PREVIEW_RENDER_SIZE } from '@companion-app/shared/Model/Preview.js'
+import type { UserConfigGridSize } from '@companion-app/shared/Model/UserConfigModel.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { ButtonPreview } from '~/Components/ButtonPreview.js'
+import { useButtonImageForLocation } from '~/Hooks/useButtonImageForLocation.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
 
 export interface TabletGridSize extends UserConfigGridSize {
@@ -31,7 +33,7 @@ export function SectionOfButtons({
 		(location: ControlLocation, pressed: boolean) => {
 			hotPressMutation
 				.mutateAsync({ location, direction: pressed, surfaceId: 'tablet' })
-				.catch((e) => console.error(`Hot press failed: ${e}`))
+				.catch((e) => console.error(`Hot press failed: ${stringifyError(e)}`))
 		},
 		[hotPressMutation]
 	)
@@ -51,7 +53,7 @@ export function SectionOfButtons({
 		[buttonSize, buttonRows]
 	)
 
-	const buttonElements: JSX.Element[] = []
+	const buttonElements: React.JSX.Element[] = []
 	if (inView) {
 		let indexCount = 0
 		for (let y = gridSize.minRow; y <= gridSize.maxRow; y++) {
@@ -138,7 +140,7 @@ export const ButtonWrapper = memo(function ButtonWrapper({
 }: ButtonWrapperProps) {
 	const location = useMemo(() => ({ pageNumber, column, row }), [pageNumber, column, row])
 
-	const { image } = useButtonImageForLocation(location)
+	const { image } = useButtonImageForLocation(location, DEFAULT_PREVIEW_RENDER_SIZE)
 
 	const buttonStyle = useMemo(
 		() => ({

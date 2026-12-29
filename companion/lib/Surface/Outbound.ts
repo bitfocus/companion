@@ -1,22 +1,23 @@
-import { nanoid } from 'nanoid'
-import LogController from '../Log/Controller.js'
-import type { DataDatabase } from '../Data/Database.js'
-import type {
-	CompanionSurfaceConfigField,
-	OutboundSurfaceInfo,
-	OutboundSurfacesUpdate,
-} from '@companion-app/shared/Model/Surfaces.js'
-import type { DataStoreTableView } from '../Data/StoreBase.js'
-import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
-import z from 'zod'
 import { EventEmitter } from 'node:events'
-import { OutboundSurfaceCollections } from './OutboundCollections.js'
-import { isEqual } from 'lodash-es'
-import { ServiceSurfaceDiscovery } from './Discovery.js'
-import { ParseExpression } from '@companion-app/shared/Expression/ExpressionParse.js'
-import { ResolveExpression } from '@companion-app/shared/Expression/ExpressionResolve.js'
-import { ExpressionFunctions } from '@companion-app/shared/Expression/ExpressionFunctions.js'
+import isEqual from 'fast-deep-equal'
+import { nanoid } from 'nanoid'
+import z from 'zod'
+import { ParseExpression, ResolveExpression } from '@companion-app/shared/Expressions.js'
 import { JsonObjectSchema } from '@companion-app/shared/Model/Options.js'
+import {
+	OutboundSurfaceInfoSchema,
+	type CompanionSurfaceConfigField,
+	type OutboundSurfaceInfo,
+	type OutboundSurfacesUpdate,
+} from '@companion-app/shared/Model/Surfaces.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import type { DataDatabase } from '../Data/Database.js'
+import type { DataStoreSchemaTableView } from '../Data/Tables/SchemaTableView.js'
+import LogController from '../Log/Controller.js'
+import { UserError } from '../Resources/UserError.js'
+import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
+import { ServiceSurfaceDiscovery } from './Discovery.js'
+import { OutboundSurfaceCollections } from './OutboundCollections.js'
 
 export interface SurfaceOutboundControllerEvents {
 	clientInfo: [update: OutboundSurfacesUpdate]
@@ -35,7 +36,7 @@ export class SurfaceOutboundController {
 	/**
 	 * The core database library
 	 */
-	readonly #dbTable: DataStoreTableView<Record<string, OutboundSurfaceInfo>>
+	readonly #dbTable: DataStoreSchemaTableView<typeof OutboundSurfaceInfoSchema, string>
 
 	#storage = new Map<string, OutboundSurfaceInfo>()
 
@@ -56,21 +57,9 @@ export class SurfaceOutboundController {
 	}
 
 	constructor(db: DataDatabase) {
-		this.#dbTable = db.getTableView('surfaces_remote')
+		this.#dbTable = db.getSchemaTableView('surfaces_remote', OutboundSurfaceInfoSchema)
 
 		this.events.setMaxListeners(0)
-
-		this.#collections = new OutboundSurfaceCollections(
-			db,
-			(validCollectionIds) => this.#cleanUnknownCollectionIds(validCollectionIds),
-			() => {
-				// // Emit event to trigger feedback updates for outbound surface collection enabled states
-				// this.events.emit('clientInfo', {
-				// 	type: 'init',
-				// 	items: this.#storage,
-				// })
-			}
-		)
 
 		this.#collections = new OutboundSurfaceCollections(
 			db,
@@ -112,15 +101,7 @@ export class SurfaceOutboundController {
 	init(): void {
 		this.#storage = new Map(Object.entries(this.#dbTable.all()))
 
-		let sortOrderCounter = 0
 		for (const surfaceInfo of this.#storage.values()) {
-			// Fixup old config
-			if (surfaceInfo.collectionId === undefined) surfaceInfo.collectionId = null
-			if (surfaceInfo.sortOrder === undefined) surfaceInfo.sortOrder = sortOrderCounter
-			sortOrderCounter++
-
-			if (surfaceInfo.enabled === undefined) surfaceInfo.enabled = true // Fixup old config
-
 			if (!surfaceInfo.enabled) {
 				this.#logger.info(`Skipping disabled remote surface: ${surfaceInfo.displayName || surfaceInfo.id}`)
 				continue
@@ -129,7 +110,9 @@ export class SurfaceOutboundController {
 			try {
 				this.#startStopConnection(surfaceInfo)
 			} catch (e) {
-				this.#logger.error(`Unable to setup remote surface: ${surfaceInfo.displayName || surfaceInfo.id}: ${e}`)
+				this.#logger.error(
+					`Unable to setup remote surface: ${surfaceInfo.displayName || surfaceInfo.id}: ${stringifyError(e)}`
+				)
 			}
 		}
 	}
@@ -185,7 +168,7 @@ export class SurfaceOutboundController {
 			this.#enabledConnectionIds.delete(connectionInfo.id)
 		}
 
-		this.events.emit(`startStop:${connectionInfo.instanceId}`, connectionInfo)
+		this.events.emit(`startStop:${connectionInfo.instanceId}`, { ...connectionInfo, enabled })
 	}
 
 	createTrpcRouter() {
@@ -218,7 +201,7 @@ export class SurfaceOutboundController {
 
 					const instanceInfo = this.#surfaceInstancesInfo.get(input.instanceId)
 					if (!instanceInfo)
-						return { ok: false, error: 'Surface integration does not support remote connections' } as const
+						throw new UserError('bad_request', 'Surface integration does not support remote connections')
 
 					let displayName = 'New Remote Surface'
 					let config = instanceInfo.defaultConfig
@@ -226,7 +209,7 @@ export class SurfaceOutboundController {
 						const connectionInfo = this.discovery.getInfoForConnectionId(input.instanceId, input.connectionId)
 						if (!connectionInfo) {
 							this.#logger.warn(`Unknown connection ID ${input.connectionId} for instance ${input.instanceId}`)
-							return { ok: false, error: 'Unknown connection' } as const
+							throw new UserError('not_found', 'Unknown connection')
 						}
 
 						displayName = connectionInfo.displayName
@@ -234,7 +217,7 @@ export class SurfaceOutboundController {
 
 						// Check if an existing surface matches this config
 						if (this.#doesExistingSurfaceMatchNewConfig(input.instanceId, config)) {
-							return { ok: false, error: 'A connection with matching configuration already exists' } as const
+							throw new UserError('conflict', 'A connection with matching configuration already exists')
 						}
 					}
 
@@ -243,7 +226,8 @@ export class SurfaceOutboundController {
 							0,
 							...this.#storage
 								.values()
-								.map((c) => (c?.collectionId ? c.sortOrder : null))
+								// The new surface goes in the root, so sort after the others there
+								.map((c) => (c.collectionId ? null : c.sortOrder))
 								.filter((n) => typeof n === 'number')
 						) || 0
 
@@ -262,7 +246,7 @@ export class SurfaceOutboundController {
 
 					this.addOutboundConnection(newInfo)
 
-					return { ok: true, id } as const
+					return id
 				}),
 
 			remove: publicProcedure
@@ -298,21 +282,8 @@ export class SurfaceOutboundController {
 				.mutation(async ({ input }) => {
 					const { id, enabled } = input
 
-					const surfaceInfo = this.#storage.get(id)
-					if (!surfaceInfo) throw new Error('Surface not found')
-
-					surfaceInfo.enabled = !!enabled
-					this.#dbTable.set(id, surfaceInfo)
-
-					// Start/stop the connection
-					this.#startStopConnection(surfaceInfo)
-
-					this.events.emit('clientInfo', {
-						type: 'add',
-						itemId: id,
-
-						info: surfaceInfo,
-					})
+					const success = this.setOutboundEnabled(id, enabled)
+					if (!success) throw new Error('Surface not found')
 				}),
 
 			saveConfig: publicProcedure
@@ -417,20 +388,43 @@ export class SurfaceOutboundController {
 		})
 	}
 
-	addOutboundConnection(newInfo: OutboundSurfaceInfo): void {
-		if (this.#storage.has(newInfo.id)) throw new Error(`Outbound surface with ID ${newInfo.id} already exists`)
+	getById(id: string): OutboundSurfaceInfo | undefined {
+		return this.#storage.get(id)
+	}
 
-		this.#storage.set(newInfo.id, newInfo)
-		this.#dbTable.set(newInfo.id, newInfo)
+	setOutboundEnabled(id: string, enabled: boolean): boolean {
+		const surfaceInfo = this.#storage.get(id)
+		if (!surfaceInfo) return false
+
+		surfaceInfo.enabled = !!enabled
+		this.#dbTable.set(id, surfaceInfo)
+
+		this.#startStopConnection(surfaceInfo)
 
 		this.events.emit('clientInfo', {
 			type: 'add',
-			itemId: newInfo.id,
-
-			info: newInfo,
+			itemId: id,
+			info: surfaceInfo,
 		})
 
-		this.#startStopConnection(newInfo)
+		return true
+	}
+
+	addOutboundConnection(newInfo: OutboundSurfaceInfo): void {
+		if (this.#storage.has(newInfo.id)) throw new Error(`Outbound surface with ID ${newInfo.id} already exists`)
+
+		// Validate before tracking it, so an invalid surface isn't left half added
+		const info = this.#dbTable.set(newInfo.id, newInfo)
+		this.#storage.set(info.id, info)
+
+		this.events.emit('clientInfo', {
+			type: 'add',
+			itemId: info.id,
+
+			info: info,
+		})
+
+		this.#startStopConnection(info)
 	}
 
 	getAllEnabledConnectionsForInstance(instanceId: string): OutboundSurfaceInfo[] {
@@ -438,7 +432,10 @@ export class SurfaceOutboundController {
 			.values()
 			.filter((surfaceInfo) => {
 				return (
-					surfaceInfo && surfaceInfo.type === 'plugin' && surfaceInfo.instanceId === instanceId && surfaceInfo.enabled
+					surfaceInfo &&
+					surfaceInfo.type === 'plugin' &&
+					surfaceInfo.instanceId === instanceId &&
+					this.#enabledConnectionIds.has(surfaceInfo.id)
 				)
 			})
 			.toArray()
@@ -453,7 +450,7 @@ export class SurfaceOutboundController {
 			// Cleanup connection
 			this.#storage.delete(connectionId)
 			this.#dbTable.delete(connectionId)
-			this.#startStopConnection(connectionInfo)
+			this.#startStopConnection({ ...connectionInfo, enabled: false })
 
 			this.events.emit('clientInfo', {
 				type: 'remove',
@@ -463,6 +460,10 @@ export class SurfaceOutboundController {
 	}
 
 	reset(): void {
+		for (const surfaceInfo of this.#storage.values()) {
+			this.#startStopConnection({ ...surfaceInfo, enabled: false })
+		}
+
 		this.events.emit('clientInfo', {
 			type: 'init',
 			items: {},
@@ -484,9 +485,12 @@ export class SurfaceOutboundController {
 			const expression = ParseExpression(matchExpression)
 			const doesMatch = (otherConfig: Record<string, any>) => {
 				try {
-					const val = ResolveExpression(
-						expression,
-						(props) => {
+					const val = ResolveExpression(expression, {
+						// Config-match expressions should be trivial - keep the budget tight
+						maxOperations: 1000,
+						maxCallDepth: 16,
+
+						getVariableValue: (props) => {
 							if (props.label === 'objA') {
 								return config?.[props.name]
 							} else if (props.label === 'objB') {
@@ -495,8 +499,12 @@ export class SurfaceOutboundController {
 								throw new Error(`Unknown variable "${props.variableId}"`)
 							}
 						},
-						ExpressionFunctions
-					)
+						parseVariables: null, // Not supported here
+						blink: undefined, // Not supported here
+						oscillate: undefined, // Not supported here
+
+						defaultTimezone: undefined, // no timezone context
+					})
 					return !!val && val !== 'false' && val !== '0'
 				} catch (e) {
 					console.error('Failed to resolve expression', e)
@@ -513,7 +521,7 @@ export class SurfaceOutboundController {
 
 			return false
 		} catch (e) {
-			this.#logger.warn(`Failed to process remoteConfigMatches expression: ${e}`)
+			this.#logger.warn(`Failed to process remoteConfigMatches expression: ${stringifyError(e)}`)
 			return false
 		}
 	}

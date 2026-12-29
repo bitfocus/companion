@@ -1,10 +1,30 @@
+import path from 'node:path'
+import { DatabaseSync, backup as SqliteBackup } from 'node:sqlite'
 import fs from 'fs-extra'
-import path from 'path'
-import type { Database as SQLiteDB, Statement } from 'better-sqlite3'
+import type z from 'zod'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import LogController, { type Logger } from '../Log/Controller.js'
 import { showErrorMessage, showFatalError } from '../Resources/Util.js'
-import { createSqliteDatabase } from './Util.js'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
+import {
+	DataStoreKeyedSchemaTableView,
+	type KeyedRowSchemas,
+	type KeyedSchemaTableViewOptions,
+} from './Tables/KeyedSchemaTableView.js'
+import { BROKEN_ROWS_TABLE } from './Tables/ParsedTableViewBase.js'
+import {
+	ANY_SCHEMA_TABLE_KEY,
+	DataStoreSchemaTableView,
+	type SchemaTableViewKey,
+	type SchemaTableViewOptions,
+} from './Tables/SchemaTableView.js'
+import { DataStoreTableView } from './Tables/TableView.js'
+import {
+	DATABASE_OPERATIONS,
+	type DatabaseOperation,
+	type DataStoreTableViewBase,
+	type DataStoreTableViewHooks,
+	type TableOperationStats,
+} from './Tables/TableViewBase.js'
 
 enum DatabaseStartupState {
 	Normal = 0,
@@ -13,10 +33,8 @@ enum DatabaseStartupState {
 	Fatal = 3,
 }
 
-interface ITableRow {
-	id: string
-	value: string
-}
+/** Sink called with the timing of each completed SQLite operation. */
+export type OperationObserver = (table: string, operation: DatabaseOperation, seconds: number) => void
 
 /**
  * Abstract class to be extended by the DB classes.
@@ -93,10 +111,17 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 	 * Saved queries
 	 */
 	private tableCache = new Map<string, DataStoreTableView<any>>()
+	private schemaTableCache = new Map<string, DataStoreSchemaTableView<any, string>>()
+	private keyedSchemaTableCache = new Map<string, DataStoreKeyedSchemaTableView<any>>()
+	/**
+	 * Sink for per-operation timings. Required and injected at construction, so it is immutable for the
+	 * store's lifetime and cannot be forgotten when a new store type is added.
+	 */
+	private readonly operationObserver: OperationObserver
 	/**
 	 * The SQLite database
 	 */
-	public store!: SQLiteDB
+	public store!: DatabaseSync
 
 	/**
 	 * This needs to be called in the extending class
@@ -105,13 +130,21 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 	 * @param name - the name of the flat file
 	 * @param defaultTable - the default table for data
 	 * @param debug - module path to be used in the debugger
+	 * @param operationObserver - sink for per-operation timings
 	 */
-	constructor(configDir: string, name: string, defaultTable: string, debug: string) {
+	constructor(
+		configDir: string,
+		name: string,
+		defaultTable: string,
+		debug: string,
+		operationObserver: OperationObserver
+	) {
 		this.logger = LogController.createLogger(debug)
 
 		this.cfgDir = configDir
 		this.name = name
 		this.defaultTable = defaultTable
+		this.operationObserver = operationObserver
 
 		if (configDir != ':memory:') {
 			this.cfgFile = path.join(this.cfgDir, this.name + '.sqlite')
@@ -130,6 +163,11 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 	 * Close the file because we're existing
 	 */
 	public close(): void {
+		if (this.backupCycle) {
+			clearInterval(this.backupCycle)
+			this.backupCycle = undefined
+		}
+
 		this.store.close()
 	}
 
@@ -155,11 +193,10 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 	 */
 	private saveBackup(): void {
 		const timeBefore = performance.now()
-		this.store
-			?.backup(`${this.cfgBakFile}`)
+		SqliteBackup(this.store, `${this.cfgBakFile}`)
 			.then(() => {
 				// perform a flush of the WAL file. It may be a little aggressive for this to be a TRUNCATE vs FULL, but it ensures the WAL doesn't grow infinitely
-				this.store.pragma('wal_checkpoint(TRUNCATE)')
+				this.store.exec('PRAGMA wal_checkpoint(TRUNCATE)')
 
 				const saveDuration = performance.now() - timeBefore
 
@@ -167,8 +204,8 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 				this.dirty = false
 				this.logger.info(`backup complete in ${saveDuration}ms`)
 			})
-			.catch((err) => {
-				this.logger.warn(`backup failed: ${err.message}`)
+			.catch((err: unknown) => {
+				this.logger.warn(`backup failed: ${stringifyError(err)}`)
 			})
 	}
 
@@ -207,8 +244,8 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 	 */
 	protected startSQLite(): void {
 		if (this.cfgDir == ':memory:') {
-			this.store = createSqliteDatabase(this.cfgDir)
-			this.tableCache.clear()
+			this.store = new DatabaseSync(this.cfgDir)
+			this.#clearTableViews()
 			this.create()
 			this.defaultTableView.get('test')
 			this.loadDefaults()
@@ -218,9 +255,13 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 
 				try {
 					this.store = this.#createDatabase(this.cfgFile)
-					this.tableCache.clear()
+					this.#clearTableViews()
 					this.defaultTableView.get('test')
 				} catch (_e) {
+					// Release our handle on the unreadable file before touching it on disk. Windows keeps a
+					// lock on open files, so leaving it open would block the rename below (and leak the handle).
+					this.#closeStoreQuietly()
+
 					try {
 						try {
 							if (fs.existsSync(this.cfgCorruptFile)) {
@@ -233,7 +274,7 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 							this.logger.error(`${this.name} could not be parsed.  A copy could not be saved.`)
 						}
 					} catch (err) {
-						this.logger.silly(`${this.name} load Error making or deleting corrupted backup: ${err}`)
+						this.logger.silly(`${this.name} load Error making or deleting corrupted backup: ${stringifyError(err)}`)
 					}
 
 					this.startSQLiteWithBackup()
@@ -244,11 +285,14 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 			} else if (fs.existsSync(this.cfgLegacyFile)) {
 				try {
 					this.store = this.#createDatabase(this.cfgFile)
-					this.tableCache.clear()
+					this.#clearTableViews()
 					this.logger.info(`Legacy ${this.cfgLegacyFile} exists.  Attempting migration to SQLite.`)
 					this.migrateFileToSqlite()
 					this.defaultTableView.get('test')
 				} catch (e) {
+					// Release the handle opened above before resetting (see the corrupt-file path)
+					this.#closeStoreQuietly()
+
 					this.setStartupState(DatabaseStartupState.Reset)
 					this.logger.error(stringifyError(e))
 					this.startSQLiteWithDefaults()
@@ -261,8 +305,8 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 
 		if (!this.store) {
 			try {
-				this.store = createSqliteDatabase(':memory:')
-				this.tableCache.clear()
+				this.store = new DatabaseSync(':memory:')
+				this.#clearTableViews()
 				this.setStartupState(DatabaseStartupState.RAM)
 				this.create()
 				this.defaultTableView.get('test')
@@ -293,13 +337,24 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 		this.setBackupCycle()
 	}
 
+	/** Close the current database handle if one is open, swallowing any error. Used on the recovery
+	 * paths before a file is renamed/deleted or the store is reopened, so a stale handle isn't leaked
+	 * (and doesn't keep a Windows file lock that would block the rename). */
+	#closeStoreQuietly(): void {
+		try {
+			this.store?.close()
+		} catch (_e) {
+			// Already closed or never opened; nothing to do
+		}
+	}
+
 	#createDatabase(filename: string) {
-		const db = createSqliteDatabase(filename)
+		const db = new DatabaseSync(filename)
 
 		try {
-			db.pragma('journal_mode = WAL')
+			db.exec('PRAGMA journal_mode = WAL')
 		} catch (err) {
-			this.logger.warn(`Error setting journal mode: ${err}`)
+			this.logger.warn(`Error setting journal mode: ${stringifyError(err)}`)
 		}
 
 		return db
@@ -320,7 +375,7 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 
 				fs.copyFileSync(this.cfgBakFile, this.cfgFile)
 				this.store = this.#createDatabase(this.cfgFile)
-				this.tableCache.clear()
+				this.#clearTableViews()
 				this.defaultTableView.get('test')
 			} catch (e) {
 				this.setStartupState(DatabaseStartupState.Reset)
@@ -346,7 +401,7 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 		} finally {
 			try {
 				this.store = this.#createDatabase(this.cfgFile)
-				this.tableCache.clear()
+				this.#clearTableViews()
 				this.create()
 				this.defaultTableView.get('test')
 				this.loadDefaults()
@@ -360,16 +415,197 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 		return this.getTableView(this.defaultTable)
 	}
 
+	/** Drop the cached table views, as they are bound to the previous SQLite handle */
+	#clearTableViews(): void {
+		this.tableCache.clear()
+		this.schemaTableCache.clear()
+		this.keyedSchemaTableCache.clear()
+	}
+
+	#createTableViewHooks(tableName: string): DataStoreTableViewHooks {
+		return {
+			onDirty: () => this.setDirty(),
+			// The view knows the table; the store adds the database name when forwarding to the observer.
+			onOperation: (operation, seconds) => this.operationObserver(tableName, operation, seconds),
+		}
+	}
+
 	public getTableView<TableContent extends Record<string, any>>(tableName: string): DataStoreTableView<TableContent> {
 		if (!tableName || typeof tableName !== 'string') throw new Error('Invalid table name')
 
 		const cachedTable = this.tableCache.get(tableName)
 		if (cachedTable) return cachedTable
 
-		const newTable = new DataStoreTableView<TableContent>(this.logger, this.store, tableName, () => this.setDirty())
+		const newTable = new DataStoreTableView<TableContent>(
+			this.logger,
+			this.store,
+			tableName,
+			this.#createTableViewHooks(tableName)
+		)
 		this.tableCache.set(tableName, newTable)
 
 		return newTable
+	}
+
+	/**
+	 * Get a view of a table whose rows are parsed with a schema when read and written.
+	 * Rows that fail to parse when read are moved to the broken rows table.
+	 * @param tableName - the table to view
+	 * @param schema - the schema for each row
+	 * @param options - how the view treats writes, and what its keys must be
+	 */
+	public getSchemaTableView<TSchema extends z.ZodType<Record<string, any>>>(
+		tableName: string,
+		schema: TSchema,
+		options?: SchemaTableViewOptions
+	): DataStoreSchemaTableView<TSchema, string>
+	public getSchemaTableView<TSchema extends z.ZodType<Record<string, any>>, TKey extends string>(
+		tableName: string,
+		schema: TSchema,
+		options: SchemaTableViewOptions & { key: SchemaTableViewKey<TKey, z.output<TSchema>> }
+	): DataStoreSchemaTableView<TSchema, TKey>
+	public getSchemaTableView<TSchema extends z.ZodType<Record<string, any>>>(
+		tableName: string,
+		schema: TSchema,
+		options?: SchemaTableViewOptions & { key?: SchemaTableViewKey<string, z.output<TSchema>> }
+	): DataStoreSchemaTableView<TSchema, string> {
+		const key = options?.key ?? ANY_SCHEMA_TABLE_KEY
+
+		if (!tableName || typeof tableName !== 'string') throw new Error('Invalid table name')
+		if (tableName === BROKEN_ROWS_TABLE) throw new Error('Cannot view the broken rows table with a schema')
+
+		const cachedTable = this.schemaTableCache.get(tableName)
+		if (cachedTable) {
+			if (cachedTable.schema !== schema) throw new Error(`Table "${tableName}" already has a different schema`)
+			if (
+				cachedTable.validateWrites !== (options?.validateWrites ?? true) ||
+				cachedTable.repair !== options?.repair ||
+				cachedTable.key !== key
+			) {
+				throw new Error(`Table "${tableName}" already has different options`)
+			}
+			return cachedTable
+		}
+
+		const newTable = new DataStoreSchemaTableView(
+			this.logger,
+			this.store,
+			tableName,
+			this.#createTableViewHooks(tableName),
+			this.getTableView(BROKEN_ROWS_TABLE),
+			schema,
+			key,
+			options
+		)
+		this.schemaTableCache.set(tableName, newTable)
+
+		return newTable
+	}
+
+	/**
+	 * Get a view of a table with a fixed set of rows, each parsed with its own schema when read and written.
+	 * Rows that fail to parse when read are moved to the broken rows table.
+	 * @param tableName - the table to view
+	 * @param schemas - the schema for each row, by its key
+	 * @param options - how the view repairs rows
+	 */
+	public getKeyedSchemaTableView<TRows extends KeyedRowSchemas>(
+		tableName: string,
+		schemas: TRows,
+		options?: KeyedSchemaTableViewOptions<TRows>
+	): DataStoreKeyedSchemaTableView<TRows> {
+		if (!tableName || typeof tableName !== 'string') throw new Error('Invalid table name')
+		if (tableName === BROKEN_ROWS_TABLE) throw new Error('Cannot view the broken rows table with a schema')
+
+		const cachedTable = this.keyedSchemaTableCache.get(tableName)
+		if (cachedTable) {
+			if (cachedTable.schemas !== schemas) throw new Error(`Table "${tableName}" already has different schemas`)
+			if (cachedTable.repair !== options?.repair) throw new Error(`Table "${tableName}" already has different options`)
+			return cachedTable
+		}
+
+		const newTable = new DataStoreKeyedSchemaTableView(
+			this.logger,
+			this.store,
+			tableName,
+			this.#createTableViewHooks(tableName),
+			this.getTableView(BROKEN_ROWS_TABLE),
+			schemas,
+			options
+		)
+		this.keyedSchemaTableCache.set(tableName, newTable)
+
+		return newTable
+	}
+
+	/**
+	 * Operation/error counts, for metrics. Only covers tables that have a cached view (i.e. seen traffic).
+	 * A table with both a plain and a schema view reports their combined counts.
+	 */
+	public getTableOperationStats(): TableOperationStats[] {
+		const merged = new Map<string, TableOperationStats>()
+
+		const views: DataStoreTableViewBase[] = [
+			...this.tableCache.values(),
+			...this.schemaTableCache.values(),
+			...this.keyedSchemaTableCache.values(),
+		]
+		for (const view of views) {
+			const stats = view.collectOperationStats()
+			const existing = merged.get(stats.table)
+			if (!existing) {
+				merged.set(stats.table, stats)
+				continue
+			}
+
+			for (const operation of DATABASE_OPERATIONS) {
+				existing.counts[operation] += stats.counts[operation]
+				existing.errors[operation] += stats.errors[operation]
+			}
+		}
+
+		return Array.from(merged.values())
+	}
+
+	/** Row count of every table, enumerated from `sqlite_master` so untouched tables are included too. */
+	public getTableRowCounts(): { table: string; rows: number }[] {
+		try {
+			const tables = this.store
+				.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`)
+				.all() as { name: string }[]
+
+			const out: { table: string; rows: number }[] = []
+			for (const { name } of tables) {
+				try {
+					const row = this.store.prepare(`SELECT COUNT(*) AS count FROM "${name}"`).get() as { count: number }
+					out.push({ table: name, rows: row.count })
+				} catch (e) {
+					this.logger.warn(`Error counting rows in ${name}: ${stringifyError(e)}`)
+				}
+			}
+			return out
+		} catch (e) {
+			this.logger.warn(`Error reading table list: ${stringifyError(e)}`)
+			return []
+		}
+	}
+
+	/**
+	 * Current on-disk size of the database, from SQLite's own page accounting (`page_count * page_size`).
+	 * `totalBytes` is the size of the main database file (including reusable free pages); `freeBytes` is the
+	 * portion sitting on the freelist. Excludes the transient WAL file. Cheap enough to read at scrape time;
+	 * returns zeros if the pragmas fail.
+	 */
+	public getDiskSizeInfo(): { totalBytes: number; freeBytes: number } {
+		try {
+			const pageSize = (this.store.prepare('PRAGMA page_size').get() as { page_size: number }).page_size
+			const pageCount = (this.store.prepare('PRAGMA page_count').get() as { page_count: number }).page_count
+			const freeCount = (this.store.prepare('PRAGMA freelist_count').get() as { freelist_count: number }).freelist_count
+			return { totalBytes: pageSize * pageCount, freeBytes: pageSize * freeCount }
+		} catch (e) {
+			this.logger.warn(`Error reading database size: ${stringifyError(e)}`)
+			return { totalBytes: 0, freeBytes: 0 }
+		}
 	}
 
 	/**
@@ -438,7 +674,7 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 
 		try {
 			// Get all rows from the old table
-			const oldRows = this.store.prepare(`SELECT id, value FROM ${oldTableName}`).all() as ITableRow[]
+			const oldRows = this.store.prepare(`SELECT id, value FROM ${oldTableName}`).all()
 
 			// Get existing IDs from the new table to avoid conflicts
 			const newTableIds = new Set<string>(
@@ -452,13 +688,17 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 
 			// Copy rows from old table to new table
 			// Using transaction for better performance and atomicity
-			const transaction = this.store.transaction((rows: ITableRow[]) => {
-				for (const row of rows) {
+			this.store.prepare('BEGIN').run()
+			try {
+				for (const row of oldRows) {
 					insertStmt.run(row)
 				}
-			})
 
-			transaction(oldRows)
+				this.store.prepare('COMMIT').run()
+			} catch (e) {
+				this.store.prepare('ROLLBACK').run()
+				throw e
+			}
 
 			// Drop the old table
 			this.store.prepare(`DROP TABLE ${oldTableName}`).run()
@@ -472,218 +712,5 @@ export abstract class DataStoreBase<TDefaultTableContent extends Record<string, 
 			this.logger.error(`Error merging tables "${oldTableName}" and "${newTableName}": ${stringifyError(e)}`)
 			throw e
 		}
-	}
-}
-
-type ValueIfJsonEncodable<T> = T extends number | { [key: string]: any } ? T : never
-type ValueIfString<T> = T extends string ? T : never
-
-export class DataStoreTableView<TableContent extends Record<string, any>> {
-	readonly #logger: Logger
-
-	readonly #store: SQLiteDB
-	readonly tableName: string
-	readonly #triggerDirty: () => void
-
-	readonly #deleteByIdQuery: Statement<[{ id: string }], ITableRow>
-	readonly #emptyTableQuery: Statement<[], ITableRow>
-	readonly #getAllQuery: Statement<[], ITableRow>
-	readonly #getByIdQuery: Statement<[{ id: string }], ITableRow>
-	readonly #setByIdQuery: Statement<[{ id: string; value: string }], ITableRow>
-
-	constructor(logger: Logger, store: SQLiteDB, tableName: string, triggerDirty: () => void) {
-		this.#logger = logger.child({ source: tableName })
-		this.#store = store
-		this.tableName = tableName
-		this.#triggerDirty = triggerDirty
-
-		// Ensure the table exists
-		this.#store.prepare(`CREATE TABLE IF NOT EXISTS ${tableName} (id STRING UNIQUE, value STRING);`).run()
-
-		this.#deleteByIdQuery = this.#store.prepare(`DELETE FROM ${tableName} WHERE id = @id`)
-		this.#emptyTableQuery = this.#store.prepare(`DELETE FROM ${tableName}`)
-		this.#getAllQuery = this.#store.prepare(`SELECT id, value FROM ${tableName}`)
-		this.#getByIdQuery = this.#store.prepare(`SELECT value FROM ${tableName} WHERE id = @id`)
-		this.#setByIdQuery = this.#store.prepare(
-			`INSERT INTO ${tableName} (id, value) VALUES (@id, @value) ON CONFLICT(id) DO UPDATE SET value = @value`
-		)
-	}
-
-	private validateKey(key: string | number | symbol): asserts key is string {
-		if (!key || typeof key !== 'string') throw new Error(`Invalid key for "${this.tableName}": ${String(key)}`)
-	}
-
-	/**
-	 * Get all rows from the table
-	 */
-	all(): TableContent {
-		// TODO - how to make this safe for json vs string?
-
-		const out: TableContent = {} as any
-
-		this.#logger.silly(`Get table`)
-
-		try {
-			const rows = this.#getAllQuery.all()
-			for (const record of rows) {
-				try {
-					// @ts-expect-error can't use as index
-					out[record.id] = JSON.parse(record.value)
-				} catch (_e) {
-					// @ts-expect-error can't use as index
-					out[record.id] = record.value
-				}
-			}
-		} catch (e) {
-			this.#logger.warn(`Error getting: ${stringifyError(e)}`)
-		}
-
-		return out
-	}
-
-	private getTableKeyRaw(key: string): string | undefined {
-		this.#logger.silly(`Get table key: ${key}`)
-
-		try {
-			const row = this.#getByIdQuery.get({ id: key })
-			return row?.value
-		} catch (e) {
-			this.#logger.warn(`Error getting ${key}: ${stringifyError(e)}`)
-			return undefined
-		}
-	}
-
-	/**
-	 * Save/update a key/value pair to a table
-	 * @param key - the key to save under
-	 * @param value - the object to save
-	 */
-	private setTableKeyRaw(key: string, value: string): void {
-		this.#logger.silly(`Set table key ${key} - ${value}`)
-
-		try {
-			this.#setByIdQuery.run({ id: key, value: value })
-		} catch (e) {
-			this.#logger.warn(`Error updating ${key}: ${stringifyError(e)}`)
-		}
-
-		this.#triggerDirty()
-	}
-
-	/**
-	 * Get a value from the table
-	 * @param id - the key to be retrieved
-	 */
-	get<T extends keyof TableContent>(id: T): ValueIfJsonEncodable<TableContent[T]> | undefined {
-		this.validateKey(id)
-
-		const value = this.getTableKeyRaw(id)
-		if (!value) return undefined
-
-		try {
-			return JSON.parse(value)
-		} catch (e) {
-			this.#logger.warn(`Error parsing ${id}: ${stringifyError(e)}`)
-			return undefined
-		}
-	}
-
-	/**
-	 * Get a value from the table or set a default value
-	 * @param id - the key to be retrieved
-	 * @param defaultValue - the default value to store if the key doesn't exist
-	 */
-	getOrDefault<T extends keyof TableContent>(
-		id: T,
-		defaultValue: ValueIfJsonEncodable<TableContent[T]>
-	): ValueIfJsonEncodable<TableContent[T]> {
-		this.validateKey(id)
-
-		const value = this.getTableKeyRaw(id)
-		if (value === undefined) {
-			this.setTableKeyRaw(id, JSON.stringify(defaultValue))
-			return defaultValue
-		}
-
-		try {
-			return JSON.parse(value)
-		} catch (e) {
-			this.#logger.warn(`Error parsing ${String(id)}: ${stringifyError(e)}`)
-			return defaultValue
-		}
-	}
-
-	/**
-	 * Get a value from the table or set a default value
-	 * @param id - the key to be retrieved
-	 * @param defaultValue - the default value to store if the key doesn't exist
-	 */
-	getPrimitiveOrDefault<T extends keyof TableContent>(
-		id: T,
-		defaultValue: ValueIfString<TableContent[T]>
-	): ValueIfString<TableContent[T]> {
-		this.validateKey(id)
-
-		const value = this.getTableKeyRaw(id)
-		if (value === undefined) {
-			this.setTableKeyRaw(id, defaultValue)
-			return defaultValue
-		}
-		return value as any // The types match, but TS doesn't know that
-	}
-
-	/**
-	 * Set a value in the table
-	 * @param id - the key to be set
-	 * @param value - the value to be set
-	 */
-	set<T extends keyof TableContent>(id: T, value: ValueIfJsonEncodable<TableContent[T]>): void {
-		this.validateKey(id)
-
-		this.setTableKeyRaw(id, JSON.stringify(value))
-	}
-
-	/**
-	 * Set a value in the table
-	 * @param id - the key to be set
-	 * @param value - the value to be set
-	 */
-	setPrimitive<T extends keyof TableContent>(id: T, value: ValueIfString<TableContent[T]>): void {
-		this.validateKey(id)
-
-		this.setTableKeyRaw(id, value)
-	}
-
-	/**
-	 * Delete a value from the table
-	 * @param id - the key to be deleted
-	 */
-	delete(id: keyof TableContent): void {
-		this.validateKey(id)
-
-		this.#logger.silly(`Delete key: ${id}`)
-
-		try {
-			this.#deleteByIdQuery.run({ id })
-		} catch (e) {
-			this.#logger.warn(`Error deleting ${id}: ${stringifyError(e)}`)
-		}
-
-		this.#triggerDirty()
-	}
-
-	/**
-	 * Clear all values from the table
-	 */
-	clear(): void {
-		this.#logger.silly(`Empty table`)
-
-		try {
-			this.#emptyTableQuery.run()
-		} catch (e) {
-			this.#logger.warn(`Error emptying: ${stringifyError(e)}`)
-		}
-
-		this.#triggerDirty()
 	}
 }

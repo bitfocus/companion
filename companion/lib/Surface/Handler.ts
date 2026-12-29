@@ -10,34 +10,40 @@
  *
  */
 
-import { rotateXYForPanel, unrotateXYForPanel } from './Util.js'
-import { SurfaceGroup } from './Group.js'
-import { EventEmitter } from 'events'
-import type { ImageResult } from '../Graphics/ImageResult.js'
-import LogController, { type Logger } from '../Log/Controller.js'
+import { EventEmitter } from 'node:events'
+import debounceFn from 'debounce-fn'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type {
-	SurfaceGroupConfig,
 	GridSize,
 	SurfaceConfig,
+	SurfaceGroupConfig,
+	SurfaceGroupConfigStored,
 	SurfacePanelConfig,
 } from '@companion-app/shared/Model/Surfaces.js'
-import type { IControlStore } from '../Controls/IControlStore.js'
-import type { GraphicsController } from '../Graphics/Controller.js'
-import type { IPageStore } from '../Page/Store.js'
-import type { SurfaceController } from './Controller.js'
-import type { DataUserConfig } from '../Data/UserConfig.js'
-import type { VariablesController } from '../Variables/Controller.js'
-import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
-import type { DrawButtonItem, SurfaceHandlerDependencies, SurfacePanel, UpdateEvents } from './Types.js'
 import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
-import { PanelDefaults } from './Config.js'
-import debounceFn from 'debounce-fn'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { resolveControlStylePreset, rotateXYForPanel, unrotateXYForPanel } from '@companion-app/shared/SurfaceLayout.js'
+import { ButtonPressEvents } from '../Controls/ButtonPressEvents.js'
+import type { IControlStore } from '../Controls/IControlStore.js'
+import type { DataUserConfig } from '../Data/UserConfig.js'
+import type { GraphicsController } from '../Graphics/Controller.js'
+import { DisplayedLocationsSet, type DisplayedSize } from '../Graphics/DisplayedLocations.js'
+import type { ImageResult } from '../Graphics/ImageResult.js'
+import LogController, { type Logger } from '../Log/Controller.js'
+import type { IPageStore } from '../Page/Store.js'
+import { rotateResolution } from '../Resources/Util.js'
+import type { VariablesController } from '../Variables/Controller.js'
+import { createDefaultSurfacePanelConfig } from './Config.js'
+import type { SurfaceController } from './Controller.js'
+import { SurfaceGroup } from './Group.js'
+import type { DrawButtonItem, SurfaceHandlerDependencies, SurfacePanel, UpdateEvents } from './Types.js'
+import { getSurfaceName } from './Util.js'
 
-/**
- * Get the display name of a surface
- */
-export function getSurfaceName(config: Record<string, any>, surfaceId: string): string {
-	return `${config?.name || config?.type || 'Unknown'} (${surfaceId})`
+/** A cell of the grid drawn to a panel, at its position on the panel */
+interface DisplayedCell {
+	x: number
+	y: number
+	location: ControlLocation
 }
 
 interface SurfaceHandlerEvents {
@@ -50,7 +56,10 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 	/**
 	 * Currently pressed buttons, and what they are keeping pressed
 	 */
-	readonly #currentButtonPresses = new Map<string, ControlLocation>()
+	readonly #currentButtonPresses = new Map<
+		string,
+		{ location: ControlLocation; pressEvents: ButtonPressEvents | null }
+	>()
 
 	/**
 	 * Current page of the surface
@@ -107,7 +116,7 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 	 */
 	readonly #graphics: GraphicsController
 	/**
-	 * The core page controller
+	 * The core page store
 	 */
 	readonly #pageStore: IPageStore
 	/**
@@ -125,6 +134,16 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 	readonly #variables: VariablesController
 
 	readonly #updateEvents: EventEmitter<UpdateEvents>
+
+	/**
+	 * The locations this surface is showing, and at what sizes
+	 */
+	readonly #displayed: DisplayedLocationsSet
+
+	/**
+	 * Set once unloaded, so that a draw still queued doesn't show anything again
+	 */
+	#unloaded = false
 
 	readonly panel: SurfacePanel
 
@@ -147,6 +166,7 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 		this.#userconfig = deps.userconfig
 		this.#variables = deps.variables
 		this.#updateEvents = updateEvents
+		this.#displayed = new DisplayedLocationsSet(deps.graphics.displayedLocations)
 
 		this.panel = panel
 		this.#surfaceConfig = surfaceConfig
@@ -155,11 +175,6 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 
 		// Setup logger to use the name
 		this.#recreateLogger()
-
-		if (this.#surfaceConfig.config.never_lock) {
-			// if device can't be locked, then make sure it isnt already locked
-			this.#isSurfaceLocked = false
-		}
 
 		this.#graphics.on('button_drawn', this.#onButtonDrawn)
 
@@ -227,9 +242,11 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 	#drawPage() {
 		// Ensure the debounce is not queued
 		this.#drawPageDebounced.cancel()
+		if (this.#unloaded) return
 
 		if (this.panel) {
 			if (this.#isSurfaceLocked) {
+				this.#displayed.clear()
 				this.panel.setLocked(this.#isSurfaceLocked, this.#currentPincodeEntry.length)
 			} else {
 				const { xOffset, yOffset } = this.#getCurrentOffset()
@@ -238,23 +255,65 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 
 				const pageNumber = this.#pageStore.getPageNumber(this.#currentPageId)
 
-				const rawEntries: DrawButtonItem[] = []
+				const rawCells: DisplayedCell[] = []
 
 				for (let y = 0; y < gridSize.rows; y++) {
 					for (let x = 0; x < gridSize.columns; x++) {
-						const location: ControlLocation = {
-							pageNumber: pageNumber ?? 0,
-							column: x + xOffset,
-							row: y + yOffset,
-						}
-						const image = this.#graphics.getCachedRenderOrGeneratePlaceholder(location)
-
-						rawEntries.push({ x, y, image, location })
+						rawCells.push({
+							x,
+							y,
+							location: {
+								pageNumber: pageNumber ?? 0,
+								column: x + xOffset,
+								row: y + yOffset,
+							},
+						})
 					}
 				}
 
-				const transformedEntries = this.#transformButtonRenders(rawEntries)
-				this.#drawButtons(transformedEntries)
+				const cells = this.#transformButtonRenders(rawCells)
+
+				// Before fetching the renders, so that anything drawn for what is shown knows about it first
+				this.#displayed.replace(this.#getDisplayedEntries(cells))
+
+				this.#drawButtons(
+					cells.map((cell) => ({
+						...cell,
+						defaultRender: this.#graphics.getCachedRenderOrGeneratePlaceholder(cell.location),
+					}))
+				)
+			}
+		}
+	}
+
+	/**
+	 * The sizes each drawn location is shown at, from the controls of the layout at its position on the panel
+	 * @param cells - the cells to draw, with their positions transformed to the panel
+	 */
+	*#getDisplayedEntries(cells: DisplayedCell[]): Generator<{ location: ControlLocation; size: DisplayedSize }> {
+		const layout = this.panel.surfaceLayout
+		const rotation = this.#surfaceConfig.config.rotation
+
+		const sizesByXy = new Map<string, DisplayedSize[]>()
+		for (const control of Object.values(layout.controls)) {
+			const bitmap = resolveControlStylePreset(layout, control).bitmap
+			if (!bitmap) continue
+
+			// Drawn at the rotated size, then turned to fit the panel
+			const [width, height] = rotateResolution(bitmap.w, bitmap.h, rotation)
+
+			const xy = `${control.column}/${control.row}`
+			let sizes = sizesByXy.get(xy)
+			if (!sizes) {
+				sizes = []
+				sizesByXy.set(xy, sizes)
+			}
+			sizes.push({ width, height })
+		}
+
+		for (const cell of cells) {
+			for (const size of sizesByXy.get(`${cell.x}/${cell.y}`) ?? []) {
+				yield { location: cell.location, size }
 			}
 		}
 	}
@@ -262,7 +321,7 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 	/**
 	 * Transform the coordinates of multiple images for a surface
 	 */
-	#transformButtonRenders(entries: DrawButtonItem[]): DrawButtonItem[] {
+	#transformButtonRenders<T extends { x: number; y: number }>(entries: T[]): T[] {
 		return entries.map((entry) => {
 			const [transformedX, transformedY] = rotateXYForPanel(
 				entry.x,
@@ -272,10 +331,9 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 			)
 
 			return {
+				...entry,
 				x: transformedX,
 				y: transformedY,
-				image: entry.image,
-				location: entry.location,
 			}
 		})
 	}
@@ -300,12 +358,13 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 	 * Set the surface as locked
 	 */
 	setLocked(locked: boolean, skipDraw = false): boolean {
-		// skip if surface can't be locked
-		if (this.#surfaceConfig.config.never_lock && locked) return false
-
 		if (this.#isSurfaceLocked === !!locked) return false
 
 		this.#isSurfaceLocked = !!locked
+		if (this.#isSurfaceLocked) {
+			this.#finishPressEvents()
+			this.#displayed.clear()
+		}
 
 		this.#surfaces.emit('surface_locked', this.surfaceId, this.#isSurfaceLocked)
 
@@ -335,7 +394,7 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 				{
 					x: location.column - xOffset,
 					y: location.row - yOffset,
-					image: render,
+					defaultRender: render,
 					location,
 				},
 			]
@@ -349,18 +408,30 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 	 * @param brightness 0-100
 	 */
 	setBrightness(brightness: number): void {
-		if (this.panel) {
-			if (this.panel.setConfig) {
-				const config = {
-					...this.#surfaceConfig.config,
-					brightness: brightness,
-				}
+		if (!Number.isFinite(brightness)) return
 
-				setImmediate(() => {
-					this.panel.setConfig(config)
-				})
-			}
+		const config = {
+			...this.#surfaceConfig.config,
+			brightness: brightness,
 		}
+		this.#surfaceConfig.config = config
+
+		this.#saveConfig()
+
+		if (this.panel && this.panel.setConfig) {
+			setImmediate(() => {
+				this.panel.setConfig(config)
+			})
+		}
+	}
+
+	/**
+	 * Adjust the brightness of the panel by a relative amount
+	 * @param adjustment -100 to 100
+	 */
+	adjustBrightness(adjustment: number): void {
+		const newBrightness = Math.min(100, Math.max(0, this.#surfaceConfig.config.brightness + adjustment))
+		this.setBrightness(newBrightness)
 	}
 
 	/**
@@ -395,7 +466,7 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 		try {
 			this.#surfaces.removeDevice(this.panel.info.surfaceId, { physicallyGone: true })
 		} catch (e) {
-			this.#logger.error(`Remove failed: ${e}`)
+			this.#logger.error(`Remove failed: ${stringifyError(e)}`)
 		}
 	}
 
@@ -403,7 +474,13 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 		if (!this.panel) return
 
 		this.#surfaceConfig.gridSize = this.panel.gridSize
+		this.#surfaceConfig.layout = this.panel.surfaceLayout
+		this.#surfaceConfig.appearance = this.panel.surfaceAppearance
+		this.#surfaceConfig.modelId = this.panel.surfaceModelId
 		this.#saveConfig()
+
+		// Saving the config doesn't push the new size/layout to the ui, so do that here
+		this.#surfaces.triggerUpdateDevicesList()
 
 		this.#drawPage()
 	}
@@ -411,16 +488,22 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 	#onDeviceClick(x: number, y: number, pressed: boolean, pageOffset: number = 0): void {
 		if (!this.panel) return
 
+		// The physical key stays in place even when its mapped button moves before release.
+		const panelCoordinate = `${y}/${x}/${pageOffset}`
 		const pageNumber = this.#pageStore.getPageNumber(this.#currentPageId)
-		if (!pageNumber) return
+		if (!pageNumber) {
+			// A release ends the cue even if the current page has disappeared.
+			if (!pressed) {
+				this.#currentButtonPresses.get(panelCoordinate)?.pressEvents?.finish()
+				this.#currentButtonPresses.delete(panelCoordinate)
+			}
+			return
+		}
 
 		try {
 			if (!this.#isSurfaceLocked) {
 				this.emit('interaction')
 				let location: ControlLocation
-
-				// the key for saving button-press location, which has to refer to the physical button since that doesn't move between press and release
-				const panelCoordinate = `${y}/${x}/${pageOffset}`
 
 				const [x2, y2] = unrotateXYForPanel(x, y, this.panelGridSize, this.#surfaceConfig.config.rotation)
 				const { xOffset, yOffset } = this.#getCurrentOffset()
@@ -439,25 +522,38 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 					row: y2 + yOffset,
 				}
 
+				let pressEvents: ButtonPressEvents | null = null
 				if (pressed) {
+					this.#currentButtonPresses.get(panelCoordinate)?.pressEvents?.finish()
+					const panel = this.panel
+					if (panel.info.supportsControlEvents && panel.controlEvent) {
+						// Bound to this panel object, which drops events once it has been closed or replaced
+						pressEvents = new ButtonPressEvents((event) => panel.controlEvent?.(x, y, event))
+					}
 					// Map the physical key to the internal location, so button-release acts on the correct internal representation
-					this.#currentButtonPresses.set(panelCoordinate, location)
+					this.#currentButtonPresses.set(panelCoordinate, { location, pressEvents })
 				} else {
 					// If released, use the same page/offset that was previously pressed, if available
-					location = this.#currentButtonPresses.get(panelCoordinate) ?? location
+					const press = this.#currentButtonPresses.get(panelCoordinate)
+					location = press?.location ?? location
+					pressEvents = press?.pressEvents ?? null
 					this.#currentButtonPresses.delete(panelCoordinate)
 				}
 
 				const controlId = this.#pageStore.getControlIdAt(location)
-				if (controlId) {
-					this.#controls.pressControl(controlId, pressed, this.surfaceId)
+				try {
+					if (controlId) {
+						this.#controls.pressControl(controlId, pressed, { surfaceId: this.surfaceId, pressEvents })
+					}
+				} finally {
+					if (!pressed) pressEvents?.finish()
 				}
 				this.#logger.debug(
 					`Button ${location.pageNumber}/${location.row}/${location.column} ${pressed ? 'pressed' : 'released'}`
 				)
 			}
 		} catch (e) {
-			this.#logger.error(`Click failed: ${e}`)
+			this.#logger.error(`Click failed: ${stringifyError(e)}`)
 		}
 	}
 
@@ -472,11 +568,11 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 			this.#surfaces.devicePageSet(this.surfaceId, forward ? '+1' : '-1', true)
 			this.#logger.debug(`Change page ${pageNumber}: "${forward ? '+1' : '-1'}" initiated by ${name}`)
 		} catch (e) {
-			this.#logger.error(`Change page failed for ${name}: ${e}`)
+			this.#logger.error(`Change page failed for ${name}: ${stringifyError(e)}`)
 		}
 	}
 
-	#onDeviceRotate(x: number, y: number, rightward: boolean, pageOffset?: number): void {
+	#onDeviceRotate(x: number, y: number, delta: number, pageOffset?: number): void {
 		if (!this.panel) return
 
 		const pageNumber = this.#pageStore.getPageNumber(this.#currentPageId)
@@ -505,14 +601,16 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 					row: y2 + yOffset,
 				})
 				if (controlId) {
-					this.#controls.rotateControl(controlId, rightward, this.surfaceId)
+					this.#controls.rotateControl(controlId, delta, this.surfaceId)
 				}
-				this.#logger.debug(`Rotary ${thisPage}/${y2 + yOffset}/${x2 + xOffset} rotated ${rightward ? 'right' : 'left'}`)
+				this.#logger.debug(
+					`Rotary ${thisPage}/${y2 + yOffset}/${x2 + xOffset} rotated ${delta > 0 ? 'right' : 'left'} by ${Math.abs(delta)}`
+				)
 			} else {
 				// Ignore when locked out
 			}
 		} catch (e) {
-			this.#logger.error(`Click failed: ${e}`)
+			this.#logger.error(`Click failed: ${stringifyError(e)}`)
 		}
 	}
 
@@ -558,7 +656,7 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 			startup_page_id: this.#pageStore.getFirstPageId(),
 		}
 		this.#surfaceConfig.groupId = null
-		this.setPanelConfig(structuredClone(PanelDefaults))
+		this.setPanelConfig(createDefaultSurfacePanelConfig(this.panel))
 	}
 
 	/**
@@ -571,10 +669,18 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 	/**
 	 * Get the 'SurfaceGroup' config for this surface, when run as an auto group
 	 */
-	getGroupConfig(): SurfaceGroupConfig {
+	getGroupConfig(): SurfaceGroupConfigStored {
 		if (this.getGroupId()) throw new Error('Cannot retrieve the config from a non-auto surface')
 
 		return this.#surfaceConfig.groupConfig
+	}
+
+	/**
+	 * Record that this surface is connected now
+	 */
+	markSeen(): void {
+		this.#surfaceConfig.lastSeen = Date.now()
+		this.#saveConfig()
 	}
 
 	/**
@@ -607,11 +713,6 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 		)
 			redraw = true
 		if (newconfig.rotation != this.#surfaceConfig.config.rotation) redraw = true
-
-		if (newconfig.never_lock && newconfig.never_lock != this.#surfaceConfig.config.never_lock) {
-			this.setLocked(false, true)
-			redraw = true
-		}
 
 		// if this is an import, the config file may have been missing fields:
 		//  (note: import does not call `createOrSanitizeSurfaceHandlerConfig`, which might be a better option?)
@@ -673,14 +774,22 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 		}
 	}
 
+	#finishPressEvents(): void {
+		for (const press of this.#currentButtonPresses.values()) press.pressEvents?.finish()
+	}
+
 	/**
 	 * Unload this surface handler
 	 * @param purge Purge the configuration
 	 */
 	unload(purge = false): void {
+		this.#finishPressEvents()
 		this.#logger.error(this.panel.info.description + ' disconnected')
 		this.#logger.silly('unloading for ' + this.panel.info.surfaceId)
 		this.#graphics.off('button_drawn', this.#onButtonDrawn)
+		this.#unloaded = true
+		this.#drawPageDebounced.cancel()
+		this.#displayed.clear()
 
 		try {
 			this.panel.quit()
@@ -696,6 +805,8 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 
 		if (purge && surfaceId) {
 			this.emit('configUpdated', undefined)
+		} else {
+			this.markSeen()
 		}
 	}
 }

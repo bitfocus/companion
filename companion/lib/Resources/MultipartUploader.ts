@@ -1,15 +1,18 @@
+import crypto from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { nanoid } from 'nanoid'
-import crypto from 'crypto'
-import { publicProcedure, router, toIterable, type TrpcContext } from '../UI/TRPC.js'
 import z from 'zod'
 import LogController, { type Logger } from '../Log/Controller.js'
-import { EventEmitter } from 'node:events'
+import { publicProcedure, router, toIterable, type TrpcContext } from '../UI/TRPC.js'
+import { UserError } from './UserError.js'
 
 const TIMEOUT_DURATION = 5000 // time before upload session is considered inactive and killed
 
-export type MultipartUploaderApi<TRes> = ReturnType<MultipartUploader<TRes>['createTrpcRouter']>
+export type MultipartUploaderApi<TRes, TCompleteData> = ReturnType<
+	MultipartUploader<TRes, TCompleteData>['createTrpcRouter']
+>
 
-export class MultipartUploader<TRes> {
+export class MultipartUploader<TRes, TCompleteData> {
 	#logger: Logger
 	#session: MultipartUploaderSession | null = null
 
@@ -19,9 +22,11 @@ export class MultipartUploader<TRes> {
 	readonly #sessionCompleteCallback: (
 		name: string,
 		data: Buffer,
+		userData: TCompleteData,
 		updateProgress: (percent: number) => void,
 		ctx: TrpcContext
 	) => Promise<TRes>
+	readonly #userDataSchema: z.ZodType<TCompleteData>
 
 	readonly #progressEvents = new EventEmitter<{ [id: `progress:${string}`]: [progress: number | null] }>()
 
@@ -31,13 +36,16 @@ export class MultipartUploader<TRes> {
 		sessionCompleteCallback: (
 			name: string,
 			data: Buffer,
+			userData: TCompleteData,
 			updateProgress: (percent: number) => void,
 			ctx: TrpcContext
-		) => Promise<TRes>
+		) => Promise<TRes>,
+		userDataSchema: z.ZodType<TCompleteData>
 	) {
 		this.#logger = LogController.createLogger(logPrefix)
 		this.#maxUploadSize = maxUploadSize
 		this.#sessionCompleteCallback = sessionCompleteCallback
+		this.#userDataSchema = userDataSchema
 
 		this.#progressEvents.setMaxListeners(0)
 	}
@@ -73,7 +81,7 @@ export class MultipartUploader<TRes> {
 					this.#logger.info(`Starting upload of file ${input.name} (${input.size} bytes)`)
 
 					const sessionId = this.initSession(input.name, input.size)
-					if (!sessionId) throw new Error('Session already exists or size is invalid')
+					if (!sessionId) throw new UserError('bad_request', 'Session already exists or size is invalid')
 
 					this.#progressEvents.emit(`progress:${sessionId}`, 0)
 
@@ -101,11 +109,11 @@ export class MultipartUploader<TRes> {
 					})
 				)
 				.mutation(({ input }) => {
-					const buffer = Buffer.from(input.data, 'base64')
+					const buffer = Uint8Array.fromBase64(input.data)
 					this.#logger.info(`Uploading chunk ${input.sessionId} (@${input.offset} = ${buffer.length} bytes)`)
 
 					const progress = this.addChunk(input.sessionId, input.offset, buffer)
-					if (progress === null) throw new Error('Invalid session or offset')
+					if (progress === null) throw new UserError('precondition_failed', 'Invalid session or offset')
 
 					this.#progressEvents.emit(`progress:${input.sessionId}`, progress / 2)
 					return progress
@@ -116,13 +124,14 @@ export class MultipartUploader<TRes> {
 					z.object({
 						sessionId: z.string(),
 						expectedChecksum: z.string().length(40), // SHA-1 checksum is 40
+						userData: this.#userDataSchema,
 					})
 				)
 				.mutation(async ({ input, ctx }) => {
 					this.#logger.info(`Completing upload session ${input.sessionId}`)
 
 					const data = this.completeSession(input.sessionId, input.expectedChecksum)
-					if (!data) throw new Error('Failed to complete session')
+					if (!data) throw new UserError('precondition_failed', 'Failed to complete session')
 
 					this.#progressEvents.emit(`progress:${input.sessionId}`, 0.5)
 
@@ -132,7 +141,7 @@ export class MultipartUploader<TRes> {
 						this.#progressEvents.emit(`progress:${input.sessionId}`, 0.5 + percent / 2)
 					}
 
-					return this.#sessionCompleteCallback(input.sessionId, data, updateProgress, ctx)
+					return this.#sessionCompleteCallback(input.sessionId, data, input.userData, updateProgress, ctx)
 						.catch((e) => {
 							this.#logger.error(`Failed to complete upload`, e)
 							hasFinished = true
@@ -203,7 +212,7 @@ export class MultipartUploader<TRes> {
 			this.#inactiveTimeout = null
 		}
 
-		const computedChecksum = crypto.createHash('sha-1').update(session.data).digest('hex')
+		const computedChecksum = crypto.createHash('sha1').update(session.data).digest('hex')
 		if (computedChecksum !== expectedChecksum) throw new Error('Checksum mismatch')
 
 		return session.data

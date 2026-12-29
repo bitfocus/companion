@@ -1,17 +1,18 @@
-import React, { useMemo } from 'react'
-import { MyErrorBoundary } from '~/Resources/Error.js'
-import { ButtonPreview } from '~/Components/ButtonPreview.js'
-import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { observer } from 'mobx-react-lite'
-import { useButtonPressHandler, useKeyboardListener } from './PressMutations.js'
+import { useMemo } from 'react'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import { ButtonPreview } from '~/Components/ButtonPreview.js'
+import { MyErrorBoundary } from '~/Resources/Error.js'
 import type { GetCachedImage } from './ImageCache.js'
+import type { EmulatorKeymap } from './Keymaps.js'
+import { useButtonPressHandler, useKeyboardListener } from './PressMutations.js'
 
 interface EmulatorButtonsProps {
 	emulatorId: string
 	getImage: GetCachedImage
 	columns: number
 	rows: number
-	enableExtendedKeymap: boolean
+	keymap: EmulatorKeymap
 }
 
 export const EmulatorButtons = observer(function EmulatorButtons({
@@ -19,19 +20,19 @@ export const EmulatorButtons = observer(function EmulatorButtons({
 	getImage,
 	columns,
 	rows,
-	enableExtendedKeymap,
+	keymap,
 }: EmulatorButtonsProps) {
 	const buttonClick = useButtonPressHandler(emulatorId)
 
-	useKeyboardListener(emulatorId, enableExtendedKeymap)
+	useKeyboardListener(emulatorId, keymap)
 
 	const gridStyle = useMemo(() => {
 		return {
 			gridTemplateColumns: 'minmax(0, 1fr) '.repeat(columns),
 			gridTemplateRows: 'minmax(0, 1fr) '.repeat(rows),
 			aspectRatio: `${columns} / ${rows}`,
-			height: `min(calc(100vw / ${columns} * ${rows}), 100vh)`,
-			width: `min(calc(100vh / ${rows} * ${columns}), 100vw)`,
+			height: `min(calc(100vw / ${columns} * ${rows}), 100dvh)`,
+			width: `min(calc(100dvh / ${rows} * ${columns}), 100vw)`,
 		}
 	}, [rows, columns])
 

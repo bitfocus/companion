@@ -1,13 +1,11 @@
-import { CButton } from '@coreui/react'
-import classNames from 'classnames'
-import React, { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { safeSetLocalStorage } from '~/Helpers/SafeStorage.js'
 
 export interface TableVisibilityHelper<T extends Record<string, any>> {
 	visibility: T
 	toggleVisibility: (key: keyof T, forceState?: boolean) => void
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export function useTableVisibilityHelper<T extends Record<string, any>>(
 	localStorageKey: string,
 	defaultValue: T
@@ -23,7 +21,7 @@ export function useTableVisibilityHelper<T extends Record<string, any>>(
 		}
 
 		// setup defaults
-		window.localStorage.setItem(localStorageKey, JSON.stringify(defaultValue))
+		safeSetLocalStorage(localStorageKey, JSON.stringify(defaultValue))
 
 		return structuredClone(defaultValue)
 	})
@@ -40,41 +38,11 @@ export function useTableVisibilityHelper<T extends Record<string, any>>(
 
 	// Save the config when it changes
 	useEffect(() => {
-		window.localStorage.setItem(localStorageKey, JSON.stringify(visibility))
+		safeSetLocalStorage(localStorageKey, JSON.stringify(visibility))
 	}, [localStorageKey, visibility])
 
 	return {
 		visibility,
 		toggleVisibility,
 	}
-}
-
-interface VisibilityButtonProps<T extends Record<string, boolean>> extends TableVisibilityHelper<T> {
-	keyId: keyof T
-	color: string
-	label: string
-	title?: string
-}
-
-export function VisibilityButton<T extends Record<string, any>>({
-	keyId,
-	color,
-	label,
-	title,
-	visibility,
-	toggleVisibility,
-}: VisibilityButtonProps<T>): React.JSX.Element {
-	const doToggle = useCallback(() => toggleVisibility(keyId), [keyId, toggleVisibility])
-
-	return (
-		<CButton
-			size="sm"
-			color={color}
-			className={classNames({ active: visibility[keyId] })}
-			onClick={doToggle}
-			title={title}
-		>
-			{label}
-		</CButton>
-	)
 }

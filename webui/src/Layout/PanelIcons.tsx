@@ -1,49 +1,40 @@
-import React, { useCallback, useRef, type ElementType } from 'react'
-import { CButton } from '@coreui/react'
-import type { SizeProp } from '@fortawesome/fontawesome-svg-core'
-import { faQuestionCircle, faTimes } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { InlineHelp } from '~/Components/InlineHelp'
+import classNames from 'classnames'
+import { CircleHelp, X } from 'lucide-react'
+import { useCallback, useRef } from 'react'
+import { Button, LinkButtonExternal } from '~/Components/Button.js'
+import { InlineHelpCustom } from '~/Components/InlineHelp'
 import { makeAbsolutePath } from '~/Resources/util'
 
 interface CloseButtonProps {
 	closeFn: () => void
 	visibilityClass?: string
+	className?: string
 }
 
 export interface ContextHelpButtonProps {
-	tooltip: string | React.ReactNode
+	children?: React.ReactNode
 	action?: `/user-guide/${string}` | (() => void)
-	size?: SizeProp
+	className?: string
 }
 
 /*
  CloseButton - meant for panels that can be stacked, as in Connections and Surfaces
 */
-export function CloseButton({ closeFn, visibilityClass }: CloseButtonProps): React.JSX.Element {
+export function CloseButton({ closeFn, visibilityClass, className }: CloseButtonProps): React.JSX.Element {
 	return (
-		<CButton
-			color="dark"
-			className={`float_right${visibilityClass ? ' ' + visibilityClass : ''} p-1 ms-2 panel-close-button`}
-			onClick={closeFn}
-			title="Close"
-			aria-label="Close"
-		>
-			{/* The inline styling here is to make the icon square */}
-			<FontAwesomeIcon icon={faTimes} size="lg" style={{ marginRight: '1px' }} />
-		</CButton>
+		<Button variant="icon" className={classNames(visibilityClass, className)} onClick={closeFn} title="Close panel">
+			<X className="w-4 h-4" />
+		</Button>
 	)
 }
 
 /*
  ContextHelpButton - a generic inline-help icon, 
  particularly handy for panels and other headers such as in Connections and Surfaces.
- - tooltip: what to show on hover or focus. Can be plain-text or a React fragment.
- - action: Caller can supply a link to the user guide or a custom function (or leave it out).
- - size: a FontAwesome size class such as lg or 2xl. The default size is intended for panel headers.
- The button is given a class with the size appended, such as context-help-button-2xl
+ - children: what to show on hover or focus. Can be plain-text or a React fragment.
+ - action: optional, either a link to the user guide or a custom function (to open a modal dialog, for example).
 */
-export function ContextHelpButton({ tooltip, action, size = '2xl' }: ContextHelpButtonProps): React.JSX.Element {
+export function ContextHelpButton({ children, action, className }: ContextHelpButtonProps): React.JSX.Element {
 	// First, a little trick to handle both keyboard navigation, in which the "hover help" should show up on focus,
 	// and "click" (including "enter"), which will open a new tab and should close the hover-help.
 	// Without removeFocus() the help icon will retain focus, and hover-help will still show when the user returns to this tab.
@@ -54,44 +45,57 @@ export function ContextHelpButton({ tooltip, action, size = '2xl' }: ContextHelp
 		afterElementRef.current?.focus({ preventScroll: true })
 	}, [])
 
-	const onClick2 = useCallback(
-		(event: React.MouseEvent<HTMLButtonElement>, helpFn: () => void) => {
-			helpFn()
+	const onClickAction = useCallback(
+		(event: React.MouseEvent<HTMLButtonElement>) => {
+			if (typeof action === 'function') action()
+
 			removeFocus(event)
 		},
-		[removeFocus]
+		[removeFocus, action]
 	)
 
-	const helpButtonProps =
-		typeof action === 'string'
-			? {
-					// note: string is currently typed to link to /user-guide/, which is not a Tanstack route
-					href: makeAbsolutePath(action),
-					target: '_blank',
-					rel: 'noopener noreferrer',
-					as: 'a' as ElementType,
-					onClick: removeFocus,
-				}
-			: action !== undefined
-				? { onClick: (e: React.MouseEvent<HTMLButtonElement>) => onClick2(e, action) }
-				: {}
-
-	if (typeof tooltip === 'string' && action && !/click/i.test(tooltip)) {
-		tooltip += ' Click the icon for more details.'
+	if (children && typeof children === 'string' && action && !/click/i.test(children)) {
+		children += ' Click the icon for further help.'
 	}
 
-	// note some styling here needs to be on the FontAwesomeIcon, not .context-help-button or the CButton,
-	//  in order to get the shadowing right. However it will have to be hand-coded for different sizes even if using em units
-	//  See _layout.scss for the context-help-button-2xl example (FontAwesomeIcons get class 'fa-<size>')
-	// NOTE: removed the float_right class here -- we end up fighting against its margin and it doesn't seem to do much else...
 	return (
 		<>
-			<InlineHelp help={tooltip}>
-				<CButton variant="ghost" className={`context-help-button-${size} p-0`} {...helpButtonProps}>
-					<FontAwesomeIcon icon={faQuestionCircle} size={size} aria-label="context help" />
-				</CButton>
-			</InlineHelp>
-			<div ref={afterElementRef} tabIndex={-1} style={{ outline: 'none' }} aria-hidden="true" />
+			<HelpWrapper usePopover={!!children} help={children} className={className}>
+				{typeof action === 'string' ? (
+					// note: string is currently typed to link to /user-guide/, which is not a Tanstack route
+					<LinkButtonExternal
+						variant="icon"
+						href={makeAbsolutePath(action)}
+						title="Open help documentation in a new tab"
+					>
+						<CircleHelp className="w-4 h-4" aria-label="context help" />
+					</LinkButtonExternal>
+				) : (
+					<Button variant="icon" onClick={onClickAction} title="Help">
+						<CircleHelp className="w-4 h-4" aria-label="context help" />
+					</Button>
+				)}
+			</HelpWrapper>
+			<span ref={afterElementRef} tabIndex={-1} style={{ outline: 'none' }} aria-hidden="true" />
 		</>
+	)
+}
+
+interface HelpWrapperProps extends React.ComponentProps<typeof InlineHelpCustom> {
+	usePopover: boolean
+	children: React.ReactNode
+}
+function HelpWrapper({ usePopover, children, className, ...props }: HelpWrapperProps) {
+	return usePopover ? (
+		<InlineHelpCustom
+			{...props}
+			className={classNames('context-help-button inline-flex items-center self-center', className)}
+		>
+			{children}
+		</InlineHelpCustom>
+	) : (
+		<span className={classNames('context-help-button inline-flex items-center self-center', className)}>
+			{children}
+		</span>
 	)
 }

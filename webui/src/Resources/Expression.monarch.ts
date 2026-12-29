@@ -1,8 +1,13 @@
-import type { languages, IRange } from 'monaco-editor'
+import type { IRange, languages } from 'monaco-editor'
+import type * as Monaco from 'monaco-editor'
 import type { DropdownChoiceInt } from '~/Components/DropdownChoices.js'
-import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api.d.ts' // In theory importable with import type { Monaco } from '@monaco-editor/react'
+import { companionExpressionColorProvider } from './Expression.colors.js'
 
 export const COMPANION_EXPRESSION_LANGUAGE_ID = 'companionExpression'
+
+/** The editor themes, one per app theme. Monaco themes are global: the editor picks one from the resolved theme */
+export const COMPANION_EXPRESSION_THEME_LIGHT = 'companion-expression-light'
+export const COMPANION_EXPRESSION_THEME_DARK = 'companion-expression-dark'
 
 export function registerCompanionExpressionLanguage(monaco: typeof Monaco): void {
 	if (!monaco.languages.getLanguages().some((l) => l.id === COMPANION_EXPRESSION_LANGUAGE_ID)) {
@@ -14,9 +19,11 @@ export function registerCompanionExpressionLanguage(monaco: typeof Monaco): void
 		COMPANION_EXPRESSION_LANGUAGE_ID,
 		companionExpressionCompletionItemProvider
 	)
+	// Replaces Monaco's built-in colour detection, which is unsafe here - see Expression.colors.ts
+	monaco.languages.registerColorProvider(COMPANION_EXPRESSION_LANGUAGE_ID, companionExpressionColorProvider)
 
 	// Define custom theme for Companion Expression language (based on JavaScript colors)
-	monaco.editor.defineTheme('companion-expression-light', {
+	monaco.editor.defineTheme(COMPANION_EXPRESSION_THEME_LIGHT, {
 		base: 'vs',
 		inherit: true,
 		rules: [
@@ -37,6 +44,34 @@ export function registerCompanionExpressionLanguage(monaco: typeof Monaco): void
 			{ token: 'identifier', foreground: '001080' }, // Identifiers - dark blue (JS identifiers)
 		],
 		colors: {},
+	})
+
+	// The same roles in VS Code's Dark+ colours. Monaco can't read CSS variables, so the background repeats the
+	// dark theme's --color-input-bg
+	monaco.editor.defineTheme(COMPANION_EXPRESSION_THEME_DARK, {
+		base: 'vs-dark',
+		inherit: true,
+		rules: [
+			{ token: 'variable.companion', foreground: '9CDCFE', fontStyle: 'bold' },
+			{ token: 'predefined', foreground: 'DCDCAA' },
+			{ token: 'keyword', foreground: '569CD6' },
+			{ token: 'string', foreground: 'CE9178' },
+			// typos:disable-line D7BA7D is a hex color, not a word
+			{ token: 'string.escape', foreground: 'D7BA7D' },
+			{ token: 'number', foreground: 'B5CEA8' },
+			{ token: 'number.hex', foreground: 'B5CEA8' },
+			{ token: 'number.octal', foreground: 'B5CEA8' },
+			{ token: 'number.binary', foreground: 'B5CEA8' },
+			{ token: 'number.float', foreground: 'B5CEA8' },
+			{ token: 'operator', foreground: 'D4D4D4' },
+			{ token: 'delimiter', foreground: 'D4D4D4' },
+			{ token: 'delimiter.bracket', foreground: 'D4D4D4' },
+			{ token: 'comment', foreground: '6A9955', fontStyle: 'italic' },
+			{ token: 'identifier', foreground: '9CDCFE' },
+		],
+		colors: {
+			'editor.background': '#141414',
+		},
 	})
 }
 
@@ -76,8 +111,45 @@ export const builtinFunctionCompletions: Array<{
 		detail: 'randomInt(min, max)',
 		documentation: 'Returns a random integer between min and max',
 	},
-	{ name: 'log', detail: 'log(number)', documentation: 'Returns the natural logarithm of a number' },
+	{
+		name: 'log',
+		detail: 'log(number, [base])',
+		documentation: 'Returns the logarithm of a number (natural log if no base given)',
+	},
 	{ name: 'log10', detail: 'log10(number)', documentation: 'Returns the base-10 logarithm of a number' },
+	{ name: 'exp', detail: 'exp(number)', documentation: 'Returns e raised to the power of a number' },
+	{ name: 'sqrt', detail: 'sqrt(number)', documentation: 'Returns the square root of a number' },
+	{ name: 'cbrt', detail: 'cbrt(number)', documentation: 'Returns the cube root of a number' },
+	{ name: 'pow', detail: 'pow(base, exponent)', documentation: 'Returns the base raised to the power of the exponent' },
+	{ name: 'sin', detail: 'sin(number)', documentation: 'Takes an angle in radians and returns the sine of the angle' },
+	{
+		name: 'cos',
+		detail: 'cos(number)',
+		documentation: 'Takes an angle in radians and returns the cosine of the angle',
+	},
+	{
+		name: 'tan',
+		detail: 'tan(number)',
+		documentation: 'Takes an angle in radians and returns the tangent of the angle',
+	},
+	{
+		name: 'asin',
+		detail: 'asin(number)',
+		documentation: 'Takes a number and returns the inverse sine angle of the number in radians',
+	},
+	{
+		name: 'acos',
+		detail: 'acos(number)',
+		documentation: 'Takes a number and returns the inverse cosine angle of the number in radians',
+	},
+	{
+		name: 'atan',
+		detail: 'atan(number)',
+		documentation: 'Takes a number and returns the inverse tangent angle of the number in radians',
+	},
+	{ name: 'asinh', detail: 'asinh(number)', documentation: 'Returns the inverse hyperbolic sine of a number' },
+	{ name: 'acosh', detail: 'acosh(number)', documentation: 'Returns the inverse hyperbolic cosine of a number' },
+	{ name: 'atanh', detail: 'atanh(number)', documentation: 'Returns the inverse hyperbolic tangent of a number' },
 
 	// String operations
 	{ name: 'trim', detail: 'trim(string)', documentation: 'Removes whitespace from both ends of a string' },
@@ -119,6 +191,12 @@ export const builtinFunctionCompletions: Array<{
 		name: 'replaceAll',
 		detail: 'replaceAll(string, find, replace)',
 		documentation: 'Replaces all occurrences of find with replace',
+	},
+	{
+		name: 'stringCompare',
+		detail: 'stringCompare(a, b)',
+		documentation:
+			'Compares two strings for sorting. Returns a negative number if a sorts before b, 0 if they are equal, or a positive number if a sorts after b. Useful as a comparator for arraySort',
 	},
 	{
 		name: 'decode',
@@ -176,6 +254,12 @@ export const builtinFunctionCompletions: Array<{
 		documentation:
 			'A pulsing 0/1 value that cycles at the specified interval in milliseconds. The provided interval specifies how long each cycle should take. The second optional parameter specifies the portion of the time to spend in the on state.',
 	},
+	{
+		name: 'oscillate',
+		detail: 'oscillate(period_ms, ?waveform_shape, ?phase)',
+		documentation:
+			'A value that smoothly cycles between 0 and 1 over the specified interval in milliseconds. The optional second parameter selects the waveform shape: "sine" (default), "triangle", "sawtooth" or "square". The optional third parameter offsets the phase by a fraction of a cycle (0-1), allowing multiple oscillators to be staggered against each other.',
+	},
 
 	// Object/array operations
 	{
@@ -199,6 +283,74 @@ export const builtinFunctionCompletions: Array<{
 		name: 'arrayLastIndexOf',
 		detail: 'arrayLastIndexOf(array, value, offset)',
 		documentation: 'Returns the last index of value in array',
+	},
+	{
+		name: 'arraySlice',
+		detail: 'arraySlice(array, start, end)',
+		documentation:
+			'Returns a shallow copy of a portion of an array between the start and end indices, without changing the original',
+	},
+	{
+		name: 'arrayConcat',
+		detail: 'arrayConcat(...arrays)',
+		documentation: 'Combines multiple arrays into one, wrapping any non-array values as single elements',
+	},
+	{
+		name: 'arrayFlat',
+		detail: 'arrayFlat(array)',
+		documentation: 'Flattens a nested array by one level',
+	},
+	{
+		name: 'arrayMap',
+		detail: 'arrayMap(array, fn)',
+		documentation: 'Returns a new array with fn applied to each element',
+	},
+	{
+		name: 'arrayFilter',
+		detail: 'arrayFilter(array, fn)',
+		documentation: 'Returns the elements for which fn returns true',
+	},
+	{
+		name: 'arrayReduce',
+		detail: 'arrayReduce(array, fn, initial)',
+		documentation: 'Reduces the array to a single value using fn(acc, value)',
+	},
+	{
+		name: 'arrayForEach',
+		detail: 'arrayForEach(array, fn)',
+		documentation: 'Runs fn for each element (no return value)',
+	},
+	{
+		name: 'arrayFind',
+		detail: 'arrayFind(array, fn)',
+		documentation: 'Returns the first element for which fn returns true',
+	},
+	{
+		name: 'arrayFindIndex',
+		detail: 'arrayFindIndex(array, fn)',
+		documentation: 'Returns the index of the first element for which fn returns true',
+	},
+	{
+		name: 'arraySome',
+		detail: 'arraySome(array, fn)',
+		documentation: 'Returns true if fn returns true for any element',
+	},
+	{
+		name: 'arrayEvery',
+		detail: 'arrayEvery(array, fn)',
+		documentation: 'Returns true if fn returns true for all elements',
+	},
+	{
+		name: 'arraySort',
+		detail: 'arraySort(array, fn)',
+		documentation: 'Returns a sorted copy of the array (optional comparator fn(a, b))',
+	},
+	{ name: 'arrayReverse', detail: 'arrayReverse(array)', documentation: 'Returns a reversed copy of the array' },
+	{ name: 'objectKeys', detail: 'objectKeys(object)', documentation: 'Returns the keys of an object as an array' },
+	{
+		name: 'objectValues',
+		detail: 'objectValues(object)',
+		documentation: 'Returns the values of an object as an array',
 	},
 
 	// Time operations
@@ -273,10 +425,114 @@ export const builtinFunctionCompletions: Array<{
 		documentation:
 			'Returns the day of the week (0-6) from a date value. 0 = Sunday, 6 = Saturday. Optional IANA timezone.',
 	},
+	{
+		name: 'dateFormat',
+		detail: 'dateFormat(value, formatString, timezone?)',
+		documentation:
+			"Formats a date using dayjs-compatible tokens: YYYY, YY, MMMM, MMM, MM, M, dddd, ddd, DD, D, HH, H, hh, h, mm, m, ss, s, SSS, A, a. Pass 'iso' for ISO 8601. Optional IANA timezone.",
+	},
+	{
+		name: 'dateAdd',
+		detail: 'dateAdd(value, amount, unit)',
+		documentation:
+			'Adds a duration to a date and returns Unix ms. Units: seconds, minutes, hours, days, weeks, months, years. Use negative amount to subtract.',
+	},
+
+	// Color operations
+	{
+		name: 'rgb',
+		detail: 'rgb(r, g, b, a?)',
+		documentation:
+			'Builds an rgb()/rgba() color string from channels (r/g/b 0-255, optional alpha 0-1). Called with a single color, re-formats it as rgb().',
+	},
+	{
+		name: 'rgba',
+		detail: 'rgba(r, g, b, a?)',
+		documentation: 'Alias for rgb().',
+	},
+	{
+		name: 'hsl',
+		detail: 'hsl(h, s, l, a?)',
+		documentation:
+			'Builds an hsl()/hsla() color string from channels (h 0-360, s/l 0-100, optional alpha 0-1). Called with a single color, re-formats it as hsl().',
+	},
+	{
+		name: 'hsla',
+		detail: 'hsla(h, s, l, a?)',
+		documentation: 'Alias for hsl().',
+	},
+	{
+		name: 'hsv',
+		detail: 'hsv(h, s, v, a?)',
+		documentation:
+			'Builds a color from HSV channels (h 0-360, s/v 0-100, optional alpha 0-1) and returns an rgb()/rgba() string. Called with a single color, converts it.',
+	},
+	{
+		name: 'colorToRgb',
+		detail: 'colorToRgb(color)',
+		documentation: 'Splits a color into an object of its red, green, blue and alpha channels.',
+	},
+	{
+		name: 'colorToHsl',
+		detail: 'colorToHsl(color)',
+		documentation: 'Splits a color into an object of its hue, saturation, lightness and alpha channels.',
+	},
+	{
+		name: 'colorToHsv',
+		detail: 'colorToHsv(color)',
+		documentation: 'Splits a color into an object of its hue, saturation, value and alpha channels.',
+	},
+	{
+		name: 'colorToHex',
+		detail: 'colorToHex(color)',
+		documentation: 'Converts a color into a "#rrggbb" hex string.',
+	},
+	{
+		name: 'isColor',
+		detail: 'isColor(value)',
+		documentation: 'Returns true if the value is a color that these functions can parse.',
+	},
+	{
+		name: 'colorAlpha',
+		detail: 'colorAlpha(color, alpha)',
+		documentation: 'Sets the alpha (0-1) of a color, returning an rgb()/rgba() string.',
+	},
+	{
+		name: 'colorLighten',
+		detail: 'colorLighten(color, amount?)',
+		documentation: 'Lightens a color by the given amount (0-1, default 0.1), returning an rgb()/rgba() string.',
+	},
+	{
+		name: 'colorDarken',
+		detail: 'colorDarken(color, amount?)',
+		documentation: 'Darkens a color by the given amount (0-1, default 0.1), returning an rgb()/rgba() string.',
+	},
+	{
+		name: 'colorSaturate',
+		detail: 'colorSaturate(color, amount?)',
+		documentation:
+			'Saturates a color by the given amount (0-1, default 0.1); a negative amount desaturates. Returns an rgb()/rgba() string.',
+	},
+	{
+		name: 'colorInvert',
+		detail: 'colorInvert(color)',
+		documentation: 'Inverts a color, returning an rgb()/rgba() string.',
+	},
+	{
+		name: 'colorMix',
+		detail: 'colorMix(a, b, ratio?)',
+		documentation:
+			'Mixes two colors in CIE Lab space. The ratio (0-1, default 0.5) is how much of the second color to take. Returns an rgb()/rgba() string.',
+	},
+	{
+		name: 'colorIsDark',
+		detail: 'colorIsDark(color)',
+		documentation: 'Returns true if a color is dark enough to want light text on top of it.',
+	},
 ]
 
-const keywords = ['return', 'undefined']
-const typeKeywords = ['true', 'false', 'null']
+const keywords = ['return', 'undefined', 'if', 'else', 'for', 'while', 'of', 'let', 'const', 'break', 'continue']
+const typeKeywords = ['true', 'false', 'null', 'PI']
 
 const companionExpressionLanguageConfiguration: languages.LanguageConfiguration = {
 	comments: {

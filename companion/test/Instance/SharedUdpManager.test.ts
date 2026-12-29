@@ -1,17 +1,18 @@
-import { describe, it, expect, vi, beforeEach, test } from 'vitest'
-import EventEmitter from 'events'
-import type { createSocket } from 'dgram'
+import type { createSocket } from 'node:dgram'
+import EventEmitter from 'node:events'
+import { beforeEach, describe, expect, it, test, vi } from 'vitest'
+import { InstanceSharedUdpManager } from '../../lib/Instance/Connection/SharedUdpManager.js'
 
-const mockCreateSocket = vi.fn((...args: Parameters<typeof createSocket>): MockSocket => {
-	throw new Error('Not implemented')
-})
+const mockCreateSocket = vi.hoisted(() =>
+	vi.fn((..._args: Parameters<typeof createSocket>): MockSocket => {
+		throw new Error('Not implemented')
+	})
+)
 
 vi.mock('dgram', () => ({
 	Socket: null, // Only needed for types
 	createSocket: mockCreateSocket,
 }))
-
-const { InstanceSharedUdpManager } = await import('../../lib/Instance/Connection/SharedUdpManager.js')
 
 class MockSocket extends EventEmitter {
 	// TODO
@@ -204,7 +205,7 @@ describe('SharedUdpManager', () => {
 		})
 
 		test('send bad handleId', async () => {
-			const { service, mockSocket, handleId } = await setupPort()
+			const { service, mockSocket } = await setupPort()
 
 			// Make the call
 			const message = Buffer.from('testing message 5')
@@ -229,7 +230,7 @@ describe('SharedUdpManager', () => {
 	})
 
 	describe('callbacks', () => {
-		async function join(service) {
+		async function join(service: InstanceSharedUdpManager) {
 			const messageFn = vi.fn()
 			const errorFn = vi.fn()
 

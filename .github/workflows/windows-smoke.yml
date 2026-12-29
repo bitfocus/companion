@@ -1,0 +1,95 @@
+name: Windows smoke test
+
+# Installs and launches a Windows build on a clean runner. Signed builds are also checked for unsigned native code, and
+# launched under an App Control audit policy, as Windows Smart App Control and App Control for Business block unsigned
+# code. Called by nodejs.yml for each Windows build, before it is published.
+on:
+  workflow_call:
+    inputs:
+      installer:
+        description: "Name of the installer artifact uploaded by the build job"
+        required: true
+        type: string
+      runner:
+        description: "Runner to test on, matching the installer's architecture"
+        required: true
+        type: string
+      signed:
+        description: "Whether the build was signed, so its signatures can be checked"
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 20
+
+    env:
+      INSTALLER: ${{ inputs.installer }}
+      INSTALL_DIR: C:\companion-smoke
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.installer }}
+          path: electron-output
+
+      - name: Install
+        id: install
+        shell: pwsh
+        run: |
+          $proc = Start-Process -FilePath "electron-output\$env:INSTALLER" -ArgumentList '/S', "/D=$env:INSTALL_DIR" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Installer exited with code $($proc.ExitCode)" }
+          if (-not (Test-Path "$env:INSTALL_DIR\Companion.exe")) { throw "Companion.exe not found in $env:INSTALL_DIR" }
+
+      - name: Check native code is signed
+        if: ${{ inputs.signed }}
+        uses: bitfocus/actions/windows-check-signatures@main
+        with:
+          path: ${{ env.INSTALL_DIR }}
+          # Deliberately left unsigned, see tools/build/package.mts
+          exclude: elevate.exe
+
+      - name: Apply App Control audit policy
+        # Still launch when the signature check fails, so one run reports everything
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.signed }}
+        uses: bitfocus/actions/windows-app-control-audit@main
+        with:
+          path: ${{ env.INSTALL_DIR }}
+
+      - name: Launch
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "$env:INSTALL_DIR\Companion.exe" -PassThru
+          $deadline = (Get-Date).AddMinutes(3)
+          $up = $false
+          while (-not $up -and (Get-Date) -lt $deadline) {
+            if ($app.HasExited) { throw "Companion exited with code $($app.ExitCode)" }
+            try {
+              Invoke-WebRequest -Uri 'http://127.0.0.1:8000/' -UseBasicParsing -TimeoutSec 5 | Out-Null
+              $up = $true
+            } catch {
+              Start-Sleep -Seconds 2
+            }
+          }
+          if (-not $up) { throw 'Companion did not respond on port 8000 within 3 minutes' }
+          Write-Host 'Companion is up'
+          # Let the startup settle, so anything loaded just after the server starts is loaded too
+          Start-Sleep -Seconds 15
+
+      - name: Check App Control events
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.signed }}
+        uses: bitfocus/actions/windows-app-control-check@main
+        with:
+          path: ${{ env.INSTALL_DIR }}
+
+      - name: Stop Companion
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          Get-Process -Name Companion, node -ErrorAction SilentlyContinue | Stop-Process -Force

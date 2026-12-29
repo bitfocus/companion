@@ -1,14 +1,21 @@
-import type { IpcWrapper } from '../Common/IpcWrapper.js'
+import type { IpcWrapper } from 'thread-tools'
+import type { JsonValue } from 'type-fest'
+import type { CompanionSurfaceConfigField } from '@companion-app/shared/Model/Surfaces.js'
+import type {
+	DiscoveredRemoteSurfaceInfo,
+	RemoteSurfaceConnectionInfo,
+	SurfaceAppearanceDefinition,
+	SurfaceControlEvent,
+	SurfaceSchemaLayoutDefinition,
+} from '@companion-surface/base'
 import type {
 	HIDDevice,
 	LogLevel,
-	SurfaceDrawProps,
 	OpenDeviceResult,
+	SurfaceDrawProps,
 	SurfaceFirmwareUpdateInfo,
+	SurfaceRotation,
 } from '@companion-surface/host'
-import type { CompanionSurfaceConfigField } from '@companion-app/shared/Model/Surfaces.js'
-import type { DiscoveredRemoteSurfaceInfo, RemoteSurfaceConnectionInfo } from '@companion-surface/base'
-import type { JsonValue } from 'type-fest'
 
 export type SurfaceIpcWrapper = IpcWrapper<SurfaceModuleToHostEvents, HostToSurfaceModuleEvents>
 
@@ -23,6 +30,8 @@ export interface SurfaceModuleToHostEvents {
 
 	notifyConnectionsFound: (msg: NotifyConnectionsFoundMessage) => never
 	notifyConnectionsForgotten: (msg: NotifyConnectionsForgottenMessage) => never
+
+	setSurfaceModels: (msg: SetSurfaceModelsMessage) => never
 
 	/** The connection has a message for the Companion log */
 	'log-message': (msg: LogMessageMessage) => never
@@ -57,6 +66,7 @@ export interface HostToSurfaceModuleEvents {
 	updateConfig: (msg: UpdateConfigMessage) => void
 
 	setBrightness: (msg: SetBrightnessMessage) => void
+	controlEvent: (msg: ControlEventMessage) => void
 	drawControls: (msg: DrawControlMessage) => void
 	blankSurface: (msg: BlankSurfaceMessage) => void
 	setLocked: (msg: SetLockedMessage) => void
@@ -78,6 +88,23 @@ export interface RegisterMessage {
 	} | null
 }
 export type RegisterResponseMessage = Record<string, never>
+
+/**
+ * The models this plugin drives, sent once the plugin has been initialised.
+ */
+export interface SetSurfaceModelsMessage {
+	models: IpcSurfaceModel[]
+}
+
+export interface IpcSurfaceModel {
+	/** Unique within the plugin which declared it */
+	id: string
+	name: string
+	/** Validated on receipt by the host; a model whose layout does not hold up is dropped */
+	layout: SurfaceSchemaLayoutDefinition
+	/** How to draw the model's face. Optional, and dropped by the host if it does not hold up */
+	appearance: SurfaceAppearanceDefinition | undefined
+}
 
 export interface CheckHidDevicesMessage {
 	devices: HIDDevice[]
@@ -191,13 +218,23 @@ export interface SetBrightnessMessage {
 	surfaceId: string
 	brightness: number
 }
+
+export interface ControlEventMessage {
+	surfaceId: string
+	/** Captured from the open result; a reconnect must not receive a previous connection's event. */
+	connectionId: string
+	controlId: string
+	event: SurfaceControlEvent
+}
 export interface DrawControlMessage {
 	surfaceId: string
 	drawProps: IpcDrawProps[]
 }
 
-export interface IpcDrawProps extends Omit<SurfaceDrawProps, 'image'> {
+export interface IpcDrawProps extends Omit<SurfaceDrawProps, 'image' | 'leds'> {
 	image?: string
+	/** Packed RGB LED buffer, base64-encoded (a Uint8Array does not survive the JSON IPC transport). */
+	leds?: string
 }
 
 export interface BlankSurfaceMessage {
@@ -208,6 +245,7 @@ export interface SetLockedMessage {
 	surfaceId: string
 	locked: boolean
 	characterCount: number
+	rotation: SurfaceRotation
 }
 
 export interface SetOutputVariableMessage {

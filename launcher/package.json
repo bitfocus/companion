@@ -1,33 +1,34 @@
 {
 	"name": "@companion-app/launcher",
 	"description": "Companion",
-	"version": "4.3.0",
-	"main": "main.js",
+	"version": "5.2.0",
+	"main": "main.ts",
 	"license": "MIT",
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"start": "electron main.js",
-		"dev": "electron dev.cjs"
+		"start": "electron main.ts",
+		"dev": "electron dev.js"
 	},
 	"dependencies": {
 		"@companion-app/shared": "*",
-		"@sentry/electron": "^7.10.0",
-		"chokidar": "^5.0.0",
-		"debounce-fn": "^6.0.0",
-		"electron-store": "^11.0.2",
+		"@sentry/electron": "^8.6.0",
+		"chokidar": "^6.0.1",
+		"debounce-fn": "^7.0.0",
+		"electron-store": "^12.0.0",
 		"file-stream-rotator": "^1.0.0",
-		"fs-extra": "^11.3.4",
-		"nanoid": "^5.1.7",
-		"plist": "^3.1.0",
-		"semver": "^7.7.4",
-		"strip-ansi": "^7.2.0",
-		"systeminformation": "^5.31.5"
+		"fs-extra": "^11.4.1",
+		"nanoid": "^6.0.2",
+		"plist": "^6.0.2",
+		"semver": "^7.8.6",
+		"strip-ansi": "^8.0.0",
+		"systeminformation": "^6.3.2",
+		"thread-tools": "^0.2.0"
 	},
 	"devDependencies": {
 		"@types/plist": "^3.0.5",
-		"electron": "41.0.4",
-		"electron-builder": "26.8.2",
-		"electron-reloader": "^1.2.3"
+		"electron": "45.8.2",
+		"electron-builder": "26.18.1",
+		"electron-reloader": "^2.0.0"
 	}
 }

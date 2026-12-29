@@ -1,27 +1,36 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react'
-import { CForm, CFormSelect, CCol, CFormLabel, CFormSwitch } from '@coreui/react'
-import { PreventDefaultHandler } from '~/Resources/util.js'
-import { LoadingRetryOrError } from '~/Resources/Loading.js'
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { InternalPageIdDropdown } from '~/Controls/InternalModuleField.js'
+import { faGamepad, faQuestionCircle } from '@fortawesome/free-solid-svg-icons'
+import { optionValueAsString, optionValueAsStrings } from '~/Controls/OptionFieldValues.js'
+import './surfaces.css'
+import { useNavigate } from '@tanstack/react-router'
+import { useSubscription } from '@trpc/tanstack-react-query'
+import { observer } from 'mobx-react-lite'
+import { useCallback, useContext, useEffect, useId, useState } from 'react'
+import type { JsonValue } from 'type-fest'
+import type { DropdownChoice } from '@companion-app/shared/Model/Common.js'
 import type {
 	ClientDevicesListItem,
 	ClientSurfaceItem,
 	SurfaceGroupConfig,
+	SurfaceGroupConfigChange,
 	SurfacePanelConfig,
 } from '@companion-app/shared/Model/Surfaces.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
-import { observer } from 'mobx-react-lite'
-import { TextInputField } from '~/Components/TextInputField.js'
-import { EditPanelConfigField } from './EditPanelConfigField'
+import { SimpleDropdownInputField } from '~/Components/DropdownInputFieldSimple'
+import { Form, FormLabel } from '~/Components/Form.js'
+import { Grid } from '~/Components/Grid'
+import { InlineHelpIcon } from '~/Components/InlineHelp'
 import { NonIdealState } from '~/Components/NonIdealState'
-import { trpc, useMutationExt } from '~/Resources/TRPC'
-import { useSubscription } from '@trpc/tanstack-react-query'
-import { useNavigate } from '@tanstack/react-router'
-import { InlineHelp } from '~/Components/InlineHelp'
-import type { JsonValue } from 'type-fest'
+import { SwitchInputField } from '~/Components/SwitchInputField'
+import { TextInputFieldSimple } from '~/Components/TextInputField.js'
+import { InternalPageIdDropdown } from '~/Controls/InternalModuleField.js'
+import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler'
+import { usePlainOptionsVisibility } from '~/Hooks/useOptionsAndIsVisible.js'
+import { PanelHeader } from '~/Layout/PanelHeader.js'
 import { CloseButton } from '~/Layout/PanelIcons.js'
+import { LoadingRetryOrError } from '~/Resources/Loading.js'
+import { trpc, useMutationExt } from '~/Resources/TRPC'
+import { PreventDefaultHandler, useComputed } from '~/Resources/util.js'
+import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { EditPanelConfigField } from './EditPanelConfigField'
 
 type SurfaceInfo = ClientSurfaceItem & { groupId: string | null }
 
@@ -38,7 +47,7 @@ export const SurfaceEditPanel = observer<SurfaceEditPanelProps>(function Surface
 	const navigate = useNavigate()
 
 	const doCloseSurface = useCallback(() => {
-		void navigate({ to: '/surfaces/configured' })
+		void navigate({ to: '/surfaces' })
 	}, [navigate])
 
 	let surfaceInfo: SurfaceInfo | null = null
@@ -71,17 +80,17 @@ export const SurfaceEditPanel = observer<SurfaceEditPanelProps>(function Surface
 
 	return (
 		<>
-			<div className="secondary-panel-simple-header">
-				<h4 className="panel-title">
-					Settings for {surfaceInfo?.displayName ?? surfaceInfo?.type ?? groupInfo?.displayName}
-				</h4>
-				<div className="header-buttons">
-					<CloseButton closeFn={doCloseSurface} />
-				</div>
-			</div>
+			<PanelHeader
+				icon={faGamepad}
+				title={`Settings for ${surfaceInfo?.displayName ?? surfaceInfo?.type ?? groupInfo?.displayName ?? 'surface'}`}
+			>
+				<CloseButton closeFn={doCloseSurface} />
+			</PanelHeader>
 
 			<div className="secondary-panel-simple-body">
-				<SurfaceEditPanelContent surfaceInfo={surfaceInfo} groupInfo={groupInfo} />
+				<div className="max-w-readable">
+					<SurfaceEditPanelContent surfaceInfo={surfaceInfo} groupInfo={groupInfo} />
+				</div>
 			</div>
 		</>
 	)
@@ -100,35 +109,29 @@ function SurfaceEnabledToggle({ surfaceId, enabled, canChangeEnabled }: SurfaceE
 	const setEnabledMutation = useMutationExt(trpc.surfaces.surfaceSetEnabled.mutationOptions())
 
 	const handleToggle = useCallback(
-		(e: React.ChangeEvent<HTMLInputElement>) => {
+		(value: boolean) => {
 			if (!canChangeEnabled) return
-			setEnabledMutation.mutateAsync({ surfaceId, enabled: e.currentTarget.checked }).catch((err) => {
+			setEnabledMutation.mutateAsync({ surfaceId, enabled: value }).catch((err) => {
 				console.error('Failed to set surface enabled', err)
 			})
 		},
 		[setEnabledMutation, surfaceId, canChangeEnabled]
 	)
 
+	const inputId = useId()
+
 	return (
 		<>
-			<CFormLabel htmlFor="colFormEnabled" className="col-sm-4 col-form-label col-form-label-sm">
-				Enabled&nbsp;
-				<InlineHelp help="When disabled, Companion will not open this surface.">
-					<FontAwesomeIcon icon={faQuestionCircle} />
-				</InlineHelp>
-			</CFormLabel>
-			<CCol sm={8}>
-				<CFormSwitch
-					id="colFormEnabled"
-					name="colFormEnabled"
-					className="mx-2"
-					size="xl"
-					checked={enabled}
-					onChange={handleToggle}
-					disabled={!canChangeEnabled}
-				/>
+			<FormLabel htmlFor={inputId} sm={4} column="sm">
+				Enabled
+				<InlineHelpIcon className="ms-1">When disabled, Companion will not open this surface.</InlineHelpIcon>
+			</FormLabel>
+			<Grid.Col sm={8}>
+				<div className="mx-2">
+					<SwitchInputField id={inputId} value={enabled} setValue={handleToggle} disabled={!canChangeEnabled} />
+				</div>
 				<div className="form-text">Only surfaces connected locally can be disabled here</div>
-			</CCol>
+			</Grid.Col>
 		</>
 	)
 }
@@ -218,6 +221,8 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 	const surfaceConfig = useSurfaceConfig(surfaceId)
 	const groupConfig = useGroupConfig(groupId)
 
+	const configFieldsVisibility = usePlainOptionsVisibility(surfaceInfo?.configFields, surfaceConfig.config)
+
 	const surfaceConfigReset = surfaceConfig.reset
 	const groupConfigReset = groupConfig.reset
 	const doRetryConfigLoad = useCallback(() => {
@@ -239,6 +244,8 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 	// 	return onlineSurfaceIds
 	// }, [surfaces])
 
+	const handleError = useMutationErrorHandler()
+
 	const surfaceSetConfigKeyMutation = useMutationExt(trpc.surfaces.surfaceSetConfigKey.mutationOptions())
 	const setSurfaceConfigValue = useCallback(
 		(key: string, value: JsonValue | undefined) => {
@@ -250,41 +257,26 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 						key,
 						value,
 					})
-					.then((error) => {
-						if (error) {
-							console.log('Config update failed', error)
-						}
-					})
-					.catch((e) => {
-						console.log('Config update failed', e)
-					})
+					.catch(handleError('Failed to update surface config'))
 			}
 		},
-		[surfaceSetConfigKeyMutation, surfaceId]
+		[surfaceSetConfigKeyMutation, surfaceId, handleError]
 	)
 
 	const setGroupConfigKeyMutation = useMutationExt(trpc.surfaces.groupSetConfigKey.mutationOptions())
 	const setGroupConfigValue = useCallback(
-		(key: string, value: JsonValue) => {
-			console.log('update group', key, value)
+		(change: SurfaceGroupConfigChange) => {
+			console.log('update group', change)
 			if (groupId) {
 				setGroupConfigKeyMutation
 					.mutateAsync({
 						groupId,
-						key,
-						value,
+						change,
 					})
-					.then((error) => {
-						if (error) {
-							console.log('group config update failed', error)
-						}
-					})
-					.catch((e) => {
-						console.log('group config update failed', e)
-					})
+					.catch(handleError('Failed to update group config'))
 			}
 		},
-		[setGroupConfigKeyMutation, groupId]
+		[setGroupConfigKeyMutation, groupId, handleError]
 	)
 
 	const surfaceSetGroupMutation = useMutationExt(trpc.surfaces.surfaceSetGroup.mutationOptions())
@@ -309,6 +301,30 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 		[setNameMutation]
 	)
 
+	const surfaceGroupChoices = useComputed(() => {
+		const choices: DropdownChoice<string>[] = [
+			{ id: 'null', label: 'Standalone (Default)' },
+			...surfaces.store
+				.values()
+				.filter((group): group is ClientDevicesListItem => !!group && !group.isAutoGroup)
+				.map((group) => ({
+					id: group.id,
+					label: group.displayName,
+				})),
+		]
+		return choices
+	}, [surfaces])
+
+	const nameFieldId = useId()
+	const groupFieldId = useId()
+	const groupNameFieldId = useId()
+	const useLastPageFieldId = useId()
+	const startupPageFieldId = useId()
+	const currentPageFieldId = useId()
+	const restrictPagesFieldId = useId()
+	const allowedPagesFieldId = useId()
+	const neverLockFieldId = useId()
+
 	// Show loading or error state
 	const dataReady = (!surfaceId || !!surfaceConfig.config) && (!groupId || groupConfig.config !== null)
 	if (!dataReady || surfaceConfig.error || groupConfig.error) {
@@ -326,15 +342,19 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 
 	return (
 		<>
-			<CForm className="row g-sm-2" onSubmit={PreventDefaultHandler}>
+			<Form row className="sm:gap-2" onSubmit={PreventDefaultHandler}>
 				{surfaceInfo && (
 					<>
-						<CFormLabel htmlFor="colFormSurfaceName" className="col-sm-4 col-form-label col-form-label-sm">
+						<FormLabel htmlFor={nameFieldId} sm={4} column="sm">
 							Surface Name
-						</CFormLabel>
-						<CCol sm={8}>
-							<TextInputField value={surfaceInfo.name} setValue={(name) => updateName(surfaceInfo.id, name)} />
-						</CCol>
+						</FormLabel>
+						<Grid.Col sm={8}>
+							<TextInputFieldSimple
+								id={nameFieldId}
+								value={surfaceInfo.name}
+								setValue={(name) => updateName(surfaceInfo.id, name)}
+							/>
+						</Grid.Col>
 
 						{/* Show enabled toggle for all surfaces, but disable it for non-local ones */}
 						{surfaceInfo.integrationType !== 'emulator' && surfaceInfo.integrationType !== 'elgato-plugin' && (
@@ -345,29 +365,20 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 							/>
 						)}
 
-						<CFormLabel htmlFor="colFormGroupId" className="col-sm-4 col-form-label col-form-label-sm">
-							Surface Group&nbsp;
-							<InlineHelp help="When in a group, surfaces will follow the page number of that group">
-								<FontAwesomeIcon icon={faQuestionCircle} />
-							</InlineHelp>
-						</CFormLabel>
-						<CCol sm={8}>
-							<CFormSelect
-								name="colFormGroupId"
+						<FormLabel htmlFor={groupFieldId} sm={4} column="sm">
+							Surface Group
+							<InlineHelpIcon className="ms-1">
+								When in a group, surfaces will follow the page number of that group
+							</InlineHelpIcon>
+						</FormLabel>
+						<Grid.Col sm={8}>
+							<SimpleDropdownInputField
+								id={groupFieldId}
 								value={surfaceInfo.groupId || 'null'}
-								onChange={(e) => setSurfaceGroupId(e.currentTarget.value)}
-							>
-								<option value="null">Standalone (Default)</option>
-
-								{Array.from(surfaces.store.values())
-									.filter((group): group is ClientDevicesListItem => !!group && !group.isAutoGroup)
-									.map((group) => (
-										<option key={group.id} value={group.id}>
-											{group.displayName}
-										</option>
-									))}
-							</CFormSelect>
-						</CCol>
+								setValue={(value) => setSurfaceGroupId(value)}
+								choices={surfaceGroupChoices}
+							/>
+						</Grid.Col>
 					</>
 				)}
 
@@ -375,88 +386,110 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 					<>
 						{!groupInfo.isAutoGroup && (
 							<>
-								<CFormLabel htmlFor="colFormGroupName" className="col-sm-4 col-form-label col-form-label-sm">
+								<FormLabel htmlFor={groupNameFieldId} sm={4} column="sm">
 									Group Name
-								</CFormLabel>
-								<CCol sm={8}>
-									<TextInputField value={groupInfo.displayName} setValue={(name) => updateName(groupInfo.id, name)} />
-								</CCol>
+								</FormLabel>
+								<Grid.Col sm={8}>
+									<TextInputFieldSimple
+										id={groupNameFieldId}
+										value={groupInfo.displayName}
+										setValue={(name) => updateName(groupInfo.id, name)}
+									/>
+								</Grid.Col>
 							</>
 						)}
 
-						<CFormLabel htmlFor="colFormUseLastPage" className="col-sm-4 col-form-label col-form-label-sm">
+						<FormLabel htmlFor={useLastPageFieldId} sm={4} column="sm">
 							Use Last Page At Startup
-						</CFormLabel>
-						<CCol sm={8}>
-							<CFormSwitch
-								name="colFormUseLastPage"
-								className="mx-2"
-								size="xl"
-								checked={!!groupConfig.config.use_last_page}
-								onChange={(e) => setGroupConfigValue('use_last_page', !!e.currentTarget.checked)}
-							/>
-						</CCol>
+						</FormLabel>
+						<Grid.Col sm={8}>
+							<div className="mx-2">
+								<SwitchInputField
+									id={useLastPageFieldId}
+									value={!!groupConfig.config.use_last_page}
+									setValue={(value) => setGroupConfigValue({ key: 'use_last_page', value: !!value })}
+								/>
+							</div>
+						</Grid.Col>
 
-						<CFormLabel htmlFor="colFormStartupPage" className="col-sm-4 col-form-label col-form-label-sm">
+						<FormLabel htmlFor={startupPageFieldId} sm={4} column="sm">
 							{groupConfig.config.use_last_page ? 'Home Page' : 'Startup Page'}
-						</CFormLabel>
-						<CCol sm={8}>
+						</FormLabel>
+						<Grid.Col sm={8}>
 							<InternalPageIdDropdown
+								id={startupPageFieldId}
 								disabled={false}
 								includeDirection={false}
 								includeStartup={false}
 								value={groupConfig.config.startup_page_id}
-								setValue={(val) => setGroupConfigValue('startup_page_id', val)}
+								setValue={(val) => setGroupConfigValue({ key: 'startup_page_id', value: optionValueAsString(val) })}
 							/>
-						</CCol>
+						</Grid.Col>
 
 						{(surfaceInfo === null || !!surfaceInfo.isConnected || !!groupConfig.config.use_last_page) && (
 							<>
-								<CFormLabel htmlFor="colFormCurrentPage" className="col-sm-4 col-form-label col-form-label-sm">
+								<FormLabel htmlFor={currentPageFieldId} sm={4} column="sm">
 									{surfaceInfo === null || surfaceInfo?.isConnected ? 'Current Page' : 'Last Page'}
-								</CFormLabel>
-								<CCol sm={8}>
+								</FormLabel>
+								<Grid.Col sm={8}>
 									<InternalPageIdDropdown
+										id={currentPageFieldId}
 										disabled={false}
 										includeDirection={false}
 										includeStartup={false}
 										value={groupConfig.config.last_page_id}
-										setValue={(val) => setGroupConfigValue('last_page_id', val)}
+										setValue={(val) => setGroupConfigValue({ key: 'last_page_id', value: optionValueAsString(val) })}
 									/>
-								</CCol>
+								</Grid.Col>
 							</>
 						)}
 
-						<CFormLabel htmlFor="colFormRestrictPages" className="col-sm-4 col-form-label col-form-label-sm">
+						<FormLabel htmlFor={restrictPagesFieldId} sm={4} column="sm">
 							Restrict pages accessible to this {surfaceId === null ? 'group' : 'surface'}
-						</CFormLabel>
-						<CCol sm={8}>
-							<CFormSwitch
-								name="colFormRestrictPages"
-								className="mx-2"
-								size="xl"
-								checked={!!groupConfig.config.restrict_pages}
-								onChange={(e) => setGroupConfigValue('restrict_pages', !!e.currentTarget.checked)}
-							/>
-						</CCol>
+						</FormLabel>
+						<Grid.Col sm={8}>
+							<div className="mx-2">
+								<SwitchInputField
+									id={restrictPagesFieldId}
+									value={!!groupConfig.config.restrict_pages}
+									setValue={(value) => setGroupConfigValue({ key: 'restrict_pages', value: !!value })}
+								/>
+							</div>
+						</Grid.Col>
 
 						{!!groupConfig.config.restrict_pages && (
 							<>
-								<CFormLabel htmlFor="colFormAllowedPages" className="col-sm-4 col-form-label col-form-label-sm">
-									Allowed pages:
-								</CFormLabel>
-								<CCol sm={8}>
+								<FormLabel htmlFor={allowedPagesFieldId} sm={4} column="sm">
+									Allowed pages
+								</FormLabel>
+								<Grid.Col sm={8}>
 									<InternalPageIdDropdown
+										id={allowedPagesFieldId}
 										disabled={false}
 										includeDirection={false}
 										includeStartup={false}
 										multiple={true}
 										value={groupConfig.config.allowed_page_ids}
-										setValue={(val) => setGroupConfigValue('allowed_page_ids', val)}
+										setValue={(val) =>
+											setGroupConfigValue({ key: 'allowed_page_ids', value: optionValueAsStrings(val) })
+										}
 									/>
-								</CCol>
+								</Grid.Col>
 							</>
 						)}
+
+						<FormLabel htmlFor={neverLockFieldId} sm={4} column="sm">
+							Never pin code lock
+						</FormLabel>
+						<Grid.Col sm={8}>
+							<div className="mx-2">
+								<SwitchInputField
+									id={neverLockFieldId}
+									value={!!groupConfig.config.never_lock}
+									setValue={(value) => setGroupConfigValue({ key: 'never_lock', value: !!value })}
+								/>
+							</div>
+						</Grid.Col>
 					</>
 				)}
 
@@ -468,18 +501,19 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 							definition={field}
 							value={surfaceConfig.config?.[field.id]}
 							setValue={setSurfaceConfigValue}
+							isVisible={configFieldsVisibility.get(field.id) ?? true}
 						/>
 					))}
 
 				{surfaceConfig.config && surfaceInfo && !surfaceInfo.isConnected && (
-					<CCol sm={12}>
+					<Grid.Col sm={12}>
 						<NonIdealState
 							icon={faQuestionCircle}
 							text="This surface is currently offline. Some settings are not available."
 						/>
-					</CCol>
+					</Grid.Col>
 				)}
-			</CForm>
+			</Form>
 		</>
 	)
 })
