@@ -199,11 +199,7 @@
 											},
 											"executionMode": {
 												"default": "concurrent",
-												"type": "string",
-												"enum": [
-													"concurrent",
-													"sequential"
-												]
+												"$ref": "#/$defs/ActionExecutionMode"
 											}
 										}
 									},
@@ -1490,11 +1486,7 @@
 								},
 								"executionMode": {
 									"default": "concurrent",
-									"type": "string",
-									"enum": [
-										"concurrent",
-										"sequential"
-									]
+									"$ref": "#/$defs/ActionExecutionMode"
 								},
 								"controlEvents": {
 									"default": true,
@@ -1520,11 +1512,7 @@
 								},
 								"executionMode": {
 									"default": "concurrent",
-									"type": "string",
-									"enum": [
-										"concurrent",
-										"sequential"
-									]
+									"$ref": "#/$defs/ActionExecutionMode"
 								},
 								"controlEvents": {
 									"default": true,
@@ -1557,11 +1545,7 @@
 							},
 							"executionMode": {
 								"default": "concurrent",
-								"type": "string",
-								"enum": [
-									"concurrent",
-									"sequential"
-								]
+								"$ref": "#/$defs/ActionExecutionMode"
 							},
 							"runWhileHeld": {
 								"default": false,
@@ -1594,6 +1578,13 @@
 				}
 			}
 		},
+		"ActionExecutionMode": {
+			"type": "string",
+			"enum": [
+				"concurrent",
+				"sequential"
+			]
+		},
 		"RotateActionSet": {
 			"type": "object",
 			"properties": {
@@ -1603,11 +1594,7 @@
 				},
 				"executionMode": {
 					"default": "concurrent",
-					"type": "string",
-					"enum": [
-						"concurrent",
-						"sequential"
-					]
+					"$ref": "#/$defs/ActionExecutionMode"
 				},
 				"actions": {
 					"type": "array",
@@ -4272,11 +4259,7 @@
 						},
 						"executionMode": {
 							"default": "concurrent",
-							"type": "string",
-							"enum": [
-								"concurrent",
-								"sequential"
-							]
+							"$ref": "#/$defs/ActionExecutionMode"
 						}
 					}
 				},

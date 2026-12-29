@@ -17,7 +17,7 @@ export function isControlEventsActionSetId(setId: ActionSetId): setId is Control
  * - `concurrent`: every action is started at once, except that a wait delays those after it
  * - `sequential`: each action is started once the one before it has finished
  */
-export const ActionExecutionModeSchema = z.enum(['concurrent', 'sequential'])
+export const ActionExecutionModeSchema = z.enum(['concurrent', 'sequential']).meta({ id: 'ActionExecutionMode' })
 export type ActionExecutionMode = z.infer<typeof ActionExecutionModeSchema>
 
 /** The mode of a list of actions, where it has none stored */
