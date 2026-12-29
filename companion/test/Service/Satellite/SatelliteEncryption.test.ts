@@ -382,7 +382,7 @@ describe('satellite encryption', () => {
 			const caps = parseLineParameters(splitSatelliteCommand(client.encrypt()[1]).body)
 			expect(caps.APPROVED).toBe('1')
 
-			client.send('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
+			client.send('ADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
 			expect(client.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
 			expect(api.getStatus().knownClients).toMatchObject([
 				{ clientId: clientIdOf(client), type: 'key', state: 'approved' },
@@ -408,7 +408,7 @@ describe('satellite encryption', () => {
 			const client = new TestClient(api, logger)
 			client.encrypt()
 
-			client.send('PING 1\nADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
+			client.send('PING 1\nADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
 
 			expect(client.receive()).toEqual([
 				'PONG 1',
@@ -420,7 +420,7 @@ describe('satellite encryption', () => {
 				approval: 'pending',
 				clientId: clientIdOf(client),
 				fingerprint: formatSatelliteKeyFingerprintSync(client.keyPair.publicKey),
-				attemptedSurfaces: [{ serial: 'ser1', productName: 'Panel' }],
+				attemptedSurfaces: [{ deviceId: 'dev1', serial: 'serial1', productName: 'Panel' }],
 			})
 		})
 
@@ -487,7 +487,7 @@ describe('satellite encryption', () => {
 			const { api, logger } = createService({ approvalRequired: true })
 			const client = new TestClient(api, logger)
 
-			client.connection.processMessage('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
+			client.connection.processMessage('ADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
 
 			expect(client.socket.plaintext.at(-1)).toBe(
 				'ADD-DEVICE ERROR DEVICEID="dev1" MESSAGE="Waiting for approval in Companion"\n'
@@ -497,7 +497,7 @@ describe('satellite encryption', () => {
 					clientId: ADDRESS_CLIENT_ID,
 					approval: 'pending',
 					fingerprint: null,
-					attemptedSurfaces: [{ serial: 'ser1', productName: 'Panel' }],
+					attemptedSurfaces: [{ deviceId: 'dev1', serial: 'serial1', productName: 'Panel' }],
 				},
 			])
 		})
@@ -511,7 +511,7 @@ describe('satellite encryption', () => {
 			first.connection.cleanupDevices()
 
 			const second = new TestClient(api, logger)
-			second.connection.processMessage('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
+			second.connection.processMessage('ADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
 			expect(second.socket.plaintext.at(-1)).toBe('ADD-DEVICE OK DEVICEID="dev1"\n')
 			expect(api.getStatus().knownClients).toMatchObject([
 				{ clientId: ADDRESS_CLIENT_ID, type: 'address', fingerprint: null, state: 'approved' },
@@ -559,14 +559,14 @@ describe('satellite encryption', () => {
 			const { api, logger } = createService()
 			const first = new TestClient(api, logger)
 			first.encrypt()
-			first.send('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
+			first.send('ADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
 			expect(first.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
 			first.send('REMOVE-DEVICE DEVICEID="dev1"\n')
 			first.receive()
 
 			const second = new TestClient(api, logger)
 			second.encrypt()
-			second.send('ADD-DEVICE DEVICEID="dev1" SERIAL="ser1" PRODUCT_NAME="Panel"\n')
+			second.send('ADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
 
 			expect(second.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
 		})
