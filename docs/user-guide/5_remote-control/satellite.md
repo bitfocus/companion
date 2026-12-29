@@ -43,8 +43,9 @@ A new client then has to be approved before it can add any surfaces:
 2. Select it, and check that its **Fingerprint** matches the one the client shows.
 3. Click **Approve**. It is approved again automatically each time it connects.
 
-**Revoke approval** makes a client wait for approval again. Clients let in before **Require approval** was turned on stay
-approved, so check the list after turning it on.
+**Revoke approval** makes a client wait for approval again. Encrypted clients which connected before **Require approval**
+was turned on were remembered as approved, and stay approved, so check the list after turning it on. Unencrypted clients
+are only remembered once approved, so those let in while it was off must then be approved.
 
 A client which doesn't encrypt its connection has no fingerprint, so it is approved by its address instead. The
 approval stays with the address rather than the client: if the address is later given to another device, such as by
