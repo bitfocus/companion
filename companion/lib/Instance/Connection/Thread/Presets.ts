@@ -472,7 +472,7 @@ function ConvertStepsForPreset(
 			for (const [setId, set] of Object.entries(rawStep)) {
 				if (setId === 'name') continue
 
-				const setIdSafe = validateActionSetId(setId as any)
+				const setIdSafe = validateActionSetId(setId)
 				if (setIdSafe === undefined) {
 					ctx.logger.warn(`Invalid set id: ${setId}`)
 					continue

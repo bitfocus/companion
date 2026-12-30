@@ -470,7 +470,7 @@ export abstract class ButtonEntityListPoolBase
 		}
 
 		for (const setId in actionSets) {
-			const setIdNumber = validateActionSetId(setId as ActionSetId)
+			const setIdNumber = validateActionSetId(setId)
 			if (typeof setIdNumber === 'number') {
 				sets.set(setIdNumber, this.createActionSet(setIdNumber, actionSets[setIdNumber], isCloned))
 			}

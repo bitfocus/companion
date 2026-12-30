@@ -257,7 +257,7 @@ export class InternalActionRecorder
 					if (!isNaN(Number(stepId))) stepId = `${Number(stepId) - 1}`
 
 					try {
-						const setIdSafe = validateActionSetId(setId as any)
+						const setIdSafe = validateActionSetId(setId)
 						if (setIdSafe === undefined) throw new Error('Invalid setId')
 
 						this.#actionRecorder.saveToControlId(controlId, stepId, setIdSafe, action.options.mode as any)

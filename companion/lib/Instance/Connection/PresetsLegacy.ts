@@ -217,7 +217,7 @@ function ConvertPresetDefinition(
 				for (const [setId, set] of Object.entries(rawStep)) {
 					if (setId === 'name') continue
 
-					const setIdSafe = validateActionSetId(setId as any)
+					const setIdSafe = validateActionSetId(setId)
 					if (setIdSafe === undefined) {
 						logger.warn(`Invalid set id: ${setId}`)
 						continue
