@@ -74,6 +74,8 @@ export interface SatelliteDeviceInfo {
 	variableEncoding: SatelliteVariableEncoding
 	/** The CONTROL-EVENT types the client asked to receive */
 	controlEvents?: readonly SurfaceControlEvent[]
+	/** The DEFAULT_NAME from ADD-DEVICE, empty if it was sent blank, or null if it wasn't sent */
+	defaultName: string | null
 }
 export interface SatelliteTransferableValue {
 	id: string
@@ -213,6 +215,8 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 	readonly #bitmapFormat: SatelliteBitmapFormat
 	readonly #variableEncoding: SatelliteVariableEncoding
 	readonly #controlEvents: readonly SurfaceControlEvent[]
+	/** Whether the client sent DEFAULT_NAME, so understands DEVICE-NAME */
+	readonly #reportsName: boolean
 
 	readonly #inputVariables: Record<string, SatelliteInputVariableInfo> = {}
 	readonly #outputVariables: Record<string, SatelliteOutputVariableInfo> = {}
@@ -250,6 +254,7 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 		this.#bitmapFormat = deviceInfo.bitmapFormat
 		this.#variableEncoding = deviceInfo.variableEncoding
 		this.#controlEvents = deviceInfo.controlEvents ?? []
+		this.#reportsName = deviceInfo.defaultName !== null
 
 		this.#hasDeviceConfigFields = (deviceInfo.configFields ?? []).some((f) => f.type !== 'static-text')
 
@@ -261,6 +266,7 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 			isRemote: true, // Satellite connections are always remote
 			canChangePage: !!deviceInfo.canChangePage,
 			supportsControlEvents: this.#controlEvents.length > 0,
+			defaultName: deviceInfo.defaultName || undefined,
 		}
 
 		this.#logger.info(`Adding Satellite device "${this.deviceId}"`)
@@ -592,6 +598,17 @@ export class SurfaceIPSatellite extends EventEmitter<SurfacePanelEvents> impleme
 		const configValues = createSurfaceConfigPayload(this.info.configFields, this.#config)
 		const encoded = Buffer.from(JSON.stringify(configValues)).toString('base64')
 		this.socket.sendMessage('DEVICE-CONFIG', null, this.deviceId, { CONFIG: encoded })
+	}
+
+	setName(name: string): void {
+		if (!this.#reportsName || this.#closed) return
+
+		try {
+			// A newline can't be sent, and the name is shown on one line anyway
+			this.socket.sendMessage('DEVICE-NAME', null, this.deviceId, { NAME: name.replace(/[\r\n]+/g, ' ') })
+		} catch (e) {
+			this.#logger.debug(`Sending name failed: ${stringifyError(e)}`)
+		}
 	}
 
 	updateAppearance(appearance: SatelliteSurfaceAppearance): void {

@@ -269,7 +269,7 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 				surfaceCount++
 
 				const surfaceId = surface.id.replaceAll(':', '_') // TODO - more chars
-				values[`surface_${surfaceId}_name`] = surface.name || surface.id
+				values[`surface_${surfaceId}_name`] = surface.name || surface.defaultName || surface.id
 				values[`surface_${surfaceId}_locked`] = surface.locked
 				values[`surface_${surfaceId}_brightness`] = surface.brightness ?? 100
 				values[`surface_${surfaceId}_location`] = surface.location ?? 'Local'

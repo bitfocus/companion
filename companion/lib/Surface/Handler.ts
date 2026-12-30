@@ -194,6 +194,7 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 				const config = this.#surfaceConfig.config
 				this.panel.setConfig(config, true)
 			}
+			this.panel.setName?.(this.#surfaceConfig.name ?? '')
 
 			this.#drawPage()
 		})
@@ -749,6 +750,8 @@ export class SurfaceHandler extends EventEmitter<SurfaceHandlerEvents> {
 			this.#saveConfig()
 
 			this.#surfaces.emit('surface_name', this.surfaceId, this.#surfaceConfig.name)
+
+			this.panel.setName?.(this.#surfaceConfig.name)
 		}
 	}
 

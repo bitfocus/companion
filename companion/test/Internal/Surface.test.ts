@@ -64,6 +64,7 @@ function makeSurfaceItem(overrides: Partial<ClientSurfaceItem>): ClientSurfaceIt
 		type: 'test',
 		integrationType: 'test',
 		name: '',
+		defaultName: null,
 		configFields: [],
 		isConnected: true,
 		displayName: 'Surface 0',
@@ -688,6 +689,23 @@ describe('InternalSurface', () => {
 				surface_group_g0_surface_count: 1,
 				surface_group_g0_page: 4,
 			})
+		})
+
+		test.each([
+			['the user name', { name: 'My Deck', defaultName: 'Studio desk' }, 'My Deck'],
+			['the default name without a user name', { name: '', defaultName: 'Studio desk' }, 'Studio desk'],
+			['the id with neither', { name: '', defaultName: null }, 'aa'],
+		])('names a surface by %s', (_desc, names, expected) => {
+			const { surface, surfaceController } = createSurface()
+			surfaceController.getDevicesList.mockReturnValue([
+				makeGroup({ id: 'aa', surfaces: [makeSurfaceItem({ id: 'aa', ...names })] }),
+			])
+
+			const setVariables = vi.fn()
+			surface.on('setVariables', setVariables)
+			surface.updateVariables()
+
+			expect(setVariables.mock.lastCall![0]).toMatchObject({ surface_aa_name: expected })
 		})
 
 		test('clears variables that were set on a previous run but are gone now', () => {

@@ -11,6 +11,7 @@ import {
 	isTruthy,
 	isValidSatelliteAppVersion,
 	MAX_CLIENT_INFO_LENGTH,
+	MAX_DEFAULT_NAME_LENGTH,
 	MAX_KEYS_PER_ROW,
 	MAX_KEYS_TOTAL,
 	MAX_LINE_LENGTH,
@@ -337,6 +338,23 @@ export class ServiceSatelliteApi {
 			typeof params.CAN_CHANGE_PAGE === 'string' && params.CAN_CHANGE_PAGE ? params.CAN_CHANGE_PAGE : undefined
 		const controlEvents = parseSatelliteControlEvents(params.CONTROL_EVENTS)
 
+		// Present (even empty) to opt in to DEVICE-NAME
+		let defaultName: string | null = null
+		if (params.DEFAULT_NAME !== undefined) {
+			if (params.DEFAULT_NAME === true) {
+				return this.#formatAndSendError(socket, messageName, id, 'Missing value for DEFAULT_NAME')
+			}
+			defaultName = params.DEFAULT_NAME.trim()
+			if (defaultName.length > MAX_DEFAULT_NAME_LENGTH) {
+				return this.#formatAndSendError(
+					socket,
+					messageName,
+					id,
+					`DEFAULT_NAME is longer than ${MAX_DEFAULT_NAME_LENGTH} characters`
+				)
+			}
+		}
+
 		let transferVariables: SatelliteTransferableValue[]
 		try {
 			transferVariables = parseTransferableValues(params.VARIABLES)
@@ -383,6 +401,7 @@ export class ServiceSatelliteApi {
 			bitmapFormat,
 			variableEncoding,
 			controlEvents,
+			defaultName,
 		})
 
 		this.#devices.set(id, {

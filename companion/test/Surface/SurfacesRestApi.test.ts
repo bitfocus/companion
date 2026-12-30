@@ -69,6 +69,7 @@ function createSurface(id: string, props: Partial<ClientSurfaceItem>): ClientSur
 		type: 'Streamdeck XL',
 		integrationType: 'elgato-stream-deck',
 		name: 'Front of house',
+		defaultName: null,
 		configFields: [],
 		isConnected: true,
 		displayName: `Front of house (${id})`,

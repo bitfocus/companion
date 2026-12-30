@@ -27,6 +27,7 @@ describe('SurfaceIPSatellite', () => {
 			canChangePage: undefined,
 			bitmapFormat: 'rgb',
 			variableEncoding: 'string',
+			defaultName: null,
 		}
 
 		return new SurfaceIPSatellite(deviceInfo, 'satellite:dev1', vi.fn())
