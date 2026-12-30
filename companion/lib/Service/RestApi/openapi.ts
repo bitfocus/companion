@@ -1,5 +1,5 @@
 import { OpenApiGeneratorV3 } from '@asteasolutions/zod-to-openapi'
-import { registerControlsRestApiPaths } from '../../Controls/RestApi.js'
+import { registerButtonPaths } from '../../Controls/ButtonsRestApi.js'
 import { registerImageLibraryPaths } from '../../Graphics/ImageLibraryRestApi.js'
 import { registerInstanceRestApiPaths } from '../../Instance/RestApi.js'
 import { registerPagePaths } from '../../Page/PagesRestApi.js'
@@ -21,7 +21,7 @@ export function generateOpenApiDocument(
 	registerInstanceRestApiPaths(registry)
 	registerSurfacePaths(registry)
 	registerPagePaths(registry)
-	registerControlsRestApiPaths(registry)
+	registerButtonPaths(registry)
 	registerImageLibraryPaths(registry)
 
 	const generator = new OpenApiGeneratorV3(registry.definitions)

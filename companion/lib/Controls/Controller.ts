@@ -49,7 +49,7 @@ import type {
 	CompositeElementIdString,
 	FeedbackDefinition,
 } from '../Instance/Definitions.js'
-import LogController from '../Log/Controller.js'
+import LogController, { type Logger } from '../Log/Controller.js'
 import type { ActiveLearningStore } from '../Resources/ActiveLearningStore.js'
 import { yieldToEventLoop } from '../Resources/Util.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
@@ -63,6 +63,7 @@ import { createActionSetsTrpcRouter } from './ActionSetsTrpcRouter.js'
 import { createBuildingBlockInputsTrpcRouter } from './BuildingBlocks/BuildingBlockInputsTrpcRouter.js'
 import { analyseNestedCalls, type NestedCallAnalysis } from './BuildingBlocks/NestedCalls.js'
 import type { ControlPressSource } from './ButtonPressEvents.js'
+import { createButtonsRestApiRouter } from './ButtonsRestApi.js'
 import type { ControlChangeEvents, ControlCommonEvents, ControlExternalDependencies } from './ControlDependencies.js'
 import type { ControlStore } from './ControlStore.js'
 import { createControlsTrpcRouter } from './ControlsTrpcRouter.js'
@@ -103,7 +104,6 @@ import { ExpressionVariableNameMap } from './ExpressionVariableNameMap.js'
 import { createExpressionVariableTrpcRouter } from './ExpressionVariableTrpcRouter.js'
 import { ControlsFactory } from './Factory.js'
 import type { SomeControl } from './IControlFragments.js'
-import { createControlsRestApiRouter } from './RestApi.js'
 import { createStepsTrpcRouter } from './StepsTrpcRouter.js'
 import { createStylesTrpcRouter } from './StylesTrpcRouter.js'
 import { TriggerCollections } from './TriggerCollections.js'
@@ -536,8 +536,15 @@ export class ControlsController {
 		}
 	)
 
-	createRestApiRouter(): express.Router {
-		return createControlsRestApiRouter(this.#store.controls, this.#deps.pageStore, this.#deps.instance.definitions)
+	createRestApiRouter(logger: Logger): express.Router {
+		return createButtonsRestApiRouter({
+			logger,
+			controls: this.#store.controls,
+			controlsController: this,
+			pageStore: this.#deps.pageStore,
+			definitions: this.#deps.instance.definitions,
+			userconfig: this.#deps.userconfig,
+		})
 	}
 
 	createTrpcRouter() {

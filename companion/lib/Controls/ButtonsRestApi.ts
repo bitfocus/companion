@@ -3,11 +3,12 @@ import Express from 'express'
 import isEqual from 'fast-deep-equal'
 import type { JsonValue } from 'type-fest'
 import z from 'zod'
-import { ParseControlId } from '@companion-app/shared/ControlId.js'
+import { isLocationOnGrid, ParseControlId, type BankControlId } from '@companion-app/shared/ControlId.js'
 import { ParseExpression } from '@companion-app/shared/Expressions.js'
 import { elementSchemas } from '@companion-app/shared/Graphics/ElementPropertiesSchemas.js'
 import type { ActionSetId } from '@companion-app/shared/Model/ActionModel.js'
 import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
+import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { EntityModelType, type SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionOrValue, SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
@@ -16,7 +17,9 @@ import {
 	type SomeButtonGraphicsElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
 import { validateInputValue } from '@companion-app/shared/ValidateInputValue.js'
+import type { DataUserConfig } from '../Data/UserConfig.js'
 import type { CompositeElementDefinition, InstanceDefinitions } from '../Instance/Definitions.js'
+import type { Logger } from '../Log/Controller.js'
 import type { IPageStore } from '../Page/Store.js'
 import { RestApiError } from '../Service/RestApi/errors.js'
 import {
@@ -31,9 +34,11 @@ import {
 	registerRestEndpoint,
 	type RestEndpointSpec,
 } from '../Service/RestApi/typedRoute.js'
+import type { ControlsController } from './Controller.js'
 import { isStructuralStyleElementKey } from './ControlTypes/Button/ElementTreeEditor.js'
 import type { EditableEntityListPool } from './Entities/EntityListPoolEditingMixin.js'
 import type { SomeControl } from './IControlFragments.js'
+import { getRestApiButtonType, RestApiButtonTypeSchema, type RestApiButtonType } from './RestApiButtonType.js'
 
 export const BUTTONS_API_BASE_PATH = '/buttons/v1'
 const BUTTONS_API_TAGS = ['Buttons']
@@ -180,7 +185,7 @@ const StepResponseSchema = z.object({
 
 const ButtonResponseExample = {
 	id: 'bank:4kZ3cS6pXyIb2xUuDqQvH',
-	type: 'button-layered',
+	type: 'button' as const,
 	location: { pageId: 'ggmHXCUQ0RRXUwEr8HHtQ', pageNumber: 1, row: 0, column: 1 },
 	editable: true,
 	style: {
@@ -235,14 +240,11 @@ const ButtonResponseExample = {
 export const ButtonResponseSchema = z
 	.object({
 		id: z.string().describe('Unique control id of the button.').meta({ example: ButtonResponseExample.id }),
-		type: z
-			.string()
-			.describe('Button type, such as "button-layered", "pageup", "pagedown" or "pagenum".')
-			.meta({ example: 'button-layered' }),
+		type: RestApiButtonTypeSchema,
 		location: ButtonLocationSchema.nullable().describe('Where the button is placed, or null if it is not on a page.'),
 		editable: z
 			.boolean()
-			.describe('Whether the style and actions of this button can be changed. Linked presets can not be.')
+			.describe('Whether the style and actions of this button can be changed. A button linked to a preset can not be.')
 			.meta({ example: true }),
 		style: z
 			.object({
@@ -348,6 +350,11 @@ function getEditableEntities(control: SomeControl): EditableEntityListPool | nul
 	return null
 }
 
+/** Whether the style and actions of a button can be changed */
+function isEditable(control: SomeControl): boolean {
+	return control.supportsLayeredStyle && !!control.elementTree && !!getEditableEntities(control)
+}
+
 export function buildButtonResponse(control: SomeControl, pageStore: IPageStore): ButtonResponse {
 	const location = pageStore.getLocationOfControlId(control.controlId)
 	const pageId = location ? pageStore.getPageId(location.pageNumber) : undefined
@@ -356,12 +363,12 @@ export function buildButtonResponse(control: SomeControl, pageStore: IPageStore)
 
 	return ButtonResponseSchema.parse({
 		id: control.controlId,
-		type: control.type,
+		type: getRestApiButtonType(control),
 		location:
 			location && pageId
 				? { pageId, pageNumber: location.pageNumber, row: location.row, column: location.column }
 				: null,
-		editable: control.supportsLayeredStyle && !!getEditableEntities(control),
+		editable: isEditable(control),
 		style: control.supportsLayeredStyle
 			? { elements: control.layeredStyleGetElements().map(buildStyleElementResponse) }
 			: null,
@@ -420,9 +427,8 @@ export function validateOptionValues(
 			continue
 		}
 
-		if (field.allowInvalidValues) continue
-
-		const result = validateInputValue(field, value.value)
+		// Allowing invalid values is about what an expression evaluates to, so a fixed value is still checked
+		const result = validateInputValue({ ...field, allowInvalidValues: false }, value.value)
 		if (result.validationError) {
 			errors[key] = result.validationError
 		} else if (value.value !== undefined && !isEqual(result.sanitisedValue, value.value)) {
@@ -490,9 +496,19 @@ export function validateStyleElementValues(
 }
 
 export type ButtonsRestContext = {
+	logger: Logger
 	controls: Pick<Map<string, SomeControl>, 'get'>
+	controlsController: Pick<ControlsController, 'createButtonControl' | 'deleteControl'>
 	pageStore: IPageStore
 	definitions: InstanceDefinitions
+	userconfig: Pick<DataUserConfig, 'getKey'>
+}
+
+/** The button with a control id. Other kinds of control, such as triggers, are not found */
+function getButton(controls: ButtonsRestContext['controls'], controlId: string): SomeControl {
+	const control = controls.get(controlId)
+	if (!control || ParseControlId(control.controlId)?.type !== 'bank') throw RestApiError.notFound('Button not found')
+	return control
 }
 
 const defineButtonsEndpointSpec = createRestEndpointSpecFactory<ButtonsRestContext>()
@@ -628,15 +644,16 @@ function getEditableActionSet(
 	listId: { stepId: string; setId: ActionSetId }
 	actions: SomeEntityModel[]
 } {
-	const control = controls.get(params.controlId)
-	if (!control) throw RestApiError.notFound('Button not found')
+	const control = getButton(controls, params.controlId)
 
 	const entities = getEditableEntities(control)
 	const steps = getControlSteps(control)
 	if (!entities || !steps) throw RestApiError.conflict('Button actions can not be edited')
 
 	const setId = parseActionSetId(params.setId)
-	const actions = setId !== null ? steps[params.stepId]?.action_sets[setId]?.actions : undefined
+	// Only the button's own steps, not properties of the object such as "toString"
+	const step = Object.hasOwn(steps, params.stepId) ? steps[params.stepId] : undefined
+	const actions = setId !== null ? step?.action_sets[setId]?.actions : undefined
 	if (setId === null || !actions) throw RestApiError.notFound('Action set not found')
 
 	return { control, entities, listId: { stepId: params.stepId, setId }, actions }
@@ -653,7 +670,129 @@ function findAction(actions: SomeEntityModel[], actionId: string): SomeEntityMod
 	return undefined
 }
 
+/** The types of button that can be created, and the control type each is created as */
+const CREATABLE_BUTTON_TYPES = {
+	button: 'button-layered',
+	'page-up': 'pageup',
+	'page-down': 'pagedown',
+	'page-number': 'pagenum',
+} as const satisfies Partial<Record<RestApiButtonType, SomeControl['type']>>
+
+const ButtonCreateBodySchema = z
+	.object({
+		location: z
+			.object({
+				pageId: z.string().describe('Unique page id.').meta({ example: 'ggmHXCUQ0RRXUwEr8HHtQ' }),
+				row: z.number().int().describe('Row of the button on the page.').meta({ example: 0 }),
+				column: z.number().int().describe('Column of the button on the page.').meta({ example: 1 }),
+			})
+			.strict()
+			.describe('Where to place the button.'),
+		type: z
+			.enum(Object.keys(CREATABLE_BUTTON_TYPES) as [keyof typeof CREATABLE_BUTTON_TYPES])
+			.default('button')
+			.describe('Type of button to create.'),
+	})
+	.strict()
+
+const buttonCreateQuery = z.object({
+	replace: z
+		.enum(['true', 'false'])
+		.optional()
+		.describe('Set true to replace a button already at the location. Otherwise that is refused with 409.')
+		.meta({ example: 'false' }),
+})
+
+const ButtonCreateResponseSchema = z.object({
+	data: ButtonResponseSchema,
+	meta: z.object({
+		replacedControlId: z
+			.string()
+			.nullable()
+			.describe('Control id of the button that was replaced and deleted, or null if the location was empty.')
+			.meta({ example: null }),
+	}),
+})
+
 const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
+	defineButtonsEndpointSpec(
+		{
+			method: 'post',
+			path: '/',
+			scopes: ['write'],
+			tags: BUTTONS_API_TAGS,
+			summary: 'Create a button',
+			description:
+				'Creates a new, empty button at a location of a page. A location that already has a button is refused, unless `replace=true` is given.',
+			request: { query: buttonCreateQuery, body: ButtonCreateBodySchema },
+			response: {
+				status: 201,
+				description: 'Button created',
+				schema: ButtonCreateResponseSchema,
+			},
+			examples: {
+				body: { location: { pageId: 'ggmHXCUQ0RRXUwEr8HHtQ', row: 0, column: 1 }, type: 'button' },
+				response: {
+					data: { ...ButtonResponseExample, style: null, steps: null },
+					meta: { replacedControlId: null },
+				},
+			},
+			extraResponses: {
+				409: {
+					description: 'A button is already at the location',
+					content: { 'application/json': { schema: ErrorResponseSchema } },
+				},
+				422: {
+					description: 'Unknown page, or a location outside of the grid',
+					content: { 'application/json': { schema: ErrorResponseSchema } },
+				},
+			},
+			errorResponses,
+		},
+		({ logger, controls, controlsController, pageStore, userconfig }) => {
+			return ({ query, body, basePath }) => {
+				const pageNumber = pageStore.getPageNumber(body.location.pageId)
+				if (pageNumber === null) {
+					throw RestApiError.unprocessable('Unknown page', { 'location.pageId': 'Page not found' })
+				}
+
+				const location: ControlLocation = { pageNumber, row: body.location.row, column: body.location.column }
+				if (!isLocationOnGrid(userconfig.getKey('gridSize'), location)) {
+					throw RestApiError.unprocessable('Location is outside of the grid', {
+						location: 'Location is outside of the grid',
+					})
+				}
+
+				// The store gives undefined for an empty location on a page, despite its type
+				const replacedControlId = pageStore.getControlIdAt(location) ?? null
+				if (replacedControlId && query.replace !== 'true') {
+					throw new RestApiError(409, 'CONFLICT', 'A button is already at this location', {
+						controlId: replacedControlId,
+					})
+				}
+				if (replacedControlId) controlsController.deleteControl(replacedControlId)
+
+				const controlId: BankControlId | null = controlsController.createButtonControl(
+					location,
+					CREATABLE_BUTTON_TYPES[body.type]
+				)
+				const control = controlId ? controls.get(controlId) : undefined
+				if (!controlId || !control) throw new Error('Button was not created')
+
+				logger.info(
+					`Created ${body.type} ${controlId} at ${pageNumber}/${location.row}/${location.column}` +
+						(replacedControlId ? `, replacing ${replacedControlId}` : '')
+				)
+
+				return {
+					status: 201,
+					location: `${basePath}${BUTTONS_API_BASE_PATH}/${controlId}`,
+					body: { data: buildButtonResponse(control, pageStore), meta: { replacedControlId } },
+				}
+			}
+		}
+	),
+
 	defineButtonsEndpointSpec(
 		{
 			method: 'get',
@@ -673,12 +812,30 @@ const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 		},
 		({ controls, pageStore }) => {
 			return ({ params }) => {
-				const control = controls.get(params.controlId)
-				if (!control || ParseControlId(control.controlId)?.type !== 'bank') {
-					throw RestApiError.notFound('Button not found')
-				}
-
+				const control = getButton(controls, params.controlId)
 				return { body: successResponse(buildButtonResponse(control, pageStore)) }
+			}
+		}
+	),
+
+	defineButtonsEndpointSpec(
+		{
+			method: 'delete',
+			path: '/:controlId',
+			scopes: ['write'],
+			tags: BUTTONS_API_TAGS,
+			summary: 'Delete a button',
+			description: 'Deletes a button, leaving its location empty.',
+			request: { params: controlIdParam },
+			response: { status: 204, description: 'Button deleted' },
+			errorResponses,
+		},
+		({ logger, controls, controlsController }) => {
+			return ({ params }) => {
+				const control = getButton(controls, params.controlId)
+				controlsController.deleteControl(control.controlId)
+				logger.info(`Deleted button ${control.controlId}`)
+				return { status: 204 }
 			}
 		}
 	),
@@ -716,9 +873,8 @@ const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 		},
 		({ controls, definitions }) => {
 			return ({ params, body }) => {
-				const control = controls.get(params.controlId)
-				if (!control) throw RestApiError.notFound('Button not found')
-				if (!control.supportsLayeredStyle || !control.elementTree || !getEditableEntities(control)) {
+				const control = getButton(controls, params.controlId)
+				if (!control.supportsLayeredStyle || !control.elementTree || !isEditable(control)) {
 					throw RestApiError.conflict('Button style can not be edited')
 				}
 
@@ -934,15 +1090,18 @@ const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 ]
 
 /**
- * Create the buttons router for /api/v2/buttons/v1
+ * Create the router for /api/v2/buttons/v1
  */
-export function createButtonsRouter(context: ButtonsRestContext): Express.Router {
+export function createButtonsRestApiRouter(context: ButtonsRestContext): Express.Router {
 	const router = Express.Router()
+	const buttonsRouter = Express.Router()
+	const buttonsContext = { ...context, logger: context.logger.child({ source: 'buttons/v1' }) }
 
 	for (const endpointSpec of buttonEndpointSpecs) {
-		mountRestEndpoint(router, endpointSpec.createEndpoint(context))
+		mountRestEndpoint(buttonsRouter, endpointSpec.createEndpoint(buttonsContext))
 	}
 
+	router.use(BUTTONS_API_BASE_PATH, buttonsRouter)
 	return router
 }
 

@@ -2,13 +2,14 @@ import express from 'express'
 import supertest from 'supertest'
 import { describe, expect, test, vi } from 'vitest'
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended'
-import { CreateBankControlId } from '../../../shared-lib/lib/ControlId.js'
+import { CreateBankControlId, CreateTriggerControlId } from '../../../shared-lib/lib/ControlId.js'
+import type { ControlLocation } from '../../../shared-lib/lib/Model/Common.js'
 import { EntityModelType, type SomeEntityModel } from '../../../shared-lib/lib/Model/EntityModel.js'
 import {
 	SomeButtonGraphicsElementSchema,
 	type SomeButtonGraphicsElement,
 } from '../../../shared-lib/lib/Model/StyleLayersModel.js'
-import { BUTTONS_API_BASE_PATH, createButtonsRouter } from '../../lib/Controls/ButtonsRestApi.js'
+import { BUTTONS_API_BASE_PATH, createButtonsRestApiRouter } from '../../lib/Controls/ButtonsRestApi.js'
 import type { SomeControl } from '../../lib/Controls/IControlFragments.js'
 import type {
 	ActionDefinition,
@@ -39,6 +40,7 @@ const tokens = {
 const BUTTONS_PATH = `${REST_API_BASE_PATH}${BUTTONS_API_BASE_PATH}`
 
 const CONTROL_ID = CreateBankControlId('button1')
+const TRIGGER_ID = CreateTriggerControlId('trigger1')
 const PAGE_ID = 'page-id-1'
 const CONNECTION_ID = 'conn1'
 const DOWN_PATH = `${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/down/actions`
@@ -60,6 +62,7 @@ const programDefinition = {
 		},
 		{ id: 'note', type: 'static-text', label: 'Note', value: 'Info' },
 		{ id: 'wide', type: 'checkbox', label: 'Wide', default: false },
+		{ id: 'level', type: 'number', label: 'Level', default: 0, min: 0, max: 10, allowInvalidValues: true },
 	],
 	hasLearn: false,
 	actionHasResult: false,
@@ -242,6 +245,8 @@ type TestService = {
 	button: ReturnType<typeof createFakeButton>
 	pageStore: DeepMockProxy<IPageStore>
 	definitions: DeepMockProxy<InstanceDefinitions>
+	createButtonControl: ReturnType<typeof vi.fn>
+	deleteControl: ReturnType<typeof vi.fn>
 }
 
 function createService(editable: boolean): TestService {
@@ -256,9 +261,25 @@ function createService(editable: boolean): TestService {
 	pageStore.getPageIds.mockReturnValue([PAGE_ID])
 	pageStore.getPageName.mockReturnValue('Main')
 	pageStore.getPageInfo.mockReturnValue({ id: PAGE_ID, name: 'Main', controls: { 0: { 1: CONTROL_ID } } })
+	// Where buttons are placed, by "row/column" on page 1. Like the real store, an empty location on a page is undefined
+	const placed = new Map<string, string>([['0/1', CONTROL_ID]])
 	pageStore.getControlIdAt.mockImplementation((location) =>
-		location.row === 0 && location.column === 1 ? CONTROL_ID : null
+		location.pageNumber === 1 ? (placed.get(`${location.row}/${location.column}`) as any) : null
 	)
+
+	let createdButtons = 0
+	const createButtonControl = vi.fn((location: ControlLocation, type: string) => {
+		createdButtons++
+		const controlId = CreateBankControlId(`new-button-${createdButtons}`)
+		controls.set(controlId, { controlId, type, supportsLayeredStyle: false, toJSON: () => ({ type }) } as any)
+		placed.set(`${location.row}/${location.column}`, controlId)
+		return controlId
+	})
+	const deleteControl = vi.fn((controlId: string) => {
+		controls.delete(controlId)
+		for (const [key, id] of placed) if (id === controlId) placed.delete(key)
+	})
+	controls.set(TRIGGER_ID, { controlId: TRIGGER_ID, type: 'trigger' } as any)
 
 	definitions.getEntityDefinition.mockImplementation((type, connectionId, definitionId) => {
 		if (connectionId !== CONNECTION_ID) return undefined
@@ -279,11 +300,15 @@ function createService(editable: boolean): TestService {
 	const restApiRouter = createRestApiRouter(
 		createTestRestApiResources({
 			controls: {
-				createRestApiRouter: () => {
-					const router = express.Router()
-					router.use(BUTTONS_API_BASE_PATH, createButtonsRouter({ controls, pageStore, definitions }))
-					return router
-				},
+				createRestApiRouter: (logger) =>
+					createButtonsRestApiRouter({
+						logger,
+						controls,
+						controlsController: { createButtonControl, deleteControl },
+						pageStore,
+						definitions,
+						userconfig: { getKey: () => ({ minRow: 0, maxRow: 3, minColumn: 0, maxColumn: 7 }) } as any,
+					}),
 			},
 		}),
 		createTestEnabledUserConfig(),
@@ -295,7 +320,7 @@ function createService(editable: boolean): TestService {
 	app.use(express.json())
 	app.use(REST_API_BASE_PATH, restApiRouter)
 
-	return { app, controls, button, pageStore, definitions }
+	return { app, controls, button, pageStore, definitions, createButtonControl, deleteControl }
 }
 
 describe('REST API buttons', () => {
@@ -306,7 +331,7 @@ describe('REST API buttons', () => {
 		expect(res.status).toBe(200)
 		const button = res.body.data
 		expect(button.id).toBe(CONTROL_ID)
-		expect(button.type).toBe('button-layered')
+		expect(button.type).toBe('button')
 		expect(button.editable).toBe(true)
 		expect(button.location).toEqual({ pageId: PAGE_ID, pageNumber: 1, row: 0, column: 1 })
 		expect(button.style.elements.map((e: any) => e.id)).toEqual(['canvas', 'text1', 'meter1'])
@@ -887,5 +912,175 @@ describe('REST API buttons', () => {
 
 			expect(res.status).toBe(409)
 		})
+	})
+
+	describe('creating and deleting', () => {
+		const create = (app: express.Express, body: unknown, query = '') =>
+			supertest(app)
+				.post(`${BUTTONS_PATH}${query}`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send(body as any)
+
+		test('creates a button at an empty location', async () => {
+			const { app, createButtonControl } = createService(true)
+			const res = await create(app, { location: { pageId: PAGE_ID, row: 2, column: 3 } })
+
+			expect(res.status).toBe(201)
+			expect(createButtonControl).toHaveBeenCalledWith({ pageNumber: 1, row: 2, column: 3 }, 'button-layered')
+			const controlId = createButtonControl.mock.results[0].value
+			expect(res.headers.location).toBe(`${BUTTONS_PATH}/${controlId}`)
+			expect(res.body.data).toMatchObject({ id: controlId, type: 'button' })
+			expect(res.body.meta).toEqual({ replacedControlId: null })
+		})
+
+		test('creates the page buttons by their API names', async () => {
+			const { app, createButtonControl } = createService(true)
+			const res = await create(app, { location: { pageId: PAGE_ID, row: 2, column: 3 }, type: 'page-number' })
+
+			expect(res.status).toBe(201)
+			expect(createButtonControl).toHaveBeenCalledWith({ pageNumber: 1, row: 2, column: 3 }, 'pagenum')
+			expect(res.body.data.type).toBe('page-number')
+		})
+
+		test('refuses an occupied location', async () => {
+			const { app, createButtonControl, deleteControl } = createService(true)
+			const res = await create(app, { location: { pageId: PAGE_ID, row: 0, column: 1 } })
+
+			expect(res.status).toBe(409)
+			expect(res.body.error.details).toEqual({ controlId: CONTROL_ID })
+			expect(createButtonControl).not.toHaveBeenCalled()
+			expect(deleteControl).not.toHaveBeenCalled()
+		})
+
+		test('replaces an occupied location when asked', async () => {
+			const { app, createButtonControl, deleteControl } = createService(true)
+			const res = await create(app, { location: { pageId: PAGE_ID, row: 0, column: 1 } }, '?replace=true')
+
+			expect(res.status).toBe(201)
+			expect(deleteControl).toHaveBeenCalledWith(CONTROL_ID)
+			expect(createButtonControl).toHaveBeenCalled()
+			expect(res.body.meta).toEqual({ replacedControlId: CONTROL_ID })
+		})
+
+		test('refuses an unknown page', async () => {
+			const { app, createButtonControl } = createService(true)
+			const res = await create(app, { location: { pageId: 'nope', row: 0, column: 0 } })
+
+			expect(res.status).toBe(422)
+			expect(createButtonControl).not.toHaveBeenCalled()
+		})
+
+		test('refuses a location outside the grid', async () => {
+			const { app, createButtonControl } = createService(true)
+			const res = await create(app, { location: { pageId: PAGE_ID, row: 9, column: 9 } })
+
+			expect(res.status).toBe(422)
+			expect(createButtonControl).not.toHaveBeenCalled()
+		})
+
+		test('refuses a type that can not be created', async () => {
+			const { app, createButtonControl } = createService(true)
+			const res = await create(app, { location: { pageId: PAGE_ID, row: 2, column: 3 }, type: 'button-layered' })
+
+			expect(res.status).toBe(400)
+			expect(createButtonControl).not.toHaveBeenCalled()
+		})
+
+		test('needs a location', async () => {
+			const { app, createButtonControl } = createService(true)
+			const res = await supertest(app).post(BUTTONS_PATH).set('Authorization', `Bearer ${tokens.write}`)
+
+			expect(res.status).toBe(400)
+			expect(createButtonControl).not.toHaveBeenCalled()
+		})
+
+		test('creating needs the write scope', async () => {
+			const { app, createButtonControl } = createService(true)
+			const res = await supertest(app)
+				.post(BUTTONS_PATH)
+				.set('Authorization', `Bearer ${tokens.read}`)
+				.send({ location: { pageId: PAGE_ID, row: 2, column: 3 } })
+
+			expect(res.status).toBe(403)
+			expect(createButtonControl).not.toHaveBeenCalled()
+		})
+
+		test('deletes a button', async () => {
+			const { app, deleteControl } = createService(true)
+			const res = await supertest(app)
+				.delete(`${BUTTONS_PATH}/${CONTROL_ID}`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+
+			expect(res.status).toBe(204)
+			expect(deleteControl).toHaveBeenCalledWith(CONTROL_ID)
+		})
+
+		test('deleting an unknown button is 404', async () => {
+			const { app, deleteControl } = createService(true)
+			const res = await supertest(app)
+				.delete(`${BUTTONS_PATH}/bank:nope`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+
+			expect(res.status).toBe(404)
+			expect(deleteControl).not.toHaveBeenCalled()
+		})
+	})
+
+	describe('other kinds of control', () => {
+		test('a trigger is not a button', async () => {
+			const { app, deleteControl } = createService(true)
+
+			const get = await supertest(app)
+				.get(`${BUTTONS_PATH}/${TRIGGER_ID}`)
+				.set('Authorization', `Bearer ${tokens.read}`)
+			expect(get.status).toBe(404)
+
+			const remove = await supertest(app)
+				.delete(`${BUTTONS_PATH}/${TRIGGER_ID}`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+			expect(remove.status).toBe(404)
+			expect(deleteControl).not.toHaveBeenCalled()
+
+			const style = await supertest(app)
+				.patch(`${BUTTONS_PATH}/${TRIGGER_ID}/style/elements/text1`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ options: { text: { isExpression: false, value: 'x' } } })
+			expect(style.status).toBe(404)
+
+			const patch = await supertest(app)
+				.patch(`${BUTTONS_PATH}/${TRIGGER_ID}/steps/0/action-sets/down/actions/action1`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ enabled: false })
+			expect(patch.status).toBe(404)
+		})
+	})
+
+	test('a step id that is a property of every object is not a step', async () => {
+		const { app, button } = createService(true)
+		const res = await supertest(app)
+			.patch(`${BUTTONS_PATH}/${CONTROL_ID}/steps/toString/action-sets/down/actions/action1`)
+			.set('Authorization', `Bearer ${tokens.write}`)
+			.send({ enabled: false })
+
+		expect(res.status).toBe(404)
+		expect(button.entities.entityEnabled).not.toHaveBeenCalled()
+	})
+
+	test('a fixed value is checked even when its option allows invalid values', async () => {
+		const { app, button } = createService(true)
+		const bad = await supertest(app)
+			.patch(`${DOWN_PATH}/action1`)
+			.set('Authorization', `Bearer ${tokens.write}`)
+			.send({ options: { level: { isExpression: false, value: { bad: 1 } } } })
+
+		expect(bad.status).toBe(422)
+		expect(button.entities.entitySetOption).not.toHaveBeenCalled()
+
+		const expression = await supertest(app)
+			.patch(`${DOWN_PATH}/action1`)
+			.set('Authorization', `Bearer ${tokens.write}`)
+			.send({ options: { level: { isExpression: true, value: '$(internal:time_s)' } } })
+
+		expect(expression.status).toBe(200)
 	})
 })
