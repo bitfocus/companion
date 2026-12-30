@@ -27,6 +27,8 @@ export async function postExport(url: URL, data: SomeExport, format: ExportForma
 
 	const response = new Promise<void>((resolve, reject) => {
 		request.once('error', reject)
+		// An unsolicited protocol upgrade can close the request without a response or error event.
+		request.once('close', () => reject(new Error('Backup connection closed without an HTTP response')))
 		request.once('response', (res) => {
 			res.destroy()
 			if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {

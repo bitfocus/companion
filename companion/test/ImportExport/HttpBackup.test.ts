@@ -53,6 +53,16 @@ describe('postExport', () => {
 		expect(requests).toBe(1)
 	})
 
+	test.each(['json', 'json-gz'] as const)('rejects a protocol upgrade during a %s upload', async (format) => {
+		await using server = http.createServer((req, res) => {
+			req.resume()
+			req.on('end', () => res.writeHead(101, { Connection: 'Upgrade', Upgrade: 'other' }).end())
+		})
+		await expect(postExport(await listen(server), data, format, filename)).rejects.toThrow(
+			/closed without an HTTP response/
+		)
+	})
+
 	test('aborts a stalled upload', async () => {
 		const controller = new AbortController()
 		await using server = http.createServer(() => controller.abort())
