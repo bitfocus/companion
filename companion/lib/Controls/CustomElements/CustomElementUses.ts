@@ -1,6 +1,7 @@
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import { getCustomElementUseDefinition, type CustomElementUse } from '@companion-app/shared/Model/CustomElementModel.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
+import { compositeElementOptionKey } from '@companion-app/shared/Model/StyleModel.js'
 import type { ControlStore } from '../ControlStore.js'
 import type { SomeControl } from '../IControlFragments.js'
 
@@ -62,8 +63,8 @@ export function renameCustomElementInputInUses(
 		control.layeredStyleRenameCompositeOption(
 			definition.connectionId,
 			definition.elementId,
-			`opt:${fromId}`,
-			toId === null ? null : `opt:${toId}`
+			compositeElementOptionKey(fromId),
+			toId === null ? null : compositeElementOptionKey(toId)
 		)
 	}
 }

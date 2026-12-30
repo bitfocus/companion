@@ -104,6 +104,16 @@ export type TextStyle = 'italic' | 'underline' | 'strikethrough'
 
 export type CompositeElementOptionKey = `opt:${string}`
 
+/** The key a composite element stores one of its options at, as defined by its connection */
+export function compositeElementOptionKey(optionId: string): CompositeElementOptionKey {
+	return `opt:${optionId}`
+}
+
+/** The option id of a key of a composite element, or null if the key is not one of its options */
+export function parseCompositeElementOptionKey(key: string): string | null {
+	return key.startsWith('opt:') ? key.slice(4) : null
+}
+
 /**
  * A color value for a button graphics element property.
  *

@@ -10,6 +10,7 @@ import type {
 import { EntityModelType, FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
 import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import { SomeButtonGraphicsElementSchema } from '@companion-app/shared/Model/StyleLayersModel.js'
+import { compositeElementOptionKey } from '@companion-app/shared/Model/StyleModel.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import LogController from '../Log/Controller.js'
 import { RestApiError } from '../Service/RestApi/errors.js'
@@ -272,7 +273,7 @@ function buildBuiltinElementDefinitionResponse(type: BuiltinElementType): Elemen
 	} satisfies ElementDefinitionResponse)
 }
 
-/** The options of a composite element are stored as `opt:<id>`, after the properties every composite has */
+/** The options of a composite element are stored under their own keys, after the properties every composite has */
 function buildCompositeElementDefinitionResponse(
 	connectionId: string,
 	definition: CompositeElementDefinition
@@ -282,7 +283,7 @@ function buildCompositeElementDefinitionResponse(
 		{
 			id: 'properties',
 			label: 'Properties',
-			fields: definition.options.map((field) => ({ ...field, id: `opt:${field.id}` })),
+			fields: definition.options.map((field) => ({ ...field, id: compositeElementOptionKey(field.id) })),
 		},
 	]
 

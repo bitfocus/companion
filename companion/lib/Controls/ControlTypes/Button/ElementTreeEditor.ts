@@ -6,7 +6,11 @@ import type {
 	ButtonGraphicsGroupElement,
 	SomeButtonGraphicsElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
-import { ButtonGraphicsElementUsage, type CompositeElementOptionKey } from '@companion-app/shared/Model/StyleModel.js'
+import {
+	ButtonGraphicsElementUsage,
+	compositeElementOptionKey,
+	type CompositeElementOptionKey,
+} from '@companion-app/shared/Model/StyleModel.js'
 import { getCompositeOptionDefaultValue } from '../../../Graphics/ConvertGraphicsElements/Util.js'
 import type { CompositeElementDefinition } from '../../../Instance/Definitions.js'
 import { CreateElementOfType } from './LayerDefaults.js'
@@ -89,7 +93,7 @@ export class ElementTreeEditor {
 		}
 
 		for (const field of compositeDefinition.options) {
-			newElement[`opt:${field.id}`] = getCompositeOptionDefaultValue(field)
+			newElement[compositeElementOptionKey(field.id)] = getCompositeOptionDefaultValue(field)
 		}
 
 		return newElement

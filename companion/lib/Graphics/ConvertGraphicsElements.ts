@@ -43,7 +43,7 @@ import {
 	ButtonGraphicsDecorationType,
 	ButtonGraphicsElementUsage,
 	ButtonGraphicsShowStatusIcons,
-	type CompositeElementOptionKey,
+	compositeElementOptionKey,
 	type DrawImageBuffer,
 } from '@companion-app/shared/Model/StyleModel.js'
 import {
@@ -518,7 +518,7 @@ function stripDisallowedCompositeExpressions(
 		// An expression field is always parsed as an expression
 		if (!option.disableAutoExpression || option.type === 'expression') continue
 
-		const optionKey: CompositeElementOptionKey = `opt:${option.id}`
+		const optionKey = compositeElementOptionKey(option.id)
 		const rawValue = element[optionKey]
 		if (!rawValue?.isExpression) continue
 
@@ -564,7 +564,7 @@ function parseCompositeElementChildOptions(
 	optionsVariableLabel: CompositeElementDefinition['optionsVariableLabel'],
 	element: ButtonGraphicsCompositeElement
 ): VariableValues {
-	const hiddenOptions = computeHiddenOptionFields(options, (id) => element[`opt:${id}`]?.value)
+	const hiddenOptions = computeHiddenOptionFields(options, (id) => element[compositeElementOptionKey(id)]?.value)
 
 	// Inject new values
 	const propOverrides: VariableValues = {}
@@ -576,7 +576,7 @@ function parseCompositeElementChildOptions(
 			continue
 		}
 
-		const optionKey: CompositeElementOptionKey = `opt:${option.id}`
+		const optionKey = compositeElementOptionKey(option.id)
 		let overrideValue: VariableValue
 		switch (option.type) {
 			case 'checkbox':
