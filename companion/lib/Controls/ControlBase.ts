@@ -45,7 +45,8 @@ export abstract class ControlBase<
 	TJson extends SomeControlJson,
 	TRuntime extends SomeControlRuntimeProps,
 > {
-	abstract readonly type: string
+	/** A preset is not a stored control, so its type is not one of the models' */
+	abstract readonly type: SomeControlModel['type'] | 'preset:button'
 
 	protected readonly logger: Logger
 	protected readonly deps: ControlDependencies
