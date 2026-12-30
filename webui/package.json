@@ -47,7 +47,6 @@
     "dayjs": "^1.11.23",
     "fuzzysort": "^4.1.0",
     "human-id": "^4.2.2",
-    "intersection-observer": "^0.12.2",
     "json5": "^2.2.3",
     "lucide-react": "^1.96.0",
     "marked": "^18.4.4",
