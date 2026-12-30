@@ -1,6 +1,7 @@
 import { faDownload, faFileImport, faTrashAlt } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import CryptoJS from 'crypto-js'
+import { sha1 } from '@noble/hashes/legacy.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useState } from 'react'
 import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
@@ -48,7 +49,7 @@ export const ImportExportPage = observer(function ImportExport() {
 			notifier.show('Importing config...', 'This may take a while', null, NOTIFICATION_ID_IMPORT)
 			console.log(`start import of ${newFile.size} bytes`)
 
-			const hasher = CryptoJS.algo.SHA1.create()
+			const hasher = sha1.create()
 
 			Promise.resolve()
 				.then(async () => {
@@ -75,11 +76,11 @@ export const ImportExportPage = observer(function ImportExport() {
 										})
 										if (!success) throw new Error(`Failed to upload chunk ${chunkOffset}`)
 
-										hasher.update(CryptoJS.lib.WordArray.create(chunk))
+										hasher.update(chunk)
 									},
 									async close() {
 										console.log('uploading complete, starting load')
-										const hashText = hasher.finalize().toString(CryptoJS.enc.Hex)
+										const hashText = bytesToHex(hasher.digest())
 
 										const config = await completePrepareImportMutation.mutateAsync({
 											sessionId,

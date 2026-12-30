@@ -1774,6 +1774,7 @@ __metadata:
     "@fortawesome/free-solid-svg-icons": "npm:^7.3.1"
     "@fortawesome/react-fontawesome": "npm:^3.5.0"
     "@monaco-editor/react": "npm:^4.8.0-rc.3"
+    "@noble/hashes": "npm:^2.5.1"
     "@sentry/react": "npm:^11.29.0"
     "@sentry/vite-plugin": "npm:^11.29.0"
     "@storybook/react-vite": "npm:^11.1.0"
@@ -1793,7 +1794,6 @@ __metadata:
     "@trpc/client": "npm:^11.37.2"
     "@trpc/server": "npm:^11.37.2"
     "@trpc/tanstack-react-query": "npm:^11.37.2"
-    "@types/crypto-js": "npm:^4.2.2"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     "@types/react-transition-group": "npm:^4.4.12"
@@ -1805,7 +1805,6 @@ __metadata:
     classnames: "npm:^2.5.1"
     copy-to-clipboard: "npm:^4.0.2"
     core-js: "npm:^3.52.0"
-    crypto-js: "npm:^4.2.0"
     csv-stringify: "npm:^6.9.0"
     dayjs: "npm:^1.11.23"
     fuzzysort: "npm:^4.1.0"
@@ -5108,6 +5107,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@noble/hashes@npm:^2.5.1":
+  version: 2.5.1
+  resolution: "@noble/hashes@npm:2.5.1"
+  checksum: 10c0/bfaff549b81b7e8f3c16fc8c4fd38d6c98f5e126d4f3c790c1f991a6f112a45185c5fcb625520a5fb318720941aa10ca596f7dead2f2ff13b8bc8e466fa91d5f
+  languageName: node
+  linkType: hard
+
 "@node-usb/usb-darwin-arm64@npm:3.3.1":
   version: 3.3.1
   resolution: "@node-usb/usb-darwin-arm64@npm:3.3.1"
@@ -7543,13 +7549,6 @@ __metadata:
   dependencies:
     "@types/node": "npm:*"
   checksum: 10c0/b5dd407040db7d8aa1bd36e79e5f3f32292f6b075abc287529e9f48df1a25fda3e3799ba30b4656667ffb931d3b75690c1d6ca71e39f7337ea6dfda8581916d0
-  languageName: node
-  linkType: hard
-
-"@types/crypto-js@npm:^4.2.2":
-  version: 4.2.2
-  resolution: "@types/crypto-js@npm:4.2.2"
-  checksum: 10c0/760a2078f36f2a3a1089ef367b0d13229876adcf4bcd6e8824d00d9e9bfad8118dc7e6a3cc66322b083535e12be3a29044ccdc9603bfb12519ff61551a3322c6
   languageName: node
   linkType: hard
 
@@ -11020,13 +11019,6 @@ __metadata:
     shebang-command: "npm:^2.0.0"
     which: "npm:^2.0.1"
   checksum: 10c0/cecdc14aceff68436dd7472d0a64dc26c7e60bdd976089380c0ec2fccb8fe6ac31a9c4832f573f28b4b6e4c8c091baae8ea93ce4254ad26934b590cad26680d1
-  languageName: node
-  linkType: hard
-
-"crypto-js@npm:^4.2.0":
-  version: 4.2.0
-  resolution: "crypto-js@npm:4.2.0"
-  checksum: 10c0/8fbdf9d56f47aea0794ab87b0eb9833baf80b01a7c5c1b0edc7faf25f662fb69ab18dc2199e2afcac54670ff0cd9607a9045a3f7a80336cccd18d77a55b9fdf0
   languageName: node
   linkType: hard
 

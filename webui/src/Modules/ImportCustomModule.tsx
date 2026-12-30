@@ -2,9 +2,10 @@ import { faFileImport } from '@fortawesome/free-solid-svg-icons'
 import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler.js'
 import './modules-manage.css'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { sha1 } from '@noble/hashes/legacy.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { useQuery } from '@tanstack/react-query'
 import { useSubscription } from '@trpc/tanstack-react-query'
-import CryptoJS from 'crypto-js'
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { DismissableAlert } from '~/Components/Alert'
 import { FileInputButton } from '~/Components/FileInputButton.js'
@@ -94,7 +95,7 @@ export function ImportModules(): React.JSX.Element {
 			notifier.show('Importing module bundle...', 'This may take a while', null, NOTIFICATION_ID_IMPORT)
 			console.log(`start import of ${newFile.size} bytes`)
 
-			const hasher = CryptoJS.algo.SHA1.create()
+			const hasher = sha1.create()
 
 			Promise.resolve()
 				.then(async () => {
@@ -120,11 +121,11 @@ export function ImportModules(): React.JSX.Element {
 										})
 										if (!success) throw new Error(`Failed to upload chunk ${chunkOffset}`)
 
-										hasher.update(CryptoJS.lib.WordArray.create(chunk))
+										hasher.update(chunk)
 									},
 									async close() {
 										console.log('uploading complete, starting load')
-										const hashText = hasher.finalize().toString(CryptoJS.enc.Hex)
+										const hashText = bytesToHex(hasher.digest())
 
 										const success = await completeBundleImportMutation.mutateAsync({
 											sessionId,
