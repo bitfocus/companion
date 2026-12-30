@@ -596,6 +596,63 @@ describe('REST API buttons', () => {
 			expect(button.down.map((a) => a.id)).toEqual(['action1', 'new-action'])
 		})
 
+		test('responds with the action as it was added', async () => {
+			const { app, button } = createService(true)
+			// Adding an internal action can fill in its child groups
+			button.entities.entityAdd.mockImplementationOnce((_listId, _owner, ...models) => {
+				button.down.push(...models.map((model) => ({ ...model, children: { actions: [] } })))
+				return true
+			})
+
+			const res = await supertest(app)
+				.post(DOWN_PATH)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+
+			expect(res.status).toBe(201)
+			expect(res.body.data).toMatchObject({ id: 'new-action', children: { actions: [] } })
+		})
+
+		test('finds a held set whose duration is not a whole number', async () => {
+			const { app, button } = createService(true)
+			// The web UI can rename a held set to any number, which GET writes as it is
+			const control = button.control as any
+			const toJSON = control.toJSON
+			control.toJSON = () => {
+				const json = toJSON()
+				json.steps['0'].action_sets[1500.5] = {
+					type: 'duration',
+					controlEvents: true,
+					runWhileHeld: false,
+					actions: button.down,
+				}
+				return json
+			}
+
+			const res = await supertest(app)
+				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/1500.5/actions`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+
+			expect(res.status).toBe(201)
+			expect(button.entities.entityAdd).toHaveBeenCalledWith(
+				{ stepId: '0', setId: 1500.5 },
+				null,
+				expect.objectContaining({ id: 'new-action' })
+			)
+		})
+
+		test('refuses an action set id which is not how a duration is written', async () => {
+			const { app, button } = createService(true)
+			const res = await supertest(app)
+				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/1e3/actions`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+
+			expect(res.status).toBe(404)
+			expect(button.entities.entityAdd).not.toHaveBeenCalled()
+		})
+
 		test('refuses an unknown action', async () => {
 			const { app, button } = createService(true)
 			const res = await supertest(app)

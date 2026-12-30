@@ -379,7 +379,9 @@ export function buildButtonResponse(control: SomeControl, pageStore: IPageStore)
 /** Parse an action set id from a path */
 function parseActionSetId(setId: string): ActionSetId | null {
 	if (NAMED_ACTION_SETS.includes(setId as ActionSetId)) return setId as ActionSetId
-	if (/^\d+$/.test(setId)) return Number(setId)
+	// A held set is named by its duration, written as the GET response writes it
+	const duration = Number(setId)
+	if (Number.isFinite(duration) && String(duration) === setId) return duration
 	return null
 }
 
@@ -944,10 +946,14 @@ const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 
 				if (!entities.entityAdd(listId, null, newAction)) throw RestApiError.notFound('Action set not found')
 
+				// Adding it can fill in more, such as the child groups of an internal action
+				const added = findAction(getEditableActionSet(controls, params).actions, newAction.id)
+				if (!added) throw new Error('Action was not added')
+
 				return {
 					status: 201,
 					location: `${basePath}${BUTTONS_API_BASE_PATH}/${control.controlId}/steps/${params.stepId}/action-sets/${params.setId}/actions/${newAction.id}`,
-					body: successResponse(buildActionResponse(newAction)),
+					body: successResponse(buildActionResponse(added)),
 				}
 			}
 		}
