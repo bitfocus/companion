@@ -141,7 +141,7 @@ class SatelliteTcpSocket extends SatelliteSocketWrapper {
 	readonly #socket: Socket
 	readonly transport = 'tcp'
 
-	get remoteAddress() {
+	protected get socketAddress(): string | undefined {
 		return this.#socket.remoteAddress
 	}
 

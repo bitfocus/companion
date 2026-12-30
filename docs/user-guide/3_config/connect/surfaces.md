@@ -101,6 +101,13 @@ For some of these, Companion needs to connect to the surface which can be setup 
 
 On the left is the connections that have been setup, and on the right is discovered surfaces on your network that you can setup.
 
+**Setup** on a discovered Companion Satellite points it at the Companion address you choose, and waits for it to
+connect. When the Satellite supports encryption, it is also approved, and told to only accept this Companion's
+[fingerprint](../system/settings.md#satellite) at that address. It then refuses to connect if something else answers
+at that address, or if the connection isn't encrypted. If Companion requires encryption, the Satellite is set to require it too. If the
+Satellite's api needs logging in to, Setup asks for the username and password of an admin account on it. They are only
+used for that setup, and are not stored.
+
 A discovered Companion Satellite which is already connected to this Companion shows **Connected** instead of **Setup**,
 which opens it on the [Satellites](#satellites) tab. Only a Satellite which encrypts its connection can be recognised.
 

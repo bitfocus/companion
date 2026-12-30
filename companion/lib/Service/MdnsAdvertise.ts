@@ -11,6 +11,7 @@ import { DirectServerBuiltinTransport } from '../Link/Transports/Direct/index.js
 import type { AppInfo } from '../Registry.js'
 import { DISABLE_IPv6, DISABLE_MDNS } from '../Resources/Constants.js'
 import { ServiceBase } from './Base.js'
+import type { SatelliteTrustStore } from './Satellite/SatelliteTrustStore.js'
 
 /**
  * Class providing mDNS/Bonjour advertisement of Companion's satellite ports,
@@ -34,6 +35,7 @@ const REPUBLISH_KEYS = new Set<string>(['installName', 'link_direct_enabled', 'l
 export class ServiceMdnsAdvertise extends ServiceBase {
 	readonly #appInfo: AppInfo
 	readonly #link: LinkController
+	readonly #satelliteTrust: SatelliteTrustStore
 
 	#bonjour: Bonjour | undefined = undefined
 	/** The Link id advertised, or null when direct Link connections aren't */
@@ -45,11 +47,14 @@ export class ServiceMdnsAdvertise extends ServiceBase {
 	 */
 	#restartTimeout: NodeJS.Timeout | undefined = undefined
 
-	constructor(userconfig: DataUserConfig, appInfo: AppInfo, link: LinkController) {
+	constructor(userconfig: DataUserConfig, appInfo: AppInfo, link: LinkController, satelliteTrust: SatelliteTrustStore) {
 		super(userconfig, 'Service/MdnsAdvertise', 'mdns_announcements_enabled', null)
 
 		this.#appInfo = appInfo
 		this.#link = link
+		this.#satelliteTrust = satelliteTrust
+		// The satellite services carry the key, so announce again when it is regenerated
+		satelliteTrust.on('serverKey', () => this.#scheduleRepublish())
 		// The Link id is announced while the listener works, so announce again when it is regenerated or that changes
 		const republishLink = () => {
 			if (this.#linkIdToAdvertise() !== this.#advertisedLinkId) this.#scheduleRepublish()
@@ -71,6 +76,8 @@ export class ServiceMdnsAdvertise extends ServiceBase {
 				id: this.#appInfo.machineId,
 				version: this.#appInfo.appVersion,
 				protocolVersion: SATELLITE_API_VERSION,
+				// So a satellite app can pin this key when the user picks this Companion, as Companion does for satellites
+				publicKey: Buffer.from(this.#satelliteTrust.serverKeyPair.publicKey).toString('hex'),
 			}
 
 			// Advertise a separate service per satellite port, so each SRV record points

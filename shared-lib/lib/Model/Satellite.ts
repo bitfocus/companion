@@ -64,3 +64,41 @@ export interface SatelliteStatus {
 	connections: SatelliteConnectionInfo[]
 	knownClients: SatelliteKnownClient[]
 }
+
+/** The outcome of pointing a discovered satellite app at this Companion */
+export type SatelliteSetupResult =
+	| {
+			ok: true
+			encrypted: boolean
+			/** It connected without encryption, and must be approved by its address before it can add surfaces */
+			awaitingApproval: boolean
+	  }
+	| {
+			ok: false
+			/** Whether a username and password, or another account, may get past it */
+			credentialsNeeded: boolean
+			message: string
+	  }
+
+export type SatelliteSetupStepState = 'pending' | 'active' | 'done' | 'failed'
+
+/** A step of setting up a satellite app, as the user is shown it */
+export interface SatelliteSetupStep {
+	id: string
+	label: string
+	state: SatelliteSetupStepState
+	/** Shown under the label: why it failed, or what it found */
+	detail: { text: string; monospace: boolean } | null
+	/** How long it took, once done or failed */
+	durationMs: number | null
+}
+
+/** The progress of setting up a satellite app. The steps grow as setup learns what the satellite supports */
+export interface SatelliteSetupProgress {
+	/** Where the satellite is, and where it is told to connect, eg `192.168.1.50` and `192.168.1.10:16622` */
+	satelliteAddress: string
+	companionAddress: string
+	steps: SatelliteSetupStep[]
+	/** Set once setup has finished */
+	result: SatelliteSetupResult | null
+}

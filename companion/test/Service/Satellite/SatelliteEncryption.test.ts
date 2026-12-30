@@ -37,7 +37,7 @@ const mockOptions = {
 }
 
 class TestSocketWrapper extends SatelliteSocketWrapper {
-	readonly remoteAddress = '10.0.0.5'
+	socketAddress: string | undefined = '10.0.0.5'
 	readonly transport = 'tcp'
 	readonly plaintext: string[] = []
 	readonly noiseMessages: Uint8Array[] = []
@@ -551,6 +551,20 @@ describe('satellite encryption', () => {
 			expect(satelliteAddressClientId('10.0.0.5')).toBe(ADDRESS_CLIENT_ID)
 			expect(satelliteAddressClientId('fe80::1')).toBe('address:fe80::1')
 			expect(satelliteAddressClientId(undefined)).toBeNull()
+		})
+
+		test('an IPv4 client of a dual stack socket is shown and remembered by its IPv4 address', () => {
+			const { api, logger, trust } = createService({ approvalRequired: true })
+			trust.setClientState(ADDRESS_CLIENT_ID, 'approved', null)
+			const socket = new TestSocketWrapper()
+			socket.socketAddress = '::ffff:10.0.0.5'
+
+			api.initSocket(logger, socket)
+
+			expect(socket.remoteAddress).toBe('10.0.0.5')
+			expect(api.getStatus().knownClients).toMatchObject([
+				{ clientId: ADDRESS_CLIENT_ID, state: 'approved', lastAddress: '10.0.0.5' },
+			])
 		})
 	})
 

@@ -80,16 +80,12 @@ export class ServiceController {
 		this.emberplus = new ServiceEmberPlus(serviceApi, userconfig, pageStore)
 		this.artnet = new ServiceArtnet(serviceApi, userconfig)
 		this.rosstalk = new ServiceRosstalk(serviceApi, userconfig)
-		this.satelliteApi = new ServiceSatelliteApi(
-			serviceApi,
-			surfaceController,
-			userconfig,
-			new SatelliteTrustStore(registry.db)
-		)
+		const satelliteTrust = new SatelliteTrustStore(registry.db)
+		this.satelliteApi = new ServiceSatelliteApi(serviceApi, surfaceController, userconfig, satelliteTrust)
 		this.satelliteTcp = new ServiceSatelliteTcp(this.satelliteApi, userconfig)
 		this.satelliteWebsocket = new ServiceSatelliteWebsocket(this.satelliteApi, userconfig)
 		this.bonjourDiscovery = new ServiceBonjourDiscovery(userconfig, instanceController, registry.link)
-		this.mdnsAdvertise = new ServiceMdnsAdvertise(userconfig, appInfo, registry.link)
+		this.mdnsAdvertise = new ServiceMdnsAdvertise(userconfig, appInfo, registry.link, satelliteTrust)
 	}
 
 	/**

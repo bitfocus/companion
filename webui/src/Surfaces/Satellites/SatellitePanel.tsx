@@ -188,7 +188,7 @@ function SatelliteApprovalSection({
 	return (
 		<EditSectionCard title="Approval" danger={approval !== 'pending'}>
 			<GenericConfirmModal ref={confirmModalRef} />
-			<p className="text-sm text-muted mb-0">{describeApproval(approval)}</p>
+			<p className="text-sm text-muted mb-0">{describeApproval(approval, approvalRequired)}</p>
 			<div className="flex flex-wrap gap-2">
 				{approval === 'pending' && (
 					<Button color="primary" size="sm" onClick={doApprove}>
@@ -214,14 +214,16 @@ function SatelliteApprovalSection({
 	)
 }
 
-function describeApproval(approval: SatelliteClientApproval | null): string {
+function describeApproval(approval: SatelliteClientApproval | null, approvalRequired: boolean): string {
 	switch (approval) {
 		case null:
 			return 'It may add surfaces, as approval is not required.'
 		case 'pending':
 			return 'It is connected, but may not add surfaces until it is approved. Approve a key only if its fingerprint matches the one the client shows.'
 		case 'approved':
-			return 'It may add surfaces, and is approved again automatically each time it connects.'
+			return approvalRequired
+				? 'It may add surfaces, and is approved again automatically each time it connects.'
+				: 'It may add surfaces, as approval is not required. It stays approved if approval is turned on.'
 		case 'blocked':
 			return 'It is refused each time it connects. Unblock it to treat it as a new client.'
 		default:

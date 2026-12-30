@@ -17,7 +17,7 @@ import type { ServiceApi } from '../../../lib/Service/ServiceApi.js'
 import type { SurfaceController } from '../../../lib/Surface/Controller.js'
 
 class TestSocketWrapper extends SatelliteSocketWrapper {
-	readonly remoteAddress = '127.0.0.1'
+	socketAddress: string | undefined = '127.0.0.1'
 	readonly transport = 'tcp'
 	readonly writtenData: string[] = []
 	readonly destroyed = false

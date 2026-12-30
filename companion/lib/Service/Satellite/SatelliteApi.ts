@@ -44,6 +44,7 @@ import type {
 	SatelliteClientInfo,
 	SatelliteClientSurface,
 	SatelliteConnectionInfo,
+	SatelliteSetupProgress,
 	SatelliteStatus,
 } from '@companion-app/shared/Model/Satellite.js'
 import type { GridSize, SurfaceSchemaLayoutDefinition } from '@companion-app/shared/Model/Surfaces.js'
@@ -54,7 +55,7 @@ import { assertNever } from '@companion-app/shared/Util.js'
 import type { DataUserConfig } from '../../Data/UserConfig.js'
 import type { ReleaseDisplayedLocation } from '../../Graphics/DisplayedLocations.js'
 import type { ImageResult } from '../../Graphics/ImageResult.js'
-import { type Logger } from '../../Log/Controller.js'
+import LogController, { type Logger } from '../../Log/Controller.js'
 import { LEGACY_BUTTONS_PER_ROW, LEGACY_MAX_BUTTONS } from '../../Resources/Constants.js'
 import { ImageWriteQueue } from '../../Resources/ImageWriteQueue.js'
 import type { SurfaceController } from '../../Surface/Controller.js'
@@ -66,17 +67,24 @@ import { SatelliteBitmapCache } from './SatelliteBitmapCache.js'
 import { translateSatelliteConfigFields } from './SatelliteConfigFields.js'
 import { SatelliteNoiseSession } from './SatelliteNoiseSession.js'
 import { sendBitmapEvictions, sendSatelliteStyleMessage } from './SatelliteRenderUtil.js'
+import { satelliteApiAuthEnabled, setupSatellite, type SatelliteSetupHost } from './SatelliteSetup.js'
 import {
 	formatSatelliteKeyFingerprintSync,
 	satelliteAddressClientId,
 	SatelliteClientIdSchema,
 	satelliteKeyClientId,
+	unmapIPv4Address,
 	type SatelliteTrustStore,
 } from './SatelliteTrustStore.js'
 
 export abstract class SatelliteSocketWrapper {
-	abstract readonly remoteAddress?: string
+	/** The address as the socket reports it */
+	protected abstract readonly socketAddress: string | undefined
 	abstract readonly transport: 'tcp' | 'websocket'
+
+	get remoteAddress(): string | undefined {
+		return unmapIPv4Address(this.socketAddress)
+	}
 
 	/** The bitmaps the client is caching for this connection, or null if it has not opted in to caching */
 	bitmapCache: SatelliteBitmapCache | null = null
@@ -171,6 +179,7 @@ export class ServiceSatelliteApi {
 	readonly #surfaceController: SurfaceController
 	readonly #userconfig: DataUserConfig
 	readonly #trust: SatelliteTrustStore
+	readonly #setupLogger = LogController.createLogger('Service/SatelliteSetup')
 
 	readonly events = new EventEmitter<ServiceSatelliteApiEvents>()
 
@@ -1427,7 +1436,88 @@ export class ServiceSatelliteApi {
 				.mutation(({ input }) => self.forgetClient(input.clientId)),
 
 			regenerateServerKey: publicProcedure.mutation(() => self.regenerateServerKey()),
+
+			/** Whether a discovered satellite app's api needs logging in. Null when it can't be reached */
+			setupAuthEnabled: publicProcedure
+				.input(
+					z.object({
+						satelliteAddresses: z.array(z.string().min(1)).min(1, 'Satellite address is required'),
+						satellitePort: z.number().int().min(1).max(65535),
+					})
+				)
+				.query(async ({ input, signal }) =>
+					satelliteApiAuthEnabled(
+						self.#setupLogger,
+						input.satelliteAddresses,
+						input.satellitePort,
+						signal ?? new AbortController().signal
+					)
+				),
+
+			/**
+			 * Point a discovered satellite app at this Companion, and wait for it to connect, sending its progress.
+			 * Unsubscribing cancels it
+			 */
+			setup: publicProcedure
+				.input(
+					z.object({
+						satelliteAddresses: z.array(z.string().min(1)).min(1, 'Satellite address is required'),
+						satellitePort: z.number().int().min(1).max(65535),
+						announcedFingerprint: z.string().nullable(),
+						companionAddress: z.string().min(1, 'Companion address is required'),
+						/** For a satellite whose api requires logging in. Used for this setup only, never stored */
+						credentials: z.object({ username: z.string(), password: z.string() }).nullable(),
+					})
+				)
+				.subscription(async function* ({ input, signal }) {
+					const abort = new AbortController()
+					signal?.addEventListener('abort', () => abort.abort(), { once: true })
+
+					const updates = new EventEmitter<{ progress: [SatelliteSetupProgress] }>()
+					const progress = toIterable(updates, 'progress', signal)
+					void setupSatellite(
+						self.#setupLogger,
+						self.#setupHost(),
+						{
+							satellitePort: input.satellitePort,
+							satelliteAddresses: input.satelliteAddresses,
+							announcedFingerprint: input.announcedFingerprint,
+							companionAddress: input.companionAddress,
+						},
+						input.credentials,
+						abort.signal,
+						(update) => updates.emit('progress', update)
+					)
+
+					try {
+						for await (const [update] of progress) {
+							yield update
+							if (update.result) return
+						}
+					} finally {
+						abort.abort()
+					}
+				}),
 		})
+	}
+
+	#setupHost(): SatelliteSetupHost {
+		return {
+			serverFingerprint: this.#trust.serverFingerprint,
+			encryptionRequired: !!this.#userconfig.getKey('satellite_encryption_required'),
+			getClientState: (clientId) => this.#trust.getClientState(clientId),
+			approveClient: (clientId) => this.setClientState(clientId, 'approved'),
+			findPlaintextConnection: (clientIds) => {
+				for (const [socket, socketState] of this.#socketStates) {
+					if (socketState.encryption.state !== 'plaintext') continue
+					const clientId = this.#connectionClientId(socket, socketState)
+					if (clientId && clientIds.includes(clientId)) {
+						return { approval: this.#connectionApproval(socket, socketState) }
+					}
+				}
+				return undefined
+			},
+		}
 	}
 
 	/** What the user is shown about satellite clients */

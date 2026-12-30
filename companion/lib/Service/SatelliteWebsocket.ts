@@ -131,14 +131,14 @@ export class ServiceSatelliteWebsocket extends ServiceBase {
 
 class SatelliteWSSocket extends SatelliteSocketWrapper {
 	readonly #socket: WebSocket
-	readonly remoteAddress: string | undefined
+	protected readonly socketAddress: string | undefined
 	readonly transport = 'websocket'
 
-	constructor(socket: WebSocket, remoteAddress: string | undefined) {
+	constructor(socket: WebSocket, socketAddress: string | undefined) {
 		super()
 
 		this.#socket = socket
-		this.remoteAddress = remoteAddress
+		this.socketAddress = socketAddress
 	}
 
 	get destroyed(): boolean {
