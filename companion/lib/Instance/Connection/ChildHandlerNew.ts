@@ -1,5 +1,6 @@
 import type express from 'express'
 import semver from 'semver'
+import { IpcWrapper, type IpcEventHandlers, type IpcMessagePacket } from 'thread-tools'
 import { isControlIdOfKind, type SomeControlId } from '@companion-app/shared/ControlId.js'
 import {
 	EntityModelType,
@@ -16,8 +17,14 @@ import {
 	optionsObjectToExpressionOptions,
 	type ExpressionableOptionsObject,
 	type SomeCompanionInputField,
+	type UntrustedCertificate,
 } from '@companion-app/shared/Model/Options.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
+import {
+	describeUntrustedCertificateReason,
+	formatCertificateFingerprint,
+	untrustedCertificateStatus,
+} from '@companion-app/shared/TlsTrust.js'
 import { assertNever, type CompanionHTTPRequest, type LogLevel, type OSCMetaArgument } from '@companion-module/base'
 import type { SharedUdpSocketMessageJoin, SharedUdpSocketMessageLeave } from '@companion-module/base/host-api'
 import type { JsonValue } from '@companion-module/host'
@@ -26,7 +33,6 @@ import type { IControlStore } from '../../Controls/IControlStore.js'
 import LogController, { stringifyLogValue, type Logger } from '../../Log/Controller.js'
 import type { DataChannelServer } from '../Common/DataChannelServer.js'
 import { HostFramedTransport } from '../Common/FramedMessageChannel.js'
-import { IpcWrapper, type IpcEventHandlers, type IpcMessagePacket } from '../Common/IpcWrapper.js'
 import type { ChildProcessHandlerBase } from '../ProcessManager.js'
 import { ActionEntityManager } from './ActionEntityManager.js'
 import { getActionExecutionTimeout } from './ActionExecutionTimeout.js'
@@ -35,6 +41,7 @@ import type {
 	ConnectionChildHandlerDependencies,
 	RunActionExtras,
 } from './ChildHandlerApi.js'
+import { ConfigPanelSessionState, type ConfigPanelOverlay } from './ConfigPanelOverlay.js'
 import type { EntityManagerAdapter, EntityManagerEntity, EntityManagerUpgradeEntity } from './EntityManagerBase.js'
 import { FeedbackEntityManager } from './FeedbackEntityManager.js'
 import { getFeedbackImageSizeForControl } from './FeedbackImageSize.js'
@@ -43,6 +50,7 @@ import type {
 	ModuleIpcWrapper,
 	ModuleToHostEventsNew,
 	RecordActionMessage,
+	ReportUntrustedCertificateMessage,
 	SaveConfigMessage,
 	SendOscMessage,
 	SetActionDefinitionsMessage,
@@ -55,9 +63,17 @@ import type {
 	SetVariableValuesMessage,
 	SharedUdpSocketMessageSend,
 	UpdateActionInstancesMessage,
+	UpdateConfigPanelMessage,
 	UpdateFeedbackInstancesMessage,
 	UpdateFeedbackValuesMessage,
 } from './IpcTypesNew.js'
+import { UntrustedCertificateReports } from './UntrustedCertificates.js'
+
+/**
+ * How long a press of a config panel button may run, such as a scan of the network. It also ends when the session or
+ * the process does
+ */
+const CONFIG_PANEL_BUTTON_PRESS_TIMEOUT = 5 * 60 * 1000
 
 export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, ConnectionChildHandlerApi {
 	logger: Logger
@@ -68,10 +84,26 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 	readonly connectionId: string
 
+	/** The key to store the module's static config fields under, or null when they must not be stored */
+	readonly #configFieldsCacheKey: string | null
+
 	#hasHttpHandler = false
 
 	hasRecordActionsHandler: boolean = false
 	usesNewConfigLayout: boolean = true
+
+	/** The fields from the module's `ConfigFields` export, or null when they must be requested from the module */
+	#staticConfigFields: SomeCompanionInputField[] | null = null
+
+	/** The config panel session, when the module supports them */
+	#configPanel: ConfigPanelSessionState | null = null
+
+	readonly #untrustedCertificates = new UntrustedCertificateReports()
+	/**
+	 * The latest report of each field which arrived while the module was initialising, before its config fields were
+	 * known. Null once they are
+	 */
+	#pendingCertificateReports: Map<string, ReportUntrustedCertificateMessage> | null = new Map()
 
 	readonly #actionManager: ActionEntityManager
 	readonly #feedbackManager: FeedbackEntityManager
@@ -91,6 +123,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		dataChannel: DataChannelServer,
 		connectionId: string,
 		apiVersion0: string,
+		configFieldsCacheKey: string | null,
 		onRegister: (verificationToken: string) => Promise<void>
 	) {
 		this.logger = LogController.createLogger(`Instance/Connection/${connectionId}`)
@@ -101,6 +134,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.#deps = deps
 
 		this.connectionId = connectionId
+		this.#configFieldsCacheKey = configFieldsCacheKey
 		this.#label = connectionId // Give a default label until init is called
 
 		const funcs: IpcEventHandlers<ModuleToHostEventsNew> = {
@@ -126,6 +160,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 			'send-osc': this.#handleSendOsc.bind(this),
 			recordAction: this.#handleRecordAction.bind(this),
 			setCustomVariable: this.#handleSetCustomVariable.bind(this),
+			updateConfigPanel: this.#handleUpdateConfigPanel.bind(this),
+			reportUntrustedCertificate: this.#handleReportUntrustedCertificate.bind(this),
 			sharedUdpSocketJoin: this.#handleSharedUdpSocketJoin.bind(this),
 			sharedUdpSocketLeave: this.#handleSharedUdpSocketLeave.bind(this),
 			sharedUdpSocketSend: this.#handleSharedUdpSocketSend.bind(this),
@@ -189,6 +225,7 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	async init(config: InstanceConfig): Promise<void> {
 		this.logger = LogController.createLogger(`Instance/Connection/${config.label}`)
 		this.#label = config.label
+		this.#untrustedCertificates.configChanged(config.config)
 
 		// Ensure each entity knows its upgradeIndex
 		const allControls = this.#deps.controls.getAllControls()
@@ -224,8 +261,21 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.#hasHttpHandler = !!msg.hasHttpHandler
 		this.hasRecordActionsHandler = !!msg.hasRecordActionsHandler
 		this.usesNewConfigLayout = !msg.disableNewConfigLayout
+		this.#staticConfigFields = msg.configFields ?? null
+		if (this.#configFieldsCacheKey)
+			this.#deps.configFieldsCache.update(this.#configFieldsCacheKey, this.#staticConfigFields)
+		this.#configPanel =
+			msg.configFields && msg.hasConfigPanelHandler ? new ConfigPanelSessionState(msg.configFields) : null
 		config.lastUpgradeIndex = msg.newUpgradeIndex
+		// The upgrade scripts may have changed the config
+		if (msg.updatedConfig && this.#untrustedCertificates.configChanged(msg.updatedConfig as InstanceConfig['config'])) {
+			this.#untrustedCertificatesChanged()
+		}
 		this.#deps.setConnectionConfig(this.connectionId, msg.updatedConfig, msg.updatedSecrets, msg.newUpgradeIndex)
+
+		const pendingCertificateReports = this.#pendingCertificateReports
+		this.#pendingCertificateReports = null
+		for (const report of pendingCertificateReports?.values() ?? []) this.#applyCertificateReport(report)
 
 		this.#actionManager.start(config.lastUpgradeIndex)
 		this.#feedbackManager.start(config.lastUpgradeIndex)
@@ -241,6 +291,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 		this.logger = LogController.createLogger(`Instance/Connection/${config.label}`)
 		this.#label = config.label
 
+		if (this.#untrustedCertificates.configChanged(config.config)) this.#untrustedCertificatesChanged()
+
 		await this.#ipcWrapper.sendWithCb('updateConfig', {
 			config: config.config,
 			secrets: config.secrets,
@@ -252,6 +304,8 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 * Fetch the config fields from the instance to show in the ui
 	 */
 	async requestConfigFields(): Promise<SomeCompanionInputField[]> {
+		if (this.#staticConfigFields) return this.#staticConfigFields
+
 		try {
 			const res = await this.#ipcWrapper.sendWithCb('getConfigFields', {})
 			return res.fields
@@ -261,6 +315,133 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 
 			throw e
 		}
+	}
+
+	get hasConfigPanelHandler(): boolean {
+		return !!this.#configPanel
+	}
+
+	startConfigPanelSession(): void {
+		const sessionId = this.#configPanel?.start() ?? null
+		if (sessionId === null) return
+
+		this.#ipcWrapper.sendWithCb('startConfigPanel', { sessionId }).catch((e) => {
+			this.logger.warn(`Error starting config panel session: ${stringifyError(e)}`)
+			// Forget it, so that the next panel to open tries again
+			if (!this.#configPanel?.abandon(sessionId)) return
+			// Anything it sent before failing is gone, so the open panels must re-read
+			this.#deps.configPanelUpdated(this.connectionId)
+
+			// It may have started, with only the reply lost (eg a timeout), so stop it in the module too. The module ignores a
+			// stop for any session other than its running one
+			this.#ipcWrapper.sendWithCb('stopConfigPanel', { sessionId }).catch((e) => {
+				this.logger.warn(`Error stopping a config panel session which failed to start: ${stringifyError(e)}`)
+			})
+		})
+	}
+
+	stopConfigPanelSession(): void {
+		const sessionId = this.#configPanel?.stop() ?? null
+		if (sessionId === null) return
+
+		this.#deps.configPanelUpdated(this.connectionId)
+
+		this.#ipcWrapper.sendWithCb('stopConfigPanel', { sessionId }).catch((e) => {
+			this.logger.warn(`Error stopping config panel session: ${stringifyError(e)}`)
+		})
+	}
+
+	getConfigPanelOverlay(): ConfigPanelOverlay | null {
+		return this.#configPanel?.overlay ?? null
+	}
+
+	async pressConfigPanelButton(fieldId: string): Promise<void> {
+		const press = this.#configPanel?.beginPress(fieldId) ?? null
+		if (!press) throw new Error('The button can not be pressed now')
+		const { sessionId, sessionEnded } = press
+
+		// Show it as running in every open panel
+		this.#deps.configPanelUpdated(this.connectionId)
+
+		try {
+			await this.#ipcWrapper.sendWithCb(
+				'pressConfigPanelButton',
+				{ sessionId, fieldId },
+				undefined,
+				CONFIG_PANEL_BUTTON_PRESS_TIMEOUT,
+				sessionEnded
+			)
+		} finally {
+			if (this.#configPanel?.endPress(sessionId, fieldId)) this.#deps.configPanelUpdated(this.connectionId)
+		}
+	}
+
+	getUntrustedCertificates(): ReadonlyMap<string, UntrustedCertificate> {
+		return this.#untrustedCertificates.certificates
+	}
+
+	/**
+	 * Handle a report from the child process of a certificate it did not trust, or of one being trusted
+	 */
+	async #handleReportUntrustedCertificate(msg: ReportUntrustedCertificateMessage): Promise<void> {
+		// A module may connect during init, before the fields to check the report against are known
+		if (this.#pendingCertificateReports) {
+			this.#pendingCertificateReports.set(msg.fieldId, msg)
+			return
+		}
+
+		this.#applyCertificateReport(msg)
+	}
+
+	#applyCertificateReport(msg: ReportUntrustedCertificateMessage): void {
+		const result = this.#untrustedCertificates.report(this.#staticConfigFields, msg)
+		switch (result.type) {
+			case 'unchanged':
+				return
+			case 'rejected':
+				this.logger.warn(`Ignoring a certificate report: ${result.reason}`)
+				return
+			case 'reported': {
+				const certificate = result.certificate
+				this.#sendToModuleLog(
+					'warn',
+					`The TLS certificate of ${certificate.host}:${certificate.port} is not trusted: ${describeUntrustedCertificateReason(certificate)}. SHA-256 ${formatCertificateFingerprint(certificate.fingerprint)}`
+				)
+				break
+			}
+			case 'cleared':
+				break
+			default:
+				assertNever(result)
+				return
+		}
+
+		this.#untrustedCertificatesChanged()
+	}
+
+	#untrustedCertificatesChanged(): void {
+		this.#deps.instanceStatus.setErrorOverride(
+			this.connectionId,
+			untrustedCertificateStatus(this.#untrustedCertificates.certificates.values())
+		)
+		// The config panels show the certificates
+		this.#deps.configPanelUpdated(this.connectionId)
+	}
+
+	/**
+	 * Handle new content for the config panel session from the child process
+	 */
+	async #handleUpdateConfigPanel(msg: UpdateConfigPanelMessage): Promise<void> {
+		if (!this.#configPanel) return
+
+		const { changed, rejectedIds } = this.#configPanel.applyUpdate(msg)
+		if (rejectedIds.length > 0) {
+			this.#sendToModuleLog(
+				'warn',
+				`Ignoring config panel updates for fields which are not dynamic: ${rejectedIds.join(', ')}`
+			)
+		}
+		if (changed) this.#deps.configPanelUpdated(this.connectionId)
 	}
 
 	/**
@@ -489,6 +670,10 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	cleanup(): void {
 		this.#rejectPendingIpc()
 
+		// The module reports them again once it is running. The next process's reports are held until its init returns
+		if (this.#untrustedCertificates.clear()) this.#untrustedCertificatesChanged()
+		this.#pendingCertificateReports = new Map()
+
 		this.#deps.actionRecorder.connectionAvailabilityChange(this.connectionId, false)
 		this.#deps.sharedUdpManager.leaveAllFromOwner(this.connectionId)
 
@@ -677,6 +862,17 @@ export class ConnectionChildHandlerNew implements ChildProcessHandlerBase, Conne
 	 * Handle saving an updated config and/or secrets object from the child process
 	 */
 	async #handleSaveConfig(msg: SaveConfigMessage): Promise<void> {
+		// The module forgets the report of a field it changed, as for a change from the user
+		const config = msg.config
+		if (
+			typeof config === 'object' &&
+			config !== null &&
+			!Array.isArray(config) &&
+			this.#untrustedCertificates.configChanged(config as InstanceConfig['config'])
+		) {
+			this.#untrustedCertificatesChanged()
+		}
+
 		// Save config and secrets, but do not automatically call this module's updateConfig again
 		this.#deps.setConnectionConfig(this.connectionId, msg.config || null, msg.secrets || null, null)
 	}

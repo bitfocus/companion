@@ -1,4 +1,4 @@
-import type { Decorator, Meta, StoryObj } from '@storybook/react'
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
 import { mockRootAppStore, withMockStore } from '../../.storybook/mockRootAppStore'
 import { RootAppStoreContext, type RootAppStore } from '../Stores/RootAppStore'
 import { LearnButton } from './LearnButton'
@@ -10,6 +10,7 @@ const meta = {
 		id: 'my-learn-id',
 		doLearn: () => console.log('learn triggered'),
 		doCancel: () => console.log('cancel triggered'),
+		disabled: false,
 	},
 } satisfies Meta<typeof LearnButton>
 

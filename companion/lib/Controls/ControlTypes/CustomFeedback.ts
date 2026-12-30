@@ -8,23 +8,24 @@ import {
 	type CustomFeedbackModel,
 	type CustomFeedbackOptions,
 } from '@companion-app/shared/Model/CustomFeedbackModel.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { EntityModelType, FeedbackEntitySubType, isCustomFeedbackUse } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionableOptionsObject } from '@companion-app/shared/Model/Options.js'
 import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import type { CompanionOptionValues } from '@companion-module/base'
+import type { FeedbackDefinition } from '../../Instance/Definitions.js'
 import { VisitorReferencesCollector } from '../../Resources/Visitors/ReferencesCollector.js'
 import { VisitorReferencesUpdater } from '../../Resources/Visitors/ReferencesUpdater.js'
 import type {
 	ExpressionParserOptions,
 	VariablesAndExpressionParser,
 } from '../../Variables/VariablesAndExpressionParser.js'
-import { BuildingBlockInputs } from '../BuildingBlocks/BuildingBlockInputs.js'
+import { BuildingBlockInputs, entityInputReferences } from '../BuildingBlocks/BuildingBlockInputs.js'
+import type { NestedCallAnalysis } from '../BuildingBlocks/NestedCalls.js'
+import type { ControlPressSource } from '../ButtonPressEvents.js'
 import { ControlBase } from '../ControlBase.js'
 import type { ControlDependencies } from '../ControlDependencies.js'
 import { buildCustomActionInputVariables } from '../CustomActionRunFrame.js'
-import type { CustomActionCallAnalysis } from '../CustomActions/CustomActionCalls.js'
 import type { CustomFeedbackValues } from '../CustomFeedbacks/CustomFeedbackCopy.js'
 import type { ControlEntityInstance } from '../Entities/EntityInstance.js'
 import type { ControlEntityListChangeProps } from '../Entities/EntityListPoolBase.js'
@@ -92,7 +93,7 @@ export class ControlCustomFeedback
 	/**
 	 * What it uses through the other custom feedbacks, and why some of those uses can't work, if they can't
 	 */
-	#callAnalysis: { analysis: CustomActionCallAnalysis; problem: string | null } | null = null
+	#callAnalysis: { analysis: NestedCallAnalysis; problem: string | null } | null = null
 
 	readonly buildingBlockInputs: BuildingBlockInputs
 
@@ -128,7 +129,12 @@ export class ControlCustomFeedback
 			getDefaultInputVariables: () => buildCustomActionInputVariables(this.buildingBlockInputs.getDefaultValues()),
 		})
 
-		this.buildingBlockInputs = new BuildingBlockInputs(deps.internalModule, this.entities, () => this.commitChange())
+		this.buildingBlockInputs = new BuildingBlockInputs(
+			entityInputReferences(deps.internalModule, this.entities),
+			// Its local variables are `$(local:*)`, apart from its inputs
+			() => false,
+			() => this.commitChange()
+		)
 
 		this.options = this.optionsSchema.parse({})
 
@@ -164,28 +170,22 @@ export class ControlCustomFeedback
 	/**
 	 * The definition of the feedback which uses this custom feedback
 	 */
-	toFeedbackDefinition(): ClientEntityDefinition {
+	toFeedbackDefinition(): FeedbackDefinition {
 		return {
 			entityType: EntityModelType.Feedback,
 			label: this.options.name || 'Custom feedback',
 			sortKey: null,
-			description: this.options.description || undefined,
+			description: this.options.description || null,
 			options: this.buildingBlockInputs.toCompanionInputFields(),
-			optionsToMonitorForInvalidations: null,
 			feedbackType: FeedbackEntitySubType.Boolean,
 			feedbackStyle: undefined,
 			feedbackDisableStyleOverrides: false,
 			feedbackStyleOverridesUnsupported: false,
-			hasLifecycleFunctions: false,
 			hasLearn: false,
 			learnTimeout: undefined,
 			showInvert: true,
-			actionHasResult: undefined,
-			actionExecutionTimeout: undefined,
-			actionOutputs: null,
 			warning: this.#callAnalysis?.problem ?? null,
 			feedbackAffectedProperties: undefined,
-			optionsSupportExpressions: true,
 			showButtonPreview: false,
 			supportsChildGroups: [],
 		}
@@ -216,7 +216,7 @@ export class ControlCustomFeedback
 	}
 
 	/**
-	 * A parser for the entities of a copy of this custom feedback, held by a feedback which uses it. The `options:*`
+	 * A parser for the entities of a copy of this custom feedback, held by a feedback which uses it. The `inputs:*`
 	 * and `local:*` variables are those of the copy, and the `this:*` and `page:*` variables those of the caller
 	 * @param values The inputs of the copy
 	 * @param localVariableEntities The local variables of the copy
@@ -261,7 +261,9 @@ export class ControlCustomFeedback
 			foundConnectionLabels,
 			foundVariables,
 			undefined
-		).visitEntityInstances(this.entities.getAllEntities())
+		)
+			.visitEntityInstances(this.entities.getAllEntities())
+			.visitInputFieldDefaults(this.buildingBlockInputs.fields)
 	}
 
 	/**
@@ -313,7 +315,7 @@ export class ControlCustomFeedback
 	 * @param analysis What it uses
 	 * @param problem Why some of those uses can't work, for the user, or null if they all can
 	 */
-	setCallAnalysis(analysis: CustomActionCallAnalysis, problem: string | null): void {
+	setCallAnalysis(analysis: NestedCallAnalysis, problem: string | null): void {
 		this.#callAnalysis = { analysis, problem }
 
 		this.#sendClientJsonChange()
@@ -335,6 +337,7 @@ export class ControlCustomFeedback
 		)
 			.visitEntityInstances(this.entities.getAllEntities())
 			.recheckChangedFeedbacks()
+			.visitInputFieldDefaults(this.buildingBlockInputs.fields)
 			.hasChanges()
 
 		// 'redraw' if needed and save changes
@@ -434,7 +437,7 @@ export class ControlCustomFeedback
 	/**
 	 * Execute a press of this control
 	 */
-	pressControl(_pressed: boolean, _surfaceId: string | undefined): void {
+	pressControl(_pressed: boolean, _source: ControlPressSource | null): void {
 		// Nothing to do
 	}
 }

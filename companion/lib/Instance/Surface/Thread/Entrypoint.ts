@@ -1,5 +1,6 @@
 /* eslint-disable n/no-process-exit */
 import fs from 'node:fs/promises'
+import { importModuleFromPath, IpcWrapper } from 'thread-tools'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import {
 	createModuleLogger,
@@ -7,10 +8,8 @@ import {
 	registerLoggingSink,
 	type SurfaceModuleManifest,
 } from '@companion-surface/host'
-import { connectDataChannel } from '../../Common/DataChannelClient.js'
+import { connectDataChannel, exitAfterFlush } from '../../Common/DataChannelClient.js'
 import { FramedChannel } from '../../Common/FramedMessageChannel.js'
-import { IpcWrapper } from '../../Common/IpcWrapper.js'
-import { importModuleFromPath } from '../../Common/ThreadUtil.js'
 import type { CheckDeviceInfo, HostToSurfaceModuleEvents, SurfaceModuleToHostEvents } from '../IpcTypes.js'
 import { translateSurfaceConfigFields } from './ConfigFields.js'
 import { HostContext } from './HostContext.js'
@@ -165,6 +164,11 @@ const ipcWrapper = new IpcWrapper<SurfaceModuleToHostEvents, HostToSurfaceModule
 
 			await plugin.setBrightness(msg.surfaceId, msg.brightness)
 		},
+		controlEvent: async (msg) => {
+			if (!plugin || !pluginInitialized) throw new Error('Not initialized')
+
+			await plugin.controlEvent(msg.surfaceId, msg.connectionId, msg.controlId, msg.event)
+		},
 		drawControls: async (msg) => {
 			if (!plugin || !pluginInitialized) throw new Error('Not initialized')
 
@@ -276,6 +280,6 @@ ipcWrapper
 	.catch((err: unknown) => {
 		logger.error(`Module registration failed: ${stringifyError(err)}`)
 
-		// Kill the process
-		process.exit(11)
+		// Kill the process, once the error above has reached the host
+		exitAfterFlush(channel, 11)
 	})

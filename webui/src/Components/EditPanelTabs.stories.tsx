@@ -1,7 +1,7 @@
 import { faGithub } from '@fortawesome/free-brands-svg-icons'
 import { faBug, faCogs, faFileLines } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import classNames from 'classnames'
 import { EditPanelTabLink } from './EditPanelTabs'
 import {

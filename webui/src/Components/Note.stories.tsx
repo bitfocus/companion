@@ -1,5 +1,5 @@
 import { faCircleCheck, faCircleExclamation, faLink, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button } from './Button'
 import { Note, NoteDetail } from './Note'
 

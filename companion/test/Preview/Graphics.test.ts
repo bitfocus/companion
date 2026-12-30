@@ -1,5 +1,4 @@
 import EventEmitter from 'node:events'
-import { initTRPC } from '@trpc/server'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation, WrappedImage } from '@companion-app/shared/Model/Common.js'
@@ -11,11 +10,10 @@ import { DisplayedLocations } from '../../lib/Graphics/DisplayedLocations.js'
 import type { ImageResult } from '../../lib/Graphics/ImageResult.js'
 import type { IPageStore } from '../../lib/Page/Store.js'
 import { PreviewGraphics } from '../../lib/Preview/Graphics.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 const location: ControlLocation = { pageNumber: 1, row: 2, column: 3 }
@@ -53,7 +51,7 @@ describe('PreviewGraphics location subscription', () => {
 	}
 
 	async function watchLocation(size?: PreviewRenderSize) {
-		const caller = t.createCallerFactory(preview.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(preview.createTrpcRouter())(testCtx)
 		return caller.location({ location, size }) as Promise<AsyncIterable<WrappedImage>>
 	}
 
@@ -141,6 +139,52 @@ describe('PreviewGraphics location subscription', () => {
 
 		await square.cleanup()
 	})
+
+	test('carries on when the first draw fails, eg as it stalled, and sends the next', async () => {
+		render.drawNativeEncoded = vi.fn(async () => {
+			throw new Error('stalled')
+		})
+		const sub = new SubscriptionTester(await watchLocation(DEFAULT_PREVIEW_RENDER_SIZE))
+
+		const next = sub.next()
+		await vi.waitFor(() => expect(render.drawNativeEncoded).toHaveBeenCalled())
+		graphics.emit('button_drawn', location, makeRender('placeholder'))
+
+		expect(await next).toEqual({
+			image: 'placeholder:288x288',
+			isUsed: true,
+			color: 'rgba(255, 0, 0, 1)',
+			leds: null,
+		})
+
+		await sub.cleanup()
+	})
+
+	test('sends a redraw to the other sizes when drawing one fails', async () => {
+		const square = new SubscriptionTester(await watchLocation(DEFAULT_PREVIEW_RENDER_SIZE))
+		const strip = new SubscriptionTester(await watchLocation(STRIP_SIZE))
+
+		await square.next()
+		await strip.next()
+
+		const redraw = makeRender('redraw')
+		const drawEncoded = redraw.drawNativeEncoded
+		redraw.drawNativeEncoded = vi.fn(async (width: number, height: number, rotation, format) => {
+			if (width === DEFAULT_PREVIEW_RENDER_SIZE.width) throw new Error('stalled')
+			return drawEncoded(width, height, rotation, format)
+		})
+		graphics.emit('button_drawn', location, redraw)
+
+		expect(await strip.next()).toEqual({
+			image: 'redraw:480x240',
+			isUsed: true,
+			color: 'rgba(255, 0, 0, 1)',
+			leds: null,
+		})
+
+		await square.cleanup()
+		await strip.cleanup()
+	})
 })
 
 describe('PreviewGraphics controlId subscription', () => {
@@ -157,7 +201,7 @@ describe('PreviewGraphics controlId subscription', () => {
 			new EventEmitter<ControlCommonEvents>()
 		)
 
-		const caller = t.createCallerFactory(preview.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(preview.createTrpcRouter())(testCtx)
 		const sub = new SubscriptionTester(
 			(await caller.controlId({ controlId: CreateBankControlId('control-1') })) as AsyncIterable<string | null>
 		)
@@ -185,7 +229,7 @@ describe('PreviewGraphics reference subscription', () => {
 		} as unknown as ControlsController
 		const preview = new PreviewGraphics(graphics, pageStore, controls, new EventEmitter<ControlCommonEvents>())
 
-		const caller = t.createCallerFactory(preview.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(preview.createTrpcRouter())(testCtx)
 		const sub = new SubscriptionTester(
 			(await caller.reference({
 				controlId: CreateBankControlId('control-1'),

@@ -3,8 +3,9 @@ import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import type { FuzzyProduct } from '~/Hooks/useFilteredProducts.js'
 import {
 	formatModuleProduct,
+	getModuleCatalogName,
+	getModuleCatalogNameInfo,
 	getModuleProductEntries,
-	getModuleProductName,
 	getModuleProducts,
 	groupModuleCatalog,
 } from '../ModuleCatalog.js'
@@ -26,6 +27,7 @@ function product(
 		storeInfo: {
 			id: moduleId,
 			name: moduleId,
+			hasCustomName: true,
 			shortname: moduleId,
 			manufacturer,
 			products,
@@ -90,11 +92,9 @@ describe('shared module catalog', () => {
 		expect(groups[0][1].modules.map((module) => module.moduleId)).toEqual(['vmix', 'vmix-2'])
 	})
 
-	it('titles a module by its products, or its name when it declares none', () => {
-		expect(getModuleProductName(product('atem', 'Blackmagic Design', ['ATEM Mini', 'ATEM 2']))).toBe(
-			'ATEM Mini; ATEM 2'
-		)
-		expect(getModuleProductName(product('generic-tcp', 'Generic', []))).toBe('generic-tcp')
+	it('titles a module by its name, not a list of its products', () => {
+		expect(getModuleCatalogName(product('atem', 'Blackmagic Design', ['ATEM Mini', 'ATEM 2']))).toBe('atem')
+		expect(getModuleCatalogName(product('generic-tcp', 'Generic', []))).toBe('generic-tcp')
 	})
 })
 
@@ -104,6 +104,7 @@ describe('module products', () => {
 			{
 				id: 'm',
 				name: 'M',
+				hasCustomName: true,
 				helpPath: '',
 				bugUrl: '',
 				shortname: 'm',
@@ -128,5 +129,20 @@ describe('module products', () => {
 		expect(getModuleProductEntries({ manufacturer: 'Acme', products: ['A'] }, 'Acme Thing')).toEqual([
 			{ product: 'A', label: 'Acme: A' },
 		])
+	})
+})
+
+describe('getModuleCatalogNameInfo', () => {
+	it('says whether the store gave the module a name of its own', () => {
+		const module = product('canon', 'Canon', ['CR-N100', 'CR-N300'])
+		expect(getModuleCatalogNameInfo(module)).toEqual({
+			name: 'canon',
+			hasCustomName: true,
+			manufacturer: 'Canon',
+			products: ['CR-N100', 'CR-N300'],
+		})
+
+		module.storeInfo = { ...module.storeInfo!, hasCustomName: false }
+		expect(getModuleCatalogNameInfo(module).hasCustomName).toBe(false)
 	})
 })

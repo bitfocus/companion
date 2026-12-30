@@ -1,15 +1,12 @@
 import { EventEmitter } from 'node:events'
-import { initTRPC } from '@trpc/server'
 import { describe, expect, it, vi } from 'vitest'
 import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import { createExpressionVariableTrpcRouter } from '../../lib/Controls/ExpressionVariableTrpcRouter.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, router as trpcRouter } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 
 describe('ExpressionVariableTrpcRouter', () => {
 	function setup() {
-		const t = initTRPC.context<TrpcContext>().create()
-
 		const rootEntity = {
 			type: EntityModelType.Feedback,
 			id: 'root',
@@ -33,13 +30,13 @@ describe('ExpressionVariableTrpcRouter', () => {
 
 		const router = createExpressionVariableTrpcRouter(
 			new EventEmitter() as any,
-			{ createTrpcRouter: () => t.router({}) } as any,
+			{ createTrpcRouter: () => trpcRouter({}) } as any,
 			{ controls } as any,
 			expressionVariableNamesMap as any,
 			{ createEntityItem: vi.fn(() => rootEntity) } as any,
 			factory as any
 		)
-		const caller = t.createCallerFactory(router)(createMockTrpcContext())
+		const caller = createCallerFactory(router)(createMockTrpcContext())
 
 		return { caller, controls, newControl, factory, expressionVariableNamesMap, rootEntity }
 	}
@@ -74,7 +71,10 @@ describe('ExpressionVariableTrpcRouter', () => {
 		it('rejects an invalid variable name without creating anything', async () => {
 			const { caller, controls, factory } = setup()
 
-			await expect(caller.create({ variableName: 'not valid!' })).rejects.toThrow()
+			await expect(caller.create({ variableName: 'not valid!' })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+				message: 'Invalid variable name "not valid!"',
+			})
 
 			expect(factory.createExpressionVariable).not.toHaveBeenCalled()
 			expect(controls.size).toBe(0)

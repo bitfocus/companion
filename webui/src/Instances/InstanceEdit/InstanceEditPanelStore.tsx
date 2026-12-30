@@ -17,6 +17,12 @@ export interface InstanceBasicInfoChanges {
 	versionId?: string | null
 	updatePolicy?: InstanceVersionUpdatePolicy
 }
+/** The values a save sent, captured before the request. `secrets` is null when they were not sent */
+export interface SubmittedInstanceConfig {
+	config: CompanionOptionValues
+	secrets: CompanionOptionValues | null
+}
+
 export interface InstanceConfigAndSecrets {
 	fields: Array<SomeCompanionInputField>
 
@@ -45,6 +51,14 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 	/** The working copy of the config/secret values the user is editing */
 	#config = observable.box<CompanionOptionValues>({})
 	#secrets = observable.box<CompanionOptionValues>({})
+	/**
+	 * The last values known to be saved, which edits are compared against. A successful save moves it to the working
+	 * copy straight away, as the subscription can still report the previous config for a moment.
+	 */
+	#saved = observable.box<{ config: CompanionOptionValues; secrets: CompanionOptionValues }>({
+		config: {},
+		secrets: {},
+	})
 	/** The ids of fields the user has edited but not yet saved */
 	#dirtyFields = observable.set<string>()
 	/** Set when a config update arrives from elsewhere while the user has unsaved edits */
@@ -128,20 +142,49 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 			}
 			this.#config.set(mergedConfig)
 			this.#secrets.set(mergedSecrets)
+			this.#saved.set({ config: incomingConfig, secrets: incomingSecrets })
 		} else {
 			// Not running / error - drop the working copy and any edits
 			this.#config.set({})
 			this.#secrets.set({})
+			this.#saved.set({ config: {}, secrets: {} })
 			this.#dirtyFields.clear()
 			this.#externalChangeWarning.set(false)
 		}
 	})
 
 	/**
-	 * Mark the current config as saved: clear the dirty tracking so the form is no longer considered dirty.
-	 * Called after a successful save; the working copy already holds the saved values.
+	 * Record a successful save of what was submitted (null when no config was sent). A field edited again while it
+	 * was saving differs from what was sent, so it stays dirty.
 	 */
-	markSaved = action(() => {
+	markSaved = action((submitted: SubmittedInstanceConfig | null) => {
+		const saved = this.#saved.get()
+		const nextSaved = {
+			config: submitted?.config ?? saved.config,
+			secrets: submitted?.secrets ?? saved.secrets,
+		}
+		this.#saved.set(nextSaved)
+
+		const config = this.#config.get()
+		const secrets = this.#secrets.get()
+		for (const fieldId of [...this.#dirtyFields]) {
+			if (
+				isEqual(config[fieldId], nextSaved.config[fieldId]) &&
+				isEqual(secrets[fieldId], nextSaved.secrets[fieldId])
+			) {
+				this.#dirtyFields.delete(fieldId)
+			}
+		}
+
+		this.#basicChanges.set({})
+		this.#externalChangeWarning.set(false)
+	})
+
+	/** Throw away the user's edits, going back to the last saved values */
+	discardChanges = action(() => {
+		const saved = this.#saved.get()
+		this.#config.set(saved.config)
+		this.#secrets.set(saved.secrets)
 		this.#basicChanges.set({})
 		this.#dirtyFields.clear()
 		this.#externalChangeWarning.set(false)
@@ -202,20 +245,14 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 		return this.#basicChanges.get().enabled ?? this.instanceInfo.enabled
 	}
 	setEnabled = action((value: boolean) => {
-		this.#basicChanges.set({
-			...this.#basicChanges.get(),
-			enabled: value,
-		})
+		this.#setBasicChange('enabled', value, this.instanceInfo.enabled)
 	})
 
 	get labelValue(): string {
 		return this.#basicChanges.get().label ?? this.instanceInfo.label
 	}
 	setLabelValue = action((value: string) => {
-		this.#basicChanges.set({
-			...this.#basicChanges.get(),
-			label: value,
-		})
+		this.#setBasicChange('label', value, this.instanceInfo.label)
 	})
 	checkLabelIsValid = (value: string): boolean => isLabelValid(value)
 
@@ -225,11 +262,23 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 		)
 	}
 	setUpdatePolicy = action((value: InstanceVersionUpdatePolicy) => {
-		this.#basicChanges.set({
-			...this.#basicChanges.get(),
-			updatePolicy: value,
-		})
+		this.#setBasicChange('updatePolicy', value, this.instanceInfo.updatePolicy || InstanceVersionUpdatePolicy.Manual)
 	})
+
+	/** Record a change, or forget it when it puts the value back to what is saved, so the form is no longer dirty */
+	#setBasicChange<K extends keyof InstanceBasicInfoChanges>(
+		key: K,
+		value: InstanceBasicInfoChanges[K],
+		savedValue: InstanceBasicInfoChanges[K]
+	): void {
+		const changes = { ...this.#basicChanges.get() }
+		if (isEqual(value, savedValue)) {
+			delete changes[key]
+		} else {
+			changes[key] = value
+		}
+		this.#basicChanges.set(changes)
+	}
 
 	setConfigValue = action((fieldId: string, value: JsonValue | undefined) => {
 		const state = this.#state.get()
@@ -238,12 +287,21 @@ export class InstanceEditPanelStore<TConfig extends ClientInstanceConfigBase> {
 		const field = state.fields.find((f) => f.id === fieldId)
 		if (!field) return
 
-		if (isConfigFieldSecret(field)) {
+		const isSecret = isConfigFieldSecret(field)
+		if (isSecret) {
 			this.#secrets.set({ ...this.#secrets.get(), [fieldId]: value })
 		} else {
 			this.#config.set({ ...this.#config.get(), [fieldId]: value })
 		}
-		this.#dirtyFields.add(fieldId)
+
+		// Putting a field back to its saved value undoes the edit, rather than leaving the form dirty
+		const saved = this.#saved.get()
+		const savedValue = (isSecret ? saved.secrets : saved.config)[fieldId]
+		if (isEqual(value, savedValue)) {
+			this.#dirtyFields.delete(fieldId)
+		} else {
+			this.#dirtyFields.add(fieldId)
+		}
 	})
 }
 

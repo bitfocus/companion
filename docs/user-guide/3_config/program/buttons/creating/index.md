@@ -29,6 +29,9 @@ _Here is an example of the presets of an ATEM_
 
 Drag the preset buttons onto a page's button when in the Button Layout view.
 
+You can also build your own presets, which are listed as **Custom** in the same tab. See
+[custom presets](../../building-blocks/custom-presets.md).
+
 :::tip
 Click on a group heading to expand or collapse it. Hold **Alt** while clicking to expand or collapse every
 group at the same level at once.
@@ -46,7 +49,8 @@ toggle at the top of the Presets tab:
 
 ![Preset placement toggle](images/preset-placement.png 'Preset placement toggle')
 
-The choice is remembered by your browser, and only affects presets you place from then on.
+The choice is remembered by your browser for each module, so you can link the presets of one module and copy those of
+another. It only affects presets you place from then on.
 
 A linked button works exactly like a normal button: it runs its actions, shows its feedbacks and can have
 steps. What you can't do is change how it is set up, as that is managed by the preset. When you select a linked
@@ -55,13 +59,20 @@ button, the editor instead shows:
 - **Connection** — which connection the button uses. You can switch this to another connection using the
   same module, for example to point a set of buttons at a second video switcher.
 - **Preset variables** — some presets are a template for a group of similar buttons, such as one button per
-  input of a switcher. The values which make each button different are shown here, and can be changed.
+  input of a switcher. The values which make each button different are shown here, and can be changed. A
+  preset can also offer other values to customise, and may give any of them a suitable field to edit them
+  with, such as a dropdown of the inputs or a checkbox.
 
 ![A linked preset button](images/linked-preset.png 'A linked preset button')
 
 If you want to customise a linked button further, click **Edit** at the top of the editor. This unlinks the
 button and turns it into a normal button with the same appearance, actions and feedbacks, which you can then
 change however you like. This can't be undone, and the button will no longer receive updates to the preset.
+
+When a connection's preset changes, a linked button starts again on its first step, with the startup values of its
+local variables. A button linked to a [custom preset](../../building-blocks/custom-presets.md) instead carries on where
+it was. To start a linked button again yourself, for example if it is stuck in a bad state, click **Reset** at the top
+of the editor.
 
 If the connection a linked button uses is disabled or deleted, the button keeps showing how it last looked.
 
@@ -71,8 +82,8 @@ disabled and presets are always placed as a copy.
 :::
 
 :::note
-Presets are pre-made by the module author, you can't create your own. You can build your own library
-of presets on other pages, which can be exported and reimported instead.
+The presets of a connection are made by the module author. To make your own, use
+[custom presets](../../building-blocks/custom-presets.md).
 
 If you think additional presets may be helpful, you can request them on the module's GitHub Issues
 page. You can find a link to this in the [Connections page](../../../connect/connections.md)

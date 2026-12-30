@@ -16,7 +16,7 @@ import type { CustomFeedbackInstancesForEntity } from './CustomFeedbackInstanceM
 export interface CustomFeedbackValues {
 	/** The control id of the custom feedback */
 	readonly customFeedbackControlId: CustomFeedbackControlId
-	/** The values of the inputs, exposed to the entities as `$(options:<id>)` */
+	/** The values of the inputs, exposed to the entities as `$(inputs:<id>)` */
 	readonly inputValues: VariableValues
 	/**
 	 * The values of the local variables which have been set, by name (without the `local:` prefix). Nothing sets the

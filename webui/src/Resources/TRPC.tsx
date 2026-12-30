@@ -13,6 +13,7 @@ import type { AppRouter } from '../../../companion/lib/UI/TRPC.js' // Type only 
 
 import { setupConnectionLifecycle } from './ConnectionLifecycle.js'
 import { makeAbsolutePath } from './util.js'
+import { webuiBuildConnectionParams, webuiOutdatedLink } from './WebuiOutdated.js'
 
 export type { AppRouter, RouterInput, RouterOutput } from '../../../companion/lib/UI/TRPC.js' // Type only import the router
 
@@ -56,15 +57,22 @@ class WebSocketWithConnectTimeout extends WebSocket {
 export const trpcWsClient = createWSClient({
 	url: trpcUrl,
 	WebSocket: WebSocketWithConnectTimeout,
+	// Sent ahead of any other message on each socket, so the server can reject calls from a webui of another version
+	connectionParams: webuiBuildConnectionParams(),
 	keepAlive: {
 		enabled: true,
 		// The backend can be busy for several seconds at a time (eg a large import on a Raspberry Pi), during
 		// which it can't answer the ping. The default 1s would drop (and reload) the UI part way through.
 		pongTimeoutMs: 30000,
 	},
-	onError: (error) => {
-		// This is probably pretty noisy, but there are some issues around here that need debugging
-		Sentry.captureException(error, { tags: { area: 'trpc-ws-client' } })
+	onError: (evt) => {
+		// The connection drops whenever companion restarts or the machine sleeps, so this is kept as context for other
+		// errors rather than reported
+		Sentry.addBreadcrumb({
+			category: 'trpc-ws-client',
+			level: 'warning',
+			message: `WebSocket ${evt?.type ?? 'error'}`,
+		})
 	},
 })
 
@@ -74,6 +82,7 @@ setupConnectionLifecycle(trpcWsClient)
 export const trpcClient = createTRPCClient<AppRouter>({
 	links: [
 		...(import.meta.env.DEV && import.meta.env.MODE !== 'test' ? [loggerLink()] : []), // Enable logger in debug, but not in tests
+		webuiOutdatedLink<AppRouter>(),
 		wsLink({
 			client: trpcWsClient,
 		}),

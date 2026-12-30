@@ -1,6 +1,7 @@
 import { faDownload, faFileImport, faTrashAlt } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import CryptoJS from 'crypto-js'
+import { sha1 } from '@noble/hashes/legacy.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useState } from 'react'
 import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
@@ -10,6 +11,7 @@ import { FileInputButton } from '~/Components/FileInputButton.js'
 import { PageHeader } from '~/Layout/PageHeader.js'
 import { PageIntro } from '~/Layout/PageIntro'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { getErrorMessage, logUnexpectedError } from '~/Resources/TRPCErrors'
 import { base64EncodeUint8Array } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import { ExportWizardModal } from './Export.js'
@@ -47,7 +49,7 @@ export const ImportExportPage = observer(function ImportExport() {
 			notifier.show('Importing config...', 'This may take a while', null, NOTIFICATION_ID_IMPORT)
 			console.log(`start import of ${newFile.size} bytes`)
 
-			const hasher = CryptoJS.algo.SHA1.create()
+			const hasher = sha1.create()
 
 			Promise.resolve()
 				.then(async () => {
@@ -74,51 +76,47 @@ export const ImportExportPage = observer(function ImportExport() {
 										})
 										if (!success) throw new Error(`Failed to upload chunk ${chunkOffset}`)
 
-										hasher.update(CryptoJS.lib.WordArray.create(chunk))
+										hasher.update(chunk)
 									},
 									async close() {
 										console.log('uploading complete, starting load')
-										const hashText = hasher.finalize().toString(CryptoJS.enc.Hex)
+										const hashText = bytesToHex(hasher.digest())
 
-										const [err, config] = await completePrepareImportMutation.mutateAsync({
+										const config = await completePrepareImportMutation.mutateAsync({
 											sessionId,
 											expectedChecksum: hashText,
 											userData: null,
 										})
 
-										if (err || !config) {
-											setLoadError(err || 'Failed to prepare')
-										} else {
-											const initialRemap: Record<string, string | undefined> = {}
+										const initialRemap: Record<string, string | undefined> = {}
 
-											// Figure out some initial mappings. Look for matching type and hopefully label
-											for (const [id, obj] of Object.entries(config.connections ?? {})) {
-												if (!obj) continue
+										// Figure out some initial mappings. Look for matching type and hopefully label
+										for (const [id, obj] of Object.entries(config.connections ?? {})) {
+											if (!obj) continue
 
-												const candidateIds = []
-												let matchingLabelId = ''
+											const candidateIds = []
+											let matchingLabelId = ''
 
-												for (const [otherId, otherObj] of connections.connections.entries()) {
-													if (otherObj.moduleId === obj.moduleId) {
-														candidateIds.push(otherId)
-														if (otherObj.label === obj.label) {
-															matchingLabelId = otherId
-														}
+											for (const [otherId, otherObj] of connections.connections.entries()) {
+												if (otherObj.moduleId === obj.moduleId) {
+													candidateIds.push(otherId)
+													if (otherObj.label === obj.label) {
+														matchingLabelId = otherId
 													}
-												}
-
-												if (BANNED_PROPS.has(id)) continue
-												if (matchingLabelId) {
-													initialRemap[id] = matchingLabelId
-												} else {
-													initialRemap[id] = candidateIds[0] || ''
 												}
 											}
 
-											setLoadError(null)
-											notifier.close(NOTIFICATION_ID_IMPORT)
-											setImportInfo([config, initialRemap])
+											if (BANNED_PROPS.has(id)) continue
+											if (matchingLabelId) {
+												initialRemap[id] = matchingLabelId
+											} else {
+												initialRemap[id] = candidateIds[0] || ''
+											}
 										}
+
+										setLoadError(null)
+										notifier.close(NOTIFICATION_ID_IMPORT)
+										setImportInfo([config, initialRemap])
 									},
 								},
 								{
@@ -134,9 +132,10 @@ export const ImportExportPage = observer(function ImportExport() {
 						})
 				})
 				.catch((e) => {
-					console.error('failed', e)
+					logUnexpectedError('Failed to import config', e)
 
-					notifier.show('Importing config...', 'Failed!', 5000, NOTIFICATION_ID_IMPORT)
+					notifier.close(NOTIFICATION_ID_IMPORT)
+					setLoadError(getErrorMessage(e))
 				})
 		},
 		[

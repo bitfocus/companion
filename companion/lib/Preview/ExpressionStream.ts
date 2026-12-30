@@ -343,7 +343,7 @@ export class PreviewExpressionStream {
 
 		const res = parser.parseVariables(session.expression)
 		return this.#withContextTracking(
-			{ ok: true, value: res.text, variableIds: res.variableIds, clockCycleMs: 0 },
+			{ ok: true, value: res.text, variableIds: res.variableIds, clockCycleMs: res.clockCycleMs },
 			extraVariableIds
 		)
 	}

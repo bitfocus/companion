@@ -237,6 +237,13 @@ describe('LinkController', () => {
 		expect(new Set(ids).size).toBe(3)
 	})
 
+	test('a refused transport section action fails with a user error', async () => {
+		const caller = ctx.controller.createTrpcRouter().createCaller({} as any)
+		await expect(
+			caller.transportSectionAction({ transportId: 'missing', entryId: 'entry', actionId: 'go', input: null })
+		).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'The transport is not running' })
+	})
+
 	test('tells a newly reachable peer what it may use, and again when that changes', async () => {
 		ctx.announcePeer()
 		expect(ctx.transport().messagesOfType('access')).toMatchObject([
@@ -544,7 +551,10 @@ describe('LinkController buttons', () => {
 
 		const updates = ctx.transport().messagesOfType('button.update')
 		expect(updates).toMatchObject([{ peerId: 'peer' }])
-		expect(ctx.controls.pressControl).toHaveBeenCalledWith('control1', true, 'link:peer:s')
+		expect(ctx.controls.pressControl).toHaveBeenCalledWith('control1', true, {
+			surfaceId: 'link:peer:s',
+			pressEvents: null,
+		})
 	})
 
 	test('a button held by a peer stays held when it becomes unreachable, as with an unplugged surface', async () => {
@@ -587,7 +597,10 @@ describe('LinkController buttons', () => {
 		expect(ctx.transport().messagesOfType('access')).toMatchObject([
 			{ peerId: 'peer', message: { payload: { permissions: { buttons: false } } } },
 		])
-		expect(ctx.controls.pressControl).toHaveBeenCalledWith('control1', false, 'link:peer:s')
+		expect(ctx.controls.pressControl).toHaveBeenCalledWith('control1', false, {
+			surfaceId: 'link:peer:s',
+			pressEvents: null,
+		})
 	})
 
 	test('answers a pages request from a peer that is not allowed buttons with what it may use', () => {

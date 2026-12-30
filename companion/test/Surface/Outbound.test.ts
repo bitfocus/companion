@@ -1,10 +1,9 @@
-import { initTRPC } from '@trpc/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { OutboundSurfaceInfo } from '@companion-app/shared/Model/Surfaces.js'
 import { DataDatabase } from '../../lib/Data/Database.js'
 import { BROKEN_ROWS_TABLE } from '../../lib/Data/Tables/ParsedTableViewBase.js'
 import { SurfaceOutboundController } from '../../lib/Surface/Outbound.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
@@ -22,7 +21,6 @@ vi.mock('../../lib/Surface/Discovery.js', async () => {
 	}
 })
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 const TABLE = 'surfaces_remote'
@@ -58,7 +56,7 @@ function createController(rows: Record<string, unknown> = {}) {
 
 	controller.init()
 
-	const caller = t.createCallerFactory(controller.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
 	const discovery = vi.mocked(controller.discovery)
 
 	openControllers.push({ db, controller })
@@ -169,9 +167,9 @@ describe('SurfaceOutboundController', () => {
 		test('fails for an instance without remote support', async () => {
 			const { caller } = createController()
 
-			expect(await caller.add({ instanceId: 'inst' })).toEqual({
-				ok: false,
-				error: 'Surface integration does not support remote connections',
+			await expect(caller.add({ instanceId: 'inst' })).rejects.toMatchObject({
+				code: 'BAD_REQUEST',
+				message: 'Surface integration does not support remote connections',
 			})
 		})
 
@@ -180,25 +178,24 @@ describe('SurfaceOutboundController', () => {
 			supportRemote(controller)
 			controller.updateDefaultConfigForSurfaceInstance('inst', 'mod', null)
 
-			expect((await caller.add({ instanceId: 'inst' })).ok).toBe(false)
+			await expect(caller.add({ instanceId: 'inst' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
 		})
 
 		test('creates a surface from the default config', async () => {
 			const { controller, caller, startStop } = createController()
 			supportRemote(controller)
 
-			const result = await caller.add({ instanceId: 'inst' })
-			if (!result.ok) throw new Error(result.error)
+			const id = await caller.add({ instanceId: 'inst' })
 
-			expect(controller.getById(result.id)).toEqual(
+			expect(controller.getById(id)).toEqual(
 				makeSurface({
-					id: result.id,
+					id: id,
 					displayName: 'New Remote Surface',
 					config: { host: '127.0.0.1' },
 					sortOrder: expect.any(Number),
 				})
 			)
-			expect(startStopIds(startStop)).toEqual([`+${result.id}`])
+			expect(startStopIds(startStop)).toEqual([`+${id}`])
 		})
 
 		test('fails for an unknown discovered connection', async () => {
@@ -206,9 +203,9 @@ describe('SurfaceOutboundController', () => {
 			supportRemote(controller)
 			discovery.getInfoForConnectionId.mockReturnValue(undefined)
 
-			expect(await caller.add({ instanceId: 'inst', connectionId: 'conn' })).toEqual({
-				ok: false,
-				error: 'Unknown connection',
+			await expect(caller.add({ instanceId: 'inst', connectionId: 'conn' })).rejects.toMatchObject({
+				code: 'NOT_FOUND',
+				message: 'Unknown connection',
 			})
 			expect(discovery.getInfoForConnectionId).toHaveBeenCalledWith('inst', 'conn')
 		})
@@ -221,10 +218,9 @@ describe('SurfaceOutboundController', () => {
 				config: { host: '10.0.0.9' },
 			} as any)
 
-			const result = await caller.add({ instanceId: 'inst', connectionId: 'conn' })
-			if (!result.ok) throw new Error(result.error)
+			const id = await caller.add({ instanceId: 'inst', connectionId: 'conn' })
 
-			expect(controller.getById(result.id)).toMatchObject({
+			expect(controller.getById(id)).toMatchObject({
 				displayName: 'Found Panel',
 				config: { host: '10.0.0.9' },
 			})
@@ -240,9 +236,9 @@ describe('SurfaceOutboundController', () => {
 				config: { host: '10.0.0.9' },
 			} as any)
 
-			expect(await caller.add({ instanceId: 'inst', connectionId: 'conn' })).toEqual({
-				ok: false,
-				error: 'A connection with matching configuration already exists',
+			await expect(caller.add({ instanceId: 'inst', connectionId: 'conn' })).rejects.toMatchObject({
+				code: 'CONFLICT',
+				message: 'A connection with matching configuration already exists',
 			})
 			expect(Object.keys(controller.exportAll())).toEqual(['surf1'])
 		})
@@ -257,7 +253,7 @@ describe('SurfaceOutboundController', () => {
 				config: { host: '10.0.0.9' },
 			} as any)
 
-			expect((await caller.add({ instanceId: 'inst', connectionId: 'conn' })).ok).toBe(true)
+			await expect(caller.add({ instanceId: 'inst', connectionId: 'conn' })).resolves.toEqual(expect.any(String))
 			expect(Object.keys(controller.exportAll())).toHaveLength(2)
 		})
 
@@ -268,23 +264,20 @@ describe('SurfaceOutboundController', () => {
 			})
 			supportRemote(controller)
 
-			const result = await caller.add({ instanceId: 'inst' })
-			if (!result.ok) throw new Error(result.error)
+			const id = await caller.add({ instanceId: 'inst' })
 
-			expect(controller.getById(result.id)).toMatchObject({ collectionId: null, sortOrder: 4 })
+			expect(controller.getById(id)).toMatchObject({ collectionId: null, sortOrder: 4 })
 		})
 
 		test('the new surface does not share the default config object', async () => {
 			const { controller, caller } = createController()
 			supportRemote(controller)
 
-			const first = await caller.add({ instanceId: 'inst' })
-			if (!first.ok) throw new Error(first.error)
-			controller.getById(first.id)!.config.host = 'changed'
+			const firstId = await caller.add({ instanceId: 'inst' })
+			controller.getById(firstId)!.config.host = 'changed'
 
-			const second = await caller.add({ instanceId: 'inst' })
-			if (!second.ok) throw new Error(second.error)
-			expect(controller.getById(second.id)!.config).toEqual({ host: '127.0.0.1' })
+			const secondId = await caller.add({ instanceId: 'inst' })
+			expect(controller.getById(secondId)!.config).toEqual({ host: '127.0.0.1' })
 		})
 	})
 

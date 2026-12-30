@@ -197,14 +197,19 @@ function useInstanceEditPanelService(
 	const setConfigMutation = useMutationExt(trpc.instances.connections.setConfig.mutationOptions())
 	const setModuleAndVersionMutation = useMutationExt(trpc.instances.connections.setModuleAndVersion.mutationOptions())
 	const deleteMutation = useMutationExt(trpc.instances.connections.delete.mutationOptions())
+	const pressConfigButtonMutation = useMutationExt(trpc.instances.connections.pressConfigButton.mutationOptions())
+
+	const pressConfigButton = useCallback(
+		async (fieldId: string): Promise<void> => {
+			await pressConfigButtonMutation.mutateAsync({ connectionId: instanceId, fieldId })
+		},
+		[pressConfigButtonMutation, instanceId]
+	)
 
 	const setModuleAndVersion = useCallback(
-		async (
-			moduleId: string,
-			versionId: string | null,
-			updatePolicy: InstanceVersionUpdatePolicy
-		): Promise<string | null> =>
-			setModuleAndVersionMutation.mutateAsync({ connectionId: instanceId, moduleId, versionId, updatePolicy }),
+		async (moduleId: string, versionId: string | null, updatePolicy: InstanceVersionUpdatePolicy): Promise<void> => {
+			await setModuleAndVersionMutation.mutateAsync({ connectionId: instanceId, moduleId, versionId, updatePolicy })
+		},
 		[setModuleAndVersionMutation, instanceId]
 	)
 
@@ -229,7 +234,7 @@ function useInstanceEditPanelService(
 	)
 
 	const saveConfig = useCallback(
-		async (panelStore: InstanceEditPanelStore<ClientConnectionConfig>): Promise<string | null> => {
+		async (panelStore: InstanceEditPanelStore<ClientConnectionConfig>): Promise<void> => {
 			const saveLabel = panelStore.labelValue
 
 			const saveConfigProps: RouterInput['instances']['connections']['setConfig'] = {
@@ -239,8 +244,6 @@ function useInstanceEditPanelService(
 				updatePolicy: panelStore.updatePolicy,
 			}
 
-			if (panelStore.isLoading) throw new Error('Connection is still loading, cannot save changes')
-
 			// Only present when a running child reported its config fields
 			const configAndSecrets = panelStore.configAndSecrets
 			if (configAndSecrets) {
@@ -248,20 +251,12 @@ function useInstanceEditPanelService(
 				saveConfigProps.secrets = configAndSecrets.secrets
 			}
 
-			const err: string | null = await setConfigMutation.mutateAsync(saveConfigProps)
+			await setConfigMutation.mutateAsync(saveConfigProps)
 
-			if (err === 'invalid label') {
-				return `The label "${saveLabel}" is not valid`
-			} else if (err === 'duplicate label') {
-				return `The label "${saveLabel}" is already in use. Please use a unique label for this connection`
-			} else if (err) {
-				return `Unable to save connection config: "${err}"`
-			} else {
-				// The subscription will deliver the freshly saved config; just clear the dirty tracking
-				panelStore.markSaved()
-
-				return null
-			}
+			// The subscription will deliver the freshly saved config, but edits are compared with it from now
+			panelStore.markSaved(
+				configAndSecrets ? { config: configAndSecrets.config, secrets: configAndSecrets.secrets } : null
+			)
 		},
 		[setConfigMutation, instanceId]
 	)
@@ -282,8 +277,10 @@ function useInstanceEditPanelService(
 
 			setModuleAndVersion,
 
+			pressConfigButton,
+
 			closePanel,
 		}),
-		[instanceId, deleteInstance, saveConfig, setModuleAndVersion, closePanel]
+		[instanceId, deleteInstance, saveConfig, setModuleAndVersion, pressConfigButton, closePanel]
 	)
 }

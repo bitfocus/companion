@@ -57,10 +57,20 @@ export const zodControlLocationString = z
 export type ControlLocationString = z.output<typeof zodControlLocationString>
 
 export interface EmulatorConfig {
+	emulator_keyboard_grid_enable: boolean
 	emulator_control_enable: boolean
+	emulator_key_mappings: EmulatorKeyMapping[]
 	emulator_prompt_fullscreen: boolean
 	emulator_columns: number
 	emulator_rows: number
+}
+
+/** A row of the emulator's custom key mappings table. A row being edited may be incomplete */
+export interface EmulatorKeyMapping {
+	/** The `KeyboardEvent.code` of the key */
+	code: string | null
+	row: number | null
+	column: number | null
 }
 
 export interface EmulatorImage {
@@ -95,8 +105,16 @@ export interface ClientBonjourService {
 	subId: string
 	fqdn: string
 	name: string
+	/** The mDNS hostname, eg "device.local" */
+	hostname: string
+	/** The query it matched */
+	type: string
+	protocol: 'tcp' | 'udp'
+	/** The index of the query it matched, in the order of the queries: the first is preferred */
+	queryIndex: number
 	port: number
 	addresses: string[]
+	txt: Record<string, string>
 }
 
 export type ClientBonjourEvent =

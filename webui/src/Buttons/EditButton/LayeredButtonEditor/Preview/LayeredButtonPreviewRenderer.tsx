@@ -36,25 +36,46 @@ import { SelectionOverlay } from './SelectionOverlay.js'
 
 interface LayeredButtonPreviewRendererProps {
 	controlId: SomeControlId
-	location: ControlLocation
+	/** The location of the button, or null if the elements aren't those of a button */
+	location: ControlLocation | null
+	/**
+	 * Draw the elements on their own, without the status icons of a button, and with its top bar only when asked to,
+	 * dimmed as it isn't one of the elements. For elements which are drawn inside another, such as those of a custom
+	 * element
+	 */
+	bare: boolean
 	styleStore: LayeredStyleStore
 }
 export const LayeredButtonPreviewRenderer = observer(function LayeredButtonPreviewRenderer({
 	controlId,
 	location,
+	bare,
 	styleStore,
 }: LayeredButtonPreviewRendererProps) {
 	const { userConfig } = useContext(RootAppStoreContext)
 
+	// Shows the room a use which fills a button with a top bar gets
+	const [showTopBar, setShowTopBar] = useLocalStorage('custom-element-preview-top-bar', false)
+
 	const drawConfig = useComputed<ResolveButtonStylePropertiesConfig>(
-		() => ({
-			buttons_decoration: userConfig.properties?.buttons_decoration ?? ButtonGraphicsDecorationType.TopBar,
-			buttons_status_icons: userConfig.properties?.buttons_status_icons ?? 'show',
-		}),
-		[userConfig]
+		() =>
+			bare
+				? {
+						buttons_decoration: showTopBar ? ButtonGraphicsDecorationType.TopBar : ButtonGraphicsDecorationType.None,
+						buttons_status_icons: 'none',
+					}
+				: {
+						buttons_decoration: userConfig.properties?.buttons_decoration ?? ButtonGraphicsDecorationType.TopBar,
+						buttons_status_icons: userConfig.properties?.buttons_status_icons ?? 'show',
+					},
+		[userConfig, bare, showTopBar]
 	)
 
-	const [aspectRatio, setAspectRatio] = useLocalStorage('layered-button-preview-aspect-ratio', '1:1')
+	// Remembered apart for elements drawn on their own, which are often a different shape from the buttons
+	const [aspectRatio, setAspectRatio] = useLocalStorage(
+		bare ? 'custom-element-preview-aspect-ratio' : 'layered-button-preview-aspect-ratio',
+		'1:1'
+	)
 
 	// The canvas is sized in JS to fit the measured container. It can't be done in CSS: the wrapper has to
 	// shrink-wrap the canvas exactly (the selection overlay positions itself as a percentage of that box),
@@ -70,10 +91,22 @@ export const LayeredButtonPreviewRenderer = observer(function LayeredButtonPrevi
 
 	// Text is drawn by the backend for exactly this canvas, so that it matches the real button
 	const previewCanvas = useMemo(
-		() => ({ width: width + PAD_X * 2, height: height + PAD_Y * 2, paddingX: PAD_X, paddingY: PAD_Y }),
-		[width, height]
+		() => ({
+			width: width + PAD_X * 2,
+			height: height + PAD_Y * 2,
+			paddingX: PAD_X,
+			paddingY: PAD_Y,
+			defaultDecoration: drawConfig.buttons_decoration,
+		}),
+		[width, height, drawConfig.buttons_decoration]
 	)
-	const drawStyle = useLayeredButtonDrawStyleParser(controlId, location, drawConfig, styleStore, previewCanvas)
+	const drawStyle = useLayeredButtonDrawStyleParser(
+		controlId,
+		location ?? undefined,
+		drawConfig,
+		styleStore,
+		previewCanvas
+	)
 
 	// Owned here rather than in the overlay: the toolbar toggles them and the overlay's drag math reads
 	// them. Refs are what the drag listeners read, since they're registered once per drag.
@@ -115,9 +148,14 @@ export const LayeredButtonPreviewRenderer = observer(function LayeredButtonPrevi
 						styleStore={styleStore}
 						linkedRef={linkedRef}
 						snapEnabledRef={snapEnabledRef}
+						dimTopBar={bare}
 					/>
 				</div>
-				<AspectRatioPicker value={aspectRatio} setValue={setAspectRatio} />
+				<AspectRatioPicker
+					value={aspectRatio}
+					setValue={setAspectRatio}
+					topBar={bare ? { shown: showTopBar, setShown: setShowTopBar } : null}
+				/>
 			</div>
 		</div>
 	)
@@ -233,7 +271,7 @@ const ElementQuickActions = observer(function ElementQuickActions({
 interface LayeredButtonCanvasProps {
 	width: number
 	height: number
-	location: ControlLocation
+	location: ControlLocation | null
 	drawStyle: RendererButtonStyle | null
 	hiddenElements: ReadonlySet<string>
 	selectedElementId: string | null
@@ -242,6 +280,8 @@ interface LayeredButtonCanvasProps {
 	styleStore: LayeredStyleStore
 	linkedRef: React.RefObject<boolean>
 	snapEnabledRef: React.RefObject<boolean>
+	/** Dim any top bar, as it is drawn only to show the room a button leaves the elements */
+	dimTopBar: boolean
 }
 const LayeredButtonCanvas = observer(function LayeredButtonCanvas({
 	width,
@@ -255,6 +295,7 @@ const LayeredButtonCanvas = observer(function LayeredButtonCanvas({
 	styleStore,
 	linkedRef,
 	snapEnabledRef,
+	dimTopBar,
 }: LayeredButtonCanvasProps) {
 	const drawContext = useRef<RendererDrawContext | null>(null)
 
@@ -359,9 +400,23 @@ const LayeredButtonCanvas = observer(function LayeredButtonCanvas({
 		/>
 	)
 
+	// The decoration above the content area, as a percentage of the canvas like the selection overlay
+	const topBarHeightPx = contentBoundsPx ? contentBoundsPx.y - PAD_Y : 0
+
 	return (
 		<div className="button-layer-canvas-wrapper">
 			{canvasEl}
+			{dimTopBar && topBarHeightPx > 0 && (
+				<div
+					className="button-layer-canvas-top-bar-dim"
+					style={{
+						left: `${(PAD_X / canvasWidthPx) * 100}%`,
+						top: `${(PAD_Y / canvasHeightPx) * 100}%`,
+						width: `${(width / canvasWidthPx) * 100}%`,
+						height: `${(topBarHeightPx / canvasHeightPx) * 100}%`,
+					}}
+				/>
+			)}
 			{canvas &&
 				drawStyle &&
 				contentBoundsPx &&

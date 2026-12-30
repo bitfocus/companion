@@ -13,6 +13,7 @@ import {
 import { validateManifest, type ModuleManifest } from '@companion-module/base/manifest'
 import { validateSurfaceManifest, type SurfaceModuleManifest } from '@companion-surface/base'
 import LogController from '../Log/Controller.js'
+import { generateModuleName } from './ModuleName.js'
 import type { ConnectionModuleVersionInfo, SomeModuleVersionInfo, SurfaceModuleVersionInfo } from './Types.js'
 
 export class InstanceModuleScanner {
@@ -125,10 +126,8 @@ export class InstanceModuleScanner {
 
 		const moduleDisplay: ModuleDisplayInfo = {
 			id: manifestJson.id,
-			name:
-				manifestJson.products.length === 0
-					? manifestJson.manufacturer
-					: manifestJson.manufacturer + ': ' + manifestJson.products.join('; '),
+			name: generateModuleName(manifestJson.manufacturer, manifestJson.products),
+			hasCustomName: false,
 			// version: manifestJson.version,
 			helpPath: getHelpPathForInstalledModule(ModuleInstanceType.Connection, manifestJson.id, manifestJson.version),
 			bugUrl: manifestJson.bugs || manifestJson.repository,
@@ -174,17 +173,16 @@ export class InstanceModuleScanner {
 		const helpPath = path.join(fullpath, 'companion/HELP.md')
 		const hasHelp = await fs.pathExists(helpPath)
 
-		let moduleName = manifestJson.name
-		if (moduleName === manifestJson.id) {
-			moduleName =
-				manifestJson.products.length === 0
-					? manifestJson.manufacturer
-					: manifestJson.manufacturer + ': ' + manifestJson.products.join('; ')
-		}
+		// A manifest without a name of its own repeats its id there
+		const hasCustomName = manifestJson.name !== manifestJson.id
+		const moduleName = hasCustomName
+			? manifestJson.name
+			: generateModuleName(manifestJson.manufacturer, manifestJson.products)
 
 		const moduleDisplay: ModuleDisplayInfo = {
 			id: manifestJson.id,
 			name: moduleName,
+			hasCustomName,
 			// version: manifestJson.version,
 			helpPath: getHelpPathForInstalledModule(ModuleInstanceType.Connection, manifestJson.id, manifestJson.version),
 			bugUrl: manifestJson.bugs || manifestJson.repository,
@@ -231,6 +229,7 @@ export class InstanceModuleScanner {
 		const moduleDisplay: ModuleDisplayInfo = {
 			id: manifestJson.id,
 			name: manifestJson.name,
+			hasCustomName: true,
 			// version: manifestJson.version,
 			helpPath: getHelpPathForInstalledModule(ModuleInstanceType.Surface, manifestJson.id, manifestJson.version),
 			bugUrl: manifestJson.bugs || manifestJson.repository,

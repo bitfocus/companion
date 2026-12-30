@@ -16,7 +16,7 @@ import {
 import { publicProcedure, router, throttleIterator, toIterable } from '../UI/TRPC.js'
 import { getBuildingBlockUses } from './BuildingBlocks/BuildingBlockCallers.js'
 import type { ControlChangeEvents } from './ControlDependencies.js'
-import { moveControlInCollection } from './ControlOrder.js'
+import { moveControlInCollection, sortOrderAtEnd } from './ControlOrder.js'
 import type { ControlStore } from './ControlStore.js'
 import { ControlCustomAction } from './ControlTypes/CustomAction.js'
 import type { CustomActionCollections } from './CustomActionCollections.js'
@@ -123,14 +123,10 @@ export function createCustomActionTrpcRouter(
 			controlStore.controls.set(controlId, newControl)
 
 			// Add to the end of the list
-			const allCustomActions: ControlCustomAction[] = []
-			for (const control of controlStore.controls.values()) {
-				if (control instanceof ControlCustomAction) {
-					allCustomActions.push(control)
-				}
-			}
-			const maxRank = Math.max(0, ...allCustomActions.map((control) => control.options.sortOrder))
-			newControl.optionsSetField({ key: 'sortOrder', value: maxRank + 1 }, true)
+			const sortOrder = sortOrderAtEnd(
+				controlStore.controls.values().filter((control) => control instanceof ControlCustomAction)
+			)
+			newControl.optionsSetField({ key: 'sortOrder', value: sortOrder }, true)
 
 			newControl.optionsSetField({ key: 'name', value: input.name })
 

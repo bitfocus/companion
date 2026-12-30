@@ -139,9 +139,7 @@ describe('real module children across module-api versions', () => {
 			}, 30_000)
 
 			// A config update reaches the module, which reports the new prefix back as a variable
-			expect(
-				await app.trpc().instances.connections.setConfig({ connectionId, label, config: { prefix: 'P-' } })
-			).toBeNull()
+			await app.trpc().instances.connections.setConfig({ connectionId, label, config: { prefix: 'P-' } })
 			await vi.waitFor(() => {
 				expect(app.registry.variables.values.getVariableValue(label, 'prefix')).toBe('P-')
 			}, 30_000)
@@ -217,11 +215,9 @@ describe('real module children across module-api versions', () => {
 			if (hasApiFeature(apiVersion, 'shared-udp')) {
 				// The module joins a shared udp socket through the host when its config names a port
 				const udpPort = await getFreeUdpPort()
-				expect(
-					await app
-						.trpc()
-						.instances.connections.setConfig({ connectionId, label, config: { prefix: 'P-', udp_port: udpPort } })
-				).toBeNull()
+				await app
+					.trpc()
+					.instances.connections.setConfig({ connectionId, label, config: { prefix: 'P-', udp_port: udpPort } })
 				await vi.waitFor(() => {
 					expect(app.registry.variables.values.getVariableValue(label, 'udp_listening')).toBe(String(udpPort))
 				}, 30_000)

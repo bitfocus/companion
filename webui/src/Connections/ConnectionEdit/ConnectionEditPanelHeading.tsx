@@ -1,6 +1,7 @@
 import { observer } from 'mobx-react-lite'
 import { useContext } from 'react'
 import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
+import { ModuleName } from '~/Components/ModuleName.js'
 import { InstanceTableStatusCell } from '~/Instances/List/InstanceTableStatusCell.js'
 import { CloseButton } from '~/Layout/PanelIcons.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
@@ -29,7 +30,13 @@ export const ConnectionEditPanelHeading = observer(function ConnectionEditPanelH
 			</div>
 
 			<div className="flex items-center gap-1.5 text-xs text-muted truncate pr-8">
-				<span className="font-medium text-body">{moduleInfo?.display?.name ?? connectionInfo.moduleId}</span>
+				<span className="font-medium text-body min-w-0">
+					{moduleInfo ? (
+						<ModuleName info={moduleInfo.display} leadProduct={null} showManufacturer />
+					) : (
+						connectionInfo.moduleId
+					)}
+				</span>
 				<span>•</span>
 				<span>{moduleVersion?.displayName ?? connectionInfo.moduleVersionId}</span>
 			</div>

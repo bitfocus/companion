@@ -4,6 +4,7 @@ import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { ButtonPreview } from '~/Components/ButtonPreview.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import type { GetCachedImage } from './ImageCache.js'
+import type { EmulatorKeymap } from './Keymaps.js'
 import { useButtonPressHandler, useKeyboardListener } from './PressMutations.js'
 
 interface EmulatorButtonsProps {
@@ -11,7 +12,7 @@ interface EmulatorButtonsProps {
 	getImage: GetCachedImage
 	columns: number
 	rows: number
-	enableExtendedKeymap: boolean
+	keymap: EmulatorKeymap
 }
 
 export const EmulatorButtons = observer(function EmulatorButtons({
@@ -19,11 +20,11 @@ export const EmulatorButtons = observer(function EmulatorButtons({
 	getImage,
 	columns,
 	rows,
-	enableExtendedKeymap,
+	keymap,
 }: EmulatorButtonsProps) {
 	const buttonClick = useButtonPressHandler(emulatorId)
 
-	useKeyboardListener(emulatorId, enableExtendedKeymap)
+	useKeyboardListener(emulatorId, keymap)
 
 	const gridStyle = useMemo(() => {
 		return {

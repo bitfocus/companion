@@ -69,6 +69,39 @@
 	border-color: color-mix(in srgb, var(--color-muted) 35%, transparent);
 }
 
+/* In a narrow list a row's badge shrinks to its icon so the row's name keeps its room. The label stays for
+   screen readers and the title gives it on hover. Badges with no icon keep their label. A row marked
+   list-row-crowded (eg a trigger, with its action buttons) has less room for its name, so it does this sooner. */
+@container list-rows (max-width: 24rem) {
+	.list-row .status-badge:has(> :not(.status-badge-label)) {
+		min-width: 0;
+		gap: 0;
+		padding: 0.125rem 0.375rem;
+
+		/* Kept in the flow at zero width, so its line box still sets the badge's height */
+		.status-badge-label {
+			display: inline-block;
+			width: 0;
+			overflow: hidden;
+		}
+	}
+}
+
+@container list-rows (max-width: 32rem) {
+	.list-row-crowded .status-badge:has(> :not(.status-badge-label)) {
+		min-width: 0;
+		gap: 0;
+		padding: 0.125rem 0.375rem;
+
+		/* Kept in the flow at zero width, so its line box still sets the badge's height */
+		.status-badge-label {
+			display: inline-block;
+			width: 0;
+			overflow: hidden;
+		}
+	}
+}
+
 /* The spinner some badges use in place of the tone icon. */
 .status-badge-spinner {
 	--spinner2-size: 0.75rem;

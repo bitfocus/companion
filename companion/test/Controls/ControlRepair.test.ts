@@ -46,17 +46,24 @@ describe('repairControl', () => {
 			const result = parseRepaired(
 				{
 					type: 'button-layered',
-					steps: { '0': { action_sets: { down: [action, broken], up: [action] } } },
+					steps: {
+						'0': {
+							action_sets: {
+								down: { type: 'press', controlEvents: true, actions: [action, broken] },
+								up: { type: 'release', controlEvents: true, actions: [action] },
+							},
+						},
+					},
 					style: { layers: [{ type: 'canvas', id: 'canvas' }] },
 				},
 				SomeControlModelSchema
 			)
 
-			const down = result!.control.steps['0'].action_sets.down
+			const down = result!.control.steps['0'].action_sets.down.actions
 			expect(down[0]).toMatchObject({ id: 'a1', definitionId: 'send' })
 			expect(down[1]).toMatchObject(placeholderOf(broken, 'action', 'a2'))
-			expect(result!.control.steps['0'].action_sets.up).toHaveLength(1)
-			expect(result!.repairs).toEqual(['Replaced the action at steps.0.action_sets.down.1'])
+			expect(result!.control.steps['0'].action_sets.up.actions).toHaveLength(1)
+			expect(result!.repairs).toEqual(['Replaced the action at steps.0.action_sets.down.actions.1'])
 		})
 
 		test('replaces an invalid action in a hold duration set', () => {
@@ -64,12 +71,22 @@ describe('repairControl', () => {
 			const result = parseRepaired(
 				{
 					type: 'button-layered',
-					steps: { '0': { action_sets: { down: [], up: [], '500': [broken] } } },
+					steps: {
+						'0': {
+							action_sets: {
+								down: { type: 'press', controlEvents: true, actions: [] },
+								up: { type: 'release', controlEvents: true, actions: [] },
+								'500': { type: 'duration', runWhileHeld: false, controlEvents: true, actions: [broken] },
+							},
+						},
+					},
 				},
 				SomeControlModelSchema
 			)
 
-			expect(result!.control.steps['0'].action_sets['500'][0]).toMatchObject(placeholderOf(broken, 'action', 'held'))
+			expect(result!.control.steps['0'].action_sets['500'].actions[0]).toMatchObject(
+				placeholderOf(broken, 'action', 'held')
+			)
 		})
 
 		test('replaces an invalid feedback or local variable', () => {
@@ -98,9 +115,13 @@ describe('repairControl', () => {
 					steps: {
 						'0': {
 							action_sets: {
-								down: [
-									{ ...action, id: 'group', connectionId: 'internal', children: { default: [action, brokenChild] } },
-								],
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{ ...action, id: 'group', connectionId: 'internal', children: { default: [action, brokenChild] } },
+									],
+								},
 							},
 						},
 					},
@@ -108,7 +129,7 @@ describe('repairControl', () => {
 				SomeControlModelSchema
 			)
 
-			const group = result!.control.steps['0'].action_sets.down[0]
+			const group = result!.control.steps['0'].action_sets.down.actions[0]
 			expect(group).toMatchObject({ id: 'group', connectionId: 'internal' })
 			expect(group.children.default[0]).toMatchObject({ id: 'a1' })
 			expect(group.children.default[1]).toMatchObject(placeholderOf(brokenChild, 'action', 'child'))
@@ -283,7 +304,11 @@ describe('repairControl', () => {
 			{
 				type: 'button-layered',
 				feedbacks: [{ ...feedback, id: 3 }],
-				steps: { '0': { action_sets: { down: [{ ...action, connectionId: [] }] } } },
+				steps: {
+					'0': {
+						action_sets: { down: { type: 'press', controlEvents: true, actions: [{ ...action, connectionId: [] }] } },
+					},
+				},
 				style: { layers: [{ type: 'nope', id: 'x' }] },
 			},
 			SomeControlModelSchema

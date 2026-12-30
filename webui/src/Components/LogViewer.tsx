@@ -2,7 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import classNames from 'classnames'
 import dayjs from 'dayjs'
 import { Info } from 'lucide-react'
-import { memo, useEffect, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { useStickyScroll } from '~/Hooks/useStickyScroll.js'
 import './LogViewer.css'
 
@@ -25,21 +25,11 @@ export interface LogViewerLine {
 	count?: number
 }
 
-export function LogLevelBadge({
-	level,
-	fixedWidth,
-}: {
-	level: string | undefined
-	fixedWidth: boolean
-}): React.ReactNode {
+export function LogLevelBadge({ level }: { level: string | undefined }): React.ReactNode {
 	const known = normaliseLevel(level)
 	if (!known) return null
 
-	return (
-		<span className={classNames('log-level-badge', `log-level-badge-${known}`, fixedWidth && 'log-level-badge-fixed')}>
-			{known}
-		</span>
-	)
+	return <span className={classNames('log-level-badge', `log-level-badge-${known}`)}>{known}</span>
 }
 
 /** The plain notice row both viewers put at the top of the list. */
@@ -56,62 +46,44 @@ export interface LogLineProps {
 	line: LogViewerLine
 	/** dayjs format for the timestamp column. */
 	timeFormat: string
-	/** Extra classes for the timestamp and source columns, which are sized differently per viewer. */
-	timeClassName: string
-	sourceClassName: string
 	/** Right-hand actions revealed on hover (the system log's copy button). */
 	actions?: React.ReactNode
-	/** Render an empty source column when a line has no source, to keep the columns aligned. */
-	alwaysReserveSource: boolean
 }
 
-export const LogLine = memo(function LogLine({
-	line,
-	timeFormat,
-	timeClassName,
-	sourceClassName,
-	actions,
-	alwaysReserveSource,
-}: LogLineProps) {
+/**
+ * One row of a log. Every row has the same columns, kept even when a line has no level or source, so the
+ * messages all start in the same place; and they align on their text's baseline, badge or not
+ */
+export const LogLine = memo(function LogLine({ line, timeFormat, actions }: LogLineProps) {
 	const level = normaliseLevel(line.level)
 
 	return (
 		<div className={classNames('group log-line', level && `log-line-${level}`)}>
-			<span
-				className={classNames(
-					'text-muted shrink-0 select-none text-2xs tabular-nums whitespace-nowrap pt-0.5',
-					timeClassName
-				)}
-			>
+			<span className="text-muted shrink-0 select-none text-2xs tabular-nums whitespace-nowrap">
 				{dayjs(line.time).format(timeFormat)}
 			</span>
 
-			<div className="shrink-0 flex items-center gap-1.5">
-				<LogLevelBadge level={line.level} fixedWidth={alwaysReserveSource} />
+			<span className="log-line-level">
+				<LogLevelBadge level={line.level} />
+			</span>
+
+			<span className="log-line-source font-semibold text-body text-2xs select-none">{line.source}</span>
+
+			<span className="text-body whitespace-pre-wrap break-words min-w-0 flex-1">
+				{line.message}
 				{!!line.count && line.count > 1 && (
-					<span className="px-1.5 py-0.5 rounded-full text-3xs font-bold bg-primary/20 text-primary border border-primary/30 shrink-0 select-none">
+					<span className="ms-2 px-1.5 py-0.5 rounded-full text-3xs font-bold bg-primary/20 text-primary border border-primary/30 select-none">
 						x{line.count}
 					</span>
 				)}
-			</div>
-
-			{line.source || alwaysReserveSource ? (
-				<span
-					className={classNames('font-semibold text-body shrink-0 truncate select-none', sourceClassName)}
-					title={line.source ?? undefined}
-				>
-					{line.source}
-				</span>
-			) : null}
-
-			<span className="text-body whitespace-pre-wrap break-words min-w-0 flex-1">{line.message}</span>
+			</span>
 
 			{actions}
 		</div>
 	)
 })
 
-export interface VirtualLogListProps<TLine> {
+export interface VirtualLogListProps<TLine extends LogViewerLine> {
 	lines: readonly TLine[]
 	/** Rendered above the lines as row 0 — the "older logs are on disk" notice. */
 	header: React.ReactNode
@@ -127,7 +99,7 @@ export interface VirtualLogListProps<TLine> {
  * The virtualized, sticky-scrolling list both log viewers are built on. Row 0 is the header notice;
  * every other row is one line.
  */
-export function VirtualLogList<TLine>({
+export function VirtualLogList<TLine extends LogViewerLine>({
 	lines,
 	header,
 	renderLine,
@@ -156,8 +128,25 @@ export function VirtualLogList<TLine>({
 
 	const items = virtualizer.getVirtualItems()
 
+	// Rows are rendered separately, so share one source column width between them: the longest source seen, in
+	// characters of the monospace font. It only grows, so the column doesn't jump as old lines scroll away
+	const widestSourceRef = useRef(0)
+	const widestSource = useMemo(() => {
+		let widest = widestSourceRef.current
+		for (const line of lines) {
+			if (line.source && line.source.length > widest) widest = line.source.length
+		}
+		widestSourceRef.current = widest
+		return widest
+	}, [lines])
+
 	return (
-		<div ref={parentRef} className={classNames('log-viewer', className)} onScroll={onScroll}>
+		<div
+			ref={parentRef}
+			className={classNames('log-viewer', className)}
+			style={{ '--log-source-width': `${widestSource}ch` } as React.CSSProperties}
+			onScroll={onScroll}
+		>
 			<div style={{ height: virtualizer.getTotalSize(), width: '100%', position: 'relative' }}>
 				<div
 					style={{

@@ -1,6 +1,6 @@
 import { useSubscription } from '@trpc/tanstack-react-query'
 import './AspectRatioPicker.css'
-import { PencilIcon } from 'lucide-react'
+import { PanelTopIcon, PencilIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { ClientSurfaceButtonSizesItem } from '@companion-app/shared/Model/Surfaces.js'
 import type { DropdownChoice } from '@companion-module/base'
@@ -25,15 +25,24 @@ const CUSTOM_RATIO_MIN = 1
 // Large enough for the ratios real surfaces produce, such as the 124:29 of a Stream Deck Neo's info bar
 const CUSTOM_RATIO_MAX = 999
 
+/** Whether the preview of elements drawn on their own shows the top bar of a button */
+export interface PreviewTopBarToggle {
+	shown: boolean
+	setShown: (shown: boolean) => void
+}
+
 /**
  * The control strip under the preview canvas: a button per common ratio, plus a popover for anything else.
+ * @param topBar Whether to show the top bar, for elements drawn on their own; null when the preview is of a button
  */
 export function AspectRatioPicker({
 	value,
 	setValue,
+	topBar,
 }: {
 	value: string
 	setValue: (value: string) => void
+	topBar: PreviewTopBarToggle | null
 }): React.JSX.Element {
 	return (
 		<div className="button-layer-canvas-footer">
@@ -55,6 +64,19 @@ export function AspectRatioPicker({
 				})}
 				<CustomAspectRatioButton value={value} setValue={setValue} active={!PRESET_ASPECT_RATIO_IDS.includes(value)} />
 			</div>
+			{topBar && (
+				<>
+					<span className="button-layer-footer-divider" />
+					<Button
+						title="Show the top bar of a button, to see the room it leaves"
+						className={`button-layer-aspect-option${topBar.shown ? ' active' : ''}`}
+						aria-pressed={topBar.shown}
+						onClick={() => topBar.setShown(!topBar.shown)}
+					>
+						<PanelTopIcon size={14} />
+					</Button>
+				</>
+			)}
 		</div>
 	)
 }

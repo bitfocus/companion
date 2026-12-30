@@ -9,8 +9,9 @@ import { LINK_PROTOCOL_VERSIONS } from '../Link/Protocol/Versions.js'
 import { DIRECT_MDNS_LINK_ID_TXT, DIRECT_MDNS_SERVICE_TYPE } from '../Link/Transports/Direct/Constants.js'
 import { DirectServerBuiltinTransport } from '../Link/Transports/Direct/index.js'
 import type { AppInfo } from '../Registry.js'
-import { DISABLE_IPv6 } from '../Resources/Constants.js'
+import { DISABLE_IPv6, DISABLE_MDNS } from '../Resources/Constants.js'
 import { ServiceBase } from './Base.js'
+import type { SatelliteTrustStore } from './Satellite/SatelliteTrustStore.js'
 
 /**
  * Class providing mDNS/Bonjour advertisement of Companion's satellite ports,
@@ -34,6 +35,7 @@ const REPUBLISH_KEYS = new Set<string>(['installName', 'link_direct_enabled', 'l
 export class ServiceMdnsAdvertise extends ServiceBase {
 	readonly #appInfo: AppInfo
 	readonly #link: LinkController
+	readonly #satelliteTrust: SatelliteTrustStore
 
 	#bonjour: Bonjour | undefined = undefined
 	/** The Link id advertised, or null when direct Link connections aren't */
@@ -45,11 +47,14 @@ export class ServiceMdnsAdvertise extends ServiceBase {
 	 */
 	#restartTimeout: NodeJS.Timeout | undefined = undefined
 
-	constructor(userconfig: DataUserConfig, appInfo: AppInfo, link: LinkController) {
+	constructor(userconfig: DataUserConfig, appInfo: AppInfo, link: LinkController, satelliteTrust: SatelliteTrustStore) {
 		super(userconfig, 'Service/MdnsAdvertise', 'mdns_announcements_enabled', null)
 
 		this.#appInfo = appInfo
 		this.#link = link
+		this.#satelliteTrust = satelliteTrust
+		// The satellite services carry the key, so announce again when it is regenerated
+		satelliteTrust.on('serverKey', () => this.#scheduleRepublish())
 		// The Link id is announced while the listener works, so announce again when it is regenerated or that changes
 		const republishLink = () => {
 			if (this.#linkIdToAdvertise() !== this.#advertisedLinkId) this.#scheduleRepublish()
@@ -61,16 +66,18 @@ export class ServiceMdnsAdvertise extends ServiceBase {
 	}
 
 	listen(): void {
-		if (this.#bonjour !== undefined) return
+		if (this.#bonjour !== undefined || DISABLE_MDNS) return
 
 		try {
-			this.#bonjour = new Bonjour()
+			this.#bonjour = new Bonjour({}, (err: unknown) => this.logger.warn(`mDNS error: ${stringifyError(err)}`))
 
 			const name = String(this.userconfig.getKey('installName') || '').trim() || `Companion (${os.hostname()})`
 			const txt = {
 				id: this.#appInfo.machineId,
 				version: this.#appInfo.appVersion,
 				protocolVersion: SATELLITE_API_VERSION,
+				// So a satellite app can pin this key when the user picks this Companion, as Companion does for satellites
+				publicKey: Buffer.from(this.#satelliteTrust.serverKeyPair.publicKey).toString('hex'),
 			}
 
 			// Advertise a separate service per satellite port, so each SRV record points
@@ -118,8 +125,8 @@ export class ServiceMdnsAdvertise extends ServiceBase {
 	 * satellite apps still find this. TODO: remove after 5.2
 	 */
 	#publish(name: string, txt: Record<string, string>, type: string, port: number, legacyType: string | null): void {
-		const publish = (serviceType: string, allowInvalidType: boolean) =>
-			this.#bonjour?.publish(
+		const publish = (serviceType: string, allowInvalidType: boolean) => {
+			const service = this.#bonjour?.publish(
 				{
 					name,
 					type: serviceType,
@@ -132,6 +139,11 @@ export class ServiceMdnsAdvertise extends ServiceBase {
 				},
 				{ announceOnInterval: 60 * 1000 }
 			)
+			// Another host on the network has the name, so the library moved this one to the next free name
+			service?.on('rename', (newName: string) =>
+				this.logger.warn(`"${name}" is in use on the network, so ${serviceType} is advertised as "${newName}"`)
+			)
+		}
 
 		publish(type, false)
 		if (legacyType !== null) publish(legacyType, true)

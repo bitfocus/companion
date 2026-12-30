@@ -3,7 +3,7 @@ import { expect, gotoApp, test } from '../support/fixtures.js'
 import { gridClip, shoot, shootPanel, withViewport } from './shoot.js'
 
 // docs/user-guide/3_config/program/building-blocks/custom-actions.md and custom-feedbacks.md
-test.use({ scenario: 'companion/test/docs-scenarios/CustomActionsAndFeedbacks.ts' })
+test.use({ scenario: 'companion/test/docs-scenarios/BuildingBlocks.ts' })
 
 const ACTIONS_IMAGES = '3_config/program/building-blocks/images/custom-actions'
 const FEEDBACKS_IMAGES = '3_config/program/building-blocks/images/custom-feedbacks'

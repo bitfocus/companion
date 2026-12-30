@@ -48,6 +48,27 @@ describe('HostContext setStatus', () => {
 	})
 })
 
+describe('HostContext reportUntrustedCertificate', () => {
+	test('forwards a certificate, and its clearing', () => {
+		const { hostContext, sendWithNoCb } = createHostContext()
+		const certificate = {
+			host: '10.0.0.1',
+			port: 443,
+			publicKey: 'a'.repeat(64),
+			fingerprint: 'b'.repeat(64),
+			reason: 'self-signed',
+		} as const
+
+		hostContext.reportUntrustedCertificate('tlsTrust', certificate)
+		hostContext.reportUntrustedCertificate('tlsTrust', null)
+
+		expect(payloadsFor(sendWithNoCb, 'reportUntrustedCertificate')).toEqual([
+			{ fieldId: 'tlsTrust', certificate },
+			{ fieldId: 'tlsTrust', certificate: null },
+		])
+	})
+})
+
 describe('HostContext setActionDefinitions', () => {
 	function actionDefinition(overrides: Partial<HostActionDefinition> = {}): HostActionDefinition {
 		return {
@@ -100,10 +121,8 @@ describe('HostContext setActionDefinitions', () => {
 			actionHasResult: true,
 			actionOutputs: null,
 			warning: null,
-			showInvert: false,
 			showButtonPreview: false,
-			feedbackType: null,
-			optionsSupportExpressions: true,
+			legacyOptions: false,
 		})
 	})
 
@@ -205,13 +224,10 @@ describe('HostContext setFeedbackDefinitions', () => {
 			sortKey: null,
 			feedbackType: 'boolean',
 			feedbackStyle: { color: 1 },
-			hasLifecycleFunctions: true,
 			hasLearn: true,
 			learnTimeout: 1000,
-			actionHasResult: undefined,
-			actionOutputs: null,
 			warning: null,
-			optionsSupportExpressions: true,
+			legacyOptions: false,
 		})
 	})
 
@@ -296,7 +312,16 @@ describe('HostContext setCompositeElementDefinitions', () => {
 
 		const { definitions } = lastPayloadFor(sendWithNoCb, 'setCompositeElementDefinitions')
 		expect(definitions).toEqual([
-			{ id: 'widget', name: 'Widget', sortKey: null, description: 'A widget', options: [], elements: [] },
+			{
+				id: 'widget',
+				name: 'Widget',
+				sortKey: null,
+				description: 'A widget',
+				options: [],
+				optionsVariableLabel: 'options',
+				elements: [],
+				warning: null,
+			},
 		])
 	})
 
@@ -436,6 +461,26 @@ describe('HostContext saveConfig', () => {
 		hostContext.saveConfig(undefined, undefined)
 
 		expect(lastPayloadFor(sendWithNoCb, 'saveConfig')).toEqual({ config: undefined, secrets: undefined })
+	})
+})
+
+describe('HostContext updateConfigPanel', () => {
+	test('forwards the session update', () => {
+		const { hostContext, sendWithNoCb } = createHostContext()
+
+		hostContext.updateConfigPanel({
+			sessionId: 3,
+			choices: { device: [{ id: 'a', label: 'A' }] },
+			text: { info: 'Found 1' },
+			buttons: ['rescan'],
+		})
+
+		expect(sendWithNoCb).toHaveBeenCalledWith('updateConfigPanel', {
+			sessionId: 3,
+			choices: { device: [{ id: 'a', label: 'A' }] },
+			text: { info: 'Found 1' },
+			buttons: ['rescan'],
+		})
 	})
 })
 

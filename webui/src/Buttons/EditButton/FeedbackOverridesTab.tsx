@@ -1,4 +1,4 @@
-import React from 'react'
+import type React from 'react'
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import {

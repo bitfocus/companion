@@ -135,7 +135,7 @@ export abstract class DataStoreTableViewBase {
 	 * @returns whether the value was written
 	 */
 	protected setRaw(key: string, value: string): boolean {
-		this.logger.silly(`Set table key ${key} - ${value}`)
+		this.logger.silly(`Set table key: ${key}`)
 
 		let success = false
 		try {

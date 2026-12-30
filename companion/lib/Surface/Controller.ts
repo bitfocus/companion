@@ -56,7 +56,8 @@ import {
 } from '../Instance/Surface/DiscoveredSurfaceRegistry.js'
 import type { CheckDeviceInfo, IpcSurfaceModel } from '../Instance/Surface/IpcTypes.js'
 import LogController, { type Logger } from '../Log/Controller.js'
-import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
+import { UserError } from '../Resources/UserError.js'
+import { publicProcedure, router, toIterable, userErrorToTrpcError } from '../UI/TRPC.js'
 import { createOrSanitizeSurfaceHandlerConfig, PanelDefaults } from './Config.js'
 import { SurfaceGroup, validateGroupConfigChange } from './Group.js'
 import { SurfaceHandler } from './Handler.js'
@@ -100,6 +101,7 @@ export interface SurfaceControllerEvents {
 
 	'surface-in-group': [surfaceId: string, groupId: string | null]
 	'surface-config': [surfaceId: string, config: SurfacePanelConfig | null]
+	'surface-enabled': [surfaceId: string, enabled: boolean]
 
 	group_name: [groupId: string, name: string]
 	group_page: [groupId: string, pageId: string]
@@ -425,7 +427,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 	addEmulator(id: string, name: string | undefined): SurfaceHandler {
 		const fullId = EmulatorRoom(id)
 		if (this.#surfaceHandlers.has(fullId)) {
-			throw new Error(`Emulator "${id}" already exists!`)
+			throw new UserError('conflict', `Emulator "${id}" already exists!`)
 		}
 
 		const handler = this.#createSurfaceHandler(fullId, 'emulator', new SurfaceIPElgatoEmulator(this.#updateEvents, id))
@@ -631,7 +633,8 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				.mutation(async ({ input }) => {
 					const fullId = `emulator:${input.baseId}`
 
-					if (this.#surfaceHandlers.has(fullId)) throw new Error(`Emulator "${input.baseId}" already exists!`)
+					if (this.#surfaceHandlers.has(fullId))
+						throw new UserError('conflict', `Emulator "${input.baseId}" already exists!`)
 
 					const handler = this.addEmulator(input.baseId, input.name || '')
 
@@ -724,7 +727,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 			}) {
 				const surface = self.#surfaceHandlers.get(EmulatorRoom(input.id))
 				if (!surface || !(surface.panel instanceof SurfaceIPElgatoEmulator)) {
-					throw new Error(`Emulator "${input.id}" does not exist!`)
+					throw userErrorToTrpcError(new UserError('not_found', `Emulator "${input.id}" does not exist!`))
 				}
 
 				const changes = toIterable(self.#updateEvents, 'emulatorImages', signal)
@@ -748,7 +751,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				.mutation(async ({ input }) => {
 					const surface = this.#surfaceHandlers.get(EmulatorRoom(input.id))
 					if (!surface) {
-						throw new Error(`Emulator "${input.id}" does not exist!`)
+						throw new UserError('not_found', `Emulator "${input.id}" does not exist!`)
 					}
 
 					surface.panel.emit('click', input.column, input.row, input.pressed)
@@ -764,7 +767,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				.mutation(async ({ input }) => {
 					const surface = this.#surfaceHandlers.get(EmulatorRoom(input.id))
 					if (!surface) {
-						throw new Error(`Emulator "${input.id}" does not exist!`)
+						throw new UserError('not_found', `Emulator "${input.id}" does not exist!`)
 					}
 
 					surface.panel.emit('pincodeKey', input.digit)
@@ -806,7 +809,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				)
 				.mutation(async ({ input }) => {
 					const group = this.#surfaceGroups.get(input.groupId)
-					if (!group || group.isAutoGroup) throw new Error(`Group does not exist`)
+					if (!group || group.isAutoGroup) throw new UserError('not_found', `Group does not exist`)
 
 					// Clear the group for all surfaces
 					for (const surfaceHandler of group.surfaceHandlers) {
@@ -829,29 +832,26 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 					})
 				)
 				.mutation(async ({ input }) => {
+					validateGroupConfigChange(this.#handlerDependencies.pageStore, input.change)
+
 					const group = this.#surfaceGroups.get(input.groupId)
 					if (group) {
-						return group.setGroupConfigValue(input.change)
+						group.setGroupConfigValue(input.change)
+						return
 					}
 
 					// Perhaps this is an auto-group for an offline surface?
 					const surfaceConfig = this.#dbTableSurfaces.get(input.groupId)
 					if (surfaceConfig && !this.#surfaceHandlers.has(input.groupId)) {
-						try {
-							validateGroupConfigChange(this.#handlerDependencies.pageStore, input.change)
+						Object.assign(surfaceConfig.groupConfig, { [input.change.key]: input.change.value })
 
-							Object.assign(surfaceConfig.groupConfig, { [input.change.key]: input.change.value })
+						this.#dbTableSurfaces.set(input.groupId, surfaceConfig)
+						this.#updateEvents.emit(`groupConfig:${input.groupId}`, surfaceConfig.groupConfig)
 
-							this.#dbTableSurfaces.set(input.groupId, surfaceConfig)
-							this.#updateEvents.emit(`groupConfig:${input.groupId}`, surfaceConfig.groupConfig)
-
-							return
-						} catch (e) {
-							throw new Error(`Failed to update value: ${stringifyError(e)}`)
-						}
+						return
 					}
 
-					throw new Error(`Group does not exist: ${input.groupId}`)
+					throw new UserError('not_found', `Group does not exist: ${input.groupId}`)
 				}),
 
 			surfaceSetGroup: publicProcedure
@@ -863,8 +863,9 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				)
 				.mutation(async ({ input }) => {
 					const group = input.groupId ? this.#surfaceGroups.get(input.groupId) : null
-					if (input.groupId && !group) throw new Error(`Group does not exist: ${input.groupId}`)
-					if (group && group.isAutoGroup) throw new Error(`Cannot add to an auto group: ${input.groupId}`)
+					if (input.groupId && !group) throw new UserError('not_found', `Group does not exist: ${input.groupId}`)
+					if (group && group.isAutoGroup)
+						throw new UserError('bad_request', `Cannot add to an auto group: ${input.groupId}`)
 
 					// Check for an active surface
 					const surfaceHandler = this.#surfaceHandlers
@@ -891,7 +892,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 						return
 					}
 
-					throw new Error(`Surface does not exist or is not connected: ${input.surfaceId}`)
+					throw new UserError('not_found', `Surface does not exist or is not connected: ${input.surfaceId}`)
 				}),
 
 			surfaceForget: publicProcedure
@@ -972,9 +973,10 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 							})
 
 							this.triggerUpdateDevicesList()
+							return
 						}
 					}
-					return 'device not found'
+					throw new UserError('not_found', 'Surface not found')
 				}),
 
 			surfaceSetEnabled: publicProcedure
@@ -985,47 +987,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 					})
 				)
 				.mutation(async ({ input }) => {
-					const surfaceConfig = this.#dbTableSurfaces.get(input.surfaceId)
-					if (!surfaceConfig) {
-						throw new Error(`Surface not found: ${input.surfaceId}`)
-					}
-
-					// Update the enabled field
-					surfaceConfig.enabled = input.enabled
-					this.#dbTableSurfaces.set(input.surfaceId, surfaceConfig)
-
-					// If enabling a surface that is not currently open, try to open it directly
-					if (input.enabled && !this.#surfaceHandlers.has(input.surfaceId)) {
-						// Check if we have cached opener info for this surface
-						const openerInfo = this.#discoveredSurfaceRegistry.getOpenerInfo(input.surfaceId)
-						if (openerInfo) {
-							// Directly open the surface using the cached handler
-							this.#logger.debug(`Enabling surface ${input.surfaceId}, opening directly via cached handler`)
-							openerInfo.opener.openDiscoveredSurface(openerInfo.surface, input.surfaceId).catch((e: unknown) => {
-								this.#logger.warn(`Error opening enabled surface ${input.surfaceId}: ${stringifyError(e)}`)
-								// If direct open failed, fall back to a full refresh
-								this.triggerRefreshDevices().catch(() => {
-									this.#logger.warn('Device refresh after enable failed')
-								})
-							})
-						} else {
-							// No cached info (module-discovered surface), trigger a rescan to find it
-							this.#logger.debug(`Enabling surface ${input.surfaceId}, triggering rescan (module-discovered surface)`)
-							this.triggerRefreshDevices().catch(() => {
-								this.#logger.warn('Device refresh after enable failed')
-							})
-						}
-					}
-
-					// If disabling a connected surface, close it
-					if (!input.enabled) {
-						const handler = this.#surfaceHandlers.get(input.surfaceId)
-						if (handler) {
-							this.removeDevice(input.surfaceId)
-						}
-					}
-
-					this.triggerUpdateDevicesList()
+					this.setSurfaceEnabled(input.surfaceId, input.enabled)
 				}),
 		})
 	}
@@ -1118,6 +1080,75 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 		return exists
 	}
 
+	/**
+	 * Enable or disable a surface. A disabled surface is closed, and is not opened when discovered
+	 */
+	setSurfaceEnabled(surfaceId: string, enabled: boolean): void {
+		const surfaceConfig = this.#dbTableSurfaces.get(surfaceId)
+		if (!surfaceConfig) {
+			throw new UserError('not_found', `Surface not found: ${surfaceId}`)
+		}
+		if (!this.#canChangeSurfaceEnabled(surfaceConfig, this.#surfaceHandlers.get(surfaceId) ?? null)) {
+			throw new UserError('bad_request', `Surface can't be enabled or disabled: ${surfaceId}`)
+		}
+
+		// Update the enabled field
+		surfaceConfig.enabled = enabled
+		this.#dbTableSurfaces.set(surfaceId, surfaceConfig)
+
+		// If enabling a surface that is not currently open, try to open it directly
+		if (enabled && !this.#surfaceHandlers.has(surfaceId)) {
+			// Check if we have cached opener info for this surface
+			const openerInfo = this.#discoveredSurfaceRegistry.getOpenerInfo(surfaceId)
+			if (openerInfo) {
+				// Directly open the surface using the cached handler
+				this.#logger.debug(`Enabling surface ${surfaceId}, opening directly via cached handler`)
+				openerInfo.opener.openDiscoveredSurface(openerInfo.surface, surfaceId).catch((e: unknown) => {
+					this.#logger.warn(`Error opening enabled surface ${surfaceId}: ${stringifyError(e)}`)
+					// If direct open failed, fall back to a full refresh
+					this.triggerRefreshDevices().catch(() => {
+						this.#logger.warn('Device refresh after enable failed')
+					})
+				})
+			} else {
+				// No cached info (module-discovered surface), trigger a rescan to find it
+				this.#logger.debug(`Enabling surface ${surfaceId}, triggering rescan (module-discovered surface)`)
+				this.triggerRefreshDevices().catch(() => {
+					this.#logger.warn('Device refresh after enable failed')
+				})
+			}
+		}
+
+		// If disabling a connected surface, close it
+		if (!enabled) {
+			const handler = this.#surfaceHandlers.get(surfaceId)
+			if (handler) {
+				this.removeDevice(surfaceId)
+			}
+		}
+
+		this.emit('surface-enabled', surfaceId, enabled)
+		this.triggerUpdateDevicesList()
+	}
+
+	/**
+	 * Whether a surface is enabled. An unknown surface is not
+	 */
+	isSurfaceEnabled(surfaceId: string): boolean {
+		const surfaceConfig = this.#dbTableSurfaces.get(surfaceId)
+		return !!surfaceConfig && surfaceConfig.enabled !== false
+	}
+
+	/**
+	 * Whether the enabled setting of a surface can be changed. Remote and satellite surfaces open themselves
+	 */
+	#canChangeSurfaceEnabled(config: SurfaceConfig, surfaceHandler: SurfaceHandler | null): boolean {
+		if (!surfaceHandler) return true
+		if (surfaceHandler.panel.info.isRemote) return false
+		if (surfaceHandler.panel.info.location && config.integrationType === 'satellite') return false
+		return true
+	}
+
 	getDevicesList(): ClientDevicesListItem[] {
 		const translateSurfaceConfig = (
 			id: string,
@@ -1129,6 +1160,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				type: config?.type || 'Unknown',
 				integrationType: config?.integrationType || '',
 				name: config?.name || '',
+				defaultName: config?.defaultName || null,
 				// location: 'Offline',
 				configFields: [],
 				isConnected: !!surfaceHandler,
@@ -1136,7 +1168,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				location: null,
 				locked: false,
 				enabled: config?.enabled !== false, // Default to true if not specified
-				canChangeEnabled: !surfaceHandler?.panel.info.isRemote,
+				canChangeEnabled: this.#canChangeSurfaceEnabled(config, surfaceHandler),
 				hasFirmwareUpdates: null,
 				lastSeen: config.lastSeen ?? null,
 
@@ -1149,9 +1181,6 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 			if (surfaceHandler) {
 				let location = surfaceHandler.panel.info.location
 				if (location && location.startsWith('::ffff:')) location = location.substring(7)
-
-				// Satellite-connected surfaces cannot be disabled
-				if (location && config?.integrationType === 'satellite') surfaceInfo.canChangeEnabled = false
 
 				surfaceInfo.location = location || null
 				surfaceInfo.configFields = surfaceHandler.panel.info.configFields || []
@@ -1233,7 +1262,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				const groupResult: ClientDevicesListItem = {
 					id: groupId,
 					index: null,
-					displayName: `${surface.name || surface.type} (${surfaceId}) - Offline`,
+					displayName: `${getSurfaceName(surface, surfaceId)} - Offline`,
 					isAutoGroup: true,
 					surfaces: [translateSurfaceConfig(surfaceId, surface, null)],
 				}
@@ -1717,11 +1746,11 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 		}
 	}
 
-	exportAll(): Record<number, SurfaceConfig> {
+	exportAll(): Record<string, SurfaceConfig> {
 		return this.#dbTableSurfaces.all()
 	}
 
-	exportAllGroups(): Record<number, SurfaceGroupConfigStored> {
+	exportAllGroups(): Record<string, SurfaceGroupConfigStored> {
 		return this.#dbTableGroups.all()
 	}
 

@@ -1,0 +1,423 @@
+/* Styles for LayeredButtonEditorStyle: the preview, element list and properties of a layered style, in the
+   button editor and the custom element editor */
+
+.button-layer-style-editor {
+	/* The preview over the options, with a draggable divide in the gap (useSplitResize sets the rows) */
+	position: relative;
+	display: grid;
+	row-gap: 1rem;
+
+	> * {
+		min-height: 0;
+	}
+
+	.button-layer-top {
+		height: 100%;
+		overflow: hidden;
+		background-color: var(--color-surface);
+
+		display: grid;
+		/* minmax(0, …) so the canvas column can't grow past its half and squeeze the element list */
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) auto;
+		column-gap: 1rem;
+	}
+
+	.button-layer-preview {
+		display: flex;
+		flex-direction: column;
+		grid-row: 1 / span 2;
+		margin-bottom: 0.75rem;
+		min-height: 0;
+
+		/* Toolbar down the left edge, canvas filling the rest - keeps the layout from growing taller */
+		.button-layer-preview-main {
+			display: flex;
+			flex: 1 1 0;
+			min-height: 0;
+		}
+
+		/* The canvas and the aspect-ratio control share one bordered box, so the ratio control reads as part
+		   of the preview area rather than a loose block below it. A darker workspace fill sets it off from the
+		   white element list and the lighter toolbar. */
+		.button-layer-canvas-section {
+			display: flex;
+			flex-direction: column;
+			flex: 1 1 0;
+			min-width: 0;
+			min-height: 0;
+			overflow: hidden;
+
+			background-color: var(--color-canvas-workspace);
+			border: 1px solid var(--color-border);
+			border-radius: 4px;
+		}
+
+		.button-layer-canvas-container {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+
+			/* Basis 0, not auto: the canvas is sized from this container's measured size, so letting the
+			   container size itself from its content instead would feed back into that measurement. */
+			flex: 1 1 0;
+			min-width: 0;
+			min-height: 0;
+			/* Safety net for the frame between a container resize and the canvas being re-sized to match */
+			overflow: hidden;
+		}
+
+		/* Must shrink-wrap the canvas exactly: the selection overlay positions its handles and snap guides as
+		   percentages of this box, so any difference between it and the canvas's displayed box offsets them. */
+		.button-layer-canvas-wrapper {
+			position: relative;
+			display: inline-block;
+
+			/* Over a top bar drawn only to show the room a button leaves, as it isn't one of the elements */
+			.button-layer-canvas-top-bar-dim {
+				position: absolute;
+				pointer-events: none;
+				background-color: color-mix(in srgb, var(--color-canvas-workspace) 70%, transparent);
+			}
+		}
+
+		.button-layer-canvas {
+			display: block;
+		}
+	}
+
+	.button-layer-elementlist {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		/* Matches the preview, so both columns stop clear of the resize bar rather than against it */
+		margin-bottom: 0.75rem;
+
+		/* Only the rows scroll; the heading is a static sibling above them */
+		> .heading {
+			flex: 0 0 auto;
+		}
+
+		.button-layer-elementlist-body {
+			flex: 1 1 auto;
+			overflow-y: auto;
+			min-height: 0;
+		}
+
+		/* The entries which aren't layers, along the bottom of the list rather than mixed into the stack */
+		.button-layer-elementlist-footer {
+			flex: 0 0 auto;
+			display: flex;
+			justify-content: flex-end;
+			padding: 0.3rem 0.25rem 0;
+			border-top: 1px solid var(--color-border);
+		}
+
+		.button-layer-elementlist-table-row {
+			position: relative;
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr) auto auto;
+
+			background-color: var(--color-surface);
+			border-bottom: 1px solid var(--color-border);
+
+			align-items: center;
+			column-gap: 0.2rem;
+
+			--elementlist-depth: 0;
+			margin-left: calc(var(--elementlist-depth) * 1.75em);
+
+			.td-reorder,
+			.td-reorder-placeholder {
+				text-align: center;
+
+				/* as narrow as possible */
+				width: 1.75em;
+			}
+
+			.td-reorder {
+				cursor: grab;
+				background-color: var(--color-surface-alt);
+
+				height: 100%;
+				align-content: center;
+
+				svg {
+					color: var(--color-icon);
+				}
+			}
+
+			&.heading {
+				font-weight: bold;
+				padding-right: 0.2rem;
+			}
+
+			/* Reorders on hover: dim the in-place source row; the floating preview clone gets the lifted look */
+			&.row-dragging {
+				opacity: 0.4;
+			}
+			&.dnd-drag-preview {
+				background-color: var(--color-surface);
+				box-shadow: 0 4px 12px var(--color-shadow-30);
+				outline: 2px solid var(--color-shadow-50);
+				outline-offset: -2px;
+
+				/* Blend the reorder handle into the lifted card */
+				.td-reorder {
+					background-color: transparent;
+				}
+			}
+
+			&.selected-row {
+				background-color: var(--color-surface-hover);
+			}
+			&.element-missing .element-name {
+				color: var(--color-danger);
+			}
+
+			.element-name {
+				cursor: pointer;
+
+				padding: 0.1rem 0;
+
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+			}
+
+			.element-buttons {
+				grid-column: 3 / -1;
+				display: flex;
+				align-items: center;
+				justify-content: flex-end;
+				gap: 0.25rem;
+				padding: 0.125rem 0.25rem;
+
+				.button {
+					--btn-padding-x: 0.25rem;
+					--btn-padding-y: 0.125rem;
+					min-width: 1.5rem;
+					min-height: 1.5rem;
+
+					svg {
+						font-size: 0.875rem;
+					}
+				}
+			}
+		}
+
+		.button-layer-group-children {
+			position: relative;
+
+			&::before {
+				position: absolute;
+				top: 0;
+				bottom: 0;
+				left: calc((var(--elementlist-depth) + 0.5) * 1.75em);
+				border-left: 2px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+				content: '';
+			}
+
+			> .button-layer-elementlist-table-row::before {
+				position: absolute;
+				top: 50%;
+				left: -0.875em;
+				width: 0.875em;
+				border-top: 2px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+				content: '';
+			}
+		}
+	}
+
+	.button-layer-options {
+		container-type: inline-size;
+		height: 100%;
+		overflow-y: scroll;
+
+		padding: 0.5rem;
+	}
+
+	.property-inspector {
+		--property-label-width: 140px;
+		grid-template-columns: var(--property-label-width) minmax(0, 1fr);
+		column-gap: 0.75rem;
+
+		> .form-label {
+			grid-column: 1;
+			font-size: 0.75rem;
+			font-weight: 500;
+		}
+
+		> .form-label + div {
+			grid-column: 2;
+		}
+
+		> .accordion2,
+		> .property-inspector-row {
+			grid-column: 1 / -1;
+			width: 100%;
+			min-width: 0;
+		}
+
+		.accordion2-item {
+			border-top: 1px solid var(--color-border);
+		}
+
+		.accordion2-trigger {
+			padding: 0.375rem 0.5rem;
+			font-size: 0.75rem;
+			font-weight: 600;
+			background: var(--color-surface-muted);
+			color: var(--color-text-strong);
+			box-shadow: none;
+
+			&:hover {
+				background: var(--color-surface-muted-hover);
+			}
+
+			&:focus-visible {
+				outline: 2px solid var(--color-action-focus);
+				outline-offset: -2px;
+			}
+		}
+	}
+
+	.property-inspector-fields {
+		padding: 0.375rem 0.5rem 0.625rem;
+		gap: 0.375rem;
+	}
+
+	.property-inspector-row {
+		display: grid;
+		grid-template-columns: var(--property-label-width) minmax(0, 1fr) 1.5rem;
+		align-items: center;
+		gap: 0.25rem 0.75rem;
+		padding-block: 0.125rem;
+
+		&.hidden {
+			display: none;
+		}
+
+		.property-inspector-label {
+			margin: 0;
+			font-size: 0.75rem;
+			font-weight: 500;
+			color: var(--color-text);
+		}
+
+		.property-inspector-input {
+			min-width: 0;
+		}
+
+		.property-inspector-status,
+		.property-inspector-description {
+			grid-column: 2;
+			min-width: 0;
+			font-size: 0.6875rem;
+			color: var(--color-muted);
+			line-height: 1.4;
+		}
+
+		.property-inspector-status {
+			display: flex;
+			align-items: center;
+			flex-wrap: wrap;
+			gap: 0.375rem;
+
+			.feature-icons {
+				display: inline-flex;
+				gap: 0.25rem;
+			}
+
+			svg {
+				font-size: 0.6875rem;
+			}
+		}
+
+		.property-pin-toggle {
+			margin: 0;
+		}
+
+		&:hover .property-pin-toggle,
+		&:focus-within .property-pin-toggle {
+			opacity: 1;
+		}
+	}
+
+	@container (max-width: 420px) {
+		.property-inspector-row {
+			grid-template-columns: minmax(0, 1fr) 1.5rem;
+
+			.property-inspector-pin {
+				grid-column: 2;
+				grid-row: 1;
+			}
+
+			.property-inspector-input,
+			.property-inspector-status,
+			.property-inspector-description {
+				grid-column: 1 / -1;
+			}
+		}
+	}
+
+	/* Pins a property into the pinned view. Out of sight until the property's label is hovered or the toggle
+	   is focused, except for an already-pinned property in an element's own panel (`.pinned`), where it is
+	   worth seeing which properties are pinned. It is hidden with opacity rather than removed, so it keeps
+	   its space and nothing shifts as it appears. */
+	.property-pin-toggle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.5rem;
+		height: 1.5rem;
+		flex-shrink: 0;
+		margin-inline-start: 0.375rem;
+		padding: 0;
+		line-height: 1;
+		vertical-align: middle;
+		border-radius: 0.375rem;
+		color: var(--color-text-faint);
+		opacity: 0;
+
+		svg {
+			display: block;
+			/* Label icons normally get a left margin; the pin button owns its spacing. */
+			margin: 0;
+			font-size: 0.75rem;
+			width: 0.75rem;
+			height: 0.75rem;
+		}
+	}
+
+	.form-label:hover .property-pin-toggle,
+	.property-pin-toggle:hover,
+	.property-pin-toggle:focus-visible,
+	.property-pin-toggle.pinned {
+		opacity: 1;
+	}
+
+	/* Solid enough to pick out from the faint pins of the properties which are not pinned */
+	.property-pin-toggle.pinned {
+		color: var(--color-icon);
+	}
+
+	.property-pin-toggle:hover,
+	.property-pin-toggle:focus-visible {
+		color: var(--color-text-strong);
+		background: var(--color-surface-muted-hover);
+	}
+
+	.pinned-section-header {
+		position: relative;
+	}
+
+	/* Overlays the trigger's right side, clear of the collapse chevron, so it rides the trigger's strip
+	   without needing one of its own */
+	.pinned-section-open {
+		position: absolute;
+		top: 50%;
+		inset-inline-end: 1.75rem;
+		transform: translateY(-50%);
+	}
+}

@@ -28,6 +28,7 @@ import LogController from '../Log/Controller.js'
 import type { IPageStore } from '../Page/Store.js'
 import { zodLocation } from '../Preview/Graphics.js'
 import type { AppInfo } from '../Registry.js'
+import { UserError } from '../Resources/UserError.js'
 import { mergeEventTriggers, publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import { LinkButtonClient } from './ButtonClient.js'
 import { LinkButtonServer } from './ButtonServer.js'
@@ -157,7 +158,8 @@ export class LinkController extends EventEmitter<LinkControllerEvents> {
 				getCachedRenderOrGeneratePlaceholder: (location) =>
 					deps.graphics.getCachedRenderOrGeneratePlaceholder(location),
 				getControlIdAt: (location) => deps.pageStore.getControlIdAt(location),
-				pressControl: (controlId, pressed, surfaceId) => deps.controls.pressControl(controlId, pressed, surfaceId),
+				pressControl: (controlId, pressed, surfaceId) =>
+					deps.controls.pressControl(controlId, pressed, { surfaceId, pressEvents: null }),
 				rotateControl: (controlId, delta, surfaceId) => deps.controls.rotateControl(controlId, delta, surfaceId),
 				abortControl: (controlId, unlatch, hops) =>
 					deps.controls.getControl(controlId)?.abortDelayedActions(unlatch, null, hops),
@@ -599,9 +601,15 @@ export class LinkController extends EventEmitter<LinkControllerEvents> {
 						input: z.string().max(1000).nullable(),
 					})
 				)
-				.mutation(async ({ input }) =>
-					this.#transports.handleSectionAction(input.transportId, input.entryId, input.actionId, input.input)
-				),
+				.mutation(async ({ input }) => {
+					const error = await this.#transports.handleSectionAction(
+						input.transportId,
+						input.entryId,
+						input.actionId,
+						input.input
+					)
+					if (error) throw new UserError('bad_request', error)
+				}),
 
 			removeTransport: publicProcedure
 				.input(z.object({ id: z.string() }))

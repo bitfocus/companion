@@ -21,3 +21,6 @@ declare global {
 		ROOT_URL: string
 	}
 }
+
+/** The BUILD this webui was built from, defined by vite */
+declare const __COMPANION_BUILD__: string

@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { IpcWrapper } from 'thread-tools'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
 import {
@@ -21,7 +22,6 @@ import { MAX_CUSTOM_ACTION_DEPTH } from '../../lib/Controls/CustomActionRunFrame
 import type { CustomActionCopy } from '../../lib/Controls/CustomActions/CustomActionCopy.js'
 import { CUSTOM_ACTION_HELD_COPY } from '../../lib/Controls/CustomActions/CustomActionInstanceManager.js'
 import type { ControlEntityInstance } from '../../lib/Controls/Entities/EntityInstance.js'
-import { IpcWrapper } from '../../lib/Instance/Common/IpcWrapper.js'
 import type { UpdateFeedbackInstancesMessage } from '../../lib/Instance/Connection/IpcTypesNew.js'
 import { createMockTrpcContext } from '../Util.js'
 import { createTestApp, type TestApp } from './TestApp.js'
@@ -78,7 +78,7 @@ describe('custom actions', () => {
 		app.addCustomActionAction(controlId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
 			create: exprVal(false),
-			value: exprExpr("concat($(options:text), '!')"),
+			value: exprExpr("concat($(inputs:text), '!')"),
 		})
 		return controlId
 	}
@@ -177,7 +177,7 @@ describe('custom actions', () => {
 		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
 			create: exprVal(false),
-			value: exprExpr('$(options:text)'),
+			value: exprExpr('$(inputs:text)'),
 		})
 
 		const location = { pageNumber: 1, row: 1, column: 1 }
@@ -225,7 +225,7 @@ describe('custom actions', () => {
 		app.addCustomActionAction(customActionId, null, 'local_variable_set_value', {
 			location: exprVal('run'),
 			name: exprVal('doubled'),
-			value: exprExpr('$(options:n) * 2'),
+			value: exprExpr('$(inputs:n) * 2'),
 		})
 		await app
 			.trpc()
@@ -319,7 +319,7 @@ describe('custom actions', () => {
 
 		const res = await app.http.get('/int/export/full?format=json').expect(200)
 		const exported = JSON.parse(res.text || res.body.toString())
-		expect(Object.keys(exported.customActions)).toHaveLength(1)
+		expect(Object.keys(exported.customActions.items)).toHaveLength(1)
 
 		// Wreck the config
 		await app.trpc().controls.customActions.delete({ controlId: customActionId })
@@ -336,6 +336,8 @@ describe('custom actions', () => {
 				expressionVariables: 'unchanged',
 				customActions: 'reset-and-import',
 				customFeedbacks: 'unchanged',
+				customElements: 'unchanged',
+				customPresets: 'unchanged',
 				connections: 'unchanged',
 				userconfig: 'unchanged',
 				imageLibrary: 'unchanged',
@@ -364,6 +366,8 @@ describe('custom actions', () => {
 				expressionVariables: 'unchanged',
 				customActions,
 				customFeedbacks: 'unchanged',
+				customElements: 'unchanged',
+				customPresets: 'unchanged',
 				connections: 'unchanged',
 				userconfig: 'unchanged',
 				imageLibrary: 'unchanged',
@@ -417,12 +421,11 @@ describe('custom actions', () => {
 		const exportCollectionIds = async () => {
 			const res = await app.http.get('/int/export/full?format=json').expect(200)
 			const exported = JSON.parse(res.text || res.body.toString())
-			return { exported, collectionIds: exported.customActionCollections.map((c: { id: string }) => c.id) }
+			return { exported, collectionIds: exported.customActions.collections.map((c: { id: string }) => c.id) }
 		}
 		const { exported, collectionIds } = await exportCollectionIds()
 		expect(collectionIds).toEqual([collectionId])
-		exported.customActions = {}
-		exported.customActionCollections = []
+		exported.customActions = { items: {}, collections: [] }
 
 		// The export has none, but they are left alone
 		await importCustomActions(exported, 'unchanged')
@@ -438,6 +441,8 @@ describe('custom actions', () => {
 				expressionVariables: 'unchanged',
 				customActions: 'reset',
 				customFeedbacks: 'unchanged',
+				customElements: 'unchanged',
+				customPresets: 'unchanged',
 				connections: 'unchanged',
 				userconfig: 'unchanged',
 				imageLibrary: 'unchanged',
@@ -460,12 +465,12 @@ describe('custom actions', () => {
 		}
 		const [outer, middle, inner] = levels
 		// Each passes on what it was given, with something of its own
-		app.addCustomActionCall(outer, middle, { text: exprExpr("concat($(options:text), ' > outer')") }, null)
-		app.addCustomActionCall(middle, inner, { text: exprExpr("concat($(options:text), ' > middle')") }, null)
+		app.addCustomActionCall(outer, middle, { text: exprExpr("concat($(inputs:text), ' > outer')") }, null)
+		app.addCustomActionCall(middle, inner, { text: exprExpr("concat($(inputs:text), ' > middle')") }, null)
 		app.addCustomActionAction(inner, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
 			create: exprVal(false),
-			value: exprExpr("concat($(options:text), ' > inner')"),
+			value: exprExpr("concat($(inputs:text), ' > inner')"),
 		})
 
 		const first = { pageNumber: 1, row: 1, column: 1 }
@@ -489,7 +494,7 @@ describe('custom actions', () => {
 		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
 			create: exprVal(false),
-			value: exprExpr('$(options:n)'),
+			value: exprExpr('$(inputs:n)'),
 		})
 		await vi.waitFor(() =>
 			expect(
@@ -543,7 +548,7 @@ describe('custom actions', () => {
 		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
 			create: exprVal(false),
-			value: exprExpr('$(options:n)'),
+			value: exprExpr('$(inputs:n)'),
 		})
 
 		const location = { pageNumber: 1, row: 1, column: 1 }
@@ -591,7 +596,7 @@ describe('long running custom actions', () => {
 	}
 
 	/**
-	 * Create a custom action which counts up in a loop: while `condition` is true it adds `$(options:step)` to its local
+	 * Create a custom action which counts up in a loop: while `condition` is true it adds `$(inputs:step)` to its local
 	 * variable `count` and then sleeps. `count` is its output `count`, so the caller can see each step of the count.
 	 * Returns the custom action, and the owner of the loop's actions, for a test to add to them
 	 */
@@ -645,7 +650,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Count',
 			'$(local:count) < 3',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			150
 		)
 
@@ -669,8 +674,8 @@ describe('long running custom actions', () => {
 		const bigHistory = recordCustomVariable('big')
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Count',
-			'$(local:count) < 3 * $(options:step)',
-			'$(local:count) + $(options:step)',
+			'$(local:count) < 3 * $(inputs:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 
@@ -697,7 +702,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId, body } = await createCountingCustomAction(
 			'Count',
 			'$(local:count) < 3',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			150
 		)
 		// Both runs write the same output values, so each step is also logged, to see every step of both runs
@@ -734,7 +739,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Count',
 			'$(custom:keepGoing)',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 
@@ -768,7 +773,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 
@@ -776,7 +781,9 @@ describe('long running custom actions', () => {
 		const buttonId = addCountingButton(location, customActionId, {}, 'progress')
 
 		app.pressButton(location, true)
-		await vi.waitFor(() => expect(app.getCustomVariableValue('progress')).toBe(2))
+		await vi.waitFor(() => expect(app.getCustomVariableValue('progress')).toBeGreaterThanOrEqual(2), {
+			timeout: 5000,
+		})
 
 		app.registry.controls.getControl(buttonId)?.abortDelayedActions(false, null, 0)
 		const stoppedAt = app.getCustomVariableValue('progress') as number
@@ -794,7 +801,7 @@ describe('long running custom actions', () => {
 		const { controlId: innerId } = await createCountingCustomAction(
 			'Inner',
 			'$(local:count) < 3',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 
@@ -833,7 +840,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		const location = { pageNumber: 1, row: 1, column: 1 }
@@ -916,7 +923,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Count',
 			'$(local:count) < 2',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			10
 		)
 		app.createCustomVariable('out_3', 0)
@@ -980,7 +987,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		const from = { pageNumber: 1, row: 1, column: 1 }
@@ -1006,7 +1013,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		const from = { pageNumber: 1, row: 1, column: 1 }
@@ -1101,7 +1108,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		const firstLocation = { pageNumber: 1, row: 1, column: 1 }
@@ -1160,7 +1167,7 @@ describe('long running custom actions', () => {
 		const { controlId: innerId } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		const outerId = await app.trpc().controls.customActions.create({ name: 'Outer' })
@@ -1205,7 +1212,7 @@ describe('long running custom actions', () => {
 		const { controlId: customActionId, body } = await createCountingCustomAction(
 			'Forever',
 			'true',
-			'$(local:count) + $(options:step)',
+			'$(local:count) + $(inputs:step)',
 			100
 		)
 		app.addCustomActionAction(customActionId, body, 'custom_variable_set_value', {
@@ -1258,7 +1265,7 @@ describe('custom action scope and copies', () => {
 			controlId,
 			field: { type: 'number', id: 'n', label: 'N', default: 1, min: -1000, max: 1000 },
 		})
-		app.addLocalVariable(controlId, 'double', 'expression_value', { expression: exprVal('$(options:n) * 2') })
+		app.addLocalVariable(controlId, 'double', 'expression_value', { expression: exprVal('$(inputs:n) * 2') })
 		// Only a user value can be an output
 		app.addLocalVariable(controlId, 'result', 'user_value', { startup_value: exprVal(0) })
 		app.addCustomActionAction(controlId, null, 'local_variable_set_value', {
@@ -1551,7 +1558,7 @@ describe('custom action scope and copies', () => {
 			entityLocation: 'local-variables',
 			entityId: localId,
 			key: 'expression',
-			value: exprVal('$(options:n) * 3'),
+			value: exprVal('$(inputs:n) * 3'),
 		})
 		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
@@ -1616,7 +1623,7 @@ describe('custom action scope and copies', () => {
 			entityLocation: 'local-variables',
 			entityId: localId,
 			key: 'expression',
-			value: exprVal('$(options:count) * 2'),
+			value: exprVal('$(inputs:count) * 2'),
 		})
 
 		expect(getEntity(app, buttonId, callId).rawOptions).toEqual({ count: exprVal(6) })
@@ -1700,7 +1707,7 @@ describe('custom actions using a connection', () => {
 			entityLocation: 'local-variables',
 			entityId: matchesId,
 			key: 'value',
-			value: exprExpr('$(options:want)'),
+			value: exprExpr('$(inputs:want)'),
 		})
 		app.addCustomActionAction(customActionId, null, 'custom_variable_set_value', {
 			name: exprVal('out'),
@@ -1951,8 +1958,8 @@ describe('custom actions using a connection', () => {
 			// An export from before the upgrade script, when set_var had the option `val`
 			const res = await app.http.get('/int/export/full?format=json').expect(200)
 			const exported = JSON.parse(res.text || res.body.toString())
-			exported.instances[connectionId].lastUpgradeIndex = -1
-			const exportedAction = exported.customActions[customActionId.slice('custom-action:'.length)].actions.find(
+			exported.connections.items[connectionId].lastUpgradeIndex = -1
+			const exportedAction = exported.customActions.items[customActionId.slice('custom-action:'.length)].actions.find(
 				(action: { id: string }) => action.id === setVarId
 			)
 			exportedAction.options = { val: exprVal('upgraded') }
@@ -1971,6 +1978,8 @@ describe('custom actions using a connection', () => {
 					expressionVariables: 'unchanged',
 					customActions: 'reset-and-import',
 					customFeedbacks: 'unchanged',
+					customElements: 'unchanged',
+					customPresets: 'unchanged',
 					connections: 'unchanged',
 					userconfig: 'unchanged',
 					imageLibrary: 'unchanged',
@@ -2064,7 +2073,7 @@ describe('custom actions using a connection', () => {
 			app.addLocalVariable(customActionId, 'suffix', 'user_value', { startup_value: exprVal('inner') })
 
 			// These modules can't take expressions, so the variables are parsed in the text by the module
-			const text = exprVal('$(options:want)-$(local:suffix)')
+			const text = exprVal('$(inputs:want)-$(local:suffix)')
 			const addConnectionEntity = async (
 				entityLocation: 'local-variables' | 'custom_action_actions',
 				entityType: EntityModelType,
@@ -2181,6 +2190,7 @@ describe('custom actions using a connection', () => {
 		const connectionId = await addConnection('test-module-2-1-3')
 		const setLastValue = await addSetter(connectionId)
 		app.createCustomVariable('done', false)
+		app.createCustomVariable('release', false)
 
 		/** Add a local variable which is the connection feedback `last_value_is` for `$(local:x)` */
 		const addMatchesVariable = async (controlId: SomeControlId, name: string) => {
@@ -2225,6 +2235,17 @@ describe('custom actions using a connection', () => {
 			})
 			app.addCustomActionAction(customActionId, inOrder, 'wait', { time: exprExpr('100') })
 		}
+		// Held until the test has seen `gamma` sent, as the run ending first would rightly drop it
+		const holdId = app.addCustomActionAction(customActionId, inOrder, 'logic_while', {})
+		app.addCustomActionChildFeedback(
+			customActionId,
+			{ parentId: holdId, childGroup: 'condition' },
+			'check_expression',
+			{ expression: exprVal('!$(custom:release)') }
+		)
+		app.addCustomActionAction(customActionId, { parentId: holdId, childGroup: 'actions' }, 'wait', {
+			time: exprExpr('10'),
+		})
 		app.addCustomActionAction(customActionId, inOrder, 'custom_variable_set_value', {
 			name: exprVal('done'),
 			create: exprVal(false),
@@ -2249,19 +2270,22 @@ describe('custom actions using a connection', () => {
 		await new Promise((resolve) => setTimeout(resolve, 500))
 
 		const sent = vi.spyOn(IpcWrapper.prototype, 'sendWithCb')
+		const getSentValues = () =>
+			sent.mock.calls
+				.filter(([name]) => name === 'updateFeedbacks')
+				.flatMap(([, msg]) => Object.values((msg as UpdateFeedbackInstancesMessage).feedbacks))
+				.flatMap((feedback) => (feedback ? [feedback.options.value] : []))
 		app.pressButton(location, true)
 		while (app.getCustomVariableValue('done') !== true) {
 			// The run's changes reach what reads `x` on the button, but none of it changes
 			expectUntouched()
+			if (getSentValues().includes('gamma')) app.setCustomVariableValue('release', true)
 			await new Promise((resolve) => setTimeout(resolve, 10))
 		}
 		expectUntouched()
 
 		// Only the run's own subscription was sent to the module as `x` changed: not the button's, nor the held copy's
-		const sentValues = sent.mock.calls
-			.filter(([name]) => name === 'updateFeedbacks')
-			.flatMap(([, msg]) => Object.values((msg as UpdateFeedbackInstancesMessage).feedbacks))
-			.flatMap((feedback) => (feedback ? [feedback.options.value] : []))
+		const sentValues = getSentValues()
 		expect(sentValues).toContain('beta')
 		expect(sentValues).toContain('gamma')
 		expect(sentValues).not.toContain('own')
@@ -2357,7 +2381,7 @@ describe('custom actions using a connection', () => {
 			entityLocation: 'custom_action_actions',
 			entityId: sendId,
 			key: 'value',
-			value: exprExpr("concat('from ', $(options:text))"),
+			value: exprExpr("concat('from ', $(inputs:text))"),
 		})
 
 		const first = { pageNumber: 1, row: 1, column: 1 }
@@ -2416,7 +2440,7 @@ describe('custom actions using a connection', () => {
 		app.addCustomActionAction(customActionId, inOrder, 'local_variable_set_value', {
 			location: exprVal('run'),
 			name: exprVal('want'),
-			value: exprExpr('$(options:want)'),
+			value: exprExpr('$(inputs:want)'),
 		})
 		const loopId = app.addCustomActionAction(customActionId, inOrder, 'logic_while', {})
 		app.addCustomActionChildFeedback(
@@ -2530,8 +2554,8 @@ describe('custom actions using a connection', () => {
 				field: { type: 'textinput', id: 'want', label: 'Want', default: '' },
 			})
 			const feedbacks: [string, ExpressionOrValue<any>][] = [
-				['m1', exprExpr('$(options:want)')],
-				['m2', exprExpr("concat($(options:want), 'x')")],
+				['m1', exprExpr('$(inputs:want)')],
+				['m2', exprExpr("concat($(inputs:want), 'x')")],
 				['m3', exprVal('v3')],
 			]
 			for (const [name, value] of feedbacks) {

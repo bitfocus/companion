@@ -14,6 +14,7 @@ import { Note } from '~/Components/Note.js'
 import { StatusBadge } from '~/Components/StatusBadge.js'
 import { TextInputFieldSimple } from '~/Components/TextInputField.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { getErrorMessage, logUnexpectedError } from '~/Resources/TRPCErrors'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import { PeerLink } from './PeerLink.js'
 
@@ -142,8 +143,10 @@ function useEntryActions(transportId: string, entry: LinkTransportEntry): EntryA
 			setBusy(true)
 			actionMutation
 				.mutateAsync({ transportId, entryId: entry.id, actionId, input: entry.inputLabel ? input : null })
-				.then((result) => setError(result))
-				.catch((e) => setError(e?.message ?? String(e)))
+				.catch((e) => {
+					logUnexpectedError('Transport action failed', e)
+					setError(getErrorMessage(e))
+				})
 				.finally(() => setBusy(false))
 		},
 		[actionMutation, transportId, entry, input]

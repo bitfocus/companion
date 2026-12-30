@@ -1,0 +1,28 @@
+/* The save bar along the bottom of an edit panel */
+.edit-panel-save-footer {
+	flex-shrink: 0;
+	z-index: 10;
+	padding: 0.5rem 0.75rem;
+	border-top: 1px solid var(--color-border);
+	background-color: var(--color-surface);
+
+	.edit-panel-save-footer-content {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		max-width: var(--container-readable);
+	}
+
+	.edit-panel-save-footer-group {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.edit-panel-save-footer-status {
+		color: var(--color-muted);
+		font-size: 0.75rem;
+		user-select: none;
+	}
+}

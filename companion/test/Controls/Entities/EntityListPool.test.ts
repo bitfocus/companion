@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
-import type { ButtonModelBase } from '@companion-app/shared/Model/ButtonModel.js'
+import type { ButtonModelBase, NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
+import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { EntityModelType, FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
 import type { ControlEntityListChangeProps } from '../../../lib/Controls/Entities/EntityListPoolBase.js'
 import {
@@ -273,13 +274,14 @@ describe('EntityListPool - read-only by construction', () => {
 		const readonly = new ControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('disc0') }).deps,
 			vi.fn(),
-			true
+			true,
+			() => null
 		)
 		const editable = new EditableControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('disc1') }).deps,
 			vi.fn(),
-			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		expect(readonly.isEditable).toBe(false)
@@ -290,7 +292,8 @@ describe('EntityListPool - read-only by construction', () => {
 		const pool = new ControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('ro00') }).deps,
 			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		// Compile-time: these properties do not exist on the read-only pool type.
@@ -309,8 +312,8 @@ describe('EntityListPool - read-only by construction', () => {
 		const pool = new EditableControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('rw00') }).deps,
 			vi.fn(),
-			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		expect(typeof pool.stepAdd).toBe('function')
@@ -324,7 +327,8 @@ describe('EntityListPool - read-only by construction', () => {
 		const pool = new ControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('ro02') }).deps,
 			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		const variable = feedbackModel({ connectionId: 'internal', definitionId: 'user_value', variableName: 'tap' })
@@ -338,7 +342,8 @@ describe('EntityListPool - read-only by construction', () => {
 		const pool = new ControlEntityListPoolButton(
 			createPoolDeps({ controlId: CreateBankControlId('ro01') }).deps,
 			vi.fn(),
-			true
+			true,
+			() => null
 		)
 
 		// Loading the cached data must work on a read-only pool
@@ -374,6 +379,84 @@ describe('EntityListPool - local variables', () => {
 		// controlLocation comes from the (mocked) pageStore which returns null, so there are no local
 		// or page variables to inject either
 		expect(variableValues.createVariablesAndExpressionParser).toHaveBeenCalledWith(null, [], null, null, undefined)
+	})
+})
+
+describe('EntityListPool - chained local variables', () => {
+	/**
+	 * Local variables computed from others, as `name(dependency values)`. The mocked internal module
+	 * recomputes whichever of them reference a changed variable, as the real one does.
+	 */
+	function setupChain(dependencies: Record<string, string[]>) {
+		const ctx = createPool({
+			getEntityDefinition: (entityType) =>
+				({ entityType, feedbackType: FeedbackEntitySubType.Value }) as Partial<ClientEntityDefinition> as any,
+		})
+		const { pool, internalModule } = ctx
+
+		const ids: Record<string, string> = {}
+		for (const name of ['root', ...Object.keys(dependencies)]) {
+			const model = feedbackModel({ variableName: name })
+			ids[name] = model.id
+			pool.entityAdd('local-variables', null, model)
+		}
+
+		internalModule.onVariablesChanged.mockImplementation((changed) => {
+			const values = pool.getLocalVariableValues() as Record<string, string>
+
+			const updates: Record<string, string> = {}
+			for (const [name, deps] of Object.entries(dependencies)) {
+				if (!deps.some((dep) => changed.has(`local:${dep}`))) continue
+				updates[ids[name]] = `${name}(${deps.map((dep) => values[dep]).join(',')})`
+			}
+			if (Object.keys(updates).length > 0) pool.updateFeedbackValues('conn01', feedbackValues(updates))
+		})
+
+		const setRoot = (value: string) => pool.updateFeedbackValues('conn01', feedbackValues({ [ids.root]: value }))
+
+		return { ...ctx, setRoot }
+	}
+
+	test('a chain is up to date as soon as its first variable is set', () => {
+		const { pool, setRoot } = setupChain({ a: ['root'], b: ['a'], c: ['b'] })
+
+		setRoot('new')
+
+		// No timers run: an action straight after the set must see the whole chain updated
+		expect(pool.getLocalVariableValues()).toMatchObject({
+			a: 'a(new)',
+			b: 'b(a(new))',
+			c: 'c(b(a(new)))',
+		})
+	})
+
+	test('a variable reached both directly and through another sees the final value', () => {
+		const { pool, setRoot } = setupChain({ a: ['root'], d: ['root', 'a'] })
+
+		setRoot('new')
+
+		expect(pool.getLocalVariableValues()).toMatchObject({ d: 'd(new,a(new))' })
+	})
+
+	test('a cycle stops after one pass per local variable, leaving the rest to the debounce', () => {
+		const { pool, internalModule, variableValues, setRoot } = setupChain({ x: ['root', 'y'], y: ['x'] })
+		vi.runAllTimers()
+		internalModule.onVariablesChanged.mockClear()
+		variableValues.emit.mockClear()
+
+		setRoot('new')
+
+		// root, x and y
+		expect(internalModule.onVariablesChanged).toHaveBeenCalledTimes(3)
+		expect(Object.keys(pool.getLocalVariableValues())).toHaveLength(3)
+
+		vi.runAllTimers()
+		expect(variableValues.emit).toHaveBeenCalledWith(
+			'variablesChanged',
+			new Set(['local:root', 'local:x', 'local:y']),
+			expect.anything(),
+			expect.anything()
+		)
 	})
 })
 
@@ -591,12 +674,22 @@ describe('EntityListPool - storage round-trip (button)', () => {
 				localVariables: [feedbackModel(), feedbackModel()],
 				steps: {
 					'0': {
-						action_sets: { down: [actionModel()], up: [], rotate_left: undefined, rotate_right: undefined },
-						options: { runWhileHeld: [] },
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [actionModel()] },
+							up: { type: 'release', controlEvents: true, actions: [] },
+							rotate_left: undefined,
+							rotate_right: undefined,
+						},
+						options: {},
 					},
 					'1': {
-						action_sets: { down: [], up: [actionModel()], rotate_left: undefined, rotate_right: undefined },
-						options: { runWhileHeld: [] },
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [] },
+							up: { type: 'release', controlEvents: true, actions: [actionModel()] },
+							rotate_left: undefined,
+							rotate_right: undefined,
+						},
+						options: {},
 					},
 				},
 			}),
@@ -617,8 +710,13 @@ describe('EntityListPool - storage round-trip (button)', () => {
 			buttonStorage({
 				steps: {
 					'0': {
-						action_sets: { down: [action], up: [], rotate_left: undefined, rotate_right: undefined },
-						options: { runWhileHeld: [] },
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [action] },
+							up: { type: 'release', controlEvents: true, actions: [] },
+							rotate_left: undefined,
+							rotate_right: undefined,
+						},
+						options: {},
 					},
 				},
 			}),
@@ -627,17 +725,22 @@ describe('EntityListPool - storage round-trip (button)', () => {
 
 		const steps = pool.asNormalButtonSteps()
 		expect(Object.keys(steps)).toEqual(['0'])
-		expect(steps['0'].action_sets.down).toHaveLength(1)
-		expect(steps['0'].action_sets.down?.[0].definitionId).toBe('round-trip-action')
+		expect(steps['0'].action_sets.down.actions).toHaveLength(1)
+		expect(steps['0'].action_sets.down.actions[0].definitionId).toBe('round-trip-action')
 	})
 
 	test('loadStorage cleans up the actions it replaces', () => {
 		const { pool, processManager } = createPool()
 		const oldAction = actionModel()
-		const steps = (action: ReturnType<typeof actionModel>) => ({
+		const steps = (action: ReturnType<typeof actionModel>): NormalButtonSteps => ({
 			'0': {
-				action_sets: { down: [action], up: [], rotate_left: undefined, rotate_right: undefined },
-				options: { runWhileHeld: [] },
+				action_sets: {
+					down: { type: 'press', controlEvents: true, actions: [action] },
+					up: { type: 'release', controlEvents: true, actions: [] },
+					rotate_left: undefined,
+					rotate_right: undefined,
+				},
+				options: {},
 			},
 		})
 
@@ -666,8 +769,13 @@ describe('EntityListPool - storage round-trip (button)', () => {
 				feedbacks: [feedback],
 				steps: {
 					'0': {
-						action_sets: { down: [action], up: [], rotate_left: undefined, rotate_right: undefined },
-						options: { runWhileHeld: [] },
+						action_sets: {
+							down: { type: 'press', controlEvents: true, actions: [action] },
+							up: { type: 'release', controlEvents: true, actions: [] },
+							rotate_left: undefined,
+							rotate_right: undefined,
+						},
+						options: {},
 					},
 				},
 			}),

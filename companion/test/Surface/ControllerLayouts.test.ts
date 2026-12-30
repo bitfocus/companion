@@ -1,4 +1,4 @@
-import { initTRPC } from '@trpc/server'
+import type { IpcWrapper } from 'thread-tools'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { mockDeep } from 'vitest-mock-extended'
 import type {
@@ -9,15 +9,20 @@ import type {
 } from '@companion-app/shared/Model/Surfaces.js'
 import { createTables } from '../../lib/Data/Schema/v1.js'
 import { DataStoreBase } from '../../lib/Data/StoreBase.js'
+import type {
+	HostOpenDeviceResult,
+	HostToSurfaceModuleEvents,
+	SurfaceModuleToHostEvents,
+} from '../../lib/Instance/Surface/IpcTypes.js'
 import { SurfaceController } from '../../lib/Surface/Controller.js'
 import type { SatelliteDeviceInfo } from '../../lib/Surface/IP/Satellite.js'
+import { SurfacePluginPanel } from '../../lib/Surface/PluginPanel.js'
 import type { SurfaceHandlerDependencies } from '../../lib/Surface/Types.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { mockGetKey } from '../utils/MockUserConfig.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 class TestDatabase extends DataStoreBase<any> {
@@ -92,6 +97,7 @@ function satelliteDeviceInfo(overrides: Partial<SatelliteDeviceInfo> = {}): Sate
 		serial: 'dev1',
 		serialIsUnique: true,
 		productName: 'Stream Deck Neo',
+		defaultName: null,
 		socket: { remoteAddress: '1.2.3.4', write: vi.fn(), sendMessage: vi.fn() } as any,
 		gridSize: { columns: 1, rows: 2 },
 		supportsBrightness: true,
@@ -322,7 +328,7 @@ describe('SurfaceController layout subscriptions', () => {
 	})
 
 	async function watchButtonSizes() {
-		const caller = t.createCallerFactory(controller.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
 		return caller.watchSurfaceButtonSizes() as Promise<AsyncIterable<Record<string, ClientSurfaceButtonSizesItem>>>
 	}
 
@@ -374,7 +380,7 @@ describe('SurfaceController layout subscriptions', () => {
 	test('the layouts subscription carries the full manifest, the button sizes one does not', async () => {
 		db.getTableView('surfaces').set('offline1', makeStoredConfig({ layout: neoLayout }))
 
-		const caller = t.createCallerFactory(controller.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
 		const layoutSub = new SubscriptionTester(
 			(await caller.watchSurfaceLayouts()) as AsyncIterable<Record<string, ClientSurfaceLayoutItem>>,
 			{ timeoutMs: 2000 }
@@ -412,5 +418,217 @@ describe('SurfaceController layout subscriptions', () => {
 		expect(Object.keys(await sub.next())).toEqual(['offline1', 'offline2'])
 
 		await sub.cleanup()
+	})
+})
+
+function addPluginPanel(controller: SurfaceController, surfaceId: string, connectionId: string) {
+	const ipc = mockDeep<IpcWrapper<HostToSurfaceModuleEvents, SurfaceModuleToHostEvents>>()
+	ipc.sendWithCb.mockResolvedValue(undefined)
+	const info: HostOpenDeviceResult = {
+		surfaceId,
+		description: 'Test control event surface',
+		supportsBrightness: false,
+		controlEvents: { connectionId },
+		surfaceLayout: neoLayout,
+		surfaceAppearance: null,
+		modelId: null,
+		transferVariables: null,
+		location: null,
+		isRemote: false,
+		configFields: null,
+	}
+	const panel = new SurfacePluginPanel(ipc, 'test-instance', info, vi.fn())
+	vi.spyOn(panel, 'draw').mockImplementation(() => {})
+	controller.addPluginPanel('test-module', panel)
+	return { ipc, panel }
+}
+
+describe('SurfaceController control events', () => {
+	test('does not expose the connection id in the client device list', () => {
+		const { controller } = createController()
+		addPluginPanel(controller, 'test:deck', 'open-1')
+
+		const surface = controller
+			.getDevicesList()
+			.flatMap((group) => group.surfaces)
+			.find((item) => item.id === 'test:deck')
+		expect(surface).toBeTruthy()
+		expect(JSON.stringify(surface)).not.toContain('open-1')
+	})
+})
+
+describe('Satellite control events', () => {
+	function satellitePanel(overrides: Partial<SatelliteDeviceInfo>) {
+		const { controller } = createController()
+		const info = satelliteDeviceInfo(overrides)
+		const panel = controller.addSatelliteDevice(info)
+		const sendMessage = info.socket.sendMessage as ReturnType<typeof vi.fn>
+		const events = () => sendMessage.mock.calls.filter(([name]) => name === 'CONTROL-EVENT')
+		return { panel, events }
+	}
+
+	test('sends CONTROL-EVENT with the control id to a client that asked for it', () => {
+		const { panel, events } = satellitePanel({ controlEvents: ['hold'] })
+		expect(panel.info.supportsControlEvents).toBe(true)
+
+		panel.controlEvent(0, 1, 'hold')
+		expect(events()).toEqual([['CONTROL-EVENT', null, 'dev1', { CONTROLID: '1/0', EVENT: 'hold' }]])
+
+		panel.controlEvent(4, 4, 'hold')
+		panel.controlEvent(0, 1, 'press')
+		expect(events()).toHaveLength(1)
+	})
+
+	test('uses the key index for a client in grid mode', () => {
+		const { panel, events } = satellitePanel({
+			controlEvents: ['press'],
+			surfaceManifestFromClient: false,
+			gridSize: { columns: 2, rows: 2 },
+			surfaceManifest: {
+				stylePresets: { default: { bitmap: { w: 72, h: 72 } } },
+				controls: { '0/0': { row: 0, column: 0 }, '1/1': { row: 1, column: 1 } },
+			},
+		})
+
+		panel.controlEvent(1, 1, 'press')
+		expect(events()).toEqual([['CONTROL-EVENT', null, 'dev1', { KEY: 3, EVENT: 'press' }]])
+	})
+
+	test('sends nothing to a client that did not ask, or after the device is closed', () => {
+		const legacy = satellitePanel({})
+		expect(legacy.panel.info.supportsControlEvents).toBe(false)
+		legacy.panel.controlEvent(0, 0, 'press')
+		expect(legacy.events()).toHaveLength(0)
+
+		const closed = satellitePanel({ controlEvents: ['press'] })
+		closed.panel.quit()
+		closed.panel.controlEvent(0, 0, 'press')
+		expect(closed.events()).toHaveLength(0)
+	})
+})
+
+describe('SurfaceController enabled', () => {
+	let controller: SurfaceController
+	let db: TestDatabase
+
+	beforeEach(() => {
+		;({ controller, db } = createController())
+	})
+
+	test('disables and enables an offline surface', () => {
+		db.getTableView('surfaces').set('offline1', makeStoredConfig({ integrationType: 'usb' }))
+		const refresh = vi.spyOn(controller, 'triggerRefreshDevices').mockResolvedValue(undefined)
+		const onEnabled = vi.fn()
+		controller.on('surface-enabled', onEnabled)
+
+		controller.setSurfaceEnabled('offline1', false)
+		expect(controller.isSurfaceEnabled('offline1')).toBe(false)
+		expect(db.getTableView('surfaces').get('offline1')?.enabled).toBe(false)
+		expect(onEnabled).toHaveBeenLastCalledWith('offline1', false)
+
+		controller.setSurfaceEnabled('offline1', true)
+		expect(controller.isSurfaceEnabled('offline1')).toBe(true)
+		expect(onEnabled).toHaveBeenLastCalledWith('offline1', true)
+		// Nothing has a cached opener for it, so it is looked for again
+		expect(refresh).toHaveBeenCalledOnce()
+	})
+
+	test('treats a surface stored without the enabled field as enabled', () => {
+		db.getTableView('surfaces').set('old1', makeStoredConfig({ enabled: undefined }))
+
+		expect(controller.isSurfaceEnabled('old1')).toBe(true)
+	})
+
+	test('an unknown surface is not enabled, and cannot be changed', () => {
+		expect(controller.isSurfaceEnabled('missing')).toBe(false)
+		expect(() => controller.setSurfaceEnabled('missing', true)).toThrow(/Surface not found/)
+	})
+
+	test('refuses to disable a connected satellite surface', () => {
+		const device = controller.addSatelliteDevice(satelliteDeviceInfo())
+		const surfaceId = device.info.surfaceId
+
+		expect(() => controller.setSurfaceEnabled(surfaceId, false)).toThrow(/can't be enabled or disabled/)
+		expect(controller.isSurfaceEnabled(surfaceId)).toBe(true)
+		expect(controller.isSurfaceConnected(surfaceId, false)).toBe(true)
+	})
+})
+
+describe('Satellite default names', () => {
+	function addSatellite(controller: SurfaceController, overrides: Partial<SatelliteDeviceInfo>) {
+		const info = satelliteDeviceInfo(overrides)
+		const panel = controller.addSatelliteDevice(info)
+		// The mocked graphics can't draw, which would close the device
+		vi.spyOn(panel, 'draw').mockImplementation(() => undefined)
+		const sendMessage = info.socket.sendMessage as ReturnType<typeof vi.fn>
+		const names = () => sendMessage.mock.calls.filter(([name]) => name === 'DEVICE-NAME')
+		return { panel, surfaceId: panel.info.surfaceId, names }
+	}
+	function listItem(controller: SurfaceController, surfaceId: string) {
+		return controller
+			.getDevicesList()
+			.flatMap((group) => group.surfaces)
+			.find((item) => item.id === surfaceId)
+	}
+	const flushImmediate = async () => new Promise((resolve) => setImmediate(resolve))
+
+	test('shows the default name until the user names the surface, and again once they clear it', async () => {
+		const { controller } = createController()
+		const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
+		const { surfaceId, names } = addSatellite(controller, { defaultName: 'Studio desk' })
+		await flushImmediate()
+
+		expect(listItem(controller, surfaceId)).toMatchObject({
+			name: '',
+			defaultName: 'Studio desk',
+			displayName: `Studio desk (${surfaceId})`,
+		})
+		expect(names()).toEqual([['DEVICE-NAME', null, 'dev1', { NAME: '' }]])
+
+		await caller.surfaceOrGroupSetName({ surfaceOrGroupId: surfaceId, name: 'Main desk' })
+		expect(listItem(controller, surfaceId)?.displayName).toBe(`Main desk (${surfaceId})`)
+		expect(names().at(-1)).toEqual(['DEVICE-NAME', null, 'dev1', { NAME: 'Main desk' }])
+
+		await caller.surfaceOrGroupSetName({ surfaceOrGroupId: surfaceId, name: '' })
+		expect(listItem(controller, surfaceId)?.displayName).toBe(`Studio desk (${surfaceId})`)
+		expect(names().at(-1)).toEqual(['DEVICE-NAME', null, 'dev1', { NAME: '' }])
+	})
+
+	test('keeps the name the user set while the client was away', async () => {
+		const { controller } = createController()
+		const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
+		const first = addSatellite(controller, { defaultName: 'A' })
+		controller.removeDevice(first.surfaceId)
+
+		await caller.surfaceOrGroupSetName({ surfaceOrGroupId: first.surfaceId, name: 'B' })
+		expect(listItem(controller, first.surfaceId)?.displayName).toBe(`B (${first.surfaceId})`)
+
+		const second = addSatellite(controller, { defaultName: 'A' })
+		await flushImmediate()
+		expect(listItem(controller, second.surfaceId)?.displayName).toBe(`B (${second.surfaceId})`)
+		expect(second.names()).toEqual([['DEVICE-NAME', null, 'dev1', { NAME: 'B' }]])
+	})
+
+	test('remembers the default name while the surface is offline, until it connects without one', async () => {
+		const { controller } = createController()
+		const first = addSatellite(controller, { defaultName: 'Studio desk' })
+		controller.removeDevice(first.surfaceId)
+
+		expect(listItem(controller, first.surfaceId)?.defaultName).toBe('Studio desk')
+
+		const second = addSatellite(controller, { defaultName: null })
+		await flushImmediate()
+		expect(listItem(controller, second.surfaceId)?.defaultName).toBeNull()
+		// It didn't send DEFAULT_NAME, so may not understand DEVICE-NAME
+		expect(second.names()).toEqual([])
+	})
+
+	test('a blank default name opts in to DEVICE-NAME without naming the surface', async () => {
+		const { controller } = createController()
+		const { surfaceId, names } = addSatellite(controller, { defaultName: '' })
+		await flushImmediate()
+
+		expect(listItem(controller, surfaceId)?.displayName).toBe(`Stream Deck Neo (${surfaceId})`)
+		expect(names()).toEqual([['DEVICE-NAME', null, 'dev1', { NAME: '' }]])
 	})
 })

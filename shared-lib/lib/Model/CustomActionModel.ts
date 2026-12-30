@@ -83,7 +83,7 @@ export const CustomActionModelSchema = z.object({
 	type: z.literal('custom-action'),
 	options: CustomActionOptionsSchema.default(() => CustomActionOptionsSchema.parse({})),
 
-	/** The inputs of the action, available to its actions as `$(options:<id>)` */
+	/** The inputs of the action, available to its actions as `$(inputs:<id>)` */
 	inputs: z.array(AuthorableInputFieldSchema).default(() => []),
 
 	actions: z.array(SomeEntityModelSchema).default(() => []),

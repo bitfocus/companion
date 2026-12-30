@@ -4,6 +4,7 @@ import { observer } from 'mobx-react-lite'
 import { useCallback, useRef } from 'react'
 import { Button } from '~/Components/Button.js'
 import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/GenericConfirmModal.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC'
 import { ImageAddModal, type ImageAddModalRef } from './ImageAddModal'
 import { useImageLibraryCollectionsApi } from './ImageLibraryCollectionsApi.js'
@@ -34,24 +35,25 @@ export const ImageLibraryGrid = observer(function ImageLibraryGridInner({
 			<GenericConfirmModal ref={confirmModalRef} />
 			<ImageAddModal ref={addModalRef} onImageCreated={onSelectImage} />
 
-			{/* Top Header Card: Toolbar & Actions */}
-			<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg flex items-center justify-between gap-2 flex-wrap shrink-0">
-				<div>
-					<p className="text-xs text-muted mb-0">
-						Store custom images to reuse on button surfaces or expose dynamically via variables.
-					</p>
-				</div>
+			<PageToolbar>
+				<div className="flex items-center justify-between gap-2 flex-wrap">
+					<div>
+						<p className="text-xs text-muted mb-0">
+							Store custom images to reuse on button surfaces or expose dynamically via variables.
+						</p>
+					</div>
 
-				<div className="flex flex-wrap items-center gap-2">
-					<Button color="primary" size="sm" onClick={handleImportFiles}>
-						<FontAwesomeIcon icon={faPlus} className="me-1.5" /> Import Images
-					</Button>
-					<Button color="secondary" size="sm" onClick={handleCreateNew}>
-						<FontAwesomeIcon icon={faPlus} className="me-1.5" /> Add Placeholder
-					</Button>
-					<CreateCollectionButton />
+					<div className="flex flex-wrap items-center gap-2">
+						<Button color="primary" size="sm" onClick={handleImportFiles}>
+							<FontAwesomeIcon icon={faPlus} className="me-1.5" /> Import Images
+						</Button>
+						<Button color="secondary" size="sm" onClick={handleCreateNew}>
+							<FontAwesomeIcon icon={faPlus} className="me-1.5" /> Add Placeholder
+						</Button>
+						<CreateCollectionButton />
+					</div>
 				</div>
-			</div>
+			</PageToolbar>
 
 			<ImageLibraryDropzone />
 

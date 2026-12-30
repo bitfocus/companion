@@ -1,7 +1,7 @@
 import { faGrip } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import classNames from 'classnames'
-import React from 'react'
+import type React from 'react'
 
 export function CollectionsNestingTableGridTile({
 	className,

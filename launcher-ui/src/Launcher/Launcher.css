@@ -6,14 +6,12 @@ body {
 
 .launcher {
 	/* White tints on the red and dark surfaces */
-	--launcher-on-faint: color-mix(in srgb, var(--color-on-dark) 50%, transparent);
 	--launcher-hairline: color-mix(in srgb, var(--color-on-dark) 22%, transparent);
-	--launcher-tint: color-mix(in srgb, var(--color-on-dark) 10%, transparent);
 
 	/* Theme tokens for controls on the red surface: white is the primary colour here */
 	--primary: var(--color-on-dark);
 	--primary-foreground: var(--color-launcher-body);
-	--input: color-mix(in srgb, var(--color-on-dark) 42%, transparent);
+	--input: var(--launcher-hairline);
 	--ring: color-mix(in srgb, var(--color-on-dark) 70%, transparent);
 	/* Ghost button hover; the dark theme halves it */
 	--muted: color-mix(in srgb, var(--color-on-dark) 24%, transparent);
@@ -40,13 +38,9 @@ body {
 		flex-direction: column;
 		align-items: center;
 		gap: 10px;
-		padding: 28px 20px 16px;
+		/* Less below, as the version's line height already leaves some space under its digits */
+		padding: 24px 20px 20px;
 		background: var(--color-launcher-header);
-		background-image: radial-gradient(
-			120% 90% at 50% 0%,
-			color-mix(in srgb, var(--color-on-dark) 7%, transparent),
-			transparent 60%
-		);
 	}
 
 	.launcher-logo {
@@ -65,17 +59,14 @@ body {
 
 	.launcher-wordmark {
 		font-size: 1.3em;
-		font-weight: 700;
+		font-weight: 600;
 	}
 
 	.launcher-version {
-		padding: 3px 8px 1px;
-		border: 1px solid var(--launcher-tint);
-		border-radius: 999px;
-		background: var(--launcher-tint);
 		color: var(--color-on-dark-muted);
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: 12px;
+		font-variant-numeric: tabular-nums;
 		user-select: text;
 	}
 
@@ -92,41 +83,30 @@ body {
 		gap: 10px;
 		padding: 18px 20px 20px;
 		background: var(--color-launcher-status);
-		box-shadow: inset 0 -1px 0 var(--color-shadow-15);
-
-		&[data-status='running'] {
-			--launcher-dot: var(--color-tone-good-text);
-		}
-		&[data-status='starting'] {
-			--launcher-dot: var(--launcher-on-faint);
-		}
-		&[data-status='error'] {
-			--launcher-dot: var(--color-tone-warning-text);
-		}
 	}
 
 	.launcher-state {
-		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 10px;
 		font-size: 26px;
-		font-weight: 600;
+		font-weight: 500;
 		letter-spacing: -0.01em;
 	}
 
-	/* Hung outside the label so the status word itself is centred, not the dot + word group */
-	.launcher-state-dot {
-		position: absolute;
-		top: 50%;
-		right: 100%;
-		translate: -12px -50%;
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-		background: var(--launcher-dot);
-		box-shadow: 0 0 0 4px color-mix(in srgb, var(--launcher-dot) 25%, transparent);
+	.launcher-state-icon {
+		flex: none;
+		width: 24px;
+		height: 24px;
 	}
 
-	[data-status='starting'] .launcher-state-dot {
-		animation: launcher-pulse 1.4s ease-in-out infinite;
+	[data-status='starting'] .launcher-state-icon {
+		color: var(--color-on-dark-muted);
+		animation: launcher-spin 1s linear infinite;
+	}
+
+	[data-status='error'] .launcher-state-icon {
+		color: var(--color-tone-warning-text);
 	}
 
 	.launcher-url {
@@ -134,16 +114,29 @@ body {
 		align-items: center;
 		gap: 4px;
 		max-width: 100%;
-		padding: 2px;
-		border: 1px solid var(--launcher-tint);
+		/* The start padding matches the copy button (24px) and gap, so the address is centred in the pill */
+		padding: 2px 2px 2px 30px;
 		border-radius: 999px;
 		background: var(--color-shadow-20);
+		/* The copy button's hover follows the pill: round, and a lighter tint on its dark fill */
+		--muted: color-mix(in srgb, var(--color-on-dark) 14%, transparent);
+
+		[data-slot='button'] {
+			border-radius: 999px;
+		}
 	}
 
+	/* A footnote to the status, except when it explains an error */
 	.launcher-status-detail {
-		font-size: 13px;
+		color: var(--color-on-dark-muted);
+		font-size: 12px;
 		text-align: center;
 		text-wrap: balance;
+	}
+
+	[data-status='error'] .launcher-status-detail {
+		color: inherit;
+		font-size: 13px;
 	}
 
 	.launcher-warning {
@@ -173,11 +166,25 @@ body {
 		}
 	}
 
+	/* Controls sink into the red on a dark tint, like the URL pill, rather than a white wash that turns pink. The
+	   components fill themselves from --input, the border colour here, so the fill is set apart from it */
 	.launcher-body {
 		display: flex;
 		flex-direction: column;
 		gap: 18px;
 		padding: 20px;
+
+		:is([data-slot='input'], [data-slot='select-trigger'], [data-slot='button'][data-variant='outline']) {
+			background-color: var(--color-shadow-20);
+		}
+
+		:is([data-slot='select-trigger'], [data-slot='button'][data-variant='outline']):hover {
+			background-color: var(--color-shadow-30);
+		}
+
+		[data-slot='switch'][data-unchecked] {
+			background-color: var(--color-shadow-25);
+		}
 	}
 
 	.launcher-fields {
@@ -208,7 +215,7 @@ body {
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		[data-status='starting'] .launcher-state-dot {
+		[data-status='starting'] .launcher-state-icon {
 			animation: none;
 		}
 	}
@@ -219,8 +226,8 @@ body {
 	-webkit-app-region: no-drag;
 }
 
-@keyframes launcher-pulse {
-	50% {
-		opacity: 0.35;
+@keyframes launcher-spin {
+	to {
+		rotate: 1turn;
 	}
 }

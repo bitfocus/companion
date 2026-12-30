@@ -1,191 +1,141 @@
-@import '../breakpoints.css';
-
+/* A recording console: the toolbar drives the session, and the recorded actions take the rest of the page */
 .action-recorder-page {
-	.recorder-page-intro {
-		margin: 0 0 1rem;
-		color: var(--color-muted);
-	}
-
-	/* Setup and the guide on the left, the recorded actions in the panel card on the right. Below the
-	   split both are needed (setup starts the recording, the list shows it), so they stack and the page
-	   scrolls rather than one hiding the other. */
-	.recorder-setup {
+	.recorder-toolbar {
 		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		min-width: 0;
-	}
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem 1rem;
 
-	@media (--bp-xl-down) {
-		.action-recorder-split {
-			grid-template-rows: auto auto;
-			row-gap: 1rem;
-			overflow-y: auto;
-
-			> .primary-panel,
-			> .secondary-panel {
-				height: auto;
-				overflow: visible;
-			}
-
-			> .secondary-panel .secondary-panel-simple {
-				min-height: 24rem;
-			}
+		.button {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.375rem;
+			white-space: nowrap;
 		}
 	}
 
-	.recorder-guide {
-		padding: 1rem;
-		border: 1px solid var(--color-border);
-		border-radius: 0.75rem;
-		background: var(--color-surface-muted);
-		font-size: 0.8125rem;
-		color: var(--color-muted);
-	}
-
-	.recorder-guide h2 {
-		font-size: 0.875rem;
-		color: var(--color-text-strong);
-		margin: 0 0 0.75rem;
-	}
-
-	.recorder-guide ol {
-		padding-left: 1.25rem;
-		margin: 0;
-	}
-
-	.recorder-guide li + li {
-		margin-top: 0.5rem;
-	}
-
-	.recorder-guide p {
-		margin: 1rem 0 0;
-	}
-
-	.recorder-session-card {
-		min-width: 0;
-		margin-bottom: 1.25rem;
-		border: 1px solid var(--color-border);
-		border-radius: 0.75rem;
-		background: var(--color-surface);
-		box-shadow: 0 1px 3px var(--color-shadow-10);
-		overflow: hidden;
-	}
-
-	.recorder-session-card-active {
-		border-color: color-mix(in srgb, var(--color-tone-error-fill) 35%, var(--color-border));
-	}
-
-	.recorder-status {
+	.recorder-toolbar-transport {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		color: var(--color-muted);
-		font-size: 0.75rem;
+	}
+
+	/* Takes the room left between the transport and the finish buttons, and wraps onto its own line before
+	   the picker gets too narrow to use */
+	.recorder-toolbar-connections {
+		display: flex;
+		flex: 1 1 18rem;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+
+		> :last-child {
+			flex: 1;
+			min-width: 0;
+		}
+
+		/* Each chosen connection adds a pill. Past a few rows they scroll, rather than growing the toolbar until it
+		   pushes Save and the recorded actions off the page */
+		.recorder-toolbar-connections-picker .dropdown-field-multi-input-group {
+			max-height: 6.5rem;
+			overflow-y: auto;
+		}
+
+		/* Nothing is recorded until a connection is chosen, so draw the eye to the picker until one is */
+		&.recorder-toolbar-connections-empty .form-input:not(:focus-within) {
+			/* The focus colours, softer than primary (near black in the light theme) */
+			border-color: var(--color-primary-soft);
+			box-shadow: 0 0 0 0.125rem var(--color-focus-ring);
+		}
+	}
+
+	.recorder-toolbar-finish {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		margin-inline-start: auto;
 	}
 
 	.recorder-state-dot {
 		flex: 0 0 auto;
-		width: 0.625rem;
-		height: 0.625rem;
+		width: 0.5rem;
+		height: 0.5rem;
 		border-radius: 50%;
 		background: var(--color-muted);
 	}
 
 	.recorder-state-dot-active {
 		background: var(--color-tone-error-fill);
-		box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-tone-error-fill) 14%, transparent);
+		animation: recorder-state-pulse 1.6s ease-in-out infinite;
+
+		@media (prefers-reduced-motion: reduce) {
+			animation: none;
+		}
 	}
 
-	.recorder-session-fields {
-		padding: 1rem;
-	}
-
-	.recorder-connections-field {
-		min-width: 0;
-	}
-
-	.recorder-session-actions {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		align-items: center;
-		gap: 0.75rem 0.5rem;
-		padding: 0.75rem 1rem;
-		border-top: 1px solid var(--color-border);
-	}
-
-	.recorder-session-actions .recorder-status {
-		grid-column: 1 / -1;
-		justify-content: center;
-		padding: 0.5rem 0.75rem;
-		border-radius: 0.375rem;
-		background: var(--color-surface-muted);
-	}
-
-	.recorder-session-card-active .recorder-status {
-		color: var(--color-text-strong);
-		background: color-mix(in srgb, var(--color-tone-error-fill) 8%, var(--color-surface));
-	}
-
-	.recorder-session-actions .button {
-		justify-content: center;
-	}
-
-	.recorder-session-actions .button,
-	.recorder-session-secondary-actions .button {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.375rem;
-		white-space: nowrap;
-	}
-
-	.recorder-session-secondary-actions {
+	.recorder-actions-card {
 		display: flex;
-		flex-wrap: wrap;
+		flex: 1;
+		flex-direction: column;
+		min-height: 0;
+	}
+
+	.recorder-actions-header {
+		display: flex;
 		align-items: center;
-		gap: 0.25rem;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 0.5rem 0.5rem 0.5rem 1rem;
+		border-bottom: 1px solid var(--color-border-soft);
+
+		.button {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.375rem;
+		}
 	}
 
-	.recorder-discard-button:hover:not(:disabled) {
-		color: var(--color-action-danger-text);
-	}
-
+	/* The count sits beside the heading rather than in it, so the heading's name is just "Recorded actions" */
 	.recorder-actions-title {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+
+		h2 {
+			margin: 0;
+			font-size: 0.875rem;
+			font-weight: 600;
+			color: var(--color-text-strong);
+		}
 	}
 
-	.recorder-actions-title span {
+	.recorder-actions-count {
 		padding: 0.125rem 0.4rem;
 		border-radius: 999px;
 		background: var(--color-surface-muted);
 		color: var(--color-muted);
 		font-size: 0.6875rem;
+		font-weight: 500;
+	}
+
+	.recorder-actions-body {
+		display: flex;
+		flex-direction: column;
+		padding: 0.75rem;
+
+		> .panel-empty-state {
+			flex: 1;
+			padding: 2rem 1rem;
+		}
 	}
 
 	.recorder-actions-list {
 		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		flex: 1;
 	}
+}
 
-	.recorder-actions-list > .recorder-empty-state {
-		flex: 1;
-		min-height: clamp(16rem, 40vh, 28rem);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-
-	.recorder-empty-state {
-		padding: 1.5rem 1rem;
-		border: 1px dashed var(--color-border);
-		border-radius: 0.75rem;
-		background: var(--color-surface-muted);
-		color: var(--color-muted);
-		font-size: 0.75rem;
-		text-align: center;
+@keyframes recorder-state-pulse {
+	50% {
+		opacity: 0.35;
 	}
 }

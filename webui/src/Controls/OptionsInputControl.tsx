@@ -33,7 +33,6 @@ import { StaticTextFieldText } from './StaticTextField.js'
 
 export interface OptionsInputControlProps {
 	inputId: string | undefined
-	allowInternalFields: boolean
 	isLocatedInGrid: boolean
 	entityType: EntityModelType | null
 	option: SomeCompanionInputField
@@ -46,7 +45,6 @@ export interface OptionsInputControlProps {
 
 export const OptionsInputControl = observer(function OptionsInputControl({
 	inputId,
-	allowInternalFields,
 	isLocatedInGrid,
 	entityType,
 	option,
@@ -75,7 +73,7 @@ export const OptionsInputControl = observer(function OptionsInputControl({
 		case 'textinput': {
 			const contextVars = option.contextVariableResolution ? DeferredParsingContextVariables : []
 			const baseLocalVariables =
-				features?.local || option.deferParsing
+				features?.variables === 'all' || option.deferParsing
 					? (localVariablesStore?.getOptions({
 							entityType,
 							// A deferred-parsing field (e.g. set-value actions) is parsed by the internal parser at
@@ -93,7 +91,7 @@ export const OptionsInputControl = observer(function OptionsInputControl({
 					id={inputId}
 					value={optionValueAsString(value)}
 					placeholder={option.placeholder}
-					useVariables={(features?.variables ?? false) || !!option.deferParsing}
+					useVariables={!!features?.variables || !!option.deferParsing}
 					localVariables={allLocalVariables.length > 0 ? allLocalVariables : undefined}
 					disabled={readonly}
 					setValue={setValue}
@@ -139,6 +137,7 @@ export const OptionsInputControl = observer(function OptionsInputControl({
 			return (
 				<MultiDropdownInputField
 					htmlName={inputId}
+					placeholder={null}
 					value={optionValueAsChoiceIds(value)}
 					choices={option.choices}
 					allowCustom={option.allowCustom}
@@ -218,24 +217,25 @@ export const OptionsInputControl = observer(function OptionsInputControl({
 		}
 		case 'bonjour-device':
 		case 'secret-text':
+		case 'button':
+		case 'tls-trust':
 			// Not supported here
 			break
-		default:
-			// The 'internal module' is allowed to use some special input fields, to minimise when it reacts to changes elsewhere in the system
-			if (allowInternalFields) {
-				const internalControl = InternalModuleField(
-					inputId,
-					option,
-					isLocatedInGrid,
-					localVariablesStore,
-					!!readonly,
-					value,
-					setValue
-				)
-				if (internalControl) return internalControl
-			}
+		default: {
+			// The backend only lets the internal module define `internal:*` fields
+			const internalControl = InternalModuleField(
+				inputId,
+				option,
+				isLocatedInGrid,
+				localVariablesStore,
+				!!readonly,
+				value,
+				setValue
+			)
+			if (internalControl) return internalControl
 			// Use default below
 			break
+		}
 	}
 
 	return <InputGroupText>Unknown type "{option.type}"</InputGroupText>

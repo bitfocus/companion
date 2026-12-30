@@ -132,6 +132,7 @@ export function useGridKeyboard({
 					navigate(0, 1)
 					return
 				case ' ':
+					if (isControlTarget(e)) return
 					// Build up a scattered selection without needing a mouse
 					e.preventDefault()
 					store.toggleFocused()
@@ -140,6 +141,7 @@ export function useGridKeyboard({
 					// Press the focused button for real, as ctrl+shift+click does. Only on the way down: the editor
 					// hands its key-ups in here too, and an Enter there is for whatever it is on.
 					if (e.type !== 'keydown' || e.repeat || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return
+					if (isControlTarget(e)) return
 					const focus = store.focus
 					if (!focus || enterPressRef.current) return
 
@@ -175,6 +177,13 @@ export function useGridKeyboard({
 				return
 			}
 
+			// Space can drop the selection and leave the focus, and a paste needs only somewhere to go - as
+			// the hint's Paste button does
+			if (isControlOrCommandCombo && e.key.toLowerCase() === 'v') {
+				if (store.focus) actions.pasteAt(store.focus)
+				return
+			}
+
 			// Selection and focus travel together, so what follows needs both or neither
 			const selection = store.selectedLocations
 			const focus = store.focus
@@ -190,12 +199,13 @@ export function useGridKeyboard({
 			}
 			if (isControlOrCommandCombo && e.key.toLowerCase() === 'x') {
 				store.setClipboard(selection, 'cut')
-				return
-			}
-			if (isControlOrCommandCombo && e.key.toLowerCase() === 'v') {
-				actions.pasteAt(focus)
 			}
 		},
 		[store, actions, gridSize, pageNumber, pageCount, setPageNumber, zoom]
 	)
+}
+
+/** A button or link inside the panel (a toolbar button, the hint's Paste), which Enter and Space activate */
+function isControlTarget(e: React.KeyboardEvent): boolean {
+	return e.target !== e.currentTarget && e.target instanceof Element && !!e.target.closest('button, a[href]')
 }

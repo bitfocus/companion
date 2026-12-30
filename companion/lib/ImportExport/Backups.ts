@@ -28,6 +28,7 @@ import type { DataDatabase } from '../Data/Database.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import LogController, { type Logger } from '../Log/Controller.js'
 import type { AppInfo } from '../Registry.js'
+import { UserError } from '../Resources/UserError.js'
 import { publicProcedure, router } from '../UI/TRPC.js'
 import type { VariablesValues } from '../Variables/Values.js'
 import type { ExportController } from './Export.js'
@@ -109,13 +110,15 @@ export class BackupController {
 						change: BackupRuleChangeSchema,
 					})
 				)
-				.mutation(async ({ input }): Promise<string | null> => {
-					// The reason for a refusal is returned for the ui to show, not thrown, as a thrown error is reported to sentry
+				.mutation(async ({ input }) => {
 					const refusal = this.#validateRuleChange(input.change)
-					if (refusal) return refusal
+					if (refusal) throw new UserError('bad_request', refusal)
 
-					if (!(await this.updateRuleField(input.ruleId, input.change))) return 'Failed to update the backup rule'
-					return null
+					if (!this.#backupRules.some((r) => r.id === input.ruleId))
+						throw new UserError('not_found', 'Backup rule not found')
+
+					if (!(await this.updateRuleField(input.ruleId, input.change)))
+						throw new Error('Failed to update the backup rule')
 				}),
 
 			createRule: publicProcedure

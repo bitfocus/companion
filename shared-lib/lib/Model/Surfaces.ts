@@ -21,6 +21,7 @@ import type {
 	CompanionInputFieldNumberExtended,
 	CompanionInputFieldStaticTextExtended,
 	CompanionInputFieldTextInputExtended,
+	InternalInputFieldTable,
 } from './Options.js'
 
 /**
@@ -118,6 +119,8 @@ export interface ClientSurfaceItem {
 	type: string
 	integrationType: string
 	name: string
+	/** The name the surface gives itself, shown until the user sets `name`; null for none */
+	defaultName: string | null
 	configFields: CompanionSurfaceConfigField[]
 	isConnected: boolean
 	displayName: string
@@ -177,14 +180,15 @@ export const SurfaceGroupConfigSchema = z.object({
 
 export type SurfaceGroupConfig = z.output<typeof SurfaceGroupConfigSchema>
 
-/** A surface group's config as it is stored and exported, which can have the page numbers older versions used */
+/**
+ * A surface group's config as it is stored. Before 3.5.0 a group kept its pages by number; a group saved then can
+ * still have them, until it is next loaded
+ */
 export const SurfaceGroupConfigStoredSchema = SurfaceGroupConfigSchema.extend({
-	/** @deprecated. replaced by last_page_id but still used for export */
+	/** @deprecated Saved before 3.5.0. Converted to `last_page_id` when the group loads, and not saved again */
 	last_page: z.number().optional(),
-	/** @deprecated. replaced by startup_page_id but still used for export */
+	/** @deprecated Saved before 3.5.0. Converted to `startup_page_id` when the group loads, and not saved again */
 	startup_page: z.number().optional(),
-	/** @deprecated.  used for export */
-	allowed_pages: z.array(z.number()).optional(),
 })
 
 export type SurfaceGroupConfigStored = z.output<typeof SurfaceGroupConfigStoredSchema>
@@ -247,6 +251,8 @@ export const SurfaceConfigSchema = z.preprocess(
 
 		// Properties defined by the panel/integration, that may not be defined for old configs
 		type: z.string().optional(),
+		/** The name the surface gives itself, shown until the user sets `name` */
+		defaultName: z.string().optional(),
 		integrationType: z.string().optional(),
 		gridSize: z.object({ columns: z.number(), rows: z.number() }).optional(),
 		/** An invalid layout is dropped, as the surface supplies it again when it connects */
@@ -365,6 +371,10 @@ export interface ClientDiscoveredSurfaceInfoSatellite {
 	port: number
 
 	apiEnabled: boolean
+	/** Whether it announced that its api requires logging in */
+	apiAuth: boolean
+	/** The fingerprint of the key it announced, to match it to its connection. Null when it announced none */
+	fingerprint: string | null
 }
 
 export interface ClientDiscoveredSurfaceInfoPlugin {
@@ -412,3 +422,4 @@ export type CompanionSurfaceConfigField =
 	| CompanionInputFieldNumberExtended
 	| CompanionInputFieldCheckboxExtended
 	| CompanionInputFieldCustomVariableExtended
+	| InternalInputFieldTable

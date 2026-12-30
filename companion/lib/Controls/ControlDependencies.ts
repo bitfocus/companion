@@ -2,14 +2,18 @@ import type { EventEmitter } from 'node:events'
 import type {
 	BankControlId,
 	CustomActionControlId,
+	CustomElementControlId,
 	CustomFeedbackControlId,
+	CustomPresetControlId,
 	PresetControlId,
 	SomeControlId,
 } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { SomeControlModelSchema } from '@companion-app/shared/Model/Controls.js'
 import type { CustomActionsUpdate } from '@companion-app/shared/Model/CustomActionModel.js'
+import type { CustomElementsUpdate } from '@companion-app/shared/Model/CustomElementModel.js'
 import type { CustomFeedbacksUpdate } from '@companion-app/shared/Model/CustomFeedbackModel.js'
+import type { CustomPresetsUpdate } from '@companion-app/shared/Model/CustomPresetModel.js'
 import type {
 	ClientExpressionVariableData,
 	ExpressionVariableUpdate,
@@ -27,6 +31,7 @@ import type { SurfaceController } from '../Surface/Controller.js'
 import type { VariableDependencyRegistry } from '../Variables/DependencyRegistry.js'
 import type { VariablesValues } from '../Variables/Values.js'
 import type { ActionRunner } from './ActionRunner.js'
+import type { ControlPressSource } from './ButtonPressEvents.js'
 import type { ControlCustomAction } from './ControlTypes/CustomAction.js'
 import type { CustomActionInstanceManager } from './CustomActions/CustomActionInstanceManager.js'
 import type { CustomFeedbackInstanceManager } from './CustomFeedbacks/CustomFeedbackInstanceManager.js'
@@ -42,7 +47,7 @@ import type { TriggerEvents } from './TriggerEvents.js'
  */
 export interface ControlsAccessor {
 	getControl(controlId: SomeControlId): SomeControl | undefined
-	pressControl(controlId: SomeControlId, pressed: boolean, surfaceId: string | undefined, force?: boolean): boolean
+	pressControl(controlId: SomeControlId, pressed: boolean, source: ControlPressSource | null, force?: boolean): boolean
 	rotateControl(controlId: SomeControlId, delta: number, surfaceId: string | undefined): boolean
 }
 
@@ -106,6 +111,10 @@ export interface ControlCommonEvents {
 	customActionOutputRenamed: [controlId: CustomActionControlId, fromId: string, toId: string]
 	/** Emitted when a custom feedback is changed or deleted, so that its feedback definition can be updated */
 	customFeedbackDefinitionChanged: [controlId: CustomFeedbackControlId]
+	/** Emitted when a custom element is changed or deleted, so that its composite element definition can be updated */
+	customElementDefinitionChanged: [controlId: CustomElementControlId]
+	/** Emitted when a custom preset is changed or deleted, so that its preset definition can be updated */
+	customPresetDefinitionChanged: [controlId: CustomPresetControlId]
 	layeredStyleElementChanged: [controlId: SomeControlId, elementId: string]
 
 	presetDrawn: [controlId: PresetControlId, render: ImageResult]
@@ -131,4 +140,6 @@ export type ControlChangeEvents = {
 	expressionVariableChange: [controlId: SomeControlId, diff: ExpressionVariableUpdate]
 	customActionChange: [controlId: CustomActionControlId, diff: CustomActionsUpdate]
 	customFeedbackChange: [controlId: CustomFeedbackControlId, diff: CustomFeedbacksUpdate]
+	customElementChange: [controlId: CustomElementControlId, diff: CustomElementsUpdate]
+	customPresetChange: [controlId: CustomPresetControlId, diff: CustomPresetsUpdate]
 }

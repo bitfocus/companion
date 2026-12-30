@@ -22,6 +22,8 @@ import { NonIdealState } from '~/Components/NonIdealState'
 import { SwitchInputField } from '~/Components/SwitchInputField'
 import { TextInputFieldSimple } from '~/Components/TextInputField.js'
 import { InternalPageIdDropdown } from '~/Controls/InternalModuleField.js'
+import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler'
+import { usePlainOptionsVisibility } from '~/Hooks/useOptionsAndIsVisible.js'
 import { PanelHeader } from '~/Layout/PanelHeader.js'
 import { CloseButton } from '~/Layout/PanelIcons.js'
 import { LoadingRetryOrError } from '~/Resources/Loading.js'
@@ -219,6 +221,8 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 	const surfaceConfig = useSurfaceConfig(surfaceId)
 	const groupConfig = useGroupConfig(groupId)
 
+	const configFieldsVisibility = usePlainOptionsVisibility(surfaceInfo?.configFields, surfaceConfig.config)
+
 	const surfaceConfigReset = surfaceConfig.reset
 	const groupConfigReset = groupConfig.reset
 	const doRetryConfigLoad = useCallback(() => {
@@ -240,6 +244,8 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 	// 	return onlineSurfaceIds
 	// }, [surfaces])
 
+	const handleError = useMutationErrorHandler()
+
 	const surfaceSetConfigKeyMutation = useMutationExt(trpc.surfaces.surfaceSetConfigKey.mutationOptions())
 	const setSurfaceConfigValue = useCallback(
 		(key: string, value: JsonValue | undefined) => {
@@ -251,17 +257,10 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 						key,
 						value,
 					})
-					.then((error) => {
-						if (error) {
-							console.log('Config update failed', error)
-						}
-					})
-					.catch((e) => {
-						console.log('Config update failed', e)
-					})
+					.catch(handleError('Failed to update surface config'))
 			}
 		},
-		[surfaceSetConfigKeyMutation, surfaceId]
+		[surfaceSetConfigKeyMutation, surfaceId, handleError]
 	)
 
 	const setGroupConfigKeyMutation = useMutationExt(trpc.surfaces.groupSetConfigKey.mutationOptions())
@@ -274,17 +273,10 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 						groupId,
 						change,
 					})
-					.then((error) => {
-						if (error) {
-							console.log('group config update failed', error)
-						}
-					})
-					.catch((e) => {
-						console.log('group config update failed', e)
-					})
+					.catch(handleError('Failed to update group config'))
 			}
 		},
-		[setGroupConfigKeyMutation, groupId]
+		[setGroupConfigKeyMutation, groupId, handleError]
 	)
 
 	const surfaceSetGroupMutation = useMutationExt(trpc.surfaces.surfaceSetGroup.mutationOptions())
@@ -360,6 +352,7 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 							<TextInputFieldSimple
 								id={nameFieldId}
 								value={surfaceInfo.name}
+								placeholder={surfaceInfo.defaultName ?? undefined}
 								setValue={(name) => updateName(surfaceInfo.id, name)}
 							/>
 						</Grid.Col>
@@ -509,7 +502,7 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 							definition={field}
 							value={surfaceConfig.config?.[field.id]}
 							setValue={setSurfaceConfigValue}
-							isVisible
+							isVisible={configFieldsVisibility.get(field.id) ?? true}
 						/>
 					))}
 

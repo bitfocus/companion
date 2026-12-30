@@ -203,13 +203,11 @@ const EventEditor = observer(function EventEditor({
 
 	const eventSpec = eventDefinitions.definitions.get(event.type)
 
-	const name = eventSpec ? eventSpec.name : `${event.type} (undefined)`
+	const name = eventSpec ? eventSpec.name : event.type
 	const hasDetails = !!eventSpec?.description?.trim() || !!eventSpec?.options.length
 
-	const canSetHeadline = !!service.setHeadline
 	const headline = event.headline
 	const note = useNoteEditor()
-	const doEditHeadline = useCallback(() => note.setEditing(true), [note])
 
 	const doCollapse = useCallback(() => {
 		note.setEditing(false)
@@ -228,20 +226,21 @@ const EventEditor = observer(function EventEditor({
 		[service]
 	)
 
-	const optionVisibility = useOptionsVisibility(eventSpec?.options, false, wrappedOptions)
+	const optionVisibility = useOptionsVisibility(eventSpec?.options, wrappedOptions)
 
 	return (
 		<>
 			<EditorRow.Header
 				onToggleCollapsed={hasDetails ? (isCollapsed ? doExpand : doCollapse) : null}
 				controls={
-					<>
-						{canSetHeadline && !note.editing && !isCollapsed && (
-							<EditorRow.NoteButton itemLabel="event" hasNote={!!headline} disabled={false} onClick={doEditHeadline} />
-						)}
-						{note.editing && !isCollapsed && service.setHeadline && (
-							<EditorRow.ClearNoteButton note={note} setHeadline={service.setHeadline} disabled={!headline} />
-						)}
+					<EditorRow.NoteControls
+						itemLabel="event"
+						note={note}
+						headline={headline}
+						setHeadline={service.setHeadline ?? null}
+						isCollapsed={isCollapsed}
+						readonly={false}
+					>
 						<EditorRow.DuplicateButton itemLabel="event" disabled={false} onClick={service.performDuplicate} />
 						<EditorRow.RemoveButton itemLabel="event" disabled={false} onClick={service.performDelete} />
 						{!!service.setEnabled && (
@@ -254,16 +253,17 @@ const EventEditor = observer(function EventEditor({
 								onClick={isCollapsed ? doExpand : doCollapse}
 							/>
 						)}
-					</>
+					</EditorRow.NoteControls>
 				}
 			>
 				<div className="flex flex-col flex-1 min-w-0 gap-0.5">
 					<EditorRow.Name
 						title={name}
+						parent={null}
 						headline={headline}
 						setHeadline={service.setHeadline ?? null}
 						note={note}
-						placeholder="Describe the intent of the event"
+						placeholder="Add a note"
 						isCollapsed={isCollapsed}
 						readonly={false}
 					/>
@@ -283,7 +283,6 @@ const EventEditor = observer(function EventEditor({
 									key={i}
 									isLocatedInGrid={false}
 									entityType={null}
-									allowInternalFields={true}
 									option={opt}
 									value={wrappedOptions[opt.id]}
 									setValue={setWrappedValue}

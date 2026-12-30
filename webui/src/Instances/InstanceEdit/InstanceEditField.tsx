@@ -83,12 +83,14 @@ export function InstanceEditField({
 					value={value as DropdownChoiceId}
 					setValue={setValue}
 					checkValid={checkValid}
+					dynamicChoices={definition.dynamicChoices}
 				/>
 			)
 		case 'multidropdown':
 			return (
 				<MultiDropdownInputField
 					htmlName={inputId}
+					placeholder={null}
 					choices={definition.choices}
 					allowCustom={definition.allowCustom}
 					minSelection={definition.minSelection}
@@ -98,6 +100,7 @@ export function InstanceEditField({
 					value={value as any}
 					setValue={setValue}
 					checkValid={checkValid}
+					dynamicChoices={definition.dynamicChoices}
 				/>
 			)
 		case 'colorpicker': {
@@ -116,9 +119,10 @@ export function InstanceEditField({
 			return moduleType === ModuleInstanceType.Connection ? (
 				<BonjourDeviceInputField
 					id={inputId}
-					value={value as any}
+					value={value}
 					setValue={setValue}
 					source={{ type: 'connection', connectionId: instanceId, queryId: definition.id }}
+					options={definition}
 				/>
 			) : (
 				<p>Bonjour field not supported</p>

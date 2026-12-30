@@ -1,22 +1,23 @@
 import { useSubscription } from '@trpc/tanstack-react-query'
 import { useCallback, useMemo, useState } from 'react'
-import type {
-	BonjourQuerySource,
-	ClientBonjourService,
-	DropdownChoice,
-	DropdownChoiceId,
-} from '@companion-app/shared/Model/Common.js'
+import type { JsonValue } from 'type-fest'
+import type { BonjourQuerySource, ClientBonjourService, DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
 import { trpc } from '~/Resources/TRPC.js'
+import {
+	buildBonjourDeviceChoices,
+	type BonjourDeviceFieldOptions,
+	type BonjourDeviceValue,
+} from './BonjourDeviceChoices.js'
 import { DropdownInputField } from './DropdownInputField.js'
-
-const MANUAL_SENTINEL = ''
 
 interface BonjourDeviceInputFieldProps {
 	id: string | undefined
-	value: string | null
-	setValue: (value: DropdownChoiceId | null) => void
+	value: JsonValue | undefined
+	setValue: (value: BonjourDeviceValue) => void
 	/** What to discover */
 	source: BonjourQuerySource
+	/** How the field's value and choices are formed */
+	options: BonjourDeviceFieldOptions
 }
 
 export function BonjourDeviceInputField({
@@ -24,17 +25,9 @@ export function BonjourDeviceInputField({
 	value,
 	setValue,
 	source,
+	options,
 }: BonjourDeviceInputFieldProps): React.JSX.Element {
 	const [services, setServices] = useState<Record<string, ClientBonjourService | undefined>>({})
-
-	// Translate null (Manual) ↔ empty string for the dropdown, which requires string | number
-	const internalValue = value ?? MANUAL_SENTINEL
-	const internalSetValue = useCallback(
-		(v: DropdownChoiceId) => {
-			setValue(v === MANUAL_SENTINEL ? null : v)
-		},
-		[setValue]
-	)
 
 	/*const bonjourSub = */ useSubscription(
 		trpc.bonjour.watchQuery.subscriptionOptions(source, {
@@ -48,11 +41,15 @@ export function BonjourDeviceInputField({
 					const newServices = { ...services }
 					switch (data.type) {
 						case 'up': {
-							newServices[data.service.fqdn] = data.service
+							// Per query too, as several queries can find the same fqdn and the first is preferred
+							newServices[`${data.service.queryIndex}:${data.service.fqdn}`] = data.service
 							break
 						}
 						case 'down': {
-							delete newServices[data.fqdn]
+							// For the fqdn, from any query
+							for (const [key, svc] of Object.entries(newServices)) {
+								if (svc?.fqdn === data.fqdn) delete newServices[key]
+							}
 							break
 						}
 						default:
@@ -65,43 +62,24 @@ export function BonjourDeviceInputField({
 		})
 	)
 
-	const choicesRaw = useMemo(() => {
-		const choices: DropdownChoice[] = []
+	const { valueFormat, identityExpression, labelExpression } = options
+	const { choices, values, selectedId } = useMemo(
+		() =>
+			buildBonjourDeviceChoices(
+				Object.values(services).filter((svc) => !!svc),
+				value,
+				{ valueFormat, identityExpression, labelExpression }
+			),
+		[services, value, valueFormat, identityExpression, labelExpression]
+	)
 
-		choices.push({ id: MANUAL_SENTINEL, label: 'Manual' })
+	const setChoice = useCallback(
+		(choiceId: DropdownChoiceId) => {
+			const newValue = values.get(String(choiceId))
+			if (newValue !== undefined) setValue(newValue)
+		},
+		[values, setValue]
+	)
 
-		// A device announcing several service types shows up once per type, at the same host:port
-		const seenAddresses = new Set<string>()
-
-		for (const svc of Object.values(services)) {
-			if (!svc) continue
-			for (const rawAddress of svc.addresses || []) {
-				const address = `${rawAddress}:${svc.port}`
-				if (seenAddresses.has(address)) continue
-				seenAddresses.add(address)
-
-				choices.push({
-					id: address,
-					label: `${svc.name} (${address})`,
-				})
-			}
-		}
-
-		return choices
-	}, [services])
-
-	const choices = useMemo(() => {
-		const choices = [...choicesRaw]
-
-		if (!choices.find((opt) => opt.id == internalValue)) {
-			choices.push({
-				id: internalValue,
-				label: `*Unavailable* (${internalValue})`,
-			})
-		}
-
-		return choices
-	}, [choicesRaw, internalValue])
-
-	return <DropdownInputField htmlName={id} value={internalValue} setValue={internalSetValue} choices={choices} />
+	return <DropdownInputField htmlName={id} value={selectedId} setValue={setChoice} choices={choices} />
 }

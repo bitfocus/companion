@@ -77,6 +77,12 @@ const ALL_FIELDS: SomeCompanionInputField[] = [
 		id: 'outbound_surface_id',
 		disableAutoExpression: true,
 	},
+	{
+		type: 'internal:surface_integration_id',
+		label: 'Surface integration',
+		id: 'surface_integration_id',
+		disableAutoExpression: true,
+	},
 	{ type: 'internal:page', label: 'Page', id: 'page', includeStartup: false, includeDirection: false, default: 0 },
 	{ type: 'internal:time', label: 'Time', id: 'time' },
 	{ type: 'internal:date', label: 'Date', id: 'date' },
@@ -84,6 +90,7 @@ const ALL_FIELDS: SomeCompanionInputField[] = [
 	{ type: 'internal:vertical-alignment', label: 'Vertical alignment', id: 'valign', default: 'center' },
 	{ type: 'internal:text-styles', label: 'Text styles', id: 'text_styles', default: [] },
 	{ type: 'internal:image-file', label: 'Image', id: 'image', default: null },
+	{ type: 'internal:keyboard-key', label: 'Keyboard key', id: 'keyboard_key', default: null },
 	{
 		type: 'internal:table',
 		label: 'Table',
@@ -128,13 +135,11 @@ export class InternalDebug extends EventEmitter<InternalModuleFragmentEvents> im
 					},
 				],
 				actionHasResult: true,
-				optionsSupportExpressions: true,
 			},
 			debug_all_fields: {
 				label: '(Debug) All Option Fields',
 				description: 'Has an option of each kind of input field, and does nothing',
 				options: ALL_FIELDS,
-				optionsSupportExpressions: true,
 			},
 		}
 	}
@@ -142,7 +147,7 @@ export class InternalDebug extends EventEmitter<InternalModuleFragmentEvents> im
 	executeAction(action: ActionForInternalExecution): InternalActionResult {
 		switch (action.definitionId) {
 			case 'debug_action_result':
-				// The expression option is already evaluated (optionsSupportExpressions), so its value is the result.
+				// The expression option is already evaluated, so its value is the result.
 				return { result: action.options.expression as JsonValue }
 			case 'debug_all_fields':
 				return { result: undefined }
@@ -171,7 +176,6 @@ export class InternalDebug extends EventEmitter<InternalModuleFragmentEvents> im
 						allowInvalidValues: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			debug_all_fields: {
 				feedbackType: FeedbackEntitySubType.Boolean,
@@ -180,7 +184,6 @@ export class InternalDebug extends EventEmitter<InternalModuleFragmentEvents> im
 				feedbackStyle: undefined,
 				showInvert: true,
 				options: ALL_FIELDS,
-				optionsSupportExpressions: true,
 			},
 		}
 	}

@@ -19,7 +19,7 @@ interface SettingsRowProps {
 export function SettingsRow({ label, htmlFor, help, children }: SettingsRowProps): React.JSX.Element {
 	return (
 		<div className="settings-row">
-			<Label htmlFor={htmlFor} className="text-xs font-semibold">
+			<Label htmlFor={htmlFor} className="text-xs">
 				{label}
 			</Label>
 			<div className="flex min-w-0 items-center gap-2">{children}</div>

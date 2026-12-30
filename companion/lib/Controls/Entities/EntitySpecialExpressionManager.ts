@@ -116,7 +116,7 @@ function evaluateString(
 	if (!exprOrVal.isExpression) {
 		// eslint-disable-next-line @typescript-eslint/no-base-to-string
 		const parsed = parser.parseVariables(String(exprOrVal.value))
-		return { ok: true, variableIds: parsed.variableIds, clockSensitive: false, value: parsed.text }
+		return { ok: true, variableIds: parsed.variableIds, clockSensitive: parsed.clockCycleMs > 0, value: parsed.text }
 	}
 
 	const parsed = parser.executeExpression(exprOrVal.value, 'string')

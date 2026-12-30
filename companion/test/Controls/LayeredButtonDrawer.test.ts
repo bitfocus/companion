@@ -235,6 +235,7 @@ describe('LayeredButtonDrawer', () => {
 			host.entities = {
 				getLocalVariableEntities: vi.fn(() => localEntities),
 				getFeedbackStyleOverrides: vi.fn(() => overrides),
+				getInputVariables: vi.fn(() => null),
 			}
 			convertMock.mockResolvedValueOnce(conversionResult())
 

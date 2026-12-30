@@ -1,5 +1,122 @@
 # Bitfocus Companion
 
+## Companion v5.2.0 - Release Notes
+
+<!-- DRAFT -->
+
+### 📣 CORE FEATURES AND IMPROVEMENTS
+
+- UI/UX
+  - label linked preset variables by their headline
+  - updated installer art (#4582)
+  - launcher + advanced settings ui refresh (#4536)
+  - add an internal placeholder for an entity that couldn't be loaded
+  - use the new config layout for all modules
+  - track and show when a surface was last seen (#4524)
+  - view as surface (#4469)
+  - web ui design refresh (#4474)
+  - press a button from any grid tool with ctrl+shift+click or Enter
+  - use bundled Inter and Fira Code fonts everywhere
+  - show a dropdown value which isn't one of the choices with a status badge (#4662)
+  - static config fields and live config panel content (#4661)
+
+- Import / Export
+  - let an export carry notes for whoever imports it
+  - stricter validation of import files, to ensure system predictability
+  - export the control event names and parsers
+
+- Graphics
+  - animated GIF, APNG and WebP images on buttons #262 (#4533)
+  - store style element colours as css strings
+  - tracing of stalled render threads (#4622)
+  - create the overrides an advanced feedback declares even when the button lacks their element, as a starting point
+
+- Building Blocks
+  - add custom feedbacks (#4607)
+  - custom actions (#4576)
+  - add custom elements (#4611)
+
+- Companion Link
+  - Next generation of Companion Cloud
+  - Companion Cloud is scheduled for removal in Companion 5.3
+  - TODO: fill out more here
+
+- Satellite
+  - allow variable values to be sent as json (API 1.16.0)
+  - let satellite clients cache bitmaps, so repeated frames are sent once (#4534)
+  - extract satellite protocol into @companion-app/satellite-protocol (#4511)
+  - check a satellite subscription's STYLE against its schema
+
+- REST API
+  - add image library resource to the REST API
+  - REST API feedback definitions, and definitions by connection and id
+  - REST API to list action and style element definitions (#4615)
+
+- Misc
+  - force node18 based modules to be run on node22
+  - stricter validation of db data
+  - bonjour-device fields can give the module the discovered service (#4663)
+  - handle dev modules using node type stripping
+  - let presets give their local variables an input field
+  - actions and feedbacks to enable or disable surfaces and surface integrations
+
+### 🐞 BUG FIXES
+
+- Graphics
+  - clamp the topbar label's inset by the bar height, so wide buttons aren't over-padded
+  - draw the surface lockout keys with the bundled font
+  - don't mark images as modified when they are reordered
+  - add NotoSansThai font #4645 (#4646)
+
+- API
+  - only set a custom variable over OSC to a string, number or boolean
+  - only warn once about an invalid api key
+
+- UI
+  - normalise infinite number-field min/max to no limit (#1702) (#4658)
+  - don't show a preset template group with no values, or a section with no groups left
+  - dialog shifting sideways for a frame when opening a dropdown in a scrollable modal
+  - show a single $ icon for fields that support variables
+  - title module catalog rows by the module name, not a list of every product
+
+- Misc
+  - don't update the surfaces list after quit, when the db is closed
+  - discard an invalid instance change rather than keeping it unsaved
+  - disable surface integrations in a child of a disabled collection
+  - persist sibling order when removing a collection, and merge by nested ids
+  - keep importing remote surfaces after an invalid one
+  - update bonjour-service, which advertises on every interface and renames when a name is taken
+  - log the name advertised when the install name is in use on the network
+  - log mDNS errors rather than letting them become uncaught exceptions
+  - clear custom variable values during resets and handle overlapping grid swaps (#4644)
+
+## Companion v5.1.5 - Release Notes
+
+### 🐞 BUG FIXES
+
+- Update Node.JS for CVE-2026-143945
+- add NotoSansThai font #4645 (#4646)
+- modules failing to load from a path containing # #4637
+- clear custom variable values during resets and handle overlapping grid swaps (#4644)
+- hide surface config fields when their isVisible says so
+- don't count a draw as stalled when the main thread was blocked
+- don't count a render thread starting up as a stalled draw
+
+## Companion v5.1.4 - Release Notes
+
+### 🐞 BUG FIXES
+
+- a button whose drawing stalls the renderer is shown as a placeholder, rather than eventually stopping all drawing, and is logged so the cause can be found
+- expressions for an action's stored result or a feedback's inversion take effect from startup, rather than only once edited
+- fix several cases where modules were left with missing or stale action and feedback subscriptions (actions inside logic groups, disabled entities, preset buttons, imports)
+- settle a chain of computed local variables before the next action runs (#4595)
+- PIN lockout keys drawing tiny, or blank on some Windows machines
+- handle the companion cloud service being shut down gracefully
+- log mDNS errors rather than letting them become uncaught exceptions
+- REST config-fields endpoint failing for modules with loosely typed fields (#4626)
+- tablet page height on mobile (#4602)
+- prevent moving an action or feedback to or from the internal connection, which left it broken
+
 ## Companion v5.1.3 - Release Notes
 
 ### 🐞 BUG FIXES
@@ -18,8 +135,6 @@
 - grant the macOS audio-input entitlement so modules can read audio inputs
 
 ## Companion v5.1.2 - Release Notes
-
-<!-- DRAFT -->
 
 ### 📣 CORE FEATURES AND IMPROVEMENTS
 

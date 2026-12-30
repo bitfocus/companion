@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Canvas, GlobalFonts, loadImage } from '@napi-rs/canvas'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
+import type { ElementRasterCanvas } from '@companion-app/shared/Graphics/ElementRaster.js'
 import { GraphicsLayeredButtonRenderer } from '@companion-app/shared/Graphics/LayeredRenderer.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { RendererButtonStyle } from '@companion-app/shared/Model/Render.js'
@@ -446,7 +447,13 @@ describe('GraphicsRenderer', () => {
 })
 
 describe('drawElementRaster', () => {
-	const canvas = { width: 92, height: 78, paddingX: 10, paddingY: 10 }
+	const canvas: ElementRasterCanvas = {
+		width: 92,
+		height: 78,
+		paddingX: 10,
+		paddingY: 10,
+		defaultDecoration: ButtonGraphicsDecorationType.None,
+	}
 
 	function makeText(overrides: Record<string, unknown> = {}) {
 		return {

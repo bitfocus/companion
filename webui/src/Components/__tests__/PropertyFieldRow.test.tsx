@@ -29,7 +29,6 @@ describe('PropertyFieldRow', () => {
 		const label = screen.getByTestId('expression-preview').closest('label')!
 		expect(label).not.toBeNull()
 		expect(label.querySelector('[data-icon="dollar-sign"]')).not.toBeNull()
-		expect(label.querySelector('[data-icon="globe"]')).not.toBeNull()
 		expect(container.querySelector('.property-inspector-status')).toBeNull()
 	})
 })

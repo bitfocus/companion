@@ -5,16 +5,11 @@ interface EmulatorListHeaderProps {
 }
 
 export function EmulatorListHeader({ installName }: EmulatorListHeaderProps): React.JSX.Element {
-	const title = installName && installName.length > 0 ? installName : 'Emulator Chooser'
+	const title = installName && installName.length > 0 ? installName : 'Companion Emulators'
 
 	return (
 		<header className="emulator-list-header">
-			<img
-				src={makeAbsolutePath('/img/logo-glass.png')}
-				alt="Bitfocus Companion"
-				className="emulator-list-logo"
-				style={{ height: 36 }}
-			/>
+			<img src={makeAbsolutePath('/img/icons/128x128.png')} alt="Bitfocus Companion" className="emulator-list-logo" />
 			<div className="emulator-list-heading">
 				<h1>{title}</h1>
 				<span className="emulator-list-subheading">Choose an emulator to control</span>

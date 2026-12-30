@@ -221,6 +221,48 @@
 		width: 0.75em;
 		height: 0.75em;
 	}
+
+	/* A selected value which is not one of the choices: tinted in its status' tone, with its icon */
+	.dropdown-field-pill[data-status] {
+		color: var(--pill-status-text);
+		background-color: color-mix(in srgb, var(--pill-status-fill) 15%, var(--color-pill-bg));
+	}
+
+	.dropdown-field-pill[data-status='invalid'] {
+		--pill-status-fill: var(--color-tone-error-fill);
+		--pill-status-text: var(--color-tone-error-text);
+	}
+
+	.dropdown-field-pill[data-status='not-found'] {
+		--pill-status-fill: var(--color-tone-warning-fill);
+		--pill-status-text: var(--color-tone-warning-text);
+	}
+
+	.dropdown-field-pill[data-status='searching'] {
+		--pill-status-fill: transparent;
+		--pill-status-text: var(--color-muted);
+	}
+
+	.dropdown-field-pill-status {
+		display: flex;
+		align-items: center;
+		padding-inline-start: 0.375rem;
+
+		& + .dropdown-field-pill-label {
+			padding-inline-start: 0;
+		}
+	}
+}
+
+/* Beside a value in the input, select trigger or a popup row, so sized to fit in a line of text */
+.dropdown-field-status-badge {
+	flex-shrink: 0;
+	min-width: 0;
+	margin-inline: 0.375rem;
+	padding-block: 0;
+	font-size: 0.6875rem;
+	line-height: 1.4;
+	vertical-align: text-bottom;
 }
 
 /* base-ui exposes the focused/open/disabled state as data-attributes rather than the native

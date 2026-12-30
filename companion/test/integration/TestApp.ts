@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { initTRPC, type TRPCRouterCaller } from '@trpc/server'
+import type { TRPCRouterCaller } from '@trpc/server'
 import type { BuildOptions } from 'esbuild'
 import { nanoid } from 'nanoid'
 import supertest from 'supertest'
@@ -38,16 +38,12 @@ process.env.DEBUG_DISABLE_RENDER_THREADING = '1'
 // Bind the network services to ipv4 - tests connect via 127.0.0.1, and some sandboxed
 // environments have no ipv6 at all (binding '::' fails with EAFNOSUPPORT)
 process.env.DISABLE_IPV6 = '1'
+// Keep to the app itself: don't show the devices discovered on the network (eg in the docs screenshots), nor
+// announce the app to them
+process.env.DISABLE_MDNS = '1'
 
 // Explicit annotations - the inferred types are too large for declaration emit to serialize
 type AppRouterCallerFactory = TRPCRouterCaller<AppRouter['_def']['_config']['$types'], AppRouter['_def']['record']>
-
-// A local trpc instance is enough to build a caller for the real router - the middleware lives on
-// the procedures themselves (this mirrors how the unit tests call trpc routers)
-function createTrpcCallerFactory(trpcRouter: AppRouter): AppRouterCallerFactory {
-	const t = initTRPC.context<TrpcContext>().create()
-	return t.createCallerFactory(trpcRouter)
-}
 
 export type TestAppTrpcCaller = ReturnType<AppRouterCallerFactory>
 
@@ -166,6 +162,8 @@ export interface TestApp {
 	createCustomVariable(name: string, defaultValue: VariableValue | undefined): void
 	/** Read the current value of a custom variable */
 	getCustomVariableValue(name: string): VariableValue | undefined
+	/** Set the current value of a custom variable, throwing on failure */
+	setCustomVariableValue(name: string, value: VariableValue | undefined): void
 
 	/** Shut the application down gracefully. The config directory is left in place for reuse */
 	close(): Promise<void>
@@ -360,7 +358,7 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
 	}
 
 	const { Registry } = await import('../../lib/Registry.js')
-	const { createTrpcRouter } = await import('../../lib/UI/TRPC.js')
+	const { createTrpcRouter, createCallerFactory } = await import('../../lib/UI/TRPC.js')
 
 	const registry = new Registry(
 		{
@@ -439,7 +437,7 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
 
 	// Building a second router for in-process calls is safe - ready() already bound its own copy to
 	// the websocket handler, and the router builders are side-effect free
-	const trpcCallerFactory = createTrpcCallerFactory(createTrpcRouter(registry))
+	const trpcCallerFactory: AppRouterCallerFactory = createCallerFactory(createTrpcRouter(registry))
 
 	const getEditableEntities = (controlId: SomeControlId) => {
 		const control = registry.controls.getControl(controlId)
@@ -589,7 +587,7 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
 		pressButton(location, pressed) {
 			const controlId = registry.page.store.getControlIdAt(location)
 			if (!controlId) throw new Error(`No control at ${location.pageNumber}/${location.row}/${location.column}`)
-			registry.controls.pressControl(controlId, pressed, 'test-surface')
+			registry.controls.pressControl(controlId, pressed, { surfaceId: 'test-surface', pressEvents: null })
 		},
 
 		rotateButton(location, delta) {
@@ -605,6 +603,11 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
 
 		getCustomVariableValue(name) {
 			return registry.variables.custom.getValue(name)
+		},
+
+		setCustomVariableValue(name, value) {
+			const failureReason = registry.variables.custom.setValue(name, value)
+			if (failureReason) throw new Error(failureReason)
 		},
 
 		async close() {

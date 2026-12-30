@@ -24,17 +24,26 @@ export interface InstanceEditPanelService<TConfig extends ClientInstanceConfigBa
 	 */
 	watchConfig: (handlers: InstanceConfigSubscriptionHandlers) => any
 
-	saveConfig: (panelStore: InstanceEditPanelStore<TConfig>) => Promise<string | null>
+	/**
+	 * Save the label and config. Rejects with the reason when it can't be saved
+	 */
+	saveConfig: (panelStore: InstanceEditPanelStore<TConfig>) => Promise<void>
 
 	/**
-	 * Change the module and/or version for this instance. Returns an error message to display, or null
-	 * on success. Routed to the connection or surface endpoint by the concrete service implementation.
+	 * Change the module and/or version for this instance. Rejects with the reason when it can't be changed.
+	 * Routed to the connection or surface endpoint by the concrete service implementation.
 	 */
 	setModuleAndVersion: (
 		moduleId: string,
 		versionId: string | null,
 		updatePolicy: InstanceVersionUpdatePolicy
-	) => Promise<string | null>
+	) => Promise<void>
+
+	/**
+	 * Press a button of the config, which the module handles. Rejects with the reason when it fails.
+	 * Null when this kind of instance has no config buttons
+	 */
+	pressConfigButton: ((fieldId: string) => Promise<void>) | null
 
 	deleteInstance: (currentLabel: string) => void
 

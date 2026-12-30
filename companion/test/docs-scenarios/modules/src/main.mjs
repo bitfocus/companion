@@ -37,6 +37,41 @@ function expr(value) {
 	return { isExpression: true, value }
 }
 
+/** The self-signed certificate the device presents, when simulating one which isn't trusted */
+const DEMO_CERTIFICATE = {
+	publicKey: '5203fa8e1c9d4b7760a2e3f1d8c6b5a4937261504f3e2d1c0b9a8f7e6d5c4b3a',
+	fingerprint: '9be41c07d2a85f3e6b1094c7a3d2e8f5c6b7a8091e2d3c4b5a69788796a5b4c3',
+	reason: 'self-signed',
+	errorCode: 'DEPTH_ZERO_SELF_SIGNED_CERT',
+	subject: 'vision-mixer.local',
+	issuer: 'vision-mixer.local',
+	validTo: '2036-03-01T00:00:00.000Z',
+}
+
+function isDemoCertificateTrusted(trust) {
+	return trust?.mode === 'any' || (trust?.mode === 'pinned' && trust.publicKey === DEMO_CERTIFICATE.publicKey)
+}
+
+export const ConfigFields = [
+	{ type: 'textinput', id: 'host', label: 'Target IP', width: 8, default: '192.168.0.10' },
+	{ type: 'number', id: 'port', label: 'Port', width: 4, default: 9910, min: 1, max: 65535 },
+	{
+		type: 'dropdown',
+		id: 'simulate_status',
+		label: 'Simulated status',
+		width: 6,
+		tooltip: 'This is a demo, which pretends to connect',
+		choices: [
+			{ id: 'ok', label: 'Connected' },
+			{ id: 'warning', label: 'Old firmware' },
+			{ id: 'failure', label: 'Connection failure' },
+			{ id: 'untrusted', label: 'Self-signed certificate' },
+		],
+		default: 'ok',
+	},
+	{ type: 'tls-trust', id: 'tls', label: 'TLS certificate', width: 12 },
+]
+
 class DemoInstance extends InstanceBase {
 	async init(config) {
 		this.config = config
@@ -62,6 +97,12 @@ class DemoInstance extends InstanceBase {
 
 	/** It doesn't connect to anything, so it reports the status it is configured to */
 	updateStatusFromConfig() {
+		const untrusted = this.config.simulate_status === 'untrusted' && !isDemoCertificateTrusted(this.config.tls)
+		this.reportUntrustedCertificate(
+			'tls',
+			untrusted ? { ...DEMO_CERTIFICATE, host: this.config.host, port: this.config.port } : null
+		)
+
 		switch (this.config.simulate_status) {
 			case 'warning':
 				this.updateStatus(InstanceStatus.UnknownWarning, `${this.config.host} is running old firmware`)
@@ -73,26 +114,6 @@ class DemoInstance extends InstanceBase {
 				this.updateStatus(InstanceStatus.Ok)
 				break
 		}
-	}
-
-	getConfigFields() {
-		return [
-			{ type: 'textinput', id: 'host', label: 'Target IP', width: 8, default: '192.168.0.10' },
-			{ type: 'number', id: 'port', label: 'Port', width: 4, default: 9910, min: 1, max: 65535 },
-			{
-				type: 'dropdown',
-				id: 'simulate_status',
-				label: 'Simulated status',
-				width: 6,
-				tooltip: 'This is a demo, which pretends to connect',
-				choices: [
-					{ id: 'ok', label: 'Connected' },
-					{ id: 'warning', label: 'Old firmware' },
-					{ id: 'failure', label: 'Connection failure' },
-				],
-				default: 'ok',
-			},
-		]
 	}
 
 	actions() {

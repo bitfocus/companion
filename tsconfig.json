@@ -9,6 +9,7 @@
 		{ "path": "./config-tool" },
 		{ "path": "./webui" },
 		{ "path": "./launcher-ui" },
+		{ "path": "./launcher" },
 		{ "path": "./docs" }
 	]
 }

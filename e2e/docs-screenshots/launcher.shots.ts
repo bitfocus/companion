@@ -35,7 +35,7 @@ const RESPONSES: Record<string, unknown[]> = {
 	],
 	'network-interfaces:get': [
 		[
-			{ id: '0.0.0.0', label: 'All Interfaces: 0.0.0.0' },
+			{ id: '0.0.0.0', label: 'All interfaces: IPv4 only' },
 			{ id: '127.0.0.1', label: 'Loopback: 127.0.0.1' },
 			{ id: '192.168.0.5', label: 'Ethernet: 192.168.0.5' },
 		],

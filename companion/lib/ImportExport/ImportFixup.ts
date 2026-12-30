@@ -1,6 +1,10 @@
 import { isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
 import { validateActionSetId } from '@companion-app/shared/ControlId.js'
-import type { ActionSetsModel } from '@companion-app/shared/Model/ActionModel.js'
+import {
+	createEmptyActionSets,
+	setActionSet,
+	type SomeActionSetModel,
+} from '@companion-app/shared/Model/ActionModel.js'
 import {
 	parseLinkButtonOptions,
 	type ButtonModelBase,
@@ -10,12 +14,15 @@ import {
 	type PresetReferenceButtonModel,
 } from '@companion-app/shared/Model/ButtonModel.js'
 import type { CustomActionModel } from '@companion-app/shared/Model/CustomActionModel.js'
+import type { CustomElementModel } from '@companion-app/shared/Model/CustomElementModel.js'
 import type { CustomFeedbackModel } from '@companion-app/shared/Model/CustomFeedbackModel.js'
+import type { CustomPresetModel } from '@companion-app/shared/Model/CustomPresetModel.js'
 import type { SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExportTriggerContent } from '@companion-app/shared/Model/Export/Latest.js'
 import type { ExpressionVariableModel } from '@companion-app/shared/Model/ExpressionVariableModel.js'
 import { isExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type { TriggerModel } from '@companion-app/shared/Model/TriggerModel.js'
+import { withoutCanvases } from '../Controls/ControlTypes/Button/LayerUtils.js'
 import type { InternalController } from '../Internal/Controller.js'
 import type { Logger } from '../Log/Controller.js'
 import { VisitorReferencesUpdater } from '../Resources/Visitors/ReferencesUpdater.js'
@@ -143,7 +150,9 @@ export function fixupCustomActionControl(
 		outputs: structuredClone(control.outputs),
 	}
 
-	referencesUpdater.visitEntityModels([...result.localVariables, ...result.actions])
+	referencesUpdater
+		.visitEntityModels([...result.localVariables, ...result.actions])
+		.visitInputFieldDefaults(result.inputs)
 
 	return result
 }
@@ -170,7 +179,31 @@ export function fixupCustomFeedbackControl(
 		),
 	}
 
-	referencesUpdater.visitEntityModels([...result.localVariables, ...result.feedbacks])
+	referencesUpdater
+		.visitEntityModels([...result.localVariables, ...result.feedbacks])
+		.visitInputFieldDefaults(result.inputs)
+
+	return result
+}
+
+export function fixupCustomElementControl(
+	control: CustomElementModel,
+	referencesUpdater: ImportReferencesUpdater
+): CustomElementModel {
+	const result: CustomElementModel = {
+		type: 'custom-element',
+		options: structuredClone(control.options),
+		// Inputs of the same id would share one value from each use, so only the first is kept
+		inputs: structuredClone(
+			(control.inputs || []).filter(
+				(input, index, inputs) => inputs.findIndex((other) => other.id === input.id) === index
+			)
+		),
+		// It is drawn inside the bounds of its use, so never has a canvas
+		elements: structuredClone(withoutCanvases(control.elements || [])),
+	}
+
+	referencesUpdater.visitDrawElements(result.elements).visitInputFieldDefaults(result.inputs)
 
 	return result
 }
@@ -207,6 +240,29 @@ export function fixupLayeredButtonControl(
 	return result
 }
 
+export function fixupCustomPresetControl(
+	logger: Logger,
+	control: CustomPresetModel,
+	referencesUpdater: ImportReferencesUpdater
+): CustomPresetModel {
+	const result: CustomPresetModel = {
+		type: 'custom-preset',
+		options: structuredClone(control.options),
+		// Inputs of the same id would be one local variable of the placed button, so only the first is kept
+		inputs: structuredClone(
+			(control.inputs || []).filter(
+				(input, index, inputs) => inputs.findIndex((other) => other.id === input.id) === index
+			)
+		),
+		style: structuredClone(control.style),
+		...fixupButtonControlBase(logger, control, referencesUpdater),
+	}
+
+	referencesUpdater.visitDrawElements(result.style.layers).visitInputFieldDefaults(result.inputs)
+
+	return result
+}
+
 export function fixupPresetReferenceControl(
 	logger: Logger,
 	control: PresetReferenceButtonModel,
@@ -228,6 +284,7 @@ export function fixupPresetReferenceControl(
 			presetId: control.presetRef?.presetId,
 			variableValues: control.presetRef?.variableValues ?? null,
 		},
+		localVariableInputs: structuredClone(control.localVariableInputs ?? {}),
 	}
 
 	referencesUpdater.visitDrawElements(result.style.layers)
@@ -298,27 +355,26 @@ function fixupButtonControlBase(
 	const allEntities: SomeEntityModel[] = [...result.feedbacks, ...result.localVariables]
 	if (control.steps) {
 		for (const [stepId, step] of Object.entries<any>(control.steps)) {
-			const newStepSets: ActionSetsModel = {
-				down: [],
-				up: [],
-				rotate_left: undefined,
-				rotate_right: undefined,
-			}
+			const newStepSets = createEmptyActionSets()
 			result.steps[stepId] = {
 				action_sets: newStepSets,
 				options: structuredClone(step.options),
 			}
 
-			for (const [setId, action_set] of Object.entries<any>(step.action_sets)) {
+			for (const [setId, actionSet] of Object.entries<SomeActionSetModel | undefined>(step.action_sets)) {
 				const setIdSafe = validateActionSetId(setId as any)
 				if (setIdSafe === undefined) {
 					logger.warn(`Invalid set id: ${setId}`)
 					continue
 				}
+				if (!actionSet) continue
 
-				const newActions = fixupEntitiesRecursive(referencesUpdater.instanceIdMap, structuredClone(action_set))
+				const newActions = fixupEntitiesRecursive(referencesUpdater.instanceIdMap, structuredClone(actionSet.actions))
 
-				newStepSets[setIdSafe] = newActions
+				if (!setActionSet(newStepSets, setIdSafe, { ...structuredClone(actionSet), actions: newActions })) {
+					logger.warn(`Invalid set type "${actionSet.type}" for set id: ${setId}`)
+					continue
+				}
 				allEntities.push(...newActions)
 			}
 		}

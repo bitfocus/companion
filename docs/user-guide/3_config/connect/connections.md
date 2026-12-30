@@ -88,6 +88,27 @@ When the connection is enabled, you will be able to configure the module defined
 
 Make sure to click Save when you are done, for your changes to be saved.
 
+### Devices with self-signed certificates
+
+Many devices use HTTPS or another TLS connection with a self-signed certificate, which can't be verified the usual
+way. Modules which support it have a **TLS certificate** setting, to choose which certificates the connection accepts:
+
+- **Only verified certificates**: the default. The certificate must be issued by an authority your computer trusts, for
+  the address of the device.
+- **Any certificate (insecure)**: anything is accepted, so anyone on the network could pretend to be the device and
+  read what Companion sends it, including passwords.
+
+When the device's certificate can't be verified, the connection shows the error **Certificate not trusted**, and the
+setting shows the certificate with its SHA-256 fingerprint. Check that this matches the certificate of the device, as the
+device itself shows it, such as on its front panel or in its settings. A browser on the same network sees what
+Companion sees, so it only helps if you trust that network. If it matches, click **Trust**, then Save. The connection
+then also accepts that certificate, even if it was issued for another address or has expired.
+
+![A certificate which is not trusted](images/connections/tls-untrusted-certificate.png)
+
+If the device later presents a different certificate which can't be verified either, it is not trusted, and is shown for
+you to check again. A device which renews its certificate with the same key keeps working.
+
 ## Updating a connection
 
 From the connection configuration panel, you can also update the version of the module being used.

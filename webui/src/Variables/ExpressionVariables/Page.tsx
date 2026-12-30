@@ -21,6 +21,7 @@ import { SearchBox } from '~/Components/SearchBox'
 import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper'
 import type { PageEmptyStateProps } from '~/Layout/PageEmptyState.js'
 import { PageHeader } from '~/Layout/PageHeader.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { PanelHeader } from '~/Layout/PanelHeader.js'
 import { CloseButton, ContextHelpButton } from '~/Layout/PanelIcons'
 import { SplitPanels } from '~/Layout/SplitPanels.js'
@@ -183,8 +184,7 @@ export const ExpressionVariablesPage = observer(function ExpressionVariablesPage
 			>
 				<SplitPanels.Primary>
 					<div className="flex flex-col h-full min-h-0 gap-2">
-						{/* Top Header Card: Toolbar & Search */}
-						<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg flex flex-col gap-2.5 shrink-0">
+						<PageToolbar>
 							<div className="flex items-center justify-between gap-2 flex-wrap">
 								<div className="flex flex-wrap items-center gap-2">
 									<Button color="primary" onClick={doAddNew} size="sm">
@@ -200,7 +200,7 @@ export const ExpressionVariablesPage = observer(function ExpressionVariablesPage
 								setFilter={setFilter}
 								className="w-full h-9"
 							/>
-						</div>
+						</PageToolbar>
 
 						{/* Expression Variables Table Container */}
 						<div className="flex-1 min-h-0 scrollable-content list-card">

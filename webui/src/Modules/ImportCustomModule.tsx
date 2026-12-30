@@ -1,9 +1,11 @@
 import { faFileImport } from '@fortawesome/free-solid-svg-icons'
+import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler.js'
 import './modules-manage.css'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { sha1 } from '@noble/hashes/legacy.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { useQuery } from '@tanstack/react-query'
 import { useSubscription } from '@trpc/tanstack-react-query'
-import CryptoJS from 'crypto-js'
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { DismissableAlert } from '~/Components/Alert'
 import { FileInputButton } from '~/Components/FileInputButton.js'
@@ -52,6 +54,7 @@ export function ImportModules(): React.JSX.Element {
 	}, [notifier, importSessionId])
 
 	const [importError, setImportError] = useState<string | null>(null)
+	const handleError = useMutationErrorHandler()
 
 	const installTarMutation = useMutationExt(trpc.instances.modulesManager.installModuleTar.mutationOptions())
 	const loadModuleFile = useCallback(
@@ -65,29 +68,14 @@ export function ImportModules(): React.JSX.Element {
 						.mutateAsync({
 							tarBuffer: base64EncodeUint8Array(new Uint8Array(buffer)),
 						})
-						.then((failureReason) => {
-							if (failureReason) {
-								console.error('Failed to install module', failureReason)
-
-								notifier.show('Failed to install module', failureReason, 5000)
-							}
-
-							setImportError(null)
-							// if (err) {
-							// 	setImportError(err || 'Failed to prepare')
-							// } else {
-							// 	// const mode = config.type === 'page' ? 'import_page' : 'import_full'
-							// 	// modalRef.current.show(mode, config, initialRemap)
-							// 	// setImportInfo([config, initialRemap])
-							// }
-						})
+						.catch(handleError('Failed to install module'))
 				})
 				.catch((e) => {
 					setImportError('Failed to load module package to import')
 					console.error('Failed to load module package to import:', e)
 				})
 		},
-		[installTarMutation, notifier]
+		[installTarMutation, handleError]
 	)
 
 	const startBundleImportMutation = useMutationExt(trpc.instances.modulesManager.bundleUpload.start.mutationOptions())
@@ -107,7 +95,7 @@ export function ImportModules(): React.JSX.Element {
 			notifier.show('Importing module bundle...', 'This may take a while', null, NOTIFICATION_ID_IMPORT)
 			console.log(`start import of ${newFile.size} bytes`)
 
-			const hasher = CryptoJS.algo.SHA1.create()
+			const hasher = sha1.create()
 
 			Promise.resolve()
 				.then(async () => {
@@ -133,11 +121,11 @@ export function ImportModules(): React.JSX.Element {
 										})
 										if (!success) throw new Error(`Failed to upload chunk ${chunkOffset}`)
 
-										hasher.update(CryptoJS.lib.WordArray.create(chunk))
+										hasher.update(chunk)
 									},
 									async close() {
 										console.log('uploading complete, starting load')
-										const hashText = hasher.finalize().toString(CryptoJS.enc.Hex)
+										const hashText = bytesToHex(hasher.digest())
 
 										const success = await completeBundleImportMutation.mutateAsync({
 											sessionId,
@@ -164,10 +152,8 @@ export function ImportModules(): React.JSX.Element {
 						})
 				})
 				.catch((e) => {
-					console.error('failed', e)
-
 					notifier.close(NOTIFICATION_ID_IMPORT)
-					notifier.show('Importing module bundle...', 'Failed!', 5000)
+					handleError('Failed to import module bundle')(e)
 				})
 		},
 		[
@@ -176,6 +162,7 @@ export function ImportModules(): React.JSX.Element {
 			uploadBundleChunkMutation,
 			completeBundleImportMutation,
 			notifier,
+			handleError,
 		]
 	)
 

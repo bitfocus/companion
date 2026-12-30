@@ -1,38 +1,51 @@
 import { observer } from 'mobx-react-lite'
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo } from 'react'
+import { isVirtualConnectionId } from '@companion-app/shared/ConnectionId.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import { Grid } from '~/Components/Grid'
 import './Presets.css'
 import { LoadingRetryOrError } from '~/Resources/Loading.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import type { ButtonsHistory } from '../ButtonsUrl.js'
 import { LinkPresetsPages } from './LinkPresetsPages.js'
 import { PresetDefinitionsStore, usePresetsDefinitions } from './PresetDefinitionsStore.js'
 import { PresetsConnectionList } from './PresetsConnectionList.js'
 import { PresetsSectionsList } from './PresetsSectionsList.js'
-
-/** What the presets are being chosen from: a connection, or another installation (as remote buttons) */
-type PresetsSelection = { kind: 'connection'; connectionId: string } | { kind: 'installation'; peerId: string }
+import type { PresetsSource } from './PresetsSource.js'
 
 interface ConnectionPresetsProps {
-	resetToken: string
+	/** What the presets are being chosen from, or null while choosing one */
+	source: PresetsSource | null
+	setSource: (source: PresetsSource | null, history: ButtonsHistory) => void
 }
 
-export const ConnectionPresets = observer(function ConnectionPresets({ resetToken }: ConnectionPresetsProps) {
+export const ConnectionPresets = observer(function ConnectionPresets({ source, setSource }: ConnectionPresetsProps) {
 	const { connections } = useContext(RootAppStoreContext)
 
-	const [selection, setSelection] = useState<PresetsSelection | null>(null)
-	const clearSelection = useCallback(() => setSelection(null), [])
-	const selectConnection = useCallback((connectionId: string) => setSelection({ kind: 'connection', connectionId }), [])
-	const selectInstallation = useCallback((peerId: string) => setSelection({ kind: 'installation', peerId }), [])
+	const clearSelection = useCallback(() => setSource(null, 'push'), [setSource])
+	const selectConnection = useCallback(
+		(connectionId: string) => setSource({ kind: 'connection', connectionId }, 'push'),
+		[setSource]
+	)
+	const selectInstallation = useCallback(
+		(peerId: string) => setSource({ kind: 'installation', peerId }, 'push'),
+		[setSource]
+	)
 
 	const presetsDefinitionsStore = useMemo(() => new PresetDefinitionsStore(), [])
 
 	const { isReady, loadError, restartSub } = usePresetsDefinitions(presetsDefinitionsStore)
 
-	// Reset selection on resetToken change
+	// A connection which has gone (or a stale link to one) leaves nothing to show, so go back to choosing.
+	// The custom presets are not a connection, so are never missing, and nothing is missing from a list not yet known.
+	const missingConnection =
+		connections.isLoaded &&
+		source?.kind === 'connection' &&
+		!isVirtualConnectionId(source.connectionId) &&
+		!connections.getInfo(source.connectionId)
 	useEffect(() => {
-		setSelection(null)
-	}, [resetToken])
+		if (missingConnection) setSource(null, 'replace')
+	}, [missingConnection, setSource])
 
 	if (!isReady) {
 		// Show loading or an error
@@ -43,9 +56,9 @@ export const ConnectionPresets = observer(function ConnectionPresets({ resetToke
 		)
 	}
 
-	switch (selection?.kind) {
+	switch (source?.kind) {
 		case 'connection': {
-			const { connectionId } = selection
+			const { connectionId } = source
 			return (
 				<PresetsSectionsList
 					key={connectionId}
@@ -57,7 +70,7 @@ export const ConnectionPresets = observer(function ConnectionPresets({ resetToke
 			)
 		}
 		case 'installation':
-			return <LinkPresetsPages key={selection.peerId} peerId={selection.peerId} clearSelection={clearSelection} />
+			return <LinkPresetsPages key={source.peerId} peerId={source.peerId} clearSelection={clearSelection} />
 		case undefined:
 			return (
 				<PresetsConnectionList
@@ -67,7 +80,7 @@ export const ConnectionPresets = observer(function ConnectionPresets({ resetToke
 				/>
 			)
 		default:
-			assertNever(selection)
+			assertNever(source)
 			return null
 	}
 })

@@ -16,7 +16,7 @@ import type { ConnectionCollection } from '@companion-app/shared/Model/Connectio
 import { FeedbackEntitySubType, type FeedbackEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
 import type { InstanceStatusEntry } from '@companion-app/shared/Model/InstanceStatus.js'
-import { exprVal } from '@companion-app/shared/Model/Options.js'
+import { exprVal, type SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import {
 	stringifyVariableValue,
 	type VariableDefinition,
@@ -36,6 +36,13 @@ import type {
 	InternalModuleFragment,
 	InternalModuleFragmentEvents,
 } from './Types.js'
+
+const CHOICES_SURFACE_INTEGRATION_ID: SomeCompanionInputField = {
+	type: 'internal:surface_integration_id',
+	label: 'Surface integration',
+	id: 'instance_id',
+	disableAutoExpression: true,
+}
 
 export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents> implements InternalModuleFragment {
 	readonly #logger = LogController.createLogger('InternalInstance')
@@ -91,6 +98,12 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 		this.#instanceController.on('connection_added', this.#debounceRegenerateVariables.bind(this))
 		this.#instanceController.on('connection_updated', this.#debounceRegenerateVariables.bind(this))
 		this.#instanceController.on('connection_deleted', this.#debounceRegenerateVariables.bind(this))
+		this.#instanceController.on('surface_instance_updated', () => {
+			this.emit('checkFeedbacks', 'surface_integration_enabled')
+		})
+		this.#instanceController.on('surface_instance_deleted', () => {
+			this.emit('checkFeedbacks', 'surface_integration_enabled')
+		})
 		this.#instanceController.on('connection_collections_enabled', () => {
 			this.#debounceCheckConnectionCollectionFeedbacks()
 			this.#debounceRegenerateVariables()
@@ -158,13 +171,14 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 		return {
 			instance_control: {
 				label: 'Connection: Enable or disable connection',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'internal:connection_id',
 						label: 'Connection',
 						id: 'instance_id',
 						multiple: false,
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -176,19 +190,19 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'true', label: 'Yes' },
 							{ id: 'false', label: 'No' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
 			},
 			connection_collection_enabled: {
 				label: 'Connection: Enable or disable connection collection',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'internal:connection_collection',
 						label: 'Collection',
 						id: 'collection_id',
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -200,10 +214,28 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'true', label: 'Yes' },
 							{ id: 'false', label: 'No' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
+			},
+			surface_integration_set_enabled: {
+				label: 'Surface integration: Enable or disable surface integration',
+				description: null,
+				options: [
+					CHOICES_SURFACE_INTEGRATION_ID,
+					{
+						type: 'dropdown',
+						label: 'Enable',
+						id: 'enable',
+						default: 'toggle',
+						choices: [
+							{ id: 'toggle', label: 'Toggle' },
+							{ id: 'true', label: 'Yes' },
+							{ id: 'false', label: 'No' },
+						],
+						disableAutoExpression: true,
+					},
+				],
 			},
 		}
 	}
@@ -225,6 +257,7 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						id: 'instance_id',
 						includeAll: true,
 						multiple: false,
+						disableAutoExpression: true,
 					},
 					{
 						type: 'colorpicker',
@@ -233,6 +266,9 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						default: 0xffffff,
 						enableAlpha: false,
 						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
@@ -241,6 +277,9 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						default: 0x00c800,
 						enableAlpha: false,
 						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
@@ -249,6 +288,9 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						default: 0x000000,
 						enableAlpha: false,
 						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
@@ -257,6 +299,9 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						default: 0xffff00,
 						enableAlpha: false,
 						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
@@ -265,6 +310,9 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						default: 0xffffff,
 						enableAlpha: false,
 						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
@@ -273,6 +321,9 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						default: 0xc80000,
 						enableAlpha: false,
 						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
@@ -281,6 +332,9 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						default: 0x999999,
 						enableAlpha: false,
 						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 					{
 						type: 'colorpicker',
@@ -289,10 +343,11 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						default: 0x404040,
 						enableAlpha: false,
 						returnType: 'number',
+						disableAutoExpression: true,
+						// The feedback leaves out a colour it can't use, rather than failing
+						allowInvalidValues: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
 			},
 			instance_custom_state: {
 				feedbackType: FeedbackEntitySubType.Boolean,
@@ -310,6 +365,7 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						id: 'instance_id',
 						includeAll: false,
 						multiple: false,
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -322,15 +378,14 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'error', label: 'Error' },
 							{ id: 'null', label: 'Disabled' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
 			},
 			connection_collection_enabled: {
 				feedbackType: FeedbackEntitySubType.Boolean,
 				label: 'Connection: When collection enabled or disabled',
-				description: undefined,
+				description: null,
 				feedbackStyle: {
 					color: 0xffffff,
 					bgcolor: 0xff0000,
@@ -341,6 +396,7 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 						type: 'internal:connection_collection',
 						label: 'Collection',
 						id: 'collection_id',
+						disableAutoExpression: true,
 					},
 					{
 						type: 'dropdown',
@@ -351,10 +407,20 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 							{ id: 'true', label: 'Yes' },
 							{ id: 'false', label: 'No' },
 						],
+						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: false,
+			},
+			surface_integration_enabled: {
+				feedbackType: FeedbackEntitySubType.Boolean,
+				label: 'Surface integration: When enabled',
+				description: 'Change style when a surface integration is enabled',
+				feedbackStyle: {
+					color: 0xffffff,
+					bgcolor: 0x00aa00,
+				},
+				showInvert: true,
+				options: [CHOICES_SURFACE_INTEGRATION_ID],
 			},
 		}
 	}
@@ -391,6 +457,18 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 					if (action.options.enable == 'toggle') newState = 'toggle'
 
 					this.#instanceController.connectionCollections.setCollectionEnabled(collectionId, newState)
+				}
+				break
+			}
+			case 'surface_integration_set_enabled': {
+				const instanceId = stringifyVariableValue(action.options.instance_id)
+				if (instanceId) {
+					const newState =
+						action.options.enable == 'toggle'
+							? !this.#instanceController.isSurfaceInstanceEnabled(instanceId)
+							: action.options.enable == 'true'
+
+					this.#instanceController.enableDisableSurfaceInstance(instanceId, newState)
 				}
 				break
 			}
@@ -445,6 +523,11 @@ export class InternalInstance extends EventEmitter<InternalModuleFragmentEvents>
 			const state = this.#instanceController.connectionCollections.isCollectionEnabled(collectionId)
 			const target = feedback.options.enable == 'true'
 			return state == target
+		} else if (feedback.definitionId === 'surface_integration_enabled') {
+			const instanceId = stringifyVariableValue(feedback.options.instance_id)
+			if (!instanceId) return false
+
+			return this.#instanceController.isSurfaceInstanceEnabled(instanceId)
 		}
 	}
 

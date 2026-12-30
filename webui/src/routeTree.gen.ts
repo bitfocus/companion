@@ -28,7 +28,9 @@ import { Route as AppButtonsRouteImport } from './routes/_app/buttons.tsx'
 import { Route as AppCloudRouteImport } from './routes/_app/cloud.tsx'
 import { Route as AppConnectionsRouteImport } from './routes/_app/connections.tsx'
 import { Route as AppCustomActionsRouteImport } from './routes/_app/custom-actions.tsx'
+import { Route as AppCustomElementsRouteImport } from './routes/_app/custom-elements.tsx'
 import { Route as AppCustomFeedbacksRouteImport } from './routes/_app/custom-feedbacks.tsx'
+import { Route as AppCustomPresetsRouteImport } from './routes/_app/custom-presets.tsx'
 import { Route as AppImageLibraryRouteImport } from './routes/_app/image-library.tsx'
 import { Route as AppImportExportRouteImport } from './routes/_app/import-export.tsx'
 import { Route as AppLinkRouteImport } from './routes/_app/link.tsx'
@@ -37,14 +39,19 @@ import { Route as AppModulesRouteImport } from './routes/_app/modules.tsx'
 import { Route as AppSurfacesRouteImport } from './routes/_app/surfaces.tsx'
 import { Route as AppTriggersRouteImport } from './routes/_app/triggers.tsx'
 import { Route as StandaloneEmulatorRouteImport } from './routes/_standalone/emulator.tsx'
-import { Route as AppButtonsPageRouteImport } from './routes/_app/buttons/$page.tsx'
+import { Route as AppButtonsIndexRouteImport } from './routes/_app/buttons/index.tsx'
+import { Route as AppButtonsSplatRouteImport } from './routes/_app/buttons/$.tsx'
 import { Route as AppConnectionsIndexRouteImport } from './routes/_app/connections/index.tsx'
 import { Route as AppConnectionsConnectionIdRouteImport } from './routes/_app/connections/$connectionId.tsx'
 import { Route as AppConnectionsAddRouteImport } from './routes/_app/connections/add.tsx'
 import { Route as AppCustomActionsIndexRouteImport } from './routes/_app/custom-actions/index.tsx'
 import { Route as AppCustomActionsControlIdRouteImport } from './routes/_app/custom-actions/$controlId.tsx'
+import { Route as AppCustomElementsIndexRouteImport } from './routes/_app/custom-elements/index.tsx'
+import { Route as AppCustomElementsControlIdRouteImport } from './routes/_app/custom-elements/$controlId.tsx'
 import { Route as AppCustomFeedbacksIndexRouteImport } from './routes/_app/custom-feedbacks/index.tsx'
 import { Route as AppCustomFeedbacksControlIdRouteImport } from './routes/_app/custom-feedbacks/$controlId.tsx'
+import { Route as AppCustomPresetsIndexRouteImport } from './routes/_app/custom-presets/index.tsx'
+import { Route as AppCustomPresetsControlIdRouteImport } from './routes/_app/custom-presets/$controlId.tsx'
 import { Route as AppImageLibraryIndexRouteImport } from './routes/_app/image-library/index.tsx'
 import { Route as AppImageLibraryImageNameRouteImport } from './routes/_app/image-library/$imageName.tsx'
 import { Route as AppLinkIndexRouteImport } from './routes/_app/link/index.tsx'
@@ -66,6 +73,7 @@ import { Route as AppSurfacesDiscoverRouteImport } from './routes/_app/surfaces/
 import { Route as AppSurfacesOutboundRouteImport } from './routes/_app/surfaces/outbound.tsx'
 import { Route as AppSurfacesIntegrationsRouteImport } from './routes/_app/surfaces_/integrations.tsx'
 import { Route as AppSurfacesRemoteRouteImport } from './routes/_app/surfaces_/remote.tsx'
+import { Route as AppSurfacesSatellitesRouteImport } from './routes/_app/surfaces_/satellites.tsx'
 import { Route as AppTriggersIndexRouteImport } from './routes/_app/triggers/index.tsx'
 import { Route as AppTriggersControlIdRouteImport } from './routes/_app/triggers/$controlId.tsx'
 import { Route as AppVariablesOldLabelRouteImport } from './routes/_app/variables/$oldLabel.tsx'
@@ -79,9 +87,17 @@ import { Route as AppConnectionsConnectionIdDotdocsRouteImport } from './routes/
 import { Route as AppCustomActionsControlIdDotinputsRouteImport } from './routes/_app/custom-actions/$controlId.inputs.tsx'
 import { Route as AppCustomActionsControlIdDotusesRouteImport } from './routes/_app/custom-actions/$controlId.uses.tsx'
 import { Route as AppCustomActionsControlIdDotvariablesRouteImport } from './routes/_app/custom-actions/$controlId.variables.tsx'
+import { Route as AppCustomElementsControlIdDotinputsRouteImport } from './routes/_app/custom-elements/$controlId.inputs.tsx'
+import { Route as AppCustomElementsControlIdDotusesRouteImport } from './routes/_app/custom-elements/$controlId.uses.tsx'
 import { Route as AppCustomFeedbacksControlIdDotinputsRouteImport } from './routes/_app/custom-feedbacks/$controlId.inputs.tsx'
 import { Route as AppCustomFeedbacksControlIdDotusesRouteImport } from './routes/_app/custom-feedbacks/$controlId.uses.tsx'
 import { Route as AppCustomFeedbacksControlIdDotvariablesRouteImport } from './routes/_app/custom-feedbacks/$controlId.variables.tsx'
+import { Route as AppCustomPresetsControlIdDotfeedbacksRouteImport } from './routes/_app/custom-presets/$controlId.feedbacks.tsx'
+import { Route as AppCustomPresetsControlIdDotinputsRouteImport } from './routes/_app/custom-presets/$controlId.inputs.tsx'
+import { Route as AppCustomPresetsControlIdDotoptionsRouteImport } from './routes/_app/custom-presets/$controlId.options.tsx'
+import { Route as AppCustomPresetsControlIdDotstyleRouteImport } from './routes/_app/custom-presets/$controlId.style.tsx'
+import { Route as AppCustomPresetsControlIdDotusesRouteImport } from './routes/_app/custom-presets/$controlId.uses.tsx'
+import { Route as AppCustomPresetsControlIdDotvariablesRouteImport } from './routes/_app/custom-presets/$controlId.variables.tsx'
 import { Route as AppLinkTransportsIndexRouteImport } from './routes/_app/link_/transports/index.tsx'
 import { Route as AppLinkTransportsTransportIdRouteImport } from './routes/_app/link_/transports/$transportId.tsx'
 import { Route as AppLinkTransportsAddRouteImport } from './routes/_app/link_/transports/add.tsx'
@@ -99,6 +115,8 @@ import { Route as AppSurfacesIntegrationsAddRouteImport } from './routes/_app/su
 import { Route as AppSurfacesRemoteIndexRouteImport } from './routes/_app/surfaces_/remote/index.tsx'
 import { Route as AppSurfacesRemoteConnectionIdRouteImport } from './routes/_app/surfaces_/remote/$connectionId.tsx'
 import { Route as AppSurfacesRemoteDiscoverRouteImport } from './routes/_app/surfaces_/remote/discover.tsx'
+import { Route as AppSurfacesSatellitesIndexRouteImport } from './routes/_app/surfaces_/satellites/index.tsx'
+import { Route as AppSurfacesSatellitesSatelliteIdRouteImport } from './routes/_app/surfaces_/satellites/$satelliteId.tsx'
 import { Route as AppVariablesConnectionsIndexRouteImport } from './routes/_app/variables/_connections/index.tsx'
 import { Route as AppVariablesCustomIndexRouteImport } from './routes/_app/variables/custom/index.tsx'
 import { Route as AppVariablesCustomNameRouteImport } from './routes/_app/variables/custom/$name.tsx'
@@ -200,9 +218,19 @@ const AppCustomActionsRoute = AppCustomActionsRouteImport.update({
   path: '/custom-actions',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCustomElementsRoute = AppCustomElementsRouteImport.update({
+  id: '/custom-elements',
+  path: '/custom-elements',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCustomFeedbacksRoute = AppCustomFeedbacksRouteImport.update({
   id: '/custom-feedbacks',
   path: '/custom-feedbacks',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCustomPresetsRoute = AppCustomPresetsRouteImport.update({
+  id: '/custom-presets',
+  path: '/custom-presets',
   getParentRoute: () => AppRoute,
 } as any)
 const AppImageLibraryRoute = AppImageLibraryRouteImport.update({
@@ -252,9 +280,14 @@ const StandaloneTabletDotlazyRoute = StandaloneTabletDotlazyRouteImport.update({
 } as any).lazy(() =>
   import('./routes/_standalone/tablet.lazy.tsx').then((d) => d.Route),
 )
-const AppButtonsPageRoute = AppButtonsPageRouteImport.update({
-  id: '/$page',
-  path: '/$page',
+const AppButtonsIndexRoute = AppButtonsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppButtonsRoute,
+} as any)
+const AppButtonsSplatRoute = AppButtonsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => AppButtonsRoute,
 } as any)
 const AppConnectionsIndexRoute = AppConnectionsIndexRouteImport.update({
@@ -284,6 +317,17 @@ const AppCustomActionsControlIdRoute =
     path: '/$controlId',
     getParentRoute: () => AppCustomActionsRoute,
   } as any)
+const AppCustomElementsIndexRoute = AppCustomElementsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppCustomElementsRoute,
+} as any)
+const AppCustomElementsControlIdRoute =
+  AppCustomElementsControlIdRouteImport.update({
+    id: '/$controlId',
+    path: '/$controlId',
+    getParentRoute: () => AppCustomElementsRoute,
+  } as any)
 const AppCustomFeedbacksIndexRoute = AppCustomFeedbacksIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -294,6 +338,17 @@ const AppCustomFeedbacksControlIdRoute =
     id: '/$controlId',
     path: '/$controlId',
     getParentRoute: () => AppCustomFeedbacksRoute,
+  } as any)
+const AppCustomPresetsIndexRoute = AppCustomPresetsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppCustomPresetsRoute,
+} as any)
+const AppCustomPresetsControlIdRoute =
+  AppCustomPresetsControlIdRouteImport.update({
+    id: '/$controlId',
+    path: '/$controlId',
+    getParentRoute: () => AppCustomPresetsRoute,
   } as any)
 const AppImageLibraryIndexRoute = AppImageLibraryIndexRouteImport.update({
   id: '/',
@@ -401,6 +456,11 @@ const AppSurfacesRemoteRoute = AppSurfacesRemoteRouteImport.update({
   path: '/surfaces/remote',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSurfacesSatellitesRoute = AppSurfacesSatellitesRouteImport.update({
+  id: '/surfaces_/satellites',
+  path: '/surfaces/satellites',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTriggersIndexRoute = AppTriggersIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -482,6 +542,18 @@ const AppCustomActionsControlIdDotvariablesRoute =
     path: '/variables',
     getParentRoute: () => AppCustomActionsControlIdRoute,
   } as any)
+const AppCustomElementsControlIdDotinputsRoute =
+  AppCustomElementsControlIdDotinputsRouteImport.update({
+    id: '/inputs',
+    path: '/inputs',
+    getParentRoute: () => AppCustomElementsControlIdRoute,
+  } as any)
+const AppCustomElementsControlIdDotusesRoute =
+  AppCustomElementsControlIdDotusesRouteImport.update({
+    id: '/uses',
+    path: '/uses',
+    getParentRoute: () => AppCustomElementsControlIdRoute,
+  } as any)
 const AppCustomFeedbacksControlIdDotinputsRoute =
   AppCustomFeedbacksControlIdDotinputsRouteImport.update({
     id: '/inputs',
@@ -499,6 +571,42 @@ const AppCustomFeedbacksControlIdDotvariablesRoute =
     id: '/variables',
     path: '/variables',
     getParentRoute: () => AppCustomFeedbacksControlIdRoute,
+  } as any)
+const AppCustomPresetsControlIdDotfeedbacksRoute =
+  AppCustomPresetsControlIdDotfeedbacksRouteImport.update({
+    id: '/feedbacks',
+    path: '/feedbacks',
+    getParentRoute: () => AppCustomPresetsControlIdRoute,
+  } as any)
+const AppCustomPresetsControlIdDotinputsRoute =
+  AppCustomPresetsControlIdDotinputsRouteImport.update({
+    id: '/inputs',
+    path: '/inputs',
+    getParentRoute: () => AppCustomPresetsControlIdRoute,
+  } as any)
+const AppCustomPresetsControlIdDotoptionsRoute =
+  AppCustomPresetsControlIdDotoptionsRouteImport.update({
+    id: '/options',
+    path: '/options',
+    getParentRoute: () => AppCustomPresetsControlIdRoute,
+  } as any)
+const AppCustomPresetsControlIdDotstyleRoute =
+  AppCustomPresetsControlIdDotstyleRouteImport.update({
+    id: '/style',
+    path: '/style',
+    getParentRoute: () => AppCustomPresetsControlIdRoute,
+  } as any)
+const AppCustomPresetsControlIdDotusesRoute =
+  AppCustomPresetsControlIdDotusesRouteImport.update({
+    id: '/uses',
+    path: '/uses',
+    getParentRoute: () => AppCustomPresetsControlIdRoute,
+  } as any)
+const AppCustomPresetsControlIdDotvariablesRoute =
+  AppCustomPresetsControlIdDotvariablesRouteImport.update({
+    id: '/variables',
+    path: '/variables',
+    getParentRoute: () => AppCustomPresetsControlIdRoute,
   } as any)
 const AppLinkTransportsIndexRoute = AppLinkTransportsIndexRouteImport.update({
   id: '/',
@@ -598,6 +706,18 @@ const AppSurfacesRemoteDiscoverRoute =
     path: '/discover',
     getParentRoute: () => AppSurfacesRemoteRoute,
   } as any)
+const AppSurfacesSatellitesIndexRoute =
+  AppSurfacesSatellitesIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppSurfacesSatellitesRoute,
+  } as any)
+const AppSurfacesSatellitesSatelliteIdRoute =
+  AppSurfacesSatellitesSatelliteIdRouteImport.update({
+    id: '/$satelliteId',
+    path: '/$satelliteId',
+    getParentRoute: () => AppSurfacesSatellitesRoute,
+  } as any)
 const AppVariablesConnectionsIndexRoute =
   AppVariablesConnectionsIndexRouteImport.update({
     id: '/',
@@ -668,7 +788,9 @@ export interface FileRoutesByFullPath {
   '/cloud': typeof AppCloudRoute
   '/connections': typeof AppConnectionsRouteWithChildren
   '/custom-actions': typeof AppCustomActionsRouteWithChildren
+  '/custom-elements': typeof AppCustomElementsRouteWithChildren
   '/custom-feedbacks': typeof AppCustomFeedbacksRouteWithChildren
+  '/custom-presets': typeof AppCustomPresetsRouteWithChildren
   '/image-library': typeof AppImageLibraryRouteWithChildren
   '/import-export': typeof AppImportExportRoute
   '/link': typeof AppLinkRouteWithChildren
@@ -678,11 +800,13 @@ export interface FileRoutesByFullPath {
   '/triggers': typeof AppTriggersRouteWithChildren
   '/emulator': typeof StandaloneEmulatorRouteWithChildren
   '/tablet': typeof StandaloneTabletDotlazyRoute
-  '/buttons/$page': typeof AppButtonsPageRoute
+  '/buttons/$': typeof AppButtonsSplatRoute
   '/connections/$connectionId': typeof AppConnectionsConnectionIdRouteWithChildren
   '/connections/add': typeof AppConnectionsAddRoute
   '/custom-actions/$controlId': typeof AppCustomActionsControlIdRouteWithChildren
+  '/custom-elements/$controlId': typeof AppCustomElementsControlIdRouteWithChildren
   '/custom-feedbacks/$controlId': typeof AppCustomFeedbacksControlIdRouteWithChildren
+  '/custom-presets/$controlId': typeof AppCustomPresetsControlIdRouteWithChildren
   '/image-library/$imageName': typeof AppImageLibraryImageNameRoute
   '/link/$peerId': typeof AppLinkPeerIdRoute
   '/link/self': typeof AppLinkSelfRoute
@@ -699,6 +823,7 @@ export interface FileRoutesByFullPath {
   '/surfaces/outbound': typeof AppSurfacesOutboundRoute
   '/surfaces/integrations': typeof AppSurfacesIntegrationsRouteWithChildren
   '/surfaces/remote': typeof AppSurfacesRemoteRouteWithChildren
+  '/surfaces/satellites': typeof AppSurfacesSatellitesRouteWithChildren
   '/triggers/$controlId': typeof AppTriggersControlIdRoute
   '/variables/$oldLabel': typeof AppVariablesOldLabelRoute
   '/variables': typeof AppVariablesConnectionsRouteWithChildren
@@ -706,9 +831,12 @@ export interface FileRoutesByFullPath {
   '/variables/expression': typeof AppVariablesExpressionRouteWithChildren
   '/connection-debug/$connectionId': typeof StandaloneConnectionDebugDotconnectionIdRoute
   '/emulator/$emulatorId': typeof StandaloneEmulatorEmulatorIdDotlazyRoute
+  '/buttons/': typeof AppButtonsIndexRoute
   '/connections/': typeof AppConnectionsIndexRoute
   '/custom-actions/': typeof AppCustomActionsIndexRoute
+  '/custom-elements/': typeof AppCustomElementsIndexRoute
   '/custom-feedbacks/': typeof AppCustomFeedbacksIndexRoute
+  '/custom-presets/': typeof AppCustomPresetsIndexRoute
   '/image-library/': typeof AppImageLibraryIndexRoute
   '/link/': typeof AppLinkIndexRoute
   '/modules/': typeof AppModulesIndexRoute
@@ -721,9 +849,17 @@ export interface FileRoutesByFullPath {
   '/custom-actions/$controlId/inputs': typeof AppCustomActionsControlIdDotinputsRoute
   '/custom-actions/$controlId/uses': typeof AppCustomActionsControlIdDotusesRoute
   '/custom-actions/$controlId/variables': typeof AppCustomActionsControlIdDotvariablesRoute
+  '/custom-elements/$controlId/inputs': typeof AppCustomElementsControlIdDotinputsRoute
+  '/custom-elements/$controlId/uses': typeof AppCustomElementsControlIdDotusesRoute
   '/custom-feedbacks/$controlId/inputs': typeof AppCustomFeedbacksControlIdDotinputsRoute
   '/custom-feedbacks/$controlId/uses': typeof AppCustomFeedbacksControlIdDotusesRoute
   '/custom-feedbacks/$controlId/variables': typeof AppCustomFeedbacksControlIdDotvariablesRoute
+  '/custom-presets/$controlId/feedbacks': typeof AppCustomPresetsControlIdDotfeedbacksRoute
+  '/custom-presets/$controlId/inputs': typeof AppCustomPresetsControlIdDotinputsRoute
+  '/custom-presets/$controlId/options': typeof AppCustomPresetsControlIdDotoptionsRoute
+  '/custom-presets/$controlId/style': typeof AppCustomPresetsControlIdDotstyleRoute
+  '/custom-presets/$controlId/uses': typeof AppCustomPresetsControlIdDotusesRoute
+  '/custom-presets/$controlId/variables': typeof AppCustomPresetsControlIdDotvariablesRoute
   '/link/transports/$transportId': typeof AppLinkTransportsTransportIdRoute
   '/link/transports/add': typeof AppLinkTransportsAddRoute
   '/modules/$moduleType/$moduleId': typeof AppModulesModuleTypeDotmoduleIdRouteWithChildren
@@ -735,6 +871,7 @@ export interface FileRoutesByFullPath {
   '/surfaces/integrations/add': typeof AppSurfacesIntegrationsAddRoute
   '/surfaces/remote/$connectionId': typeof AppSurfacesRemoteConnectionIdRoute
   '/surfaces/remote/discover': typeof AppSurfacesRemoteDiscoverRoute
+  '/surfaces/satellites/$satelliteId': typeof AppSurfacesSatellitesSatelliteIdRoute
   '/variables/custom/$name': typeof AppVariablesCustomNameRoute
   '/variables/expression/$controlId': typeof AppVariablesExpressionControlIdRoute
   '/surfaces/debug/$instanceId': typeof StandaloneSurfacesDotdebugDotinstanceIdRoute
@@ -744,6 +881,7 @@ export interface FileRoutesByFullPath {
   '/settings/protocols/': typeof AppSettingsProtocolsIndexRoute
   '/surfaces/integrations/': typeof AppSurfacesIntegrationsIndexRoute
   '/surfaces/remote/': typeof AppSurfacesRemoteIndexRoute
+  '/surfaces/satellites/': typeof AppSurfacesSatellitesIndexRoute
   '/variables/': typeof AppVariablesConnectionsIndexRoute
   '/variables/custom/': typeof AppVariablesCustomIndexRoute
   '/variables/expression/': typeof AppVariablesExpressionIndexRoute
@@ -763,17 +901,18 @@ export interface FileRoutesByTo {
   '/tablet3': typeof RedirectsTablet3Route
   '/$': typeof AppSplatRoute
   '/action-recorder': typeof AppActionRecorderRoute
-  '/buttons': typeof AppButtonsRouteWithChildren
   '/cloud': typeof AppCloudRoute
   '/import-export': typeof AppImportExportRoute
   '/log': typeof AppLogRoute
   '/tablet': typeof StandaloneTabletDotlazyRoute
   '/': typeof AppIndexRoute
-  '/buttons/$page': typeof AppButtonsPageRoute
+  '/buttons/$': typeof AppButtonsSplatRoute
   '/connections/$connectionId': typeof AppConnectionsConnectionIdRouteWithChildren
   '/connections/add': typeof AppConnectionsAddRoute
   '/custom-actions/$controlId': typeof AppCustomActionsControlIdRouteWithChildren
+  '/custom-elements/$controlId': typeof AppCustomElementsControlIdRouteWithChildren
   '/custom-feedbacks/$controlId': typeof AppCustomFeedbacksControlIdRouteWithChildren
+  '/custom-presets/$controlId': typeof AppCustomPresetsControlIdRouteWithChildren
   '/image-library/$imageName': typeof AppImageLibraryImageNameRoute
   '/link/$peerId': typeof AppLinkPeerIdRoute
   '/link/self': typeof AppLinkSelfRoute
@@ -788,9 +927,12 @@ export interface FileRoutesByTo {
   '/variables/$oldLabel': typeof AppVariablesOldLabelRoute
   '/connection-debug/$connectionId': typeof StandaloneConnectionDebugDotconnectionIdRoute
   '/emulator/$emulatorId': typeof StandaloneEmulatorEmulatorIdDotlazyRoute
+  '/buttons': typeof AppButtonsIndexRoute
   '/connections': typeof AppConnectionsIndexRoute
   '/custom-actions': typeof AppCustomActionsIndexRoute
+  '/custom-elements': typeof AppCustomElementsIndexRoute
   '/custom-feedbacks': typeof AppCustomFeedbacksIndexRoute
+  '/custom-presets': typeof AppCustomPresetsIndexRoute
   '/image-library': typeof AppImageLibraryIndexRoute
   '/link': typeof AppLinkIndexRoute
   '/modules': typeof AppModulesIndexRoute
@@ -803,9 +945,17 @@ export interface FileRoutesByTo {
   '/custom-actions/$controlId/inputs': typeof AppCustomActionsControlIdDotinputsRoute
   '/custom-actions/$controlId/uses': typeof AppCustomActionsControlIdDotusesRoute
   '/custom-actions/$controlId/variables': typeof AppCustomActionsControlIdDotvariablesRoute
+  '/custom-elements/$controlId/inputs': typeof AppCustomElementsControlIdDotinputsRoute
+  '/custom-elements/$controlId/uses': typeof AppCustomElementsControlIdDotusesRoute
   '/custom-feedbacks/$controlId/inputs': typeof AppCustomFeedbacksControlIdDotinputsRoute
   '/custom-feedbacks/$controlId/uses': typeof AppCustomFeedbacksControlIdDotusesRoute
   '/custom-feedbacks/$controlId/variables': typeof AppCustomFeedbacksControlIdDotvariablesRoute
+  '/custom-presets/$controlId/feedbacks': typeof AppCustomPresetsControlIdDotfeedbacksRoute
+  '/custom-presets/$controlId/inputs': typeof AppCustomPresetsControlIdDotinputsRoute
+  '/custom-presets/$controlId/options': typeof AppCustomPresetsControlIdDotoptionsRoute
+  '/custom-presets/$controlId/style': typeof AppCustomPresetsControlIdDotstyleRoute
+  '/custom-presets/$controlId/uses': typeof AppCustomPresetsControlIdDotusesRoute
+  '/custom-presets/$controlId/variables': typeof AppCustomPresetsControlIdDotvariablesRoute
   '/link/transports/$transportId': typeof AppLinkTransportsTransportIdRoute
   '/link/transports/add': typeof AppLinkTransportsAddRoute
   '/modules/$moduleType/$moduleId': typeof AppModulesModuleTypeDotmoduleIdRouteWithChildren
@@ -817,6 +967,7 @@ export interface FileRoutesByTo {
   '/surfaces/integrations/add': typeof AppSurfacesIntegrationsAddRoute
   '/surfaces/remote/$connectionId': typeof AppSurfacesRemoteConnectionIdRoute
   '/surfaces/remote/discover': typeof AppSurfacesRemoteDiscoverRoute
+  '/surfaces/satellites/$satelliteId': typeof AppSurfacesSatellitesSatelliteIdRoute
   '/variables/custom/$name': typeof AppVariablesCustomNameRoute
   '/variables/expression/$controlId': typeof AppVariablesExpressionControlIdRoute
   '/surfaces/debug/$instanceId': typeof StandaloneSurfacesDotdebugDotinstanceIdRoute
@@ -826,6 +977,7 @@ export interface FileRoutesByTo {
   '/settings/protocols': typeof AppSettingsProtocolsIndexRoute
   '/surfaces/integrations': typeof AppSurfacesIntegrationsIndexRoute
   '/surfaces/remote': typeof AppSurfacesRemoteIndexRoute
+  '/surfaces/satellites': typeof AppSurfacesSatellitesIndexRoute
   '/variables': typeof AppVariablesConnectionsIndexRoute
   '/variables/custom': typeof AppVariablesCustomIndexRoute
   '/variables/expression': typeof AppVariablesExpressionIndexRoute
@@ -851,7 +1003,9 @@ export interface FileRoutesById {
   '/_app/cloud': typeof AppCloudRoute
   '/_app/connections': typeof AppConnectionsRouteWithChildren
   '/_app/custom-actions': typeof AppCustomActionsRouteWithChildren
+  '/_app/custom-elements': typeof AppCustomElementsRouteWithChildren
   '/_app/custom-feedbacks': typeof AppCustomFeedbacksRouteWithChildren
+  '/_app/custom-presets': typeof AppCustomPresetsRouteWithChildren
   '/_app/image-library': typeof AppImageLibraryRouteWithChildren
   '/_app/import-export': typeof AppImportExportRoute
   '/_app/link': typeof AppLinkRouteWithChildren
@@ -862,11 +1016,13 @@ export interface FileRoutesById {
   '/_standalone/emulator': typeof StandaloneEmulatorRouteWithChildren
   '/_standalone/tablet': typeof StandaloneTabletDotlazyRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/buttons/$page': typeof AppButtonsPageRoute
+  '/_app/buttons/$': typeof AppButtonsSplatRoute
   '/_app/connections/$connectionId': typeof AppConnectionsConnectionIdRouteWithChildren
   '/_app/connections/add': typeof AppConnectionsAddRoute
   '/_app/custom-actions/$controlId': typeof AppCustomActionsControlIdRouteWithChildren
+  '/_app/custom-elements/$controlId': typeof AppCustomElementsControlIdRouteWithChildren
   '/_app/custom-feedbacks/$controlId': typeof AppCustomFeedbacksControlIdRouteWithChildren
+  '/_app/custom-presets/$controlId': typeof AppCustomPresetsControlIdRouteWithChildren
   '/_app/image-library/$imageName': typeof AppImageLibraryImageNameRoute
   '/_app/link/$peerId': typeof AppLinkPeerIdRoute
   '/_app/link/self': typeof AppLinkSelfRoute
@@ -883,6 +1039,7 @@ export interface FileRoutesById {
   '/_app/surfaces/outbound': typeof AppSurfacesOutboundRoute
   '/_app/surfaces_/integrations': typeof AppSurfacesIntegrationsRouteWithChildren
   '/_app/surfaces_/remote': typeof AppSurfacesRemoteRouteWithChildren
+  '/_app/surfaces_/satellites': typeof AppSurfacesSatellitesRouteWithChildren
   '/_app/triggers/$controlId': typeof AppTriggersControlIdRoute
   '/_app/variables/$oldLabel': typeof AppVariablesOldLabelRoute
   '/_app/variables/_connections': typeof AppVariablesConnectionsRouteWithChildren
@@ -890,9 +1047,12 @@ export interface FileRoutesById {
   '/_app/variables/expression': typeof AppVariablesExpressionRouteWithChildren
   '/_standalone/connection-debug/$connectionId': typeof StandaloneConnectionDebugDotconnectionIdRoute
   '/_standalone/emulator/$emulatorId': typeof StandaloneEmulatorEmulatorIdDotlazyRoute
+  '/_app/buttons/': typeof AppButtonsIndexRoute
   '/_app/connections/': typeof AppConnectionsIndexRoute
   '/_app/custom-actions/': typeof AppCustomActionsIndexRoute
+  '/_app/custom-elements/': typeof AppCustomElementsIndexRoute
   '/_app/custom-feedbacks/': typeof AppCustomFeedbacksIndexRoute
+  '/_app/custom-presets/': typeof AppCustomPresetsIndexRoute
   '/_app/image-library/': typeof AppImageLibraryIndexRoute
   '/_app/link/': typeof AppLinkIndexRoute
   '/_app/modules/': typeof AppModulesIndexRoute
@@ -905,9 +1065,17 @@ export interface FileRoutesById {
   '/_app/custom-actions/$controlId/inputs': typeof AppCustomActionsControlIdDotinputsRoute
   '/_app/custom-actions/$controlId/uses': typeof AppCustomActionsControlIdDotusesRoute
   '/_app/custom-actions/$controlId/variables': typeof AppCustomActionsControlIdDotvariablesRoute
+  '/_app/custom-elements/$controlId/inputs': typeof AppCustomElementsControlIdDotinputsRoute
+  '/_app/custom-elements/$controlId/uses': typeof AppCustomElementsControlIdDotusesRoute
   '/_app/custom-feedbacks/$controlId/inputs': typeof AppCustomFeedbacksControlIdDotinputsRoute
   '/_app/custom-feedbacks/$controlId/uses': typeof AppCustomFeedbacksControlIdDotusesRoute
   '/_app/custom-feedbacks/$controlId/variables': typeof AppCustomFeedbacksControlIdDotvariablesRoute
+  '/_app/custom-presets/$controlId/feedbacks': typeof AppCustomPresetsControlIdDotfeedbacksRoute
+  '/_app/custom-presets/$controlId/inputs': typeof AppCustomPresetsControlIdDotinputsRoute
+  '/_app/custom-presets/$controlId/options': typeof AppCustomPresetsControlIdDotoptionsRoute
+  '/_app/custom-presets/$controlId/style': typeof AppCustomPresetsControlIdDotstyleRoute
+  '/_app/custom-presets/$controlId/uses': typeof AppCustomPresetsControlIdDotusesRoute
+  '/_app/custom-presets/$controlId/variables': typeof AppCustomPresetsControlIdDotvariablesRoute
   '/_app/link_/transports/$transportId': typeof AppLinkTransportsTransportIdRoute
   '/_app/link_/transports/add': typeof AppLinkTransportsAddRoute
   '/_app/modules/$moduleType/$moduleId': typeof AppModulesModuleTypeDotmoduleIdRouteWithChildren
@@ -919,6 +1087,7 @@ export interface FileRoutesById {
   '/_app/surfaces_/integrations/add': typeof AppSurfacesIntegrationsAddRoute
   '/_app/surfaces_/remote/$connectionId': typeof AppSurfacesRemoteConnectionIdRoute
   '/_app/surfaces_/remote/discover': typeof AppSurfacesRemoteDiscoverRoute
+  '/_app/surfaces_/satellites/$satelliteId': typeof AppSurfacesSatellitesSatelliteIdRoute
   '/_app/variables/custom/$name': typeof AppVariablesCustomNameRoute
   '/_app/variables/expression/$controlId': typeof AppVariablesExpressionControlIdRoute
   '/_standalone/surfaces/debug/$instanceId': typeof StandaloneSurfacesDotdebugDotinstanceIdRoute
@@ -928,6 +1097,7 @@ export interface FileRoutesById {
   '/_app/settings/protocols/': typeof AppSettingsProtocolsIndexRoute
   '/_app/surfaces_/integrations/': typeof AppSurfacesIntegrationsIndexRoute
   '/_app/surfaces_/remote/': typeof AppSurfacesRemoteIndexRoute
+  '/_app/surfaces_/satellites/': typeof AppSurfacesSatellitesIndexRoute
   '/_app/variables/_connections/': typeof AppVariablesConnectionsIndexRoute
   '/_app/variables/custom/': typeof AppVariablesCustomIndexRoute
   '/_app/variables/expression/': typeof AppVariablesExpressionIndexRoute
@@ -954,7 +1124,9 @@ export interface FileRouteTypes {
     | '/cloud'
     | '/connections'
     | '/custom-actions'
+    | '/custom-elements'
     | '/custom-feedbacks'
+    | '/custom-presets'
     | '/image-library'
     | '/import-export'
     | '/link'
@@ -964,11 +1136,13 @@ export interface FileRouteTypes {
     | '/triggers'
     | '/emulator'
     | '/tablet'
-    | '/buttons/$page'
+    | '/buttons/$'
     | '/connections/$connectionId'
     | '/connections/add'
     | '/custom-actions/$controlId'
+    | '/custom-elements/$controlId'
     | '/custom-feedbacks/$controlId'
+    | '/custom-presets/$controlId'
     | '/image-library/$imageName'
     | '/link/$peerId'
     | '/link/self'
@@ -985,6 +1159,7 @@ export interface FileRouteTypes {
     | '/surfaces/outbound'
     | '/surfaces/integrations'
     | '/surfaces/remote'
+    | '/surfaces/satellites'
     | '/triggers/$controlId'
     | '/variables/$oldLabel'
     | '/variables'
@@ -992,9 +1167,12 @@ export interface FileRouteTypes {
     | '/variables/expression'
     | '/connection-debug/$connectionId'
     | '/emulator/$emulatorId'
+    | '/buttons/'
     | '/connections/'
     | '/custom-actions/'
+    | '/custom-elements/'
     | '/custom-feedbacks/'
+    | '/custom-presets/'
     | '/image-library/'
     | '/link/'
     | '/modules/'
@@ -1007,9 +1185,17 @@ export interface FileRouteTypes {
     | '/custom-actions/$controlId/inputs'
     | '/custom-actions/$controlId/uses'
     | '/custom-actions/$controlId/variables'
+    | '/custom-elements/$controlId/inputs'
+    | '/custom-elements/$controlId/uses'
     | '/custom-feedbacks/$controlId/inputs'
     | '/custom-feedbacks/$controlId/uses'
     | '/custom-feedbacks/$controlId/variables'
+    | '/custom-presets/$controlId/feedbacks'
+    | '/custom-presets/$controlId/inputs'
+    | '/custom-presets/$controlId/options'
+    | '/custom-presets/$controlId/style'
+    | '/custom-presets/$controlId/uses'
+    | '/custom-presets/$controlId/variables'
     | '/link/transports/$transportId'
     | '/link/transports/add'
     | '/modules/$moduleType/$moduleId'
@@ -1021,6 +1207,7 @@ export interface FileRouteTypes {
     | '/surfaces/integrations/add'
     | '/surfaces/remote/$connectionId'
     | '/surfaces/remote/discover'
+    | '/surfaces/satellites/$satelliteId'
     | '/variables/custom/$name'
     | '/variables/expression/$controlId'
     | '/surfaces/debug/$instanceId'
@@ -1030,6 +1217,7 @@ export interface FileRouteTypes {
     | '/settings/protocols/'
     | '/surfaces/integrations/'
     | '/surfaces/remote/'
+    | '/surfaces/satellites/'
     | '/variables/'
     | '/variables/custom/'
     | '/variables/expression/'
@@ -1049,17 +1237,18 @@ export interface FileRouteTypes {
     | '/tablet3'
     | '/$'
     | '/action-recorder'
-    | '/buttons'
     | '/cloud'
     | '/import-export'
     | '/log'
     | '/tablet'
     | '/'
-    | '/buttons/$page'
+    | '/buttons/$'
     | '/connections/$connectionId'
     | '/connections/add'
     | '/custom-actions/$controlId'
+    | '/custom-elements/$controlId'
     | '/custom-feedbacks/$controlId'
+    | '/custom-presets/$controlId'
     | '/image-library/$imageName'
     | '/link/$peerId'
     | '/link/self'
@@ -1074,9 +1263,12 @@ export interface FileRouteTypes {
     | '/variables/$oldLabel'
     | '/connection-debug/$connectionId'
     | '/emulator/$emulatorId'
+    | '/buttons'
     | '/connections'
     | '/custom-actions'
+    | '/custom-elements'
     | '/custom-feedbacks'
+    | '/custom-presets'
     | '/image-library'
     | '/link'
     | '/modules'
@@ -1089,9 +1281,17 @@ export interface FileRouteTypes {
     | '/custom-actions/$controlId/inputs'
     | '/custom-actions/$controlId/uses'
     | '/custom-actions/$controlId/variables'
+    | '/custom-elements/$controlId/inputs'
+    | '/custom-elements/$controlId/uses'
     | '/custom-feedbacks/$controlId/inputs'
     | '/custom-feedbacks/$controlId/uses'
     | '/custom-feedbacks/$controlId/variables'
+    | '/custom-presets/$controlId/feedbacks'
+    | '/custom-presets/$controlId/inputs'
+    | '/custom-presets/$controlId/options'
+    | '/custom-presets/$controlId/style'
+    | '/custom-presets/$controlId/uses'
+    | '/custom-presets/$controlId/variables'
     | '/link/transports/$transportId'
     | '/link/transports/add'
     | '/modules/$moduleType/$moduleId'
@@ -1103,6 +1303,7 @@ export interface FileRouteTypes {
     | '/surfaces/integrations/add'
     | '/surfaces/remote/$connectionId'
     | '/surfaces/remote/discover'
+    | '/surfaces/satellites/$satelliteId'
     | '/variables/custom/$name'
     | '/variables/expression/$controlId'
     | '/surfaces/debug/$instanceId'
@@ -1112,6 +1313,7 @@ export interface FileRouteTypes {
     | '/settings/protocols'
     | '/surfaces/integrations'
     | '/surfaces/remote'
+    | '/surfaces/satellites'
     | '/variables'
     | '/variables/custom'
     | '/variables/expression'
@@ -1136,7 +1338,9 @@ export interface FileRouteTypes {
     | '/_app/cloud'
     | '/_app/connections'
     | '/_app/custom-actions'
+    | '/_app/custom-elements'
     | '/_app/custom-feedbacks'
+    | '/_app/custom-presets'
     | '/_app/image-library'
     | '/_app/import-export'
     | '/_app/link'
@@ -1147,11 +1351,13 @@ export interface FileRouteTypes {
     | '/_standalone/emulator'
     | '/_standalone/tablet'
     | '/_app/'
-    | '/_app/buttons/$page'
+    | '/_app/buttons/$'
     | '/_app/connections/$connectionId'
     | '/_app/connections/add'
     | '/_app/custom-actions/$controlId'
+    | '/_app/custom-elements/$controlId'
     | '/_app/custom-feedbacks/$controlId'
+    | '/_app/custom-presets/$controlId'
     | '/_app/image-library/$imageName'
     | '/_app/link/$peerId'
     | '/_app/link/self'
@@ -1168,6 +1374,7 @@ export interface FileRouteTypes {
     | '/_app/surfaces/outbound'
     | '/_app/surfaces_/integrations'
     | '/_app/surfaces_/remote'
+    | '/_app/surfaces_/satellites'
     | '/_app/triggers/$controlId'
     | '/_app/variables/$oldLabel'
     | '/_app/variables/_connections'
@@ -1175,9 +1382,12 @@ export interface FileRouteTypes {
     | '/_app/variables/expression'
     | '/_standalone/connection-debug/$connectionId'
     | '/_standalone/emulator/$emulatorId'
+    | '/_app/buttons/'
     | '/_app/connections/'
     | '/_app/custom-actions/'
+    | '/_app/custom-elements/'
     | '/_app/custom-feedbacks/'
+    | '/_app/custom-presets/'
     | '/_app/image-library/'
     | '/_app/link/'
     | '/_app/modules/'
@@ -1190,9 +1400,17 @@ export interface FileRouteTypes {
     | '/_app/custom-actions/$controlId/inputs'
     | '/_app/custom-actions/$controlId/uses'
     | '/_app/custom-actions/$controlId/variables'
+    | '/_app/custom-elements/$controlId/inputs'
+    | '/_app/custom-elements/$controlId/uses'
     | '/_app/custom-feedbacks/$controlId/inputs'
     | '/_app/custom-feedbacks/$controlId/uses'
     | '/_app/custom-feedbacks/$controlId/variables'
+    | '/_app/custom-presets/$controlId/feedbacks'
+    | '/_app/custom-presets/$controlId/inputs'
+    | '/_app/custom-presets/$controlId/options'
+    | '/_app/custom-presets/$controlId/style'
+    | '/_app/custom-presets/$controlId/uses'
+    | '/_app/custom-presets/$controlId/variables'
     | '/_app/link_/transports/$transportId'
     | '/_app/link_/transports/add'
     | '/_app/modules/$moduleType/$moduleId'
@@ -1204,6 +1422,7 @@ export interface FileRouteTypes {
     | '/_app/surfaces_/integrations/add'
     | '/_app/surfaces_/remote/$connectionId'
     | '/_app/surfaces_/remote/discover'
+    | '/_app/surfaces_/satellites/$satelliteId'
     | '/_app/variables/custom/$name'
     | '/_app/variables/expression/$controlId'
     | '/_standalone/surfaces/debug/$instanceId'
@@ -1213,6 +1432,7 @@ export interface FileRouteTypes {
     | '/_app/settings/protocols/'
     | '/_app/surfaces_/integrations/'
     | '/_app/surfaces_/remote/'
+    | '/_app/surfaces_/satellites/'
     | '/_app/variables/_connections/'
     | '/_app/variables/custom/'
     | '/_app/variables/expression/'
@@ -1359,11 +1579,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCustomActionsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/custom-elements': {
+      id: '/_app/custom-elements'
+      path: '/custom-elements'
+      fullPath: '/custom-elements'
+      preLoaderRoute: typeof AppCustomElementsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/custom-feedbacks': {
       id: '/_app/custom-feedbacks'
       path: '/custom-feedbacks'
       fullPath: '/custom-feedbacks'
       preLoaderRoute: typeof AppCustomFeedbacksRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/custom-presets': {
+      id: '/_app/custom-presets'
+      path: '/custom-presets'
+      fullPath: '/custom-presets'
+      preLoaderRoute: typeof AppCustomPresetsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/image-library': {
@@ -1429,11 +1663,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StandaloneTabletDotlazyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/buttons/$page': {
-      id: '/_app/buttons/$page'
-      path: '/$page'
-      fullPath: '/buttons/$page'
-      preLoaderRoute: typeof AppButtonsPageRouteImport
+    '/_app/buttons/': {
+      id: '/_app/buttons/'
+      path: '/'
+      fullPath: '/buttons/'
+      preLoaderRoute: typeof AppButtonsIndexRouteImport
+      parentRoute: typeof AppButtonsRoute
+    }
+    '/_app/buttons/$': {
+      id: '/_app/buttons/$'
+      path: '/$'
+      fullPath: '/buttons/$'
+      preLoaderRoute: typeof AppButtonsSplatRouteImport
       parentRoute: typeof AppButtonsRoute
     }
     '/_app/connections/': {
@@ -1471,6 +1712,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCustomActionsControlIdRouteImport
       parentRoute: typeof AppCustomActionsRoute
     }
+    '/_app/custom-elements/': {
+      id: '/_app/custom-elements/'
+      path: '/'
+      fullPath: '/custom-elements/'
+      preLoaderRoute: typeof AppCustomElementsIndexRouteImport
+      parentRoute: typeof AppCustomElementsRoute
+    }
+    '/_app/custom-elements/$controlId': {
+      id: '/_app/custom-elements/$controlId'
+      path: '/$controlId'
+      fullPath: '/custom-elements/$controlId'
+      preLoaderRoute: typeof AppCustomElementsControlIdRouteImport
+      parentRoute: typeof AppCustomElementsRoute
+    }
     '/_app/custom-feedbacks/': {
       id: '/_app/custom-feedbacks/'
       path: '/'
@@ -1484,6 +1739,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/custom-feedbacks/$controlId'
       preLoaderRoute: typeof AppCustomFeedbacksControlIdRouteImport
       parentRoute: typeof AppCustomFeedbacksRoute
+    }
+    '/_app/custom-presets/': {
+      id: '/_app/custom-presets/'
+      path: '/'
+      fullPath: '/custom-presets/'
+      preLoaderRoute: typeof AppCustomPresetsIndexRouteImport
+      parentRoute: typeof AppCustomPresetsRoute
+    }
+    '/_app/custom-presets/$controlId': {
+      id: '/_app/custom-presets/$controlId'
+      path: '/$controlId'
+      fullPath: '/custom-presets/$controlId'
+      preLoaderRoute: typeof AppCustomPresetsControlIdRouteImport
+      parentRoute: typeof AppCustomPresetsRoute
     }
     '/_app/image-library/': {
       id: '/_app/image-library/'
@@ -1632,6 +1901,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSurfacesRemoteRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/surfaces_/satellites': {
+      id: '/_app/surfaces_/satellites'
+      path: '/surfaces/satellites'
+      fullPath: '/surfaces/satellites'
+      preLoaderRoute: typeof AppSurfacesSatellitesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/triggers/': {
       id: '/_app/triggers/'
       path: '/'
@@ -1730,6 +2006,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCustomActionsControlIdDotvariablesRouteImport
       parentRoute: typeof AppCustomActionsControlIdRoute
     }
+    '/_app/custom-elements/$controlId/inputs': {
+      id: '/_app/custom-elements/$controlId/inputs'
+      path: '/inputs'
+      fullPath: '/custom-elements/$controlId/inputs'
+      preLoaderRoute: typeof AppCustomElementsControlIdDotinputsRouteImport
+      parentRoute: typeof AppCustomElementsControlIdRoute
+    }
+    '/_app/custom-elements/$controlId/uses': {
+      id: '/_app/custom-elements/$controlId/uses'
+      path: '/uses'
+      fullPath: '/custom-elements/$controlId/uses'
+      preLoaderRoute: typeof AppCustomElementsControlIdDotusesRouteImport
+      parentRoute: typeof AppCustomElementsControlIdRoute
+    }
     '/_app/custom-feedbacks/$controlId/inputs': {
       id: '/_app/custom-feedbacks/$controlId/inputs'
       path: '/inputs'
@@ -1750,6 +2040,48 @@ declare module '@tanstack/react-router' {
       fullPath: '/custom-feedbacks/$controlId/variables'
       preLoaderRoute: typeof AppCustomFeedbacksControlIdDotvariablesRouteImport
       parentRoute: typeof AppCustomFeedbacksControlIdRoute
+    }
+    '/_app/custom-presets/$controlId/feedbacks': {
+      id: '/_app/custom-presets/$controlId/feedbacks'
+      path: '/feedbacks'
+      fullPath: '/custom-presets/$controlId/feedbacks'
+      preLoaderRoute: typeof AppCustomPresetsControlIdDotfeedbacksRouteImport
+      parentRoute: typeof AppCustomPresetsControlIdRoute
+    }
+    '/_app/custom-presets/$controlId/inputs': {
+      id: '/_app/custom-presets/$controlId/inputs'
+      path: '/inputs'
+      fullPath: '/custom-presets/$controlId/inputs'
+      preLoaderRoute: typeof AppCustomPresetsControlIdDotinputsRouteImport
+      parentRoute: typeof AppCustomPresetsControlIdRoute
+    }
+    '/_app/custom-presets/$controlId/options': {
+      id: '/_app/custom-presets/$controlId/options'
+      path: '/options'
+      fullPath: '/custom-presets/$controlId/options'
+      preLoaderRoute: typeof AppCustomPresetsControlIdDotoptionsRouteImport
+      parentRoute: typeof AppCustomPresetsControlIdRoute
+    }
+    '/_app/custom-presets/$controlId/style': {
+      id: '/_app/custom-presets/$controlId/style'
+      path: '/style'
+      fullPath: '/custom-presets/$controlId/style'
+      preLoaderRoute: typeof AppCustomPresetsControlIdDotstyleRouteImport
+      parentRoute: typeof AppCustomPresetsControlIdRoute
+    }
+    '/_app/custom-presets/$controlId/uses': {
+      id: '/_app/custom-presets/$controlId/uses'
+      path: '/uses'
+      fullPath: '/custom-presets/$controlId/uses'
+      preLoaderRoute: typeof AppCustomPresetsControlIdDotusesRouteImport
+      parentRoute: typeof AppCustomPresetsControlIdRoute
+    }
+    '/_app/custom-presets/$controlId/variables': {
+      id: '/_app/custom-presets/$controlId/variables'
+      path: '/variables'
+      fullPath: '/custom-presets/$controlId/variables'
+      preLoaderRoute: typeof AppCustomPresetsControlIdDotvariablesRouteImport
+      parentRoute: typeof AppCustomPresetsControlIdRoute
     }
     '/_app/link_/transports/': {
       id: '/_app/link_/transports/'
@@ -1870,6 +2202,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSurfacesRemoteDiscoverRouteImport
       parentRoute: typeof AppSurfacesRemoteRoute
     }
+    '/_app/surfaces_/satellites/': {
+      id: '/_app/surfaces_/satellites/'
+      path: '/'
+      fullPath: '/surfaces/satellites/'
+      preLoaderRoute: typeof AppSurfacesSatellitesIndexRouteImport
+      parentRoute: typeof AppSurfacesSatellitesRoute
+    }
+    '/_app/surfaces_/satellites/$satelliteId': {
+      id: '/_app/surfaces_/satellites/$satelliteId'
+      path: '/$satelliteId'
+      fullPath: '/surfaces/satellites/$satelliteId'
+      preLoaderRoute: typeof AppSurfacesSatellitesSatelliteIdRouteImport
+      parentRoute: typeof AppSurfacesSatellitesRoute
+    }
     '/_app/variables/_connections/': {
       id: '/_app/variables/_connections/'
       path: '/'
@@ -1937,11 +2283,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppButtonsRouteChildren {
-  AppButtonsPageRoute: typeof AppButtonsPageRoute
+  AppButtonsSplatRoute: typeof AppButtonsSplatRoute
+  AppButtonsIndexRoute: typeof AppButtonsIndexRoute
 }
 
 const AppButtonsRouteChildren: AppButtonsRouteChildren = {
-  AppButtonsPageRoute: AppButtonsPageRoute,
+  AppButtonsSplatRoute: AppButtonsSplatRoute,
+  AppButtonsIndexRoute: AppButtonsIndexRoute,
 }
 
 const AppButtonsRouteWithChildren = AppButtonsRoute._addFileChildren(
@@ -2016,6 +2364,37 @@ const AppCustomActionsRouteChildren: AppCustomActionsRouteChildren = {
 const AppCustomActionsRouteWithChildren =
   AppCustomActionsRoute._addFileChildren(AppCustomActionsRouteChildren)
 
+interface AppCustomElementsControlIdRouteChildren {
+  AppCustomElementsControlIdDotinputsRoute: typeof AppCustomElementsControlIdDotinputsRoute
+  AppCustomElementsControlIdDotusesRoute: typeof AppCustomElementsControlIdDotusesRoute
+}
+
+const AppCustomElementsControlIdRouteChildren: AppCustomElementsControlIdRouteChildren =
+  {
+    AppCustomElementsControlIdDotinputsRoute:
+      AppCustomElementsControlIdDotinputsRoute,
+    AppCustomElementsControlIdDotusesRoute:
+      AppCustomElementsControlIdDotusesRoute,
+  }
+
+const AppCustomElementsControlIdRouteWithChildren =
+  AppCustomElementsControlIdRoute._addFileChildren(
+    AppCustomElementsControlIdRouteChildren,
+  )
+
+interface AppCustomElementsRouteChildren {
+  AppCustomElementsControlIdRoute: typeof AppCustomElementsControlIdRouteWithChildren
+  AppCustomElementsIndexRoute: typeof AppCustomElementsIndexRoute
+}
+
+const AppCustomElementsRouteChildren: AppCustomElementsRouteChildren = {
+  AppCustomElementsControlIdRoute: AppCustomElementsControlIdRouteWithChildren,
+  AppCustomElementsIndexRoute: AppCustomElementsIndexRoute,
+}
+
+const AppCustomElementsRouteWithChildren =
+  AppCustomElementsRoute._addFileChildren(AppCustomElementsRouteChildren)
+
 interface AppCustomFeedbacksControlIdRouteChildren {
   AppCustomFeedbacksControlIdDotinputsRoute: typeof AppCustomFeedbacksControlIdDotinputsRoute
   AppCustomFeedbacksControlIdDotusesRoute: typeof AppCustomFeedbacksControlIdDotusesRoute
@@ -2050,6 +2429,49 @@ const AppCustomFeedbacksRouteChildren: AppCustomFeedbacksRouteChildren = {
 
 const AppCustomFeedbacksRouteWithChildren =
   AppCustomFeedbacksRoute._addFileChildren(AppCustomFeedbacksRouteChildren)
+
+interface AppCustomPresetsControlIdRouteChildren {
+  AppCustomPresetsControlIdDotfeedbacksRoute: typeof AppCustomPresetsControlIdDotfeedbacksRoute
+  AppCustomPresetsControlIdDotinputsRoute: typeof AppCustomPresetsControlIdDotinputsRoute
+  AppCustomPresetsControlIdDotoptionsRoute: typeof AppCustomPresetsControlIdDotoptionsRoute
+  AppCustomPresetsControlIdDotstyleRoute: typeof AppCustomPresetsControlIdDotstyleRoute
+  AppCustomPresetsControlIdDotusesRoute: typeof AppCustomPresetsControlIdDotusesRoute
+  AppCustomPresetsControlIdDotvariablesRoute: typeof AppCustomPresetsControlIdDotvariablesRoute
+}
+
+const AppCustomPresetsControlIdRouteChildren: AppCustomPresetsControlIdRouteChildren =
+  {
+    AppCustomPresetsControlIdDotfeedbacksRoute:
+      AppCustomPresetsControlIdDotfeedbacksRoute,
+    AppCustomPresetsControlIdDotinputsRoute:
+      AppCustomPresetsControlIdDotinputsRoute,
+    AppCustomPresetsControlIdDotoptionsRoute:
+      AppCustomPresetsControlIdDotoptionsRoute,
+    AppCustomPresetsControlIdDotstyleRoute:
+      AppCustomPresetsControlIdDotstyleRoute,
+    AppCustomPresetsControlIdDotusesRoute:
+      AppCustomPresetsControlIdDotusesRoute,
+    AppCustomPresetsControlIdDotvariablesRoute:
+      AppCustomPresetsControlIdDotvariablesRoute,
+  }
+
+const AppCustomPresetsControlIdRouteWithChildren =
+  AppCustomPresetsControlIdRoute._addFileChildren(
+    AppCustomPresetsControlIdRouteChildren,
+  )
+
+interface AppCustomPresetsRouteChildren {
+  AppCustomPresetsControlIdRoute: typeof AppCustomPresetsControlIdRouteWithChildren
+  AppCustomPresetsIndexRoute: typeof AppCustomPresetsIndexRoute
+}
+
+const AppCustomPresetsRouteChildren: AppCustomPresetsRouteChildren = {
+  AppCustomPresetsControlIdRoute: AppCustomPresetsControlIdRouteWithChildren,
+  AppCustomPresetsIndexRoute: AppCustomPresetsIndexRoute,
+}
+
+const AppCustomPresetsRouteWithChildren =
+  AppCustomPresetsRoute._addFileChildren(AppCustomPresetsRouteChildren)
 
 interface AppImageLibraryRouteChildren {
   AppImageLibraryImageNameRoute: typeof AppImageLibraryImageNameRoute
@@ -2260,6 +2682,21 @@ const AppSurfacesRemoteRouteChildren: AppSurfacesRemoteRouteChildren = {
 const AppSurfacesRemoteRouteWithChildren =
   AppSurfacesRemoteRoute._addFileChildren(AppSurfacesRemoteRouteChildren)
 
+interface AppSurfacesSatellitesRouteChildren {
+  AppSurfacesSatellitesSatelliteIdRoute: typeof AppSurfacesSatellitesSatelliteIdRoute
+  AppSurfacesSatellitesIndexRoute: typeof AppSurfacesSatellitesIndexRoute
+}
+
+const AppSurfacesSatellitesRouteChildren: AppSurfacesSatellitesRouteChildren = {
+  AppSurfacesSatellitesSatelliteIdRoute: AppSurfacesSatellitesSatelliteIdRoute,
+  AppSurfacesSatellitesIndexRoute: AppSurfacesSatellitesIndexRoute,
+}
+
+const AppSurfacesSatellitesRouteWithChildren =
+  AppSurfacesSatellitesRoute._addFileChildren(
+    AppSurfacesSatellitesRouteChildren,
+  )
+
 interface AppVariablesConnectionsRouteChildren {
   AppVariablesConnectionsIndexRoute: typeof AppVariablesConnectionsIndexRoute
   AppVariablesConnectionsConnectionDotlabelRoute: typeof AppVariablesConnectionsConnectionDotlabelRoute
@@ -2313,7 +2750,9 @@ interface AppRouteChildren {
   AppCloudRoute: typeof AppCloudRoute
   AppConnectionsRoute: typeof AppConnectionsRouteWithChildren
   AppCustomActionsRoute: typeof AppCustomActionsRouteWithChildren
+  AppCustomElementsRoute: typeof AppCustomElementsRouteWithChildren
   AppCustomFeedbacksRoute: typeof AppCustomFeedbacksRouteWithChildren
+  AppCustomPresetsRoute: typeof AppCustomPresetsRouteWithChildren
   AppImageLibraryRoute: typeof AppImageLibraryRouteWithChildren
   AppImportExportRoute: typeof AppImportExportRoute
   AppLinkRoute: typeof AppLinkRouteWithChildren
@@ -2331,6 +2770,7 @@ interface AppRouteChildren {
   AppSettingsSurfacesRoute: typeof AppSettingsSurfacesRoute
   AppSurfacesIntegrationsRoute: typeof AppSurfacesIntegrationsRouteWithChildren
   AppSurfacesRemoteRoute: typeof AppSurfacesRemoteRouteWithChildren
+  AppSurfacesSatellitesRoute: typeof AppSurfacesSatellitesRouteWithChildren
   AppVariablesOldLabelRoute: typeof AppVariablesOldLabelRoute
   AppVariablesConnectionsRoute: typeof AppVariablesConnectionsRouteWithChildren
   AppVariablesCustomRoute: typeof AppVariablesCustomRouteWithChildren
@@ -2345,7 +2785,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppCloudRoute: AppCloudRoute,
   AppConnectionsRoute: AppConnectionsRouteWithChildren,
   AppCustomActionsRoute: AppCustomActionsRouteWithChildren,
+  AppCustomElementsRoute: AppCustomElementsRouteWithChildren,
   AppCustomFeedbacksRoute: AppCustomFeedbacksRouteWithChildren,
+  AppCustomPresetsRoute: AppCustomPresetsRouteWithChildren,
   AppImageLibraryRoute: AppImageLibraryRouteWithChildren,
   AppImportExportRoute: AppImportExportRoute,
   AppLinkRoute: AppLinkRouteWithChildren,
@@ -2363,6 +2805,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsSurfacesRoute: AppSettingsSurfacesRoute,
   AppSurfacesIntegrationsRoute: AppSurfacesIntegrationsRouteWithChildren,
   AppSurfacesRemoteRoute: AppSurfacesRemoteRouteWithChildren,
+  AppSurfacesSatellitesRoute: AppSurfacesSatellitesRouteWithChildren,
   AppVariablesOldLabelRoute: AppVariablesOldLabelRoute,
   AppVariablesConnectionsRoute: AppVariablesConnectionsRouteWithChildren,
   AppVariablesCustomRoute: AppVariablesCustomRouteWithChildren,

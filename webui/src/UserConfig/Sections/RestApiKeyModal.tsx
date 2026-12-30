@@ -161,6 +161,7 @@ export const RestApiKeyModal = forwardRef<RestApiKeyModalRef, RestApiKeyModalPro
 											<Grid.Col sm={9}>
 												<MultiDropdownInputField
 													htmlName="rest-api-scopes"
+													placeholder={null}
 													choices={SCOPE_CHOICES}
 													value={scopes}
 													setValue={(value) => setScopes(value as ApiTokenScope[])}

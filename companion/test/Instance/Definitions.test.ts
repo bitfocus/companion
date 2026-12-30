@@ -1,7 +1,12 @@
-import { initTRPC } from '@trpc/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
+import { diffObject } from '@companion-app/shared/Diff.js'
 import type { LayeredButtonModel } from '@companion-app/shared/Model/ButtonModel.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
+import type {
+	ClientActionDefinition,
+	ClientFeedbackDefinition,
+	EntityDefinitionUpdateInit,
+} from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { EntityModelType, FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
 import {
 	InstanceVersionUpdatePolicy,
@@ -19,9 +24,9 @@ import type {
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
 import { ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleModel.js'
 import type { InstanceConfigStore } from '../../lib/Instance/ConfigStore.js'
-import { InstanceDefinitions } from '../../lib/Instance/Definitions.js'
+import { InstanceDefinitions, type ActionDefinition, type FeedbackDefinition } from '../../lib/Instance/Definitions.js'
 import { EventDefinitions } from '../../lib/Resources/EventDefinitions.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
@@ -50,7 +55,7 @@ function makeConnectionConfig(overrides: Partial<InstanceConfig> = {}): Instance
 	}
 }
 
-function makeActionDefinition(overrides: Partial<ClientEntityDefinition> = {}): ClientEntityDefinition {
+function makeActionDefinition(overrides: Partial<ActionDefinition> = {}): ActionDefinition {
 	return {
 		entityType: EntityModelType.Action,
 		label: 'Test Action',
@@ -58,30 +63,64 @@ function makeActionDefinition(overrides: Partial<ClientEntityDefinition> = {}): 
 		description: 'A test action',
 		options: [],
 		optionsToMonitorForInvalidations: null,
-		feedbackType: null,
-		feedbackStyle: undefined,
 		hasLifecycleFunctions: false,
 		hasLearn: false,
 		learnTimeout: undefined,
-		showInvert: false,
 		actionHasResult: false,
 		actionExecutionTimeout: undefined,
 		actionOutputs: null,
 		warning: null,
-		optionsSupportExpressions: false,
+		legacyOptions: true,
 		supportsChildGroups: [],
 		showButtonPreview: false,
-		feedbackAffectedProperties: undefined,
 		...overrides,
 	}
 }
 
-function makeFeedbackDefinition(overrides: Partial<ClientEntityDefinition> = {}): ClientEntityDefinition {
+function makeFeedbackDefinition(overrides: Partial<FeedbackDefinition> = {}): FeedbackDefinition {
 	return {
-		...makeActionDefinition({ entityType: EntityModelType.Feedback }),
+		entityType: EntityModelType.Feedback,
+		label: 'Test Feedback',
+		sortKey: null,
+		description: 'A test feedback',
+		options: [],
 		feedbackType: FeedbackEntitySubType.Boolean,
+		feedbackStyle: undefined,
+		feedbackAffectedProperties: undefined,
+		hasLearn: false,
+		learnTimeout: undefined,
+		showInvert: false,
+		warning: null,
+		legacyOptions: true,
+		supportsChildGroups: [],
+		showButtonPreview: false,
 		...overrides,
 	}
+}
+
+/** The action as the ui is sent it, without what only the backend needs */
+function toClientActionDefinition(definition: ActionDefinition): ClientActionDefinition {
+	const {
+		optionsToMonitorForInvalidations: _optionsToMonitorForInvalidations,
+		hasLifecycleFunctions: _hasLifecycleFunctions,
+		learnTimeout: _learnTimeout,
+		actionExecutionTimeout: _actionExecutionTimeout,
+		legacyOptions: _legacyOptions,
+		...clientDefinition
+	} = definition
+	return clientDefinition
+}
+
+/** The feedback as the ui is sent it, without what only the backend needs */
+function toClientFeedbackDefinition(definition: FeedbackDefinition): ClientFeedbackDefinition {
+	const {
+		learnTimeout: _learnTimeout,
+		feedbackStyle: _feedbackStyle,
+		feedbackAffectedProperties: _feedbackAffectedProperties,
+		legacyOptions: _legacyOptions,
+		...clientDefinition
+	} = definition
+	return clientDefinition
 }
 
 function makeButtonPresetModel(overrides: Partial<LayeredButtonModel> = {}): LayeredButtonModel {
@@ -98,10 +137,10 @@ function makeButtonPresetModel(overrides: Partial<LayeredButtonModel> = {}): Lay
 		feedbacks: [],
 		steps: {
 			step1: {
-				options: { runWhileHeld: [] },
+				options: {},
 				action_sets: {
-					down: [],
-					up: [],
+					down: { type: 'press', controlEvents: true, actions: [] },
+					up: { type: 'release', controlEvents: true, actions: [] },
 					rotate_left: undefined,
 					rotate_right: undefined,
 				},
@@ -142,6 +181,7 @@ function makeButtonPreset(id: string, overrides: Partial<PresetDefinition> = {})
 		model: makeButtonPresetModel(),
 		presetExtraFeedbacks: [],
 		keywords: undefined,
+		localVariableInputs: {},
 		...overrides,
 	}
 }
@@ -368,6 +408,44 @@ describe('InstanceDefinitions', () => {
 		})
 	})
 
+	// ── setCustomPresetDefinitions ───────────────────────────────────────
+
+	describe('setCustomPresetDefinitions', () => {
+		it('stores the custom presets as the presets of their connection, which can be placed as references', () => {
+			const { defs, mockConfigStore } = createInstanceDefinitions()
+			const updatePresetsListener = vi.fn()
+			defs.on('updatePresets', updatePresetsListener)
+
+			const preset = makeButtonPreset('cp1')
+			defs.setCustomPresetDefinitions(new Map([[preset.id, preset]]), generateUIDefinitions([preset]))
+
+			expect(updatePresetsListener).toHaveBeenCalledWith(CUSTOM_CONNECTION_ID)
+			expect(defs.doesConnectionSupportPresetReferences(CUSTOM_CONNECTION_ID)).toBe(true)
+			expect(defs.convertPresetToControlModel(CUSTOM_CONNECTION_ID, 'cp1', null)).toBeTruthy()
+
+			// There is no connection config to find the module of
+			const reference = defs.convertPresetToReferenceControlModel(CUSTOM_CONNECTION_ID, 'cp1', null)
+			expect(reference?.presetRef).toEqual({
+				connectionId: CUSTOM_CONNECTION_ID,
+				moduleId: CUSTOM_CONNECTION_ID,
+				presetId: 'cp1',
+				variableValues: null,
+			})
+			expect(mockConfigStore.getConfigOfTypeForId).not.toHaveBeenCalled()
+		})
+
+		it('keeps the variables the custom presets use as they are', () => {
+			const { defs } = createInstanceDefinitions()
+			const preset = makeButtonPreset('cp1', {
+				model: makeButtonPresetModel({ style: { layers: [makeTextLayer('text-1', '$(other:var)')] } }),
+			})
+			defs.setCustomPresetDefinitions(new Map([[preset.id, preset]]), {})
+
+			const stored = defs.convertPresetToControlModel(CUSTOM_CONNECTION_ID, 'cp1', null)
+			expect(stored?.style.layers).toEqual([makeTextLayer('text-1', '$(other:var)')])
+		})
+	})
+
 	// ── preset checksum (carried on the resolved model) ──────────────────
 
 	describe('preset checksum', () => {
@@ -399,6 +477,52 @@ describe('InstanceDefinitions', () => {
 
 			expect(referenceChecksum).toBeTruthy()
 			expect(previewChecksum).toBe(referenceChecksum)
+		})
+	})
+
+	// ── composite elements ───────────────────────────────────────────────
+
+	describe('setCompositeElementDefinitions', () => {
+		function makeComposite(text: string) {
+			return {
+				id: 'el1',
+				name: 'El',
+				sortKey: null,
+				description: undefined,
+				options: [],
+				optionsVariableLabel: 'options' as const,
+				elements: [makeTextLayer('t', text)],
+				warning: null,
+			}
+		}
+
+		it('reports only the composite elements which changed', () => {
+			const { defs } = createInstanceDefinitions()
+			defs.setCompositeElementDefinitions('conn1', [makeComposite('$(conn1:a)')])
+
+			const listener = vi.fn()
+			defs.on('updateCompositeElements', listener)
+
+			defs.setCompositeElementDefinitions('conn1', [makeComposite('$(conn1:a)')])
+			expect(listener).not.toHaveBeenCalled()
+
+			defs.setCompositeElementDefinitions('conn1', [makeComposite('$(conn1:b)')])
+			expect(listener).toHaveBeenCalledWith(new Set(['conn1:el1']))
+		})
+
+		it('reports the composite elements whose variables follow a renamed connection', () => {
+			const { defs } = createInstanceDefinitions()
+			defs.setCompositeElementDefinitions('conn1', [makeComposite('$(conn1:future)')])
+
+			const listener = vi.fn()
+			defs.on('updateCompositeElements', listener)
+
+			defs.updateVariablePrefixesForLabel('conn1', 'renamed')
+
+			expect(listener).toHaveBeenCalledWith(new Set(['conn1:el1']))
+			expect(defs.getCompositeElementDefinition('conn1', 'el1')?.elements[0]).toMatchObject({
+				text: exprVal('$(renamed:future)'),
+			})
 		})
 	})
 
@@ -970,8 +1094,8 @@ describe('InstanceDefinitions', () => {
 			expect(result!.type).toBe('preset:button')
 			// Steps should have empty action_sets
 			for (const step of Object.values(result!.steps)) {
-				expect(step.action_sets.down).toEqual([])
-				expect(step.action_sets.up).toEqual([])
+				expect(step.action_sets.down.actions).toEqual([])
+				expect(step.action_sets.up.actions).toEqual([])
 			}
 		})
 
@@ -1069,10 +1193,10 @@ describe('InstanceDefinitions', () => {
 						model: makeButtonPresetModel({
 							steps: {
 								step1: {
-									options: { runWhileHeld: [] },
+									options: {},
 									action_sets: {
-										down: [actionEntity],
-										up: [actionEntity],
+										down: { type: 'press', controlEvents: true, actions: [actionEntity] },
+										up: { type: 'release', controlEvents: true, actions: [actionEntity] },
 										rotate_left: undefined,
 										rotate_right: undefined,
 									},
@@ -1088,8 +1212,8 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToPreviewControlModel('conn1', 'p1')
 
 			expect(result).not.toBeNull()
-			expect(result!.steps['step1'].action_sets.down).toEqual([])
-			expect(result!.steps['step1'].action_sets.up).toEqual([])
+			expect(result!.steps['step1'].action_sets.down.actions).toEqual([])
+			expect(result!.steps['step1'].action_sets.up.actions).toEqual([])
 		})
 
 		it('converts all steps in multi-step presets', () => {
@@ -1110,19 +1234,19 @@ describe('InstanceDefinitions', () => {
 						model: makeButtonPresetModel({
 							steps: {
 								stepA: {
-									options: { runWhileHeld: [] },
+									options: {},
 									action_sets: {
-										down: [actionEntity],
-										up: [],
+										down: { type: 'press', controlEvents: true, actions: [actionEntity] },
+										up: { type: 'release', controlEvents: true, actions: [] },
 										rotate_left: undefined,
 										rotate_right: undefined,
 									},
 								},
 								stepB: {
-									options: { runWhileHeld: [500] },
+									options: { name: 'Second' },
 									action_sets: {
-										down: [actionEntity],
-										up: [actionEntity],
+										down: { type: 'press', controlEvents: true, actions: [actionEntity] },
+										up: { type: 'release', controlEvents: true, actions: [actionEntity] },
 										rotate_left: undefined,
 										rotate_right: undefined,
 									},
@@ -1140,11 +1264,11 @@ describe('InstanceDefinitions', () => {
 			expect(result).not.toBeNull()
 			expect(Object.keys(result!.steps)).toEqual(['stepA', 'stepB'])
 			for (const step of Object.values(result!.steps)) {
-				expect(step.action_sets.down).toEqual([])
-				expect(step.action_sets.up).toEqual([])
+				expect(step.action_sets.down.actions).toEqual([])
+				expect(step.action_sets.up.actions).toEqual([])
 			}
 			// Step options are preserved
-			expect(result!.steps['stepB'].options.runWhileHeld).toEqual([500])
+			expect(result!.steps['stepB'].options).toEqual({ name: 'Second' })
 		})
 
 		it('preserves model feedbacks when presetExtraFeedbacks is empty', () => {
@@ -1316,12 +1440,11 @@ describe('InstanceDefinitions', () => {
 	// ── TRPC router ──────────────────────────────────────────────────────
 
 	describe('createTrpcRouter', () => {
-		const t = initTRPC.context<TrpcContext>().create()
 		const testCtx: TrpcContext = createMockTrpcContext()
 
 		function createCaller(defs: InstanceDefinitions) {
 			const trpcRouter = defs.createTrpcRouter()
-			return t.createCallerFactory(trpcRouter)(testCtx)
+			return createCallerFactory(trpcRouter)(testCtx)
 		}
 
 		it('events query returns EventDefinitions', async () => {
@@ -1351,7 +1474,7 @@ describe('InstanceDefinitions', () => {
 			const subscription = new SubscriptionTester(await caller.actions())
 			await subscription.expectValue({
 				type: 'init',
-				definitions: { conn1: { act1: actDef } },
+				definitions: { conn1: { act1: toClientActionDefinition(actDef) } },
 			})
 			await subscription.cleanup()
 		})
@@ -1370,7 +1493,7 @@ describe('InstanceDefinitions', () => {
 			await subscription.expectValue({
 				type: 'add-connection',
 				connectionId: 'conn1',
-				entities: { act1: actDef },
+				entities: { act1: toClientActionDefinition(actDef) },
 			})
 
 			await subscription.cleanup()
@@ -1395,6 +1518,85 @@ describe('InstanceDefinitions', () => {
 			const updateValue = await subscription.next()
 			expect(updateValue).toHaveProperty('type', 'update-connection')
 			expect(updateValue).toHaveProperty('connectionId', 'conn1')
+
+			await subscription.cleanup()
+		})
+
+		it('actions subscription omits the backend-only fields', async () => {
+			const { defs } = createInstanceDefinitions()
+			defs.setActionDefinitions('conn1', {
+				act1: makeActionDefinition({ hasLifecycleFunctions: true, learnTimeout: 1000, actionExecutionTimeout: 2000 }),
+			})
+
+			const caller = createCaller(defs)
+			const subscription = new SubscriptionTester(await caller.actions())
+
+			const initValue = await subscription.next()
+			const uiDefinition = (initValue as EntityDefinitionUpdateInit<ClientActionDefinition>).definitions['conn1'][
+				'act1'
+			]
+			expect(uiDefinition).not.toHaveProperty('hasLifecycleFunctions')
+			expect(uiDefinition).not.toHaveProperty('learnTimeout')
+			expect(uiDefinition).not.toHaveProperty('actionExecutionTimeout')
+			expect(uiDefinition).not.toHaveProperty('optionsToMonitorForInvalidations')
+			expect(uiDefinition).not.toHaveProperty('legacyOptions')
+
+			await subscription.cleanup()
+		})
+
+		it('actions subscription yields nothing when only backend-only fields change', async () => {
+			const { defs } = createInstanceDefinitions()
+			defs.setActionDefinitions('conn1', { act1: makeActionDefinition({ label: 'First' }) })
+
+			const caller = createCaller(defs)
+			const subscription = new SubscriptionTester(await caller.actions())
+
+			// Consume init
+			await subscription.next()
+
+			defs.setActionDefinitions('conn1', {
+				act1: makeActionDefinition({ label: 'First', actionExecutionTimeout: 2000 }),
+			})
+			defs.setActionDefinitions('conn1', {
+				act1: makeActionDefinition({ label: 'Second', actionExecutionTimeout: 2000 }),
+			})
+
+			// Only the label change reaches the ui
+			await subscription.expectValue({
+				type: 'update-connection',
+				connectionId: 'conn1',
+				added: {},
+				changed: {
+					act1: diffObject(
+						toClientActionDefinition(makeActionDefinition({ label: 'First' })),
+						toClientActionDefinition(makeActionDefinition({ label: 'Second' }))
+					),
+				},
+				removed: [],
+			})
+
+			await subscription.cleanup()
+		})
+
+		it('feedbacks subscription omits the backend-only fields', async () => {
+			const { defs } = createInstanceDefinitions()
+			defs.setFeedbackDefinitions('conn1', {
+				fb1: makeFeedbackDefinition({
+					feedbackStyle: { bgcolor: 0xff0000 },
+					feedbackAffectedProperties: ['bgcolor'],
+				}),
+			})
+
+			const caller = createCaller(defs)
+			const subscription = new SubscriptionTester(await caller.feedbacks())
+
+			const initValue = await subscription.next()
+			const uiDefinition = (initValue as EntityDefinitionUpdateInit<ClientFeedbackDefinition>).definitions['conn1'][
+				'fb1'
+			]
+			expect(uiDefinition).toEqual(toClientFeedbackDefinition(makeFeedbackDefinition()))
+			expect(uiDefinition).not.toHaveProperty('feedbackStyle')
+			expect(uiDefinition).not.toHaveProperty('feedbackAffectedProperties')
 
 			await subscription.cleanup()
 		})
@@ -1433,7 +1635,7 @@ describe('InstanceDefinitions', () => {
 			await subscription.expectValue({
 				type: 'add-connection',
 				connectionId: 'conn1',
-				entities: { fb1: fbDef },
+				entities: { fb1: toClientFeedbackDefinition(fbDef) },
 			})
 
 			await subscription.cleanup()
@@ -1587,7 +1789,6 @@ describe('InstanceDefinitions', () => {
 	// ── no-op and diff event emission ────────────────────────────────────
 
 	describe('no-op and diff event emission', () => {
-		const t = initTRPC.context<TrpcContext>().create()
 		const testCtx: TrpcContext = createMockTrpcContext()
 
 		it('setActionDefinitions with identical data does not emit an update', async () => {
@@ -1596,7 +1797,7 @@ describe('InstanceDefinitions', () => {
 			defs.setActionDefinitions('conn1', { act1: actDef })
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.actions()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1622,7 +1823,7 @@ describe('InstanceDefinitions', () => {
 			defs.setFeedbackDefinitions('conn1', { fb1: fbDef })
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.feedbacks()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1672,7 +1873,7 @@ describe('InstanceDefinitions', () => {
 			defs.setPresetDefinitions('conn1', presetsToMap(initialPresets), generateUIDefinitions(initialPresets), false)
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.presets()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1695,7 +1896,6 @@ describe('InstanceDefinitions', () => {
 	// ── simplifyPresetsForUi ordering ────────────────────────────────────
 
 	describe('simplifyPresetsForUi (via TRPC)', () => {
-		const t = initTRPC.context<TrpcContext>().create()
 		const testCtx: TrpcContext = createMockTrpcContext()
 
 		it('assigns sequential order values to presets', async () => {
@@ -1704,7 +1904,7 @@ describe('InstanceDefinitions', () => {
 			defs.setPresetDefinitions('conn1', presetsToMap(presets), generateUIDefinitions(presets), false)
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.presets()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1727,7 +1927,6 @@ describe('InstanceDefinitions', () => {
 	// ── forgetConnection event emission via TRPC ─────────────────────────
 
 	describe('forgetConnection events via TRPC', () => {
-		const t = initTRPC.context<TrpcContext>().create()
 		const testCtx: TrpcContext = createMockTrpcContext()
 
 		it('emits forget-connection on feedbacks subscription', async () => {
@@ -1735,7 +1934,7 @@ describe('InstanceDefinitions', () => {
 			defs.setFeedbackDefinitions('conn1', { fb1: makeFeedbackDefinition() })
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.feedbacks()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1759,7 +1958,7 @@ describe('InstanceDefinitions', () => {
 			defs.setPresetDefinitions('conn1', presetsToMap(presets), generateUIDefinitions(presets), false)
 
 			const trpcRouter = defs.createTrpcRouter()
-			const caller = t.createCallerFactory(trpcRouter)(testCtx)
+			const caller = createCallerFactory(trpcRouter)(testCtx)
 			const iterable = await caller.presets()
 			const iter = iterable[Symbol.asyncIterator]()
 
@@ -1805,21 +2004,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('Hello $(label:variable)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('Hello $(label:variable)'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -1833,7 +2036,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprVal('Hello $(conn1:variable)'))
 		})
 
@@ -1927,12 +2130,12 @@ describe('InstanceDefinitions', () => {
 			expect(feedback.options.value).toEqual(exprVal('$(label:status) should not change'))
 		})
 
-		it('replaces $(label:var) in feedback expression fields when optionsSupportExpressions is true', () => {
+		it('replaces $(label:var) in feedback expression fields when legacyOptions is false', () => {
 			const { defs } = createInstanceDefinitions()
 
 			const feedbackDef = makeFeedbackDefinition({
 				label: 'Expression Feedback',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'expr',
@@ -2061,12 +2264,12 @@ describe('InstanceDefinitions', () => {
 			expect(feedback.options.value).toEqual(exprVal('Check $(label:status)'))
 		})
 
-		it('replaces $(label:var) in expression fields when optionsSupportExpressions is true', () => {
+		it('replaces $(label:var) in expression fields when legacyOptions is false', () => {
 			const { defs } = createInstanceDefinitions()
 
 			const actionDef = makeActionDefinition({
 				label: 'Expression Action',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'expr',
@@ -2082,21 +2285,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											expr: exprVal('$(label:count) + 10'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												expr: exprVal('$(label:count) + 10'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2110,16 +2317,16 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.expr).toEqual(exprVal('$(conn1:count) + 10'))
 		})
 
-		it('replaces $(label:var) in textinput with isExpression=true when optionsSupportExpressions is true', () => {
+		it('replaces $(label:var) in textinput with isExpression=true when legacyOptions is false', () => {
 			const { defs } = createInstanceDefinitions()
 
 			const actionDef = makeActionDefinition({
 				label: 'Test Action',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'text',
@@ -2136,21 +2343,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprExpr('$(label:var1) + " text"'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprExpr('$(label:var1) + " text"'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2164,16 +2375,16 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprExpr('$(conn1:var1) + " text"'))
 		})
 
-		it('does NOT replace $(label:var) in textinput with isExpression=false even when optionsSupportExpressions is true', () => {
+		it('does NOT replace $(label:var) in textinput with isExpression=false even when legacyOptions is false', () => {
 			const { defs } = createInstanceDefinitions()
 
 			const actionDef = makeActionDefinition({
 				label: 'Test Action',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'text',
@@ -2190,21 +2401,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('$(label:var1)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('$(label:var1)'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2218,7 +2433,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			// Should NOT replace because isExpression is false (literal dropdown value case)
 			expect(action.options.text).toEqual(exprVal('$(label:var1)'))
 		})
@@ -2245,21 +2460,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('$(label:var) should not change'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('$(label:var) should not change'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2273,7 +2492,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprVal('$(label:var) should not change'))
 		})
 
@@ -2319,21 +2538,25 @@ describe('InstanceDefinitions', () => {
 					style: { layers: [makeTextLayer('l1', 'Page $(this:page) of $(label:total)')] },
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('$(this:page) / $(label:count) / $(local:foo)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('$(this:page) / $(label:count) / $(local:foo)'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2349,7 +2572,7 @@ describe('InstanceDefinitions', () => {
 
 			// $(this:) and $(local:) are self/button references and must survive untouched;
 			// only the module variable ($(label:...)) is rewritten to the connection label
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprVal('$(this:page) / $(conn1:count) / $(local:foo)'))
 			expect((result!.style.layers[0] as any).text.value).toBe('Page $(this:page) of $(conn1:total)')
 		})
@@ -2418,21 +2641,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('$(label:var1) and $(label:var2) and $(label:var3)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('$(label:var1) and $(label:var2) and $(label:var3)'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2446,7 +2673,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprVal('$(conn1:var1) and $(conn1:var2) and $(conn1:var3)'))
 		})
 
@@ -2455,7 +2682,7 @@ describe('InstanceDefinitions', () => {
 
 			const actionDef = makeActionDefinition({
 				label: 'Test Action',
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'text',
@@ -2473,21 +2700,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: { value: '$(label:var)', isExpression: true },
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: { value: '$(label:var)', isExpression: true },
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2501,7 +2732,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual({ value: '$(conn1:var)', isExpression: true })
 		})
 
@@ -2513,21 +2744,25 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'nonexistent',
-										options: {
-											text: exprVal('$(label:var)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'nonexistent',
+											options: {
+												text: exprVal('$(label:var)'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2542,7 +2777,7 @@ describe('InstanceDefinitions', () => {
 			expect(result).not.toBeNull()
 
 			// Variable replacement should not happen for missing definitions
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.text).toEqual(exprVal('$(label:var)'))
 		})
 
@@ -2697,33 +2932,37 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'grp1',
-										connectionId: 'internal',
-										definitionId: 'action_group',
-										options: {},
-										children: {
-											default: [
-												{
-													type: EntityModelType.Action,
-													id: 'child1',
-													connectionId: 'conn1',
-													definitionId: 'act1',
-													options: {
-														text: exprVal('Hi $(label:name)'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'grp1',
+											connectionId: 'internal',
+											definitionId: 'action_group',
+											options: {},
+											children: {
+												default: [
+													{
+														type: EntityModelType.Action,
+														id: 'child1',
+														connectionId: 'conn1',
+														definitionId: 'act1',
+														options: {
+															text: exprVal('Hi $(label:name)'),
+														},
+														upgradeIndex: undefined,
 													},
-													upgradeIndex: undefined,
-												},
-											],
+												],
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2737,7 +2976,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const group = result!.steps.step1.action_sets.down![0]
+			const group = result!.steps.step1.action_sets.down.actions[0]
 			const child = group.children!.default![0]
 			expect(child.options.text).toEqual(exprVal('Hi $(conn1:name)'))
 		})
@@ -2771,22 +3010,26 @@ describe('InstanceDefinitions', () => {
 					...makeButtonPresetModel(),
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											number: exprVal(42),
-											checkbox: exprVal(true),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												number: exprVal(42),
+												checkbox: exprVal(true),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},
@@ -2800,7 +3043,7 @@ describe('InstanceDefinitions', () => {
 			const result = defs.convertPresetToControlModel('conn1', 'p1', null)
 			expect(result).not.toBeNull()
 
-			const action = result!.steps.step1.action_sets.down![0]
+			const action = result!.steps.step1.action_sets.down.actions[0]
 			expect(action.options.number).toEqual(exprVal(42))
 			expect(action.options.checkbox).toEqual(exprVal(true))
 		})
@@ -2853,21 +3096,25 @@ describe('InstanceDefinitions', () => {
 					],
 					steps: {
 						step1: {
-							options: { runWhileHeld: [] },
+							options: {},
 							action_sets: {
-								down: [
-									{
-										type: EntityModelType.Action,
-										id: 'action1',
-										connectionId: 'conn1',
-										definitionId: 'act1',
-										options: {
-											text: exprVal('test'),
+								down: {
+									type: 'press',
+									controlEvents: true,
+									actions: [
+										{
+											type: EntityModelType.Action,
+											id: 'action1',
+											connectionId: 'conn1',
+											definitionId: 'act1',
+											options: {
+												text: exprVal('test'),
+											},
+											upgradeIndex: undefined,
 										},
-										upgradeIndex: undefined,
-									},
-								],
-								up: [],
+									],
+								},
+								up: { type: 'release', controlEvents: true, actions: [] },
 								rotate_left: undefined,
 								rotate_right: undefined,
 							},

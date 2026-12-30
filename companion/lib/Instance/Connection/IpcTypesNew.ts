@@ -1,5 +1,6 @@
 import type { RemoteInfo } from 'node:dgram'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
+import type { IpcWrapper } from 'thread-tools'
+import type { DropdownChoice } from '@companion-app/shared/Model/Common.js'
 import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import type { PresetDefinition, UIPresetSection } from '@companion-app/shared/Model/Presets.js'
 import type { VariableDefinition } from '@companion-app/shared/Model/Variables.js'
@@ -7,6 +8,7 @@ import type {
 	CompanionHTTPRequest,
 	CompanionHTTPResponse,
 	CompanionOptionValues,
+	CompanionUntrustedCertificate,
 	CompanionVariableValue,
 	InstanceStatus,
 	LogLevel,
@@ -20,8 +22,7 @@ import type {
 	UpgradeFeedbackInstance,
 } from '@companion-module/host'
 import type { VariableValueEntry } from '../../Variables/Values.js'
-import type { IpcWrapper } from '../Common/IpcWrapper.js'
-import type { CompositeElementDefinition } from '../Definitions.js'
+import type { ActionDefinition, CompositeElementDefinition, FeedbackDefinition } from '../Definitions.js'
 
 export type ModuleIpcWrapper = IpcWrapper<HostToModuleEventsNew, ModuleToHostEventsNew>
 export type ModuleChildIpcWrapper = IpcWrapper<ModuleToHostEventsNew, HostToModuleEventsNew>
@@ -58,6 +59,10 @@ export interface ModuleToHostEventsNew {
 	 * Note: This should only be used by a few internal modules, it is not intended for general use
 	 */
 	setCustomVariable: (msg: SetCustomVariableMessage) => never
+	/** The connection has new content for the open config panels */
+	updateConfigPanel: (msg: UpdateConfigPanelMessage) => never
+	/** The latest certificate of a tls-trust field was not trusted, or null once one was trusted */
+	reportUntrustedCertificate: (msg: ReportUntrustedCertificateMessage) => never
 
 	sharedUdpSocketJoin: (msg: SharedUdpSocketMessageJoin) => string
 	sharedUdpSocketLeave: (msg: SharedUdpSocketMessageLeave) => void
@@ -114,6 +119,16 @@ export interface HostToModuleEventsNew {
 	 */
 	startStopRecordActions: (msg: StartStopRecordActionsMessage) => void
 
+	/**
+	 * A config panel of the connection has opened while none were open. Only sent when the init response reported
+	 * `hasConfigPanelHandler`, and never while a session is running
+	 */
+	startConfigPanel: (msg: ConfigPanelSessionMessage) => void
+	/** The last config panel of the connection has closed */
+	stopConfigPanel: (msg: ConfigPanelSessionMessage) => void
+	/** A button of the config panel has been pressed. Replies once the module has handled it, or errors if that failed */
+	pressConfigPanelButton: (msg: PressConfigPanelButtonMessage) => void
+
 	sharedUdpSocketMessage: (msg: SharedUdpSocketMessage) => never
 	sharedUdpSocketError: (msg: SharedUdpSocketError) => never
 }
@@ -139,9 +154,35 @@ export interface InitResponseMessage {
 	hasRecordActionsHandler: boolean
 	newUpgradeIndex: number
 	disableNewConfigLayout: boolean
+	/** The fields from the module's `ConfigFields` export, or null when the module provides them with `getConfigFields` */
+	configFields: SomeCompanionInputField[] | null
+	/** Whether the module runs config panel sessions */
+	hasConfigPanelHandler: boolean
 
 	updatedConfig: unknown | undefined
 	updatedSecrets: unknown | undefined
+}
+
+export interface ConfigPanelSessionMessage {
+	sessionId: number
+}
+export interface UpdateConfigPanelMessage {
+	/** The session the update is for. Updates for any other session are dropped */
+	sessionId: number
+	/** The new choices of dropdowns with dynamicChoices, by field id */
+	choices: Record<string, DropdownChoice[]>
+	/** The new text of static-text fields, by field id */
+	text: Record<string, string>
+	/** The ids of the buttons which have a handler, replacing the previous list, or null when it has not changed */
+	buttons: string[] | null
+}
+export interface ReportUntrustedCertificateMessage {
+	fieldId: string
+	certificate: CompanionUntrustedCertificate | null
+}
+export interface PressConfigPanelButtonMessage {
+	sessionId: number
+	fieldId: string
 }
 
 export type GetConfigFieldsMessage = Record<string, never>
@@ -162,11 +203,11 @@ export interface SetStatusMessage {
 }
 
 export interface SetActionDefinitionsMessage {
-	actions: Record<string, ClientEntityDefinition>
+	actions: Record<string, ActionDefinition>
 }
 
 export interface SetFeedbackDefinitionsMessage {
-	feedbacks: Record<string, ClientEntityDefinition>
+	feedbacks: Record<string, FeedbackDefinition>
 }
 
 export interface SetVariableDefinitionsMessage {

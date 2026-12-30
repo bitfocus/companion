@@ -3,22 +3,22 @@
 	<head>
 		<meta charset="utf-8" />
 
-		<!-- Apply the light/dark theme before anything paints, so it never flashes the wrong one. Mirrors
-		     resolveTheme() in src/Theme/resolveTheme.ts, which takes over once the app loads. -->
+		<!-- Apply the light/dark color mode before anything paints, so it never flashes the wrong one. Mirrors
+		     resolveColorMode() in src/Theme/resolveColorMode.ts, which takes over once the app loads. -->
 		<script>
 			;(function () {
 				var preference = null
 				try {
-					preference = window.localStorage.getItem('companion_theme')
+					preference = window.localStorage.getItem('companion_color_mode')
 				} catch (e) {}
-				// The emulator and tablet views are always dark (useForceDarkTheme)
+				// The emulator and tablet views are always dark (useForceDarkMode)
 				var dark =
 					/^\/(emulator|tablet)(\/|$)/.test(window.location.pathname) ||
 					preference === 'dark' ||
 					(preference !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-				var theme = dark ? 'dark' : 'light'
-				document.documentElement.dataset.theme = theme
-				document.documentElement.style.colorScheme = theme
+				var mode = dark ? 'dark' : 'light'
+				document.documentElement.dataset.theme = mode
+				document.documentElement.style.colorScheme = mode
 			})()
 		</script>
 		<meta name="color-scheme" content="light dark" />
@@ -33,7 +33,7 @@
 		<link href="/img/icons/256x256.png" rel="shortcut icon" />
 
 		<link rel="manifest" href="/manifest.json" />
-		<!-- PWA support. theme-color is set below, and kept in step with the theme by ThemeState.ts -->
+		<!-- PWA support. theme-color is set below, and kept in step with the color mode by ColorModeState.ts -->
 		<!-- ios support -->
 		<link rel="apple-touch-icon" sizes="16x16" href="/img/icons/16x16.png" />
 		<link rel="apple-touch-icon" sizes="32x32" href="/img/icons/32x32.png" />

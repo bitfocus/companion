@@ -8,7 +8,6 @@ import {
 	type CustomActionControlId,
 } from '@companion-app/shared/ControlId.js'
 import { CustomActionOptionsSchema, type CustomActionModel } from '@companion-app/shared/Model/CustomActionModel.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import {
 	EntityModelType,
 	FeedbackEntitySubType,
@@ -36,6 +35,7 @@ import type { ControlEntityInstance } from '../../../lib/Controls/Entities/Entit
 import { ReferencedLocationsIndex } from '../../../lib/Controls/ReferencedLocationsIndex.js'
 import type { RunActionExtras } from '../../../lib/Instance/Connection/ChildHandlerApi.js'
 import type { InstanceController } from '../../../lib/Instance/Controller.js'
+import type { EntityDefinition } from '../../../lib/Instance/Definitions.js'
 import type { InternalController } from '../../../lib/Internal/Controller.js'
 import type { VariablesController } from '../../../lib/Variables/Controller.js'
 import { VariableDependencyRegistry } from '../../../lib/Variables/DependencyRegistry.js'
@@ -51,17 +51,16 @@ function getEntityDefinition(
 	entityType: EntityModelType,
 	connectionId: string,
 	definitionId: string
-): ClientEntityDefinition | undefined {
+): EntityDefinition | undefined {
 	if (entityType === EntityModelType.Feedback) {
 		return {
 			entityType,
 			feedbackType: FeedbackEntitySubType.Value,
 			options: [],
-			optionsSupportExpressions: true,
-		} as Partial<ClientEntityDefinition> as any
+		} as Partial<EntityDefinition> as any
 	}
 	if (connectionId === 'internal') {
-		return { entityType, options: [], optionsSupportExpressions: true } as Partial<ClientEntityDefinition> as any
+		return { entityType, options: [] } as Partial<EntityDefinition> as any
 	}
 	void definitionId
 	return undefined
@@ -305,7 +304,6 @@ describe('ControlCustomAction', () => {
 				label: 'My action',
 				description: 'desc',
 				options: [numberInput],
-				optionsSupportExpressions: true,
 				actionHasResult: false,
 				// An output is known by the name of its variable, which is its label when it has none
 				actionOutputs: [
@@ -417,8 +415,8 @@ describe('ControlCustomAction', () => {
 
 		test('renaming an input updates the references to it', () => {
 			const setAction = action('test', {
-				text: exprVal('value $(options:n) $(options:nn)'),
-				other: exprExpr('$(options:n) + 1'),
+				text: exprVal('value $(inputs:n) $(inputs:nn)'),
+				other: exprExpr('$(inputs:n) + 1'),
 			})
 			const { control } = createHarness({ actions: [setAction] })
 
@@ -426,22 +424,22 @@ describe('ControlCustomAction', () => {
 
 			expect(control.buildingBlockInputs.fields.map((input) => input.id)).toEqual(['count'])
 			expect(control.entities.getActionEntities()[0].rawOptions).toEqual({
-				text: exprVal('value $(options:count) $(options:nn)'),
-				other: exprExpr('$(options:count) + 1'),
+				text: exprVal('value $(inputs:count) $(inputs:nn)'),
+				other: exprExpr('$(inputs:count) + 1'),
 			})
 		})
 
 		test('renaming an input updates the references to it in where results and outputs are written', () => {
 			const resultTarget = {
 				type: 'custom-variable' as const,
-				variableName: exprExpr("concat('result_', $(options:n))"),
+				variableName: exprExpr("concat('result_', $(inputs:n))"),
 				createIfNotExists: false,
 			}
 			const call: ActionEntityModel = {
 				...callAction({}, 'other'),
 				storeResult: resultTarget,
 				outputTargets: {
-					value: { type: 'local-variable', location: exprVal('this'), variableName: exprExpr('$(options:n)') },
+					value: { type: 'local-variable', location: exprVal('this'), variableName: exprExpr('$(inputs:n)') },
 				},
 			}
 			const { control } = createHarness({ actions: [call] })
@@ -451,10 +449,10 @@ describe('ControlCustomAction', () => {
 			const entity = control.entities.getActionEntities()[0]
 			expect(entity.rawStoreResult).toEqual({
 				...resultTarget,
-				variableName: exprExpr("concat('result_', $(options:count))"),
+				variableName: exprExpr("concat('result_', $(inputs:count))"),
 			})
 			expect(entity.rawOutputTargets).toEqual({
-				value: { type: 'local-variable', location: exprVal('this'), variableName: exprExpr('$(options:count)') },
+				value: { type: 'local-variable', location: exprVal('this'), variableName: exprExpr('$(inputs:count)') },
 			})
 		})
 
@@ -507,7 +505,7 @@ describe('ControlCustomAction', () => {
 
 		test('only a user value local variable can be an output', () => {
 			const { control } = createHarness({
-				localVariables: [userValue('v', 0), computedValue('double', '$(options:n) * 2')],
+				localVariables: [userValue('v', 0), computedValue('double', '$(inputs:n) * 2')],
 				outputs: [
 					{ variableName: 'v', label: 'V' },
 					{ variableName: 'double', label: 'Double' },
@@ -589,11 +587,11 @@ describe('ControlCustomAction', () => {
 	})
 
 	describe('running', () => {
-		test('the inputs are available as $(options:x)', async () => {
+		test('the inputs are available as $(inputs:x)', async () => {
 			const { executeAction, evaluate, runAsButton } = createHarness({ actions: [action('record')] })
 			const seen: any[] = []
 			executeAction.mockImplementation(async (_action, extras) => {
-				seen.push(evaluate(extras, '$(options:n)'))
+				seen.push(evaluate(extras, '$(inputs:n)'))
 			})
 
 			await runAsButton([callAction({ n: exprVal(5) }), callAction({ n: exprExpr('2 * 4') })])
@@ -605,7 +603,7 @@ describe('ControlCustomAction', () => {
 			const { executeAction, evaluate, runAsButton } = createHarness({ actions: [action('record')] })
 			const seen: any[] = []
 			executeAction.mockImplementation(async (_action, extras) => {
-				seen.push(evaluate(extras, '$(options:n)'))
+				seen.push(evaluate(extras, '$(inputs:n)'))
 			})
 
 			await runAsButton([callAction({})])
@@ -630,7 +628,7 @@ describe('ControlCustomAction', () => {
 			control.buildingBlockInputs.add({ type: 'textinput', id: 'text', label: 'Text', default: 'fallback' })
 			const seen: any[] = []
 			executeAction.mockImplementation(async (_action, extras) => {
-				seen.push(evaluate(extras, '$(options:text)'))
+				seen.push(evaluate(extras, '$(inputs:text)'))
 			})
 
 			await runAsButton([callAction({ text: exprVal('given') }), callAction({})], { executionMode: 'sequential' })
@@ -664,7 +662,7 @@ describe('ControlCustomAction', () => {
 			executeAction.mockImplementation(async (action, extras) => {
 				if (action.definitionId === 'set') {
 					const variable = localVariables.localVariableFor('run', 'v', extras)!
-					localVariables.setLocalVariable(variable, evaluate(extras, '$(options:n)'))
+					localVariables.setLocalVariable(variable, evaluate(extras, '$(inputs:n)'))
 
 					// Wait for both runs to have set their value, so that they overlap
 					if (++setCount === 2) releaseSets()
@@ -971,7 +969,7 @@ describe('ControlCustomAction', () => {
 		}
 
 		test('a calling action holds a copy of the actions and local variables', () => {
-			const recordAction = action('record', { text: exprVal('$(options:n)') })
+			const recordAction = action('record', { text: exprVal('$(inputs:n)') })
 			const local = userValue('v', 7)
 			const { createCaller, internalModule } = createHarness({ actions: [recordAction], localVariables: [local] })
 
@@ -997,18 +995,18 @@ describe('ControlCustomAction', () => {
 
 		test('the copy sees the inputs given by the calling action, and the local variables at their startup values', () => {
 			const { createCaller, customActionInstances } = createHarness({
-				localVariables: [userValue('v', 7), computedValue('double', '$(options:n) * 2')],
+				localVariables: [userValue('v', 7), computedValue('double', '$(inputs:n) * 2')],
 			})
 
 			const caller = createCaller([callAction({ n: exprVal(5) }), callAction({})])
 			const [given, missing] = caller.entities.getActionEntities()
 
-			expect(evaluateInCopy(customActionInstances, caller, given, '$(options:n)')).toBe(5)
+			expect(evaluateInCopy(customActionInstances, caller, given, '$(inputs:n)')).toBe(5)
 			expect(evaluateInCopy(customActionInstances, caller, given, '$(local:v)')).toBe(7)
 			expect(evaluateInCopy(customActionInstances, caller, given, '$(local:double)')).toBe(10)
 
 			// An input which isn't given has its default value
-			expect(evaluateInCopy(customActionInstances, caller, missing, '$(options:n)')).toBe(3)
+			expect(evaluateInCopy(customActionInstances, caller, missing, '$(inputs:n)')).toBe(3)
 		})
 
 		test('the inputs of the copy follow the options of the calling action', async () => {
@@ -1022,10 +1020,10 @@ describe('ControlCustomAction', () => {
 
 			caller.entities.entitySetOption('custom_action_actions', callerEntity.id, 'n', exprVal(6))
 
-			expect(evaluateInCopy(customActionInstances, caller, callerEntity, '$(options:n)')).toBe(6)
+			expect(evaluateInCopy(customActionInstances, caller, callerEntity, '$(inputs:n)')).toBe(6)
 
 			// Whatever in the copy uses the input is told, so that it parses with the new value
-			await vi.waitFor(() => expect(dispatch).toHaveBeenCalledWith(new Set(['options:n']), new Set([caller.controlId])))
+			await vi.waitFor(() => expect(dispatch).toHaveBeenCalledWith(new Set(['inputs:n']), new Set([caller.controlId])))
 		})
 
 		test('the inputs of the copy follow the variables they use', async () => {
@@ -1037,7 +1035,7 @@ describe('ControlCustomAction', () => {
 
 			const caller = createCaller([callAction({ n: exprExpr('$(test:num) + 1') })])
 			const callerEntity = caller.entities.getActionEntities()[0]
-			expect(evaluateInCopy(customActionInstances, caller, callerEntity, '$(options:n)')).toBe(2)
+			expect(evaluateInCopy(customActionInstances, caller, callerEntity, '$(inputs:n)')).toBe(2)
 			internalModule.entityUpdate.mockClear()
 
 			// An unrelated variable doesn't re-subscribe the copy
@@ -1047,8 +1045,8 @@ describe('ControlCustomAction', () => {
 			const dispatch = vi.spyOn(variableDependencies, 'dispatch')
 			variableValues.setVariableValues('test', [{ id: 'num', value: 4 }])
 
-			expect(evaluateInCopy(customActionInstances, caller, callerEntity, '$(options:n)')).toBe(5)
-			await vi.waitFor(() => expect(dispatch).toHaveBeenCalledWith(new Set(['options:n']), new Set([caller.controlId])))
+			expect(evaluateInCopy(customActionInstances, caller, callerEntity, '$(inputs:n)')).toBe(5)
+			await vi.waitFor(() => expect(dispatch).toHaveBeenCalledWith(new Set(['inputs:n']), new Set([caller.controlId])))
 		})
 
 		test('the variables used by the inputs are forgotten when the calling action is removed', () => {
@@ -1083,7 +1081,7 @@ describe('ControlCustomAction', () => {
 
 			// A variable it uses makes it valid
 			variableValues.setVariableValues('test', [{ id: 'num', value: 4 }])
-			expect(evaluateInCopy(customActionInstances, caller, callerEntity, '$(options:n)')).toBe(4)
+			expect(evaluateInCopy(customActionInstances, caller, callerEntity, '$(inputs:n)')).toBe(4)
 
 			// And invalid again
 			variableValues.setVariableValues('test', [{ id: 'num', value: 99 }])
@@ -1157,7 +1155,7 @@ describe('ControlCustomAction', () => {
 				if (entity.definitionId === 'record') {
 					caller.entities.entitySetOption('custom_action_actions', callerEntity.id, 'n', exprVal(9))
 				}
-				seen.push(evaluate(extras, '$(options:n)'))
+				seen.push(evaluate(extras, '$(inputs:n)'))
 			})
 
 			await runCall(harness, caller, callerEntity)
@@ -1165,7 +1163,7 @@ describe('ControlCustomAction', () => {
 			// The run kept the inputs it started with
 			expect(seen).toEqual([5, 5])
 			// But the copy held by the caller follows the change
-			expect(evaluateInCopy(customActionInstances, caller, callerEntity, '$(options:n)')).toBe(9)
+			expect(evaluateInCopy(customActionInstances, caller, callerEntity, '$(inputs:n)')).toBe(9)
 
 			// The run used its own copy of the actions, which is removed once it is done
 			expect(ranIds[0]).toMatch(new RegExp(`^${callerEntity.id}@.+/${recordAction.id}$`))
@@ -1214,7 +1212,7 @@ describe('ControlCustomAction', () => {
 
 			const seen: any[] = []
 			executeAction.mockImplementation(async (_entity, extras) => {
-				seen.push([evaluate(extras, '$(options:n)'), evaluate(extras, '$(local:camera)')])
+				seen.push([evaluate(extras, '$(inputs:n)'), evaluate(extras, '$(local:camera)')])
 			})
 
 			await runCall(harness, caller, callerEntity)
@@ -1321,7 +1319,7 @@ describe('ControlCustomAction', () => {
 
 		test('a copy holds copies of the custom actions it calls, with their own inputs', () => {
 			const { deps, controlStore, createCaller, customActionInstances } = createHarness({
-				actions: [callAction({ n: exprExpr('$(options:n) + 1') }, 'inner')],
+				actions: [callAction({ n: exprExpr('$(inputs:n) + 1') }, 'inner')],
 			})
 			const inner = new ControlCustomAction(
 				deps,
@@ -1342,7 +1340,7 @@ describe('ControlCustomAction', () => {
 			const callerEntity = caller.entities.getActionEntities()[0]
 
 			const nestedCall = heldCopy(callerEntity)!.actions.getDirectEntities()[0]
-			expect(evaluateInCopy(customActionInstances, caller, nestedCall, '$(options:n)')).toBe(6)
+			expect(evaluateInCopy(customActionInstances, caller, nestedCall, '$(inputs:n)')).toBe(6)
 			expect(
 				heldCopy(nestedCall)
 					?.actions.getDirectEntities()

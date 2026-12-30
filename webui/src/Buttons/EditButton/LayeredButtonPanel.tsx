@@ -6,13 +6,15 @@ import { ControlHotPressButtons } from './ControlHotPressButtons.js'
 import { EditButtonLayout } from './EditButtonLayout.js'
 import { LayeredButtonEditor } from './LayeredButtonEditor/LayeredButtonEditor.js'
 import { LiveStepLabel } from './LiveStep.js'
-import { LayeredButtonExtraTabs, useButtonEditorMainTab } from './useButtonEditorMainTab.js'
+import { MakeCustomPresetButton } from './MakeCustomPresetButton.js'
+import { LayeredButtonExtraTabs, useButtonEditorMainTab, type ButtonEditorPosition } from './useButtonEditorMainTab.js'
 
 interface LayeredButtonPanelProps {
 	controlId: SomeControlId
 	location: ControlLocation
 	config: LayeredButtonModel
 	runtimeProps: NormalButtonRuntimeProps
+	position: ButtonEditorPosition
 }
 
 export function LayeredButtonPanel({
@@ -20,10 +22,11 @@ export function LayeredButtonPanel({
 	location,
 	config,
 	runtimeProps,
+	position,
 }: LayeredButtonPanelProps): React.JSX.Element {
 	const setControlNotes = useControlNotesSetter(controlId, 'button-layered')
 	const notesState = useNotesEditor(controlId, config.options.notes, setControlNotes)
-	const editorTabs = useButtonEditorMainTab(config.steps, LayeredButtonExtraTabs)
+	const editorTabs = useButtonEditorMainTab(config.steps, LayeredButtonExtraTabs, position)
 
 	return (
 		<EditButtonLayout
@@ -32,7 +35,7 @@ export function LayeredButtonPanel({
 			typeLabel="Regular button"
 			liveStep={<LiveStepLabel steps={config.steps} currentStepId={runtimeProps.current_step_id} />}
 			testControls={<ControlHotPressButtons location={location} showRotaries={config.options.rotaryActions} />}
-			actions={null}
+			actions={<MakeCustomPresetButton location={location} />}
 			notesState={notesState}
 			editorTabs={editorTabs}
 		>
@@ -41,7 +44,10 @@ export function LayeredButtonPanel({
 				controlId={controlId}
 				runtimeProps={runtimeProps}
 				location={location}
+				inputFields={null}
 				activeMainTab={editorTabs.activeTab}
+				stepId={position.stepId}
+				setStepId={position.setStepId}
 			/>
 		</EditButtonLayout>
 	)

@@ -24,6 +24,8 @@ import { registerDatabaseDurationHistogram, registerDatabaseMetrics } from './Da
 import { DataUsageStatistics } from './Data/UsageStatistics.js'
 import type { DataUserConfig } from './Data/UserConfig.js'
 import { GraphicsController } from './Graphics/Controller.js'
+import { CachedRenderQuarantineStore } from './Graphics/RenderQuarantine.js'
+import { CachedRenderStallRestartHistory, RenderStallMonitor } from './Graphics/RenderStallMonitor.js'
 import { ImportExportController } from './ImportExport/Controller.js'
 import { InstanceController } from './Instance/Controller.js'
 import { InternalController } from './Internal/Controller.js'
@@ -113,6 +115,10 @@ export class Registry {
 	 */
 	readonly db: DataDatabase
 	/**
+	 * Warns about and recovers from stalled draws
+	 */
+	readonly renderStalls: RenderStallMonitor
+	/**
 	 * The core graphics controller
 	 */
 	readonly graphics: GraphicsController
@@ -180,10 +186,13 @@ export class Registry {
 	/**
 	 * Terminate the process once a requested exit has completed. Supplied by the parent scope
 	 * (main.ts), so the Registry itself never calls process.exit
+	 * @param renderThreadsMayBeStuck A render task stalled this run, so a render thread may never stop
 	 */
-	readonly #requestProcessExit: (restart: boolean) => void
+	readonly #requestProcessExit: (restart: boolean, renderThreadsMayBeStuck: boolean) => void
 
 	#isReady = false
+	#isExiting = false
+	#closePromise: Promise<void> | null = null
 
 	/**
 	 * Create a new application <code>Registry</code>
@@ -196,7 +205,7 @@ export class Registry {
 			AppInfo,
 			'configDir' | 'logsDir' | 'modulesDirs' | 'builtinModuleDirs' | 'udevRulesDir' | 'machineId' | 'options'
 		>,
-		requestProcessExit: (restart: boolean) => void
+		requestProcessExit: (restart: boolean, renderThreadsMayBeStuck: boolean) => void
 	) {
 		if (!baseAppInfo.configDir) throw new Error(`Missing configDir`)
 		if (!baseAppInfo.machineId) throw new Error(`Missing machineId`)
@@ -255,7 +264,16 @@ export class Registry {
 			this.#internalApiRouter,
 			this.metrics,
 			this.#renderClock,
-			linkRemoteImages
+			linkRemoteImages,
+			new CachedRenderQuarantineStore(this.#data.cache.defaultTableView, this.#appInfo.appBuild)
+		)
+		this.renderStalls = new RenderStallMonitor(
+			this.graphics.renderQuarantine,
+			this.graphics.renderPool,
+			// Once a whole pool's worth of threads are stuck, the stuck ones are probably slowing everything else
+			this.graphics.renderPoolSize,
+			new CachedRenderStallRestartHistory(this.#data.cache.defaultTableView),
+			() => this.exit(true, true)
 		)
 
 		this.surfaces = new SurfaceController(
@@ -593,7 +611,8 @@ export class Registry {
 		}
 	}
 
-	#onIpcDisconnect = (): void => process.exit()
+	// The launcher has gone (eg it was force quit), so there is nothing to shut down gracefully for
+	#onIpcDisconnect = (): void => this.#requestProcessExit(false, this.graphics.hasStalledRenderTasks)
 
 	#onIpcMessage = (msg: any): void => {
 		try {
@@ -618,7 +637,7 @@ export class Registry {
 	#onDevModuleMessage = (msg: any): void => {
 		try {
 			if (msg.messageType === 'reload-extra-module') {
-				this.instance.modules.reloadExtraModule(msg.fullpath).catch((e: unknown) => {
+				this.instance.modules.reloadExtraModule(msg.fullpath, msg.changedFiles).catch((e: unknown) => {
 					this.#logger.warn(`Failed to reload module: ${stringifyError(e)}`)
 				})
 			}
@@ -629,15 +648,22 @@ export class Registry {
 
 	/**
 	 * Shutdown the application gracefully: stop the timers and services, close the sockets and
-	 * databases. This does not terminate the process; `exit` wraps this for the running app
+	 * databases. This does not terminate the process; `exit` wraps this for the running app.
+	 * Calling it again returns the same promise, as the databases can only be closed once
 	 */
 	async close(): Promise<void> {
+		this.#closePromise ??= this.#closeInner()
+		return this.#closePromise
+	}
+
+	async #closeInner(): Promise<void> {
 		process.off('disconnect', this.#onIpcDisconnect)
 		process.off('message', this.#onIpcMessage)
 		process.off('message', this.#onDevModuleMessage)
 
 		this.internalModule.destroy()
 		this.#renderClock.destroy()
+		this.renderStalls.destroy()
 		this.controls.triggerEvents.destroy()
 
 		this.services.close()
@@ -659,25 +685,34 @@ export class Registry {
 
 		this.ui.close()
 
-		// Save the db to disk
-		this.db.close()
-		this.#data.cache.close()
-
+		// Before closing the db, as the modules' surfaces and connections still use it as they stop
 		try {
 			await this.instance.shutdownAllInstances()
 		} catch (_e) {
 			//do nothing
 		}
+
+		// Save the db to disk
+		this.db.close()
+		this.#data.cache.close()
 	}
 
 	/**
 	 * Request application exit
+	 * @returns Whether it will exit, as it can't until it is ready
 	 */
-	exit(fromInternal: boolean, restart: boolean): void {
+	exit(fromInternal: boolean, restart: boolean): boolean {
 		if (!this.#isReady) {
 			this.#logger.debug('exit called before ready')
-			return
+			return false
 		}
+
+		// The launcher can ask more than once (eg quit from the tray, then the window)
+		if (this.#isExiting) {
+			this.#logger.debug('exit already in progress')
+			return true
+		}
+		this.#isExiting = true
 
 		void Promise.resolve().then(async () => {
 			this.#logger.info('somewhere, the system wants to exit. kthxbai')
@@ -693,9 +728,10 @@ export class Registry {
 			}
 
 			setImmediate(() => {
-				this.#requestProcessExit(restart)
+				this.#requestProcessExit(restart, this.graphics.hasStalledRenderTasks)
 			})
 		})
+		return true
 	}
 
 	/**

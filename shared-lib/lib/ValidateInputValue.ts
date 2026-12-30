@@ -14,7 +14,12 @@ import {
 	type ValueValidationResult,
 } from '@companion-module/host/validate'
 import { ParseExpression } from './Expressions.js'
-import { isExpressionOrValue, type SomeCompanionInputField } from './Model/Options.js'
+import {
+	BonjourDeviceServiceValueSchema,
+	isExpressionOrValue,
+	TlsTrustValueSchema,
+	type SomeCompanionInputField,
+} from './Model/Options.js'
 import { stringifyVariableValue } from './Model/Variables.js'
 import { assertNever } from './Util.js'
 
@@ -98,6 +103,7 @@ export function validateInputValue(
 
 	switch (definition.type) {
 		case 'static-text':
+		case 'button':
 			// Not editable - nothing to validate
 			return makeResult(undefined, undefined, false)
 
@@ -163,14 +169,28 @@ export function validateInputValue(
 			return makeResult(value ?? '', undefined, false)
 
 		case 'bonjour-device':
-			// Nothing to check
-			return makeResult(value, undefined, false)
+			// A `host:port` string: nothing to check
+			if (definition.valueFormat !== 'service') return makeResult(value, undefined, false)
+
+			// null is 'Manual'
+			if (value === null || value === undefined) return makeResult(null, undefined)
+			if (!BonjourDeviceServiceValueSchema.safeParse(value).success) {
+				return makeResult(value, 'Value must be a discovered service, or null')
+			}
+			return makeResult(value, undefined)
+
+		case 'tls-trust':
+			// A config saved before the field existed only accepts verified certificates
+			if (value === undefined) return makeResult({ mode: 'verify' }, undefined)
+			if (!TlsTrustValueSchema.safeParse(value).success) return makeResult(value, 'Value is not a valid TLS trust')
+			return makeResult(value, undefined)
 
 		case 'dropdown':
 			return adaptResult(
 				validateDropdownValue(value, {
 					choices: definition.choices,
-					allowCustom: definition.allowCustom,
+					// Dynamic choices only exist while a config panel is open, so any value may be valid
+					allowCustom: definition.allowCustom || !!definition.dynamicChoices,
 					regex: definition.regex,
 				} satisfies Completed<DropdownValidationOptions>)
 			)
@@ -179,7 +199,8 @@ export function validateInputValue(
 			return adaptResult(
 				validateMultiDropdownValue(value, {
 					choices: definition.choices,
-					allowCustom: definition.allowCustom,
+					// Dynamic choices only exist while a config panel is open, so any value may be valid
+					allowCustom: definition.allowCustom || !!definition.dynamicChoices,
 					regex: definition.regex,
 					minSelection: definition.minSelection,
 					maxSelection: definition.maxSelection,
@@ -256,6 +277,10 @@ export function validateInputValue(
 			return makeResult(sanitisedRows, undefined)
 		}
 
+		case 'internal:keyboard-key':
+			if (typeof value !== 'string' || !value) return makeResult(value, 'A key is required')
+			return makeResult(value, undefined)
+
 		case 'internal:connection_id':
 		case 'internal:connection_collection':
 		case 'internal:custom_variable':
@@ -264,6 +289,7 @@ export function validateInputValue(
 		case 'internal:page':
 		case 'internal:surface_serial':
 		case 'internal:outbound_surface_id':
+		case 'internal:surface_integration_id':
 		case 'internal:time':
 		case 'internal:variable':
 		case 'internal:trigger':

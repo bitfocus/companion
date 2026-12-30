@@ -25,6 +25,7 @@ import type { SomeModuleManifest } from '@companion-app/shared/Model/ModuleManif
 import { assertNever } from '@companion-app/shared/Util.js'
 import LogController from '../Log/Controller.js'
 import type { AppInfo } from '../Registry.js'
+import { UserError } from '../Resources/UserError.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import type { InstanceController } from './Controller.js'
 import { resolveHelpAssetPath } from './HelpAsset.js'
@@ -138,11 +139,16 @@ export class InstanceModules {
 		// Make sure the module is not in use
 		const { labels } = this.#instanceController.findActiveUsagesOfModule(moduleType, moduleId, versionId)
 		if (labels.length > 0)
-			throw new Error(
+			throw new UserError(
+				'conflict',
 				`Cannot uninstall ${moduleType} module ${moduleId} version ${versionId} while it is in use by: ${labels.join(', ')}`
 			)
 
 		delete moduleInfo.installedVersions[versionId]
+
+		if (moduleType === ModuleInstanceType.Connection) {
+			this.#instanceController.connectionConfigFieldsCache.forgetVersion(moduleId, versionId)
+		}
 
 		// Notify clients
 		this.#emitModuleUpdate(moduleType, moduleId)
@@ -267,8 +273,15 @@ export class InstanceModules {
 
 	/**
 	 * Reload modules from developer path
+	 * @param changedFiles the files which changed, which decide whether a reload is needed
 	 */
-	async reloadExtraModule(fullpath: string): Promise<void> {
+	async reloadExtraModule(fullpath: string, changedFiles: string[]): Promise<void> {
+		const existingEntrypoint = this.#findDevModuleByPath(fullpath)?.devModule?.manifest.runtime.entrypoint
+		if (!isDevModuleReloadNeeded(existingEntrypoint, changedFiles)) {
+			this.#logger.debug(`Ignoring TypeScript changes to compiled module in: ${fullpath}`)
+			return
+		}
+
 		this.#logger.info(`Attempting to reload module in: ${fullpath}`)
 
 		const reloadedModule = await this.#moduleScanner.loadInfoForModule(fullpath, true)
@@ -292,29 +305,26 @@ export class InstanceModules {
 		} else {
 			this.#logger.info(`Failed to find module in: ${fullpath}`)
 
-			let changedModule: InstanceModuleInfo | undefined
-
-			const findModule = (modules: Map<string, InstanceModuleInfo>): void => {
-				for (const moduleInfo of modules.values()) {
-					if (moduleInfo.devModule?.basePath === fullpath) {
-						moduleInfo.devModule = null
-						changedModule = moduleInfo
-						break
-					}
-				}
-			}
-
 			// Find the dev module which shares this path, and remove it as an option
-			findModule(this.#knownConnectionModules)
-			findModule(this.#knownSurfaceModules)
-
+			const changedModule = this.#findDevModuleByPath(fullpath)
 			if (changedModule) {
+				changedModule.devModule = null
+
 				this.#emitModuleUpdate(changedModule.moduleType, changedModule.id)
 
 				// restart usages of this module
 				await this.#instanceController.reloadUsesOfModule(changedModule.moduleType, changedModule.id, 'dev')
 			}
 		}
+	}
+
+	#findDevModuleByPath(fullpath: string): InstanceModuleInfo | undefined {
+		for (const modules of [this.#knownConnectionModules, this.#knownSurfaceModules]) {
+			for (const moduleInfo of modules.values()) {
+				if (moduleInfo.devModule?.basePath === fullpath) return moduleInfo
+			}
+		}
+		return undefined
 	}
 
 	#emitModuleUpdate = (moduleType: ModuleInstanceType, changedModuleId: string): void => {
@@ -551,4 +561,16 @@ export class InstanceModules {
 			})
 			.catch((e) => next(e))
 	}
+}
+
+const TS_FILE_EXTENSIONS = ['.ts', '.mts', '.cts']
+const isTypeScriptFile = (filePath: string): boolean => TS_FILE_EXTENSIONS.some((ext) => filePath.endsWith(ext))
+
+/**
+ * Whether changes to a dev module need it to be reloaded. A module compiled to js reloads from its output, so changes
+ * to only its TypeScript sources are ignored. A module not yet known (no entrypoint) is always loaded
+ */
+function isDevModuleReloadNeeded(entrypoint: string | undefined, changedFiles: string[]): boolean {
+	if (entrypoint === undefined || isTypeScriptFile(entrypoint)) return true
+	return !changedFiles.every(isTypeScriptFile)
 }

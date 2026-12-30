@@ -27,6 +27,7 @@ import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataDatabase } from '../Data/Database.js'
 import type { DataStoreSchemaTableView } from '../Data/Tables/SchemaTableView.js'
 import LogController from '../Log/Controller.js'
+import { UserError } from '../Resources/UserError.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import { CustomVariableCollections } from './CustomVariableCollections.js'
 import type { VariablesValues, VariableValueEntry } from './Values.js'
@@ -35,6 +36,15 @@ const CUSTOM_LABEL = 'custom'
 
 export interface VariablesCustomVariableEvents {
 	custom_variable_definition_changed: [id: string, info: CustomVariableDefinition | null]
+}
+
+function unknownVariableMessage(name: string): string {
+	return `Custom variable "${name}" does not exist`
+}
+
+/** The tRPC procedures fail with the reason the variable methods give */
+function throwIfFailed(failureReason: string | null): void {
+	if (failureReason) throw new UserError('bad_request', failureReason)
 }
 
 export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariableEvents> {
@@ -112,7 +122,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.createVariable(input.name, input.defaultVal)
+					throwIfFailed(this.createVariable(input.name, input.defaultVal))
 				}),
 
 			delete: publicProcedure
@@ -133,7 +143,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.setVariableDefaultValue(input.name, input.value)
+					throwIfFailed(this.setVariableDefaultValue(input.name, input.value))
 				}),
 
 			setCurrent: publicProcedure
@@ -144,7 +154,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.setValue(input.name, input.value)
+					throwIfFailed(this.setValue(input.name, input.value))
 				}),
 
 			setDescription: publicProcedure
@@ -155,7 +165,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.setVariableDescription(input.name, input.description)
+					throwIfFailed(this.setVariableDescription(input.name, input.description))
 				}),
 
 			setNotes: publicProcedure
@@ -166,7 +176,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.setVariableNotes(input.name, input.notes)
+					throwIfFailed(this.setVariableNotes(input.name, input.notes))
 				}),
 
 			setPersistence: publicProcedure
@@ -177,7 +187,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 					})
 				)
 				.mutation(({ input }) => {
-					return this.setPersistence(input.name, input.value)
+					throwIfFailed(this.setPersistence(input.name, input.value))
 				}),
 
 			reorder: publicProcedure
@@ -361,6 +371,10 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 
 		this.#custom_variables = Object.create(null)
 		this.#dbTable.clear()
+		this.#variableValues.setVariableValues(
+			CUSTOM_LABEL,
+			namesBefore.map((id) => ({ id, value: undefined }))
+		)
 
 		if (this.#events.listenerCount('update') > 0 && namesBefore.length > 0) {
 			this.#events.emit(
@@ -383,7 +397,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 	 */
 	setPersistence(name: string, persistent: boolean): string | null {
 		if (!this.#custom_variables[name]) {
-			return 'Unknown name'
+			return unknownVariableMessage(name)
 		}
 
 		this.#custom_variables[name].persistCurrentValue = !!persistent
@@ -469,7 +483,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 			this.#setValueInner(name, value)
 			return null
 		} else {
-			return 'Unknown name'
+			return unknownVariableMessage(name)
 		}
 	}
 
@@ -490,7 +504,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 	 */
 	setVariableDescription(name: string, description: string): string | null {
 		if (!this.#custom_variables[name]) {
-			return 'Unknown name'
+			return unknownVariableMessage(name)
 		}
 
 		this.#custom_variables[name].description = description
@@ -511,7 +525,7 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 	 */
 	setVariableNotes(name: string, notes: string): string | null {
 		if (!this.#custom_variables[name]) {
-			return 'Unknown name'
+			return unknownVariableMessage(name)
 		}
 
 		this.#custom_variables[name].notes = notes
@@ -567,10 +581,10 @@ export class VariablesCustomVariable extends EventEmitter<VariablesCustomVariabl
 	 */
 	setVariableDefaultValue(name: string, value: VariableValue): string | null {
 		if (!this.#custom_variables[name]) {
-			return 'Unknown name'
+			return unknownVariableMessage(name)
 		}
 		if (this.#custom_variables[name].persistCurrentValue) {
-			return 'Cannot change default'
+			return `The startup value of "${name}" can't be changed while its current value is persisted`
 		}
 
 		this.#custom_variables[name].defaultValue = value

@@ -1,4 +1,4 @@
-import type { OscReceivedMessage } from 'osc'
+import type { OscMessage } from '@companion-app/osc'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import { ServiceOscApi } from './OscApi.js'
@@ -39,7 +39,7 @@ export class ServiceOscListener extends ServiceOscBase {
 	/**
 	 * Process an incoming message from a client
 	 */
-	protected override processIncoming(message: OscReceivedMessage): void {
+	protected override processIncoming(message: OscMessage): void {
 		this.#api.router.processMessage(message.address, message).catch((error: unknown) => {
 			this.logger.warn(`OSC Error: ${stringifyError(error)}`)
 		})

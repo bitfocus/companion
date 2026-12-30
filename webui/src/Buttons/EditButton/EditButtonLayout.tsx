@@ -49,10 +49,10 @@ export function EditButtonLayout({
 					</div>
 					<div className="edit-button-summary-identity">
 						<strong>Button {formatLocation(location)}</strong>
-						<span>
-							{typeLabel}
+						<div className="edit-button-summary-type">
+							<span>{typeLabel}</span>
 							{liveStep}
-						</span>
+						</div>
 						{testControls && (
 							<div className="edit-button-summary-test">
 								<MyErrorBoundary>{testControls}</MyErrorBoundary>

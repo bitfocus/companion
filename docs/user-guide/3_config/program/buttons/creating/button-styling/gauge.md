@@ -55,9 +55,10 @@ The **Circular styling** section applies to the **Ring** orientation only:
 
 ## Marker
 
-A marker is a line drawn at the current value.
+A marker shows an independent value, or follows the gauge value when its **Value** field is empty.
 
 - **Show marker** — draw the marker.
+- **Value** — leave empty to follow the gauge value, or set a separate value to position the marker, for example to show a peak level.
 - **Color** — the color of the marker.
 - **Width (%)** — how thick the marker is.
 

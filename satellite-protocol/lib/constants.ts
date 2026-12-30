@@ -36,8 +36,25 @@
  *          BITMAP-EVICT from Companion, and BITMAP_ID on KEY-STATE and SUB-STATE.
  *          Add ENCODING to SET-VARIABLE-VALUE and VARIABLE-VALUE, so a VALUE can be JSON instead of a string.
  *          A surface opts in to receiving JSON values with VARIABLE_ENCODING=json on ADD-DEVICE
+ * 1.17.0 - Add CONTROL-EVENT messages for the event names listed in CONTROL_EVENTS on ADD-DEVICE. They carry KEY or
+ *          CONTROLID and EVENT when a press of that control ran actions (EVENT=press) or a group set to run while
+ *          held fired (EVENT=hold). How to show it is up to the surface. Clients must ignore unknown EVENT values,
+ *          as more may be added.
+ * 1.18.0 - Add encryption: ENCRYPTION in CAPS lists the accepted Noise protocols and `plaintext`, ENCRYPT-START
+ *          upgrades the connection, and the encrypted CAPS carries APPROVED.
+ *          Lines are no longer sent with a space before the terminating newline.
+ *          CLIENT-INFO lets the client describe itself (NAME, APP_NAME, APP_VERSION) for the user. APP_VERSION must
+ *          be a semantic version, or `dev`.
+ *          Add DEFAULT_NAME to ADD-DEVICE, the name of the surface until the user names it in Companion. A device
+ *          added with it receives DEVICE-NAME with the NAME the user set, or empty when they haven't set one.
  */
-export const API_VERSION = '1.16.0'
+export const API_VERSION = '1.18.0'
+
+/** The longest value CLIENT-INFO accepts for each field */
+export const MAX_CLIENT_INFO_LENGTH = 100
+
+/** The longest DEFAULT_NAME ADD-DEVICE accepts */
+export const MAX_DEFAULT_NAME_LENGTH = 100
 
 /**
  * Maximum length of a single line (command) the receive buffer will accumulate before the
@@ -76,3 +93,15 @@ export type SatelliteVariableEncoding = 'string' | 'json'
  * The variable value encodings defined by the protocol
  */
 export const SATELLITE_VARIABLE_ENCODINGS: readonly SatelliteVariableEncoding[] = ['string', 'json']
+
+/**
+ * Events on a control which Companion can tell a client about with CONTROL-EVENT, if the client asked for them
+ * with CONTROL_EVENTS on ADD-DEVICE.
+ * `press` is when a press or release action group ran, `hold` is when a run-while-held action group fired.
+ */
+export type SatelliteControlEvent = 'press' | 'hold'
+
+/**
+ * The control events defined by the protocol
+ */
+export const SATELLITE_CONTROL_EVENTS: readonly SatelliteControlEvent[] = ['press', 'hold']

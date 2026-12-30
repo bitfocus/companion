@@ -8,18 +8,13 @@ import { createCanvas, loadImage, type Canvas, type SKRSContext2D } from '@napi-
 import { DMG_APP_POSITION, DMG_APPLICATIONS_POSITION, DMG_BACKGROUND } from './dmg_layout.mts'
 
 const BRAND = '#d50215' // --color-brand
-const LAUNCHER_HEADER = '#1b1f27' // --color-launcher-header
+const LAUNCHER_HEADER = '#222222' // --color-launcher-header (--color-surface-dark)
 
 const outDir = new URL('../launcher/assets/', import.meta.url)
 
-/** The launcher header's surface, with its soft glow from the top */
-function drawSurface(ctx: SKRSContext2D, W: number, H: number, glowRadius: number): void {
+/** The launcher header's flat surface */
+function drawSurface(ctx: SKRSContext2D, W: number, H: number): void {
 	ctx.fillStyle = LAUNCHER_HEADER
-	ctx.fillRect(0, 0, W, H)
-	const glow = ctx.createRadialGradient(W / 2, -40, 0, W / 2, -40, glowRadius)
-	glow.addColorStop(0, 'rgba(255,255,255,0.09)')
-	glow.addColorStop(1, 'rgba(255,255,255,0)')
-	ctx.fillStyle = glow
 	ctx.fillRect(0, 0, W, H)
 }
 
@@ -29,7 +24,7 @@ function drawDmgBackground(scale: number): Canvas {
 	const ctx = canvas.getContext('2d')
 	ctx.scale(scale, scale)
 
-	drawSurface(ctx, W, H, 420)
+	drawSurface(ctx, W, H)
 
 	ctx.textAlign = 'center'
 	ctx.fillStyle = '#fff'
@@ -79,7 +74,7 @@ async function drawNsisSidebar(): Promise<Canvas> {
 	const canvas = createCanvas(W, H)
 	const ctx = canvas.getContext('2d')
 
-	drawSurface(ctx, W, H, 260)
+	drawSurface(ctx, W, H)
 
 	const logo = await loadImage(await fs.readFile(new URL('icon.png', outDir)))
 	const logoSize = 104

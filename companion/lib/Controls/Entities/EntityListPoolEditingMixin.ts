@@ -1,7 +1,7 @@
 import isEqual from 'fast-deep-equal'
 import type { JsonValue } from 'type-fest'
 import { isLabelValid } from '@companion-app/shared/Label.js'
-import type { ActionSetId } from '@companion-app/shared/Model/ActionModel.js'
+import type { ActionSetId, ControlEventsActionSetId } from '@companion-app/shared/Model/ActionModel.js'
 import {
 	type EntityOwner,
 	type FeedbackEntityStyleOverride,
@@ -140,6 +140,20 @@ export interface EditableEntityListPool extends ControlEntityListPoolBase {
 
 	/** Remove a style override from a feedback */
 	entityRemoveStyleOverride(listId: SomeSocketEntityLocation, entityId: string, overrideId: string): boolean
+
+	/**
+	 * Rename or remove the property of some elements which the style overrides of the feedbacks target, after the
+	 * property has been renamed or removed from those elements (eg an input of the custom element they use)
+	 * @param elementIds The elements whose property it is
+	 * @param fromProperty The old name of the property
+	 * @param toProperty The new name of the property, or null if it was removed
+	 * @returns Whether any style override was changed
+	 */
+	styleOverridesRenameProperty(
+		elementIds: ReadonlySet<string>,
+		fromProperty: string,
+		toProperty: string | null
+	): boolean
 }
 
 /**
@@ -531,6 +545,31 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 
 			return false
 		}
+
+		styleOverridesRenameProperty(
+			elementIds: ReadonlySet<string>,
+			fromProperty: string,
+			toProperty: string | null
+		): boolean {
+			const changedElementIds = new Set<string>()
+			for (const entity of this.getAllEntities()) {
+				for (const override of [...(entity.styleOverrides ?? [])]) {
+					if (override.elementProperty !== fromProperty || !elementIds.has(override.elementId)) continue
+
+					if (toProperty === null) {
+						entity.removeStyleOverride(override.overrideId)
+					} else {
+						entity.replaceStyleOverride({ ...override, elementProperty: toProperty })
+					}
+					changedElementIds.add(override.elementId)
+				}
+			}
+
+			if (changedElementIds.size === 0) return false
+
+			this.reportChange({ redraw: true, changedElementIds })
+			return true
+		}
 	}
 
 	return EntityEditingPool as unknown as Constructor<InstanceType<TBase> & EditableEntityListPool>
@@ -556,7 +595,7 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 				.toArray()
 			if (existingKeys.length === 0) {
 				// add the default '1000' set
-				step.sets.set(1000, this.createActionEntityList([], false))
+				step.sets.set(1000, this.createActionSet(1000, null, false))
 
 				this.reportChange({ redraw: true })
 
@@ -566,7 +605,7 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 				const max = Math.max(...existingKeys)
 				const newIndex = Math.floor(max / 1000) * 1000 + 1000
 
-				step.sets.set(newIndex, this.createActionEntityList([], false))
+				step.sets.set(newIndex, this.createActionSet(newIndex, null, false))
 
 				this.reportChange({ redraw: false })
 
@@ -586,10 +625,7 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 			if (!setToRemove) return false
 
 			// Inform modules of the change
-			setToRemove.cleanup()
-
-			// Forget the step from the options
-			step.options.runWhileHeld = step.options.runWhileHeld.filter((id) => id !== setIdNumber)
+			setToRemove.list.cleanup()
 
 			// Assume it exists
 			step.sets.delete(setIdNumber)
@@ -621,9 +657,17 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 			step.sets.set(newSetIdNumber, oldSet)
 			step.sets.delete(oldSetIdNumber)
 
-			// Update the runWhileHeld options
-			const runWhileHeldIndex = step.options.runWhileHeld.indexOf(oldSetIdNumber)
-			if (runWhileHeldIndex !== -1) step.options.runWhileHeld[runWhileHeldIndex] = newSetIdNumber
+			this.reportChange({ redraw: false })
+
+			return true
+		}
+
+		actionSetControlEvents(stepId: string, setId: ControlEventsActionSetId, enabled: boolean): boolean {
+			const properties = this.steps.get(stepId)?.sets.get(setId)?.properties
+			if (!properties || !('controlEvents' in properties)) return false
+
+			if (properties.controlEvents === enabled) return true
+			properties.controlEvents = enabled
 
 			this.reportChange({ redraw: false })
 
@@ -641,14 +685,10 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 			if (isNaN(setIdNumber)) return false
 
 			// Ensure set exists
-			if (!step.sets.get(setIdNumber)) return false
+			const properties = step.sets.get(setIdNumber)?.properties
+			if (properties?.type !== 'duration') return false
 
-			const runWhileHeldIndex = step.options.runWhileHeld.indexOf(setIdNumber)
-			if (runWhileHeld && runWhileHeldIndex === -1) {
-				step.options.runWhileHeld.push(setIdNumber)
-			} else if (!runWhileHeld && runWhileHeldIndex !== -1) {
-				step.options.runWhileHeld.splice(runWhileHeldIndex, 1)
-			}
+			properties.runWhileHeld = runWhileHeld
 
 			this.reportChange({ redraw: false })
 
@@ -702,7 +742,7 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 
 			// Inform relevant modules of the copied actions
 			for (const set of newStep.sets.values()) {
-				set.subscribe()
+				set.list.subscribe()
 			}
 
 			// Ensure current step is valid
@@ -731,7 +771,7 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 			if (!step) return false
 
 			for (const set of step.sets.values()) {
-				set.cleanup()
+				set.list.cleanup()
 			}
 			this.steps.delete(stepId)
 

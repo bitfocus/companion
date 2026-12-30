@@ -64,4 +64,30 @@ describe('config persistence across restarts', () => {
 			vi.unstubAllEnvs()
 		}
 	})
+
+	test('closing the app twice closes the databases once', async () => {
+		app = await createTestApp({ configDir: null, extraModulePath: null })
+
+		// As when the launcher asks the app to exit more than once
+		await expect(Promise.all([app.close(), app.close()])).resolves.toBeDefined()
+		await expect(app.close()).resolves.toBeUndefined()
+		app = undefined
+	})
+
+	test('the modules are stopped before the database is closed', async () => {
+		app = await createTestApp({ configDir: null, extraModulePath: null })
+		const registry = app.registry
+
+		// A module's surfaces and connections still use the database as they are stopped
+		let dbOpenWhenStopping: boolean | undefined
+		vi.spyOn(registry.instance, 'shutdownAllInstances').mockImplementation(async () => {
+			dbOpenWhenStopping = registry.db.store.isOpen
+		})
+
+		await app.close()
+		app = undefined
+
+		expect(dbOpenWhenStopping).toBe(true)
+		expect(registry.db.store.isOpen).toBe(false)
+	})
 })

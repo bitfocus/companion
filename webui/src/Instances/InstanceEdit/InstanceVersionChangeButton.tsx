@@ -1,3 +1,4 @@
+import { getErrorMessage, logUnexpectedError } from '~/Resources/TRPCErrors.js'
 import './InstanceVersionChangeButton.css'
 import { faPencil } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
@@ -60,12 +61,13 @@ export function InstanceVersionChangeButton<TConfig extends ClientInstanceConfig
 			updatePolicy: currentUpdatePolicy,
 		},
 		onSubmit: async ({ value }) => {
-			const error = await service.setModuleAndVersion(value.moduleId, value.versionId, value.updatePolicy)
-			if (error) {
-				setSaveError(error)
-			} else {
+			try {
+				await service.setModuleAndVersion(value.moduleId, value.versionId, value.updatePolicy)
 				setSaveError(null)
 				setShow(false)
+			} catch (e) {
+				logUnexpectedError('Failed to change module version:', e)
+				setSaveError(getErrorMessage(e))
 			}
 		},
 	})
@@ -359,7 +361,7 @@ const SelectedVersionDropdown = observer(function SelectedVersionDropdown({
 			setValue={(value) => onChange(value)}
 			onBlur={onBlur}
 			noOptionsMessage={choicesLoaded ? 'No compatible versions found' : 'Loading...'}
-			badOptionPrefix="Unknown version"
+			invalidLabel="Unknown version"
 			choices={moduleVersionChoices}
 		/>
 	)

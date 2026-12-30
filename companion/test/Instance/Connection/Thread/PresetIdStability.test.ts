@@ -170,7 +170,7 @@ describe('preset conversion id stability', () => {
 		expect(p1.model.feedbacks.some((f: any) => f.styleOverrides?.length > 0)).toBe(true)
 		expect(p1.presetExtraFeedbacks.length).toBeGreaterThan(0)
 		expect(p1.model.localVariables).toHaveLength(2)
-		const downActions = p1.model.steps['0'].action_sets.down
+		const downActions = p1.model.steps['0'].action_sets.down.actions
 		expect(downActions.some((a: any) => a.definitionId === 'wait')).toBe(true)
 		expect(downActions.some((a: any) => a.children?.actions?.length > 0)).toBe(true)
 
@@ -215,6 +215,20 @@ describe('preset checksum, end to end from the raw preset', () => {
 		const first = reportAndGetChecksum(defs, makeRawPresets('one'))
 
 		expect(reportAndGetChecksum(defs, makeRawPresets('two'))).not.toBe(first)
+	})
+
+	test('a change to only the input of a local variable does change the checksum', () => {
+		const defs = createDefinitions()
+
+		const withInput = (label: string) => {
+			const raw = makeRawPresets('one') as any
+			raw.p1.localVariables[0].input = { type: 'number', label, min: 0, max: 1000 }
+			return raw
+		}
+
+		const first = reportAndGetChecksum(defs, withInput('Delay'))
+
+		expect(reportAndGetChecksum(defs, withInput('Duration'))).not.toBe(first)
 	})
 })
 

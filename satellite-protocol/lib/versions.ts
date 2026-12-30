@@ -99,6 +99,31 @@ export const SATELLITE_FEATURES = {
 		description:
 			'SET-VARIABLE-VALUE and VARIABLE-VALUE accept ENCODING=json. ADD-DEVICE accepts VARIABLE_ENCODING=json to receive JSON values',
 	},
+	controlEvents: {
+		since: '1.17.0',
+		capsFlag: null,
+		description:
+			'ADD-DEVICE accepts a comma-separated CONTROL_EVENTS list (press, hold) to receive matching CONTROL-EVENT messages',
+	},
+	encryption: {
+		since: '1.18.0',
+		// Not a CAPS flag: ENCRYPTION is a list which may hold only `plaintext`. See chooseSatelliteEncryption
+		capsFlag: null,
+		description:
+			'CAPS lists in ENCRYPTION how the session may continue (Noise protocols, and plaintext if allowed). ENCRYPT-START upgrades the connection',
+	},
+	clientInfo: {
+		since: '1.18.0',
+		capsFlag: null,
+		description:
+			'CLIENT-INFO describes the client to the user: NAME (of this installation), APP_NAME and APP_VERSION (a semantic version, or dev), each optional. Each one sent replaces the last. Send it once encrypted, if encrypting',
+	},
+	defaultName: {
+		since: '1.18.0',
+		capsFlag: null,
+		description:
+			'ADD-DEVICE accepts DEFAULT_NAME, used until the user names the surface. A device added with it receives DEVICE-NAME with the name the user set, or empty for none',
+	},
 } as const satisfies Record<string, SatelliteFeatureDefinition>
 
 export type SatelliteFeatureId = keyof typeof SATELLITE_FEATURES
@@ -133,6 +158,15 @@ export function compareApiVersions(a: string, b: string): number {
  */
 export function isApiVersionAtLeast(version: string, minimum: string): boolean {
 	return parseApiVersion(version) !== null && compareApiVersions(version, minimum) >= 0
+}
+
+/** A semantic version, from https://semver.org */
+const SEMVER_PATTERN =
+	/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/
+
+/** Whether an APP_VERSION of CLIENT-INFO is valid: a semantic version, or `dev` for an unreleased build */
+export function isValidSatelliteAppVersion(version: string): boolean {
+	return version === 'dev' || SEMVER_PATTERN.test(version)
 }
 
 /**

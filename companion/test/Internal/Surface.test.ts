@@ -64,6 +64,7 @@ function makeSurfaceItem(overrides: Partial<ClientSurfaceItem>): ClientSurfaceIt
 		type: 'test',
 		integrationType: 'test',
 		name: '',
+		defaultName: null,
 		configFields: [],
 		isConnected: true,
 		displayName: 'Surface 0',
@@ -378,6 +379,65 @@ describe('InternalSurface', () => {
 		})
 	})
 
+	describe('executeAction: surface_set_enabled', () => {
+		test('enable sets the surface enabled', () => {
+			const { surface, surfaceController } = createSurface()
+
+			surface.executeAction(
+				makeExecAction('surface_set_enabled', { surfaceId: 'aa:bb', setType: 'enable' }),
+				fakeExtras
+			)
+
+			expect(surfaceController.setSurfaceEnabled).toHaveBeenCalledWith('aa:bb', true)
+		})
+
+		test('disable sets the surface disabled', () => {
+			const { surface, surfaceController } = createSurface()
+
+			surface.executeAction(
+				makeExecAction('surface_set_enabled', { surfaceId: 'aa:bb', setType: 'disable' }),
+				fakeExtras
+			)
+
+			expect(surfaceController.setSurfaceEnabled).toHaveBeenCalledWith('aa:bb', false)
+		})
+
+		test('toggle flips the current state', () => {
+			const { surface, surfaceController } = createSurface()
+			surfaceController.isSurfaceEnabled.mockReturnValue(true)
+
+			surface.executeAction(
+				makeExecAction('surface_set_enabled', { surfaceId: 'aa:bb', setType: 'toggle' }),
+				fakeExtras
+			)
+
+			expect(surfaceController.isSurfaceEnabled).toHaveBeenCalledWith('aa:bb')
+			expect(surfaceController.setSurfaceEnabled).toHaveBeenCalledWith('aa:bb', false)
+		})
+
+		test('does nothing when no surface is selected', () => {
+			const { surface, surfaceController } = createSurface()
+
+			surface.executeAction(makeExecAction('surface_set_enabled', { surfaceId: '', setType: 'enable' }), fakeExtras)
+
+			expect(surfaceController.setSurfaceEnabled).not.toHaveBeenCalled()
+		})
+
+		test('a surface which cannot be changed does not fail the action', () => {
+			const { surface, surfaceController } = createSurface()
+			surfaceController.setSurfaceEnabled.mockImplementation(() => {
+				throw new Error('nope')
+			})
+
+			expect(
+				surface.executeAction(
+					makeExecAction('surface_set_enabled', { surfaceId: 'aa:bb', setType: 'disable' }),
+					fakeExtras
+				)
+			).toEqual({ result: undefined })
+		})
+	})
+
 	describe('executeAction: outbound_surface_set_enabled', () => {
 		test('enable sets the surface enabled', () => {
 			const { surface, surfaceController } = createSurface()
@@ -531,6 +591,32 @@ describe('InternalSurface', () => {
 			expect(checkFeedbacks).toHaveBeenCalledWith('surface_connected')
 		})
 
+		test('surface_enabled reflects the surface enabled state', () => {
+			const { surface, surfaceController } = createSurface()
+			surfaceController.isSurfaceEnabled.mockImplementation((id) => id === 'aa:bb')
+
+			expect(surface.executeFeedback(makeFeedback('surface_enabled', { surfaceId: 'aa:bb' }))).toBe(true)
+			expect(surface.executeFeedback(makeFeedback('surface_enabled', { surfaceId: 'cc:dd' }))).toBe(false)
+		})
+
+		test('surface_enabled is false when no surface is selected', () => {
+			const { surface, surfaceController } = createSurface()
+			surfaceController.isSurfaceEnabled.mockReturnValue(true)
+
+			expect(surface.executeFeedback(makeFeedback('surface_enabled', { surfaceId: '' }))).toBe(false)
+		})
+
+		test('surface_enabled is rechecked when a surface is enabled or disabled', () => {
+			const { surface, surfaceController } = createSurface()
+			const checkFeedbacks = vi.fn()
+			surface.on('checkFeedbacks', checkFeedbacks)
+
+			const handlers = new Map(surfaceController.on.mock.calls.map(([event, fn]) => [event, fn as () => void]))
+			handlers.get('surface-enabled')!()
+
+			expect(checkFeedbacks).toHaveBeenCalledExactlyOnceWith('surface_enabled')
+		})
+
 		test('outbound_surface_enabled reflects the surface enabled state', () => {
 			const { surface, surfaceController } = createSurface()
 			surfaceController.outbound.getById.mockReturnValue({ enabled: true } as any)
@@ -605,6 +691,23 @@ describe('InternalSurface', () => {
 			})
 		})
 
+		test.each([
+			['the user name', { name: 'My Deck', defaultName: 'Studio desk' }, 'My Deck'],
+			['the default name without a user name', { name: '', defaultName: 'Studio desk' }, 'Studio desk'],
+			['the id with neither', { name: '', defaultName: null }, 'aa'],
+		])('names a surface by %s', (_desc, names, expected) => {
+			const { surface, surfaceController } = createSurface()
+			surfaceController.getDevicesList.mockReturnValue([
+				makeGroup({ id: 'aa', surfaces: [makeSurfaceItem({ id: 'aa', ...names })] }),
+			])
+
+			const setVariables = vi.fn()
+			surface.on('setVariables', setVariables)
+			surface.updateVariables()
+
+			expect(setVariables.mock.lastCall![0]).toMatchObject({ surface_aa_name: expected })
+		})
+
 		test('clears variables that were set on a previous run but are gone now', () => {
 			const { surface, surfaceController, pageStore } = createSurface()
 			pageStore.getPageNumber.mockReturnValue(1)
@@ -646,6 +749,7 @@ describe('InternalSurface', () => {
 					'rescan',
 					'surface_set_position',
 					'surface_adjust_position',
+					'surface_set_enabled',
 					'outbound_surface_set_enabled',
 				].sort()
 			)
@@ -655,7 +759,7 @@ describe('InternalSurface', () => {
 			const { surface } = createSurface()
 
 			expect(Object.keys(surface.getFeedbackDefinitions()).sort()).toEqual(
-				['surface_on_page', 'surface_connected', 'outbound_surface_enabled'].sort()
+				['surface_on_page', 'surface_connected', 'surface_enabled', 'outbound_surface_enabled'].sort()
 			)
 		})
 	})

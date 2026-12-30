@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events'
-import { initTRPC } from '@trpc/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CreateBankControlId, formatLocation } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
@@ -9,12 +8,10 @@ import type { ControlsController } from '../../lib/Controls/Controller.js'
 import { createControlsTrpcRouter } from '../../lib/Controls/ControlsTrpcRouter.js'
 import type { Logger } from '../../lib/Log/Controller.js'
 import type { IPageStore } from '../../lib/Page/Store.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, router as trpcRouter } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 
 const GRID_SIZE: UserConfigGridSize = { minColumn: 0, maxColumn: 7, minRow: 0, maxRow: 3 }
-
-const t = initTRPC.context<TrpcContext>().create()
 
 const loc = (pageNumber: number, row: number, column: number): ControlLocation => ({ pageNumber, row, column })
 
@@ -86,7 +83,7 @@ function setup(options: { cells?: Cell[]; validPages?: number[]; gridSize?: User
 	const controlEvents = new EventEmitter()
 	const emitSpy = vi.spyOn(controlEvents, 'emit')
 
-	const router = t.router(
+	const router = trpcRouter(
 		createControlsTrpcRouter(
 			logger,
 			controlsMap as any,
@@ -97,7 +94,7 @@ function setup(options: { cells?: Cell[]; validPages?: number[]; gridSize?: User
 			userconfig
 		)
 	)
-	const caller = t.createCallerFactory(router)(createMockTrpcContext())
+	const caller = createCallerFactory(router)(createMockTrpcContext())
 
 	/** All args a given event was emitted with, in order */
 	const emitsOf = (event: keyof ControlCommonEvents): any[][] =>
@@ -344,7 +341,10 @@ describe('createControlsTrpcRouter', () => {
 
 			await caller.hotPressControl({ location: loc(1, 0, 0), direction: true, surfaceId: 'surface1' })
 
-			expect(controlsController.pressControl).toHaveBeenCalledWith(CreateBankControlId('ctrlA'), true, 'hot:surface1')
+			expect(controlsController.pressControl).toHaveBeenCalledWith(CreateBankControlId('ctrlA'), true, {
+				surfaceId: 'hot:surface1',
+				pressEvents: null,
+			})
 		})
 
 		it('does nothing when there is no control at the location', async () => {

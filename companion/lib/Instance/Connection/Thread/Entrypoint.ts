@@ -1,12 +1,11 @@
 /* eslint-disable n/no-process-exit */
 import fs from 'node:fs/promises'
+import { importModuleFromPath, IpcWrapper } from 'thread-tools'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { ModuleManifest } from '@companion-module/base/manifest'
 import { createModuleLogger, InstanceWrapper, registerLoggingSink } from '@companion-module/host'
-import { connectDataChannel } from '../../Common/DataChannelClient.js'
+import { connectDataChannel, exitAfterFlush } from '../../Common/DataChannelClient.js'
 import { FramedChannel } from '../../Common/FramedMessageChannel.js'
-import { IpcWrapper } from '../../Common/IpcWrapper.js'
-import { importModuleFromPath } from '../../Common/ThreadUtil.js'
 import type {
 	ExecuteActionResponseMessage,
 	GetConfigFieldsResponseMessage,
@@ -77,13 +76,16 @@ const ipcWrapper = new IpcWrapper<ModuleToHostEventsNew, HostToModuleEventsNew>(
 			await instanceReady
 			if (!instance) throw new Error('Not ready for init')
 
-			const res = await instance.init(msg)
+			const { staticConfigFields, ...res } = await instance.init(msg)
 
 			instanceInitialized = true
 
 			logger.info('Module initialized successfully')
 
-			return res
+			return {
+				...res,
+				configFields: staticConfigFields && translateConnectionConfigFields(staticConfigFields),
+			}
 		},
 		destroy: async (): Promise<void> => {
 			if (!instance || !instanceInitialized) throw new Error('Not initialized')
@@ -172,6 +174,21 @@ const ipcWrapper = new IpcWrapper<ModuleToHostEventsNew, HostToModuleEventsNew>(
 
 			await instance.startStopRecordActions(msg.recording)
 		},
+		startConfigPanel: async (msg): Promise<void> => {
+			if (!instance || !instanceInitialized) throw new Error('Not initialized')
+
+			await instance.startConfigPanel(msg.sessionId)
+		},
+		stopConfigPanel: async (msg): Promise<void> => {
+			if (!instance || !instanceInitialized) throw new Error('Not initialized')
+
+			await instance.stopConfigPanel(msg.sessionId)
+		},
+		pressConfigPanelButton: async (msg): Promise<void> => {
+			if (!instance || !instanceInitialized) throw new Error('Not initialized')
+
+			await instance.pressConfigPanelButton(msg.sessionId, msg.fieldId)
+		},
 		sharedUdpSocketMessage: async (msg): Promise<void> => {
 			if (!instance || !instanceInitialized) throw new Error('Not initialized')
 
@@ -244,7 +261,13 @@ ipcWrapper
 		const moduleUpgradeScripts = moduleImport.UpgradeScripts ?? []
 		if (!Array.isArray(moduleUpgradeScripts)) throw new Error(`Module entrypoint upgradeScripts is not an array`)
 
-		logger.info(`Found module entrypoint, with ${moduleUpgradeScripts.length} upgrade scripts`)
+		const moduleConfigFields = moduleImport.ConfigFields ?? null
+		if (moduleConfigFields !== null && !Array.isArray(moduleConfigFields))
+			throw new Error(`Module entrypoint ConfigFields is not an array`)
+
+		logger.info(
+			`Found module entrypoint, with ${moduleUpgradeScripts.length} upgrade scripts${moduleConfigFields ? ` and ${moduleConfigFields.length} config fields` : ''}`
+		)
 
 		// Now load the plugin
 		hostContext = new HostContext(ipcWrapper, msg.connectionId, moduleUpgradeScripts.length - 1)
@@ -253,6 +276,7 @@ ipcWrapper
 			hostContext,
 			moduleConstructor,
 			moduleUpgradeScripts,
+			moduleConfigFields,
 			msg.moduleApiVersion
 		)
 
@@ -262,6 +286,6 @@ ipcWrapper
 	.catch((err: unknown) => {
 		logger.error(`Module registration failed: ${stringifyError(err)}`)
 
-		// Kill the process
-		process.exit(11)
+		// Kill the process, once the error above has reached the host
+		exitAfterFlush(channel, 11)
 	})

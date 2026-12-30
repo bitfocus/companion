@@ -4,6 +4,7 @@ import {
 	compareApiVersions,
 	getSatelliteFeatures,
 	isApiVersionAtLeast,
+	isValidSatelliteAppVersion,
 	parseApiVersion,
 	SATELLITE_FEATURES,
 } from '../versions.js'
@@ -47,6 +48,16 @@ describe('isApiVersionAtLeast', () => {
 		expect(isApiVersionAtLeast('1.10.0', '1.10.0')).toBe(true)
 		expect(isApiVersionAtLeast('1.11.0', '1.10.0')).toBe(true)
 		expect(isApiVersionAtLeast('1.9.9', '1.10.0')).toBe(false)
+	})
+})
+
+describe('isValidSatelliteAppVersion', () => {
+	test.each(['dev', '1.2.3', '0.0.0', '1.12.0-beta.4', '2.0.0-rc.1+build.5', '1.0.0+20261229'])('accepts %s', (v) => {
+		expect(isValidSatelliteAppVersion(v)).toBe(true)
+	})
+
+	test.each(['', 'v1.2.3', '1.2', '1.02.3', '1.2.3 ', 'Dev', 'latest', '1.2.3-'])('rejects %j', (v) => {
+		expect(isValidSatelliteAppVersion(v)).toBe(false)
 	})
 })
 

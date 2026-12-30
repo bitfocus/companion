@@ -127,6 +127,65 @@ describe('ElementConversionCache', () => {
 			expect(cache.get('elem2')).toBeDefined()
 		})
 
+		test('the children drawn inside a matching composite element are removed too', () => {
+			const cache = new ElementConversionCache()
+			const compositeId = makeCompositeId('button-A')
+			cache.set(
+				'comp',
+				makeEntry({
+					compositeElement: {
+						elementId: compositeId,
+						childPropOverrides: {},
+						childIdPrefix: 'comp-hash/',
+						isPlaceholder: false,
+					},
+				})
+			)
+			cache.set('comp-hash/text', makeEntry())
+			cache.set('comp/text', makeEntry())
+			cache.set('comp-hash/inner-hash2/box', makeEntry())
+			// Another element whose id merely starts with the same characters
+			cache.set('compact', makeEntry())
+
+			cache.queueInvalidateCompositeType([compositeId])
+			cache.applyQueuedInvalidations()
+
+			expect(cache.get('comp')).toBeUndefined()
+			expect(cache.get('comp-hash/text')).toBeUndefined()
+			expect(cache.get('comp/text')).toBeUndefined()
+			expect(cache.get('comp-hash/inner-hash2/box')).toBeUndefined()
+			expect(cache.get('compact')).toBeDefined()
+		})
+
+		test('the children of a matching composite element which is not cached itself are removed', () => {
+			const cache = new ElementConversionCache()
+			const compositeId = makeCompositeId('button-A')
+			// Drawn, but not cached itself, as it animates
+			cache.noteCompositeUse('comp', compositeId)
+			cache.set('comp-hash/text', makeEntry())
+			cache.set('other/text', makeEntry())
+
+			cache.queueInvalidateCompositeType([compositeId])
+			cache.applyQueuedInvalidations()
+
+			expect(cache.get('comp-hash/text')).toBeUndefined()
+			expect(cache.get('other/text')).toBeDefined()
+		})
+
+		test('a composite element which is no longer drawn is forgotten', () => {
+			const cache = new ElementConversionCache()
+			const compositeId = makeCompositeId('button-A')
+			cache.noteCompositeUse('comp', compositeId)
+			cache.purgeUnusedElements(new Set())
+
+			// A new element given the same id is not taken for the composite
+			cache.set('comp-hash/text', makeEntry())
+			cache.queueInvalidateCompositeType([compositeId])
+			cache.applyQueuedInvalidations()
+
+			expect(cache.get('comp-hash/text')).toBeDefined()
+		})
+
 		test('entries with a different composite element survive', () => {
 			const cache = new ElementConversionCache()
 			const keepId = makeCompositeId('keep')

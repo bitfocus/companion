@@ -157,6 +157,46 @@ describe('InstanceConfigStore loading and saving', () => {
 	})
 })
 
+describe('InstanceConfigStore exporting', () => {
+	function createStoreWith(rows: Record<string, InstanceConfig>) {
+		const db = new FakeDataDatabase()
+		db.getTableView('instances').data = structuredClone(rows)
+		return new InstanceConfigStore(db.asDataDatabase(), vi.fn())
+	}
+
+	const withSecrets = { ...makeConnection(0), secrets: { password: 'x' } }
+	const surface = { ...makeConnection(0), moduleInstanceType: ModuleInstanceType.Surface, secrets: { key: 'y' } }
+
+	test('exports the connections with their secrets, as complete', () => {
+		const store = createStoreWith({ A: withSecrets, B: makeConnection(1), S: surface })
+
+		expect(store.exportAllConnections(true)).toEqual({
+			A: { ...withSecrets, exported: 'complete', moduleVersionId: undefined },
+			B: { ...makeConnection(1), exported: 'complete', moduleVersionId: undefined },
+		})
+	})
+
+	test('without their secrets, says so only of those which had any', () => {
+		const store = createStoreWith({ A: withSecrets, B: makeConnection(1) })
+
+		const { secrets: _secrets, ...withoutSecrets } = withSecrets
+		expect(store.exportAllConnections(false)).toEqual({
+			A: { ...withoutSecrets, exported: 'withoutSecrets', moduleVersionId: undefined },
+			B: { ...makeConnection(1), exported: 'complete', moduleVersionId: undefined },
+		})
+	})
+
+	test('exports the surface instances complete, as a copy', () => {
+		const store = createStoreWith({ A: withSecrets, S: surface })
+
+		const exported = store.exportAllSurfaceInstances()
+		expect(exported).toEqual({ S: { ...surface, exported: 'complete', moduleVersionId: undefined } })
+
+		exported.S.label = 'Changed'
+		expect(store.getConfigOfTypeForId('S', null)?.label).toBe('Test')
+	})
+})
+
 describe('InstanceConfigStore.makeLabelValid', () => {
 	test('keeps a valid label', () => {
 		const { store } = createStore()
@@ -172,6 +212,7 @@ describe('InstanceConfigStore.makeLabelValid', () => {
 		const { store } = createStore()
 		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'options', 'A')).toBe('options_1')
 		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'page', 'A')).toBe('page_1')
+		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'inputs', 'A')).toBe('inputs_1')
 	})
 
 	test('makes the suffixed label unique', () => {
@@ -183,5 +224,19 @@ describe('InstanceConfigStore.makeLabelValid', () => {
 		const store = new InstanceConfigStore(db.asDataDatabase(), vi.fn())
 
 		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'options', 'A')).toBe('options_1_2')
+	})
+})
+
+describe('InstanceConfigStore.makeLabelUnique', () => {
+	test('never gives out a reserved word, so a new connection does not have to be renamed once in use', () => {
+		const db = new FakeDataDatabase()
+		db.getTableView('instances').data = {
+			A: { ...makeConnection(0), label: 'inputs_1' },
+		}
+		const store = new InstanceConfigStore(db.asDataDatabase(), vi.fn())
+
+		expect(store.makeLabelUnique(ModuleInstanceType.Connection, 'options')).toBe('options_1')
+		expect(store.makeLabelUnique(ModuleInstanceType.Connection, 'inputs')).toBe('inputs_1_2')
+		expect(store.makeLabelUnique(ModuleInstanceType.Connection, 'my_label')).toBe('my_label')
 	})
 })

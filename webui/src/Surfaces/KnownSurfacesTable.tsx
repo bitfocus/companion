@@ -271,7 +271,7 @@ const SurfaceRow = observer(function SurfaceRow({
 		surface.integrationType !== 'satellite'
 
 	const subtitle = [
-		surface.name ? surface.type : null,
+		surface.name || surface.defaultName ? surface.type : null,
 		surface.isConnected && !surfaceDisabled ? surface.location || 'Local' : null,
 		surface.id,
 	]
@@ -289,7 +289,7 @@ const SurfaceRow = observer(function SurfaceRow({
 		>
 			<SurfaceIndex index={index} />
 			<div className="surface-row-text">
-				<span className="surface-row-name">{surface.name || surface.type}</span>
+				<span className="surface-row-name">{surface.name || surface.defaultName || surface.type}</span>
 				<span className="surface-row-subtitle" title={subtitle}>
 					{subtitle}
 				</span>

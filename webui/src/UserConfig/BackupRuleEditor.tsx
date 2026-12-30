@@ -3,7 +3,6 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useId, useRef, useState } from 'react'
 import type { BackupRuleSettings, PreviousBackupInfo } from '@companion-app/shared/Model/UserConfigModel.js'
-import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { keyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import { StaticAlert } from '~/Components/Alert.js'
 import { Button } from '~/Components/Button'
@@ -14,6 +13,7 @@ import { GenericConfirmModal, type GenericConfirmModalRef } from '~/Components/G
 import { Table } from '~/Components/Table.js'
 import { formatFileSize } from '~/Helpers/FileUpload.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
+import { getErrorMessage, logUnexpectedError } from '~/Resources/TRPCErrors'
 import { NumberInputField } from '../Components/NumberInputField.js'
 import { TextInputField, TextInputFieldSimple } from '../Components/TextInputField.js'
 import { RootAppStoreContext } from '../Stores/RootAppStore.js'
@@ -99,11 +99,10 @@ export const BackupRuleEditor = observer(function BackupRuleEditor({ ruleId }: B
 		<K extends keyof BackupRuleSettings>(field: K, value: BackupRuleSettings[K]) => {
 			updateRuleFieldMutation
 				.mutateAsync({ ruleId, change: keyValueChange(field, value) })
-				.then((refusal) =>
-					setFieldErrors(({ [field]: _, ...others }) => (refusal === null ? others : { ...others, [field]: refusal }))
-				)
+				.then(() => setFieldErrors(({ [field]: _, ...others }) => others))
 				.catch((err) => {
-					console.error(`Error updating backup rule field: ${stringifyError(err)}`)
+					logUnexpectedError('Error updating backup rule field', err)
+					setFieldErrors((others) => ({ ...others, [field]: getErrorMessage(err) }))
 				})
 		},
 		[updateRuleFieldMutation, ruleId]

@@ -4,7 +4,9 @@ import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
 import {
 	CreateBankControlId,
 	CreateCustomActionControlId,
+	CreateCustomElementControlId,
 	CreateCustomFeedbackControlId,
+	CreateCustomPresetControlId,
 	CreateTriggerControlId,
 	type SomeControlId,
 } from '@companion-app/shared/ControlId.js'
@@ -65,6 +67,10 @@ function createImportController() {
 	controls.replaceCustomActionCollections.mockReturnValue(undefined)
 	controls.importCustomFeedback.mockReturnValue(true)
 	controls.replaceCustomFeedbackCollections.mockReturnValue(undefined)
+	controls.importCustomElement.mockReturnValue(true)
+	controls.replaceCustomElementCollections.mockReturnValue(undefined)
+	controls.importCustomPreset.mockReturnValue(true)
+	controls.replaceCustomPresetCollections.mockReturnValue(undefined)
 	controls.replaceTriggerCollections.mockReturnValue(undefined)
 
 	graphics.clearAllForPage.mockReturnValue(undefined)
@@ -111,7 +117,7 @@ function createImportController() {
 }
 
 const oneConnection: ExportInstances = {
-	'old-conn': { label: 'my-connection', moduleId: 'demo-module', sortOrder: 0 },
+	'old-conn': { exported: 'reference', label: 'my-connection', moduleId: 'demo-module', sortOrder: 0 },
 } as any
 
 // ── importSinglePage ────────────────────────────────────────────────────────
@@ -142,6 +148,31 @@ describe('importSinglePage', () => {
 		// Both controls were imported at their locations
 		expect(controls.importControl).toHaveBeenCalledWith({ pageNumber: 3, row: 0, column: 0 }, { type: 'pagenum' })
 		expect(controls.importControl).toHaveBeenCalledWith({ pageNumber: 3, row: 1, column: 2 }, { type: 'pageup' })
+	})
+
+	test.each([
+		[
+			'a reference, the defaults of its module',
+			{ exported: 'reference' },
+			{ enabled: true, config: null, secrets: null },
+		],
+		[
+			'one without its secrets, its config',
+			{ exported: 'withoutSecrets', config: { host: '1.2.3.4' }, enabled: false },
+			{ enabled: false, config: { host: '1.2.3.4' }, secrets: null },
+		],
+		[
+			'a complete one, its config and secrets',
+			{ exported: 'complete', config: { host: '1.2.3.4' }, secrets: { password: 'x' } },
+			{ enabled: true, config: { host: '1.2.3.4' }, secrets: { password: 'x' } },
+		],
+	])('gives a new connection from %s', async (_name, exported, expected) => {
+		const { controller, instance } = createImportController()
+
+		const connections: any = { 'old-conn': { label: 'my-connection', moduleId: 'demo-module', ...exported } }
+		await controller.importSinglePage(connections, {}, pageControls({}), 3)
+
+		expect(instance.setConnectionLabelAndConfig).toHaveBeenCalledWith('new-conn-1', expect.objectContaining(expected))
 	})
 
 	test('reuses an existing connection when the remapping points at a live connection', async () => {
@@ -271,6 +302,8 @@ function fullConfig(overrides: Partial<ClientImportOrResetSelection> = {}): Clie
 		expressionVariables: all,
 		customActions: all,
 		customFeedbacks: all,
+		customElements: all,
+		customPresets: all,
 		userconfig: 'reset',
 		imageLibrary: all,
 		...overrides,
@@ -282,55 +315,106 @@ describe('importFull config gating', () => {
 		return {
 			type: 'full',
 			version: 12,
-			instances: oneConnection,
-			connectionCollections: [],
+			connections: { items: oneConnection, collections: [] },
 			pages: { 1: pageControls({ 0: { 0: { type: 'pagenum' } } }) },
-			triggers: { t1: { type: 'trigger', options: { name: 'T' } } },
-			triggerCollections: [],
-			custom_variables: { v: { defaultValue: '1' } },
-			customVariablesCollections: [],
-			expressionVariables: {},
-			expressionVariablesCollections: [],
+			triggers: { items: { t1: { type: 'trigger', options: { name: 'T' } } }, collections: [] },
+			customVariables: { items: { v: { defaultValue: '1' } }, collections: [] },
+			expressionVariables: { items: {}, collections: [] },
 			customActions: {
-				ca1: {
-					type: 'custom-action',
-					options: { name: 'CA', description: '', sortOrder: 0 },
-					inputs: [{ type: 'checkbox', id: 'flag', label: 'Flag', default: false }],
-					actions: [
-						{
-							type: 'action',
-							id: 'a1',
-							connectionId: 'internal',
-							definitionId: 'wait',
-							options: {},
-							upgradeIndex: undefined,
-						},
-					],
-					localVariables: [],
+				items: {
+					ca1: {
+						type: 'custom-action',
+						options: { name: 'CA', description: '', sortOrder: 0 },
+						inputs: [{ type: 'checkbox', id: 'flag', label: 'Flag', default: false }],
+						actions: [
+							{
+								type: 'action',
+								id: 'a1',
+								connectionId: 'internal',
+								definitionId: 'wait',
+								options: {},
+								upgradeIndex: undefined,
+							},
+						],
+						localVariables: [],
+					},
 				},
+				collections: [{ id: 'col', label: 'Col', sortOrder: 0, children: [], metaData: null }],
 			},
-			customActionCollections: [{ id: 'col', label: 'Col', sortOrder: 0, children: [], metaData: null }],
 			customFeedbacks: {
-				cf1: {
-					type: 'custom-feedback',
-					options: { name: 'CF', description: '', sortOrder: 0 },
-					inputs: [{ type: 'checkbox', id: 'flag', label: 'Flag', default: false }],
-					feedbacks: [
-						{
-							type: 'feedback',
-							id: 'f1',
-							connectionId: 'internal',
-							definitionId: 'check_expression',
-							options: {},
-							upgradeIndex: undefined,
-						},
-					],
-					localVariables: [],
+				items: {
+					cf1: {
+						type: 'custom-feedback',
+						options: { name: 'CF', description: '', sortOrder: 0 },
+						inputs: [{ type: 'checkbox', id: 'flag', label: 'Flag', default: false }],
+						feedbacks: [
+							{
+								type: 'feedback',
+								id: 'f1',
+								connectionId: 'internal',
+								definitionId: 'check_expression',
+								options: {},
+								upgradeIndex: undefined,
+							},
+						],
+						localVariables: [],
+					},
 				},
+				collections: [{ id: 'fcol', label: 'FCol', sortOrder: 0, children: [], metaData: null }],
 			},
-			customFeedbackCollections: [{ id: 'fcol', label: 'FCol', sortOrder: 0, children: [], metaData: null }],
-			imageLibrary: [{ info: { name: 'i' } }],
-			imageLibraryCollections: [],
+			customElements: {
+				items: {
+					ce1: {
+						type: 'custom-element',
+						options: { name: 'CE', description: '', sortOrder: 0, notes: '' },
+						inputs: [{ type: 'textinput', id: 'label', label: 'Label', default: '' }],
+						elements: [
+							{ type: 'canvas', id: 'canvas', name: 'Canvas' },
+							{
+								type: 'group',
+								id: 'g1',
+								name: 'Group',
+								children: [{ type: 'canvas', id: 'nestedCanvas', name: 'Canvas' }],
+							},
+						],
+					},
+				},
+				collections: [{ id: 'ecol', label: 'ECol', sortOrder: 0, children: [], metaData: null }],
+			},
+			customPresets: {
+				items: {
+					cp1: {
+						type: 'custom-preset',
+						options: { name: 'CP', description: '', sortOrder: 0 },
+						style: { layers: [] },
+						feedbacks: [],
+						steps: {
+							0: {
+								action_sets: {
+									down: {
+										type: 'press',
+										actions: [
+											{
+												type: 'action',
+												id: 'pa1',
+												connectionId: 'internal',
+												definitionId: 'wait',
+												options: {},
+												upgradeIndex: undefined,
+											},
+										],
+									},
+									up: { type: 'release', actions: [] },
+								},
+								options: {},
+							},
+						},
+						localVariables: [],
+					},
+				},
+				collections: [{ id: 'pcol', label: 'PCol', sortOrder: 0, children: [], metaData: null }],
+			},
+			imageLibrary: { items: [{ info: { name: 'i' } }], collections: [] },
 		}
 	}
 
@@ -366,13 +450,44 @@ describe('importFull config gating', () => {
 				feedbacks: [expect.objectContaining({ id: 'f1', connectionId: 'internal', definitionId: 'check_expression' })],
 			})
 		)
+		expect(controls.replaceCustomElementCollections).toHaveBeenCalledWith([
+			{ id: 'ecol', label: 'ECol', sortOrder: 0, children: [], metaData: null },
+		])
+		// It never has a canvas, at any depth, as it is drawn inside the bounds of its use
+		expect(controls.importCustomElement).toHaveBeenCalledWith(
+			CreateCustomElementControlId('ce1'),
+			expect.objectContaining({
+				type: 'custom-element',
+				inputs: [{ type: 'textinput', id: 'label', label: 'Label', default: '' }],
+				elements: [expect.objectContaining({ id: 'g1', type: 'group', children: [] })],
+			})
+		)
+		expect(controls.replaceCustomPresetCollections).toHaveBeenCalledWith([
+			{ id: 'pcol', label: 'PCol', sortOrder: 0, children: [], metaData: null },
+		])
+		expect(controls.importCustomPreset).toHaveBeenCalledWith(
+			CreateCustomPresetControlId('cp1'),
+			expect.objectContaining({
+				type: 'custom-preset',
+				options: expect.objectContaining({ name: 'CP' }),
+				steps: {
+					0: expect.objectContaining({
+						action_sets: expect.objectContaining({
+							down: expect.objectContaining({
+								actions: [expect.objectContaining({ id: 'pa1', connectionId: 'internal', definitionId: 'wait' })],
+							}),
+						}),
+					}),
+				},
+			})
+		)
 	})
 
 	test('keeps the actions which call a custom action', async () => {
 		const { controller, controls } = createImportController()
 
 		const data = baseData()
-		data.triggers.t1.actions = [
+		data.triggers.items.t1.actions = [
 			{
 				type: 'action',
 				id: 'call',
@@ -396,7 +511,7 @@ describe('importFull config gating', () => {
 		const { controller, controls } = createImportController()
 
 		const data = baseData()
-		data.triggers.t1.condition = [
+		data.triggers.items.t1.condition = [
 			{
 				type: 'feedback',
 				id: 'use',
@@ -420,12 +535,12 @@ describe('importFull config gating', () => {
 		const { controller, controls } = createImportController()
 
 		const data = baseData()
-		data.customActions.ca2 = {
-			...data.customActions.ca1,
+		data.customActions.items.ca2 = {
+			...data.customActions.items.ca1,
 			actions: [{ type: 'action', id: 'call', connectionId: CUSTOM_CONNECTION_ID, definitionId: 'ca1', options: {} }],
 		}
-		data.customFeedbacks.cf2 = {
-			...data.customFeedbacks.cf1,
+		data.customFeedbacks.items.cf2 = {
+			...data.customFeedbacks.items.cf1,
 			feedbacks: [
 				{ type: 'feedback', id: 'use', connectionId: CUSTOM_CONNECTION_ID, definitionId: 'cf1', options: {} },
 			],
@@ -460,6 +575,8 @@ describe('importFull config gating', () => {
 			expressionVariables: 'unchanged',
 			customActions: 'unchanged',
 			customFeedbacks: 'unchanged',
+			customElements: 'unchanged',
+			customPresets: 'unchanged',
 			imageLibrary: 'unchanged',
 			surfaces: { known: 'unchanged', instances: 'unchanged', remote: 'unchanged' },
 		})
@@ -468,6 +585,7 @@ describe('importFull config gating', () => {
 
 		expect(controls.importCustomAction).not.toHaveBeenCalled()
 		expect(controls.importCustomFeedback).not.toHaveBeenCalled()
+		expect(controls.importCustomPreset).not.toHaveBeenCalled()
 
 		expect(controls.importControl).not.toHaveBeenCalled()
 		expect(controls.importTrigger).not.toHaveBeenCalled()
@@ -521,7 +639,7 @@ describe('importFull config gating', () => {
 			sortOrder: 0,
 		})
 		const data = baseData()
-		data.surfacesRemote = { bad: remote('bad', 'Bad'), good: remote('good', 'Good') }
+		data.remoteSurfaces = { bad: remote('bad', 'Bad'), good: remote('good', 'Good') }
 
 		await controller.importFull(
 			data,

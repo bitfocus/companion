@@ -15,9 +15,9 @@ way as when Companion was first installed.
 
 ### Appearance
 
-Choose a **Light** or **Dark** theme for the web interface, or **System** to follow your device's light or dark setting (the default). The choice is saved in each browser, so different stations can use different themes. You can also switch it from the theme button in the top bar, or by searching "theme" in the command palette.
+Choose a **Light** or **Dark** color mode for the web interface, or **System** to follow your device's light or dark setting (the default). The choice is saved in each browser, so different stations can use different modes. You can also switch it from the color mode button in the top bar, or by searching "color mode" in the command palette.
 
-The button grid, button previews, the emulator and the web buttons page stay dark in both themes, to match the hardware.
+The button grid, button previews, the emulator and the web buttons page stay dark in both modes, to match the hardware.
 
 ### Installation Settings
 
@@ -125,6 +125,20 @@ something which still needs them.
 
 - **Satellite TCP Listen Port** and **Satellite Websocket Listen Port**  
   The ports Companion listens for [satellite](../../5_remote-control/satellite.md) clients on.
+
+- **Require encryption**  
+  Refuses satellite clients which don't encrypt their connection.
+
+- **Require approval**  
+  New satellite clients must be approved on the [Satellites](../connect/surfaces.md#satellites) tab of the Surfaces
+  page before they can add surfaces. A client which doesn't encrypt its connection is approved by its address, so if
+  that address is later given to another device, such as by DHCP, that device is approved too. See
+  [Approval](../../5_remote-control/satellite.md#approval).
+
+- **Fingerprint**  
+  The fingerprint encrypted satellite clients show when they first connect, to check they have found this Companion.
+  The button beside it regenerates Companion's key: encrypted clients are disconnected, and any which remember the old
+  fingerprint refuse to connect until they are reset to trust the new one.
 
 - **Enable Button Subscriptions API**  
   Allows satellite clients to subscribe to any button in Companion, rather than only showing the pages of a

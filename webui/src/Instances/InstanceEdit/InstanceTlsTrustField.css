@@ -1,0 +1,18 @@
+.tls-trust-field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	min-width: 0;
+
+	.tls-trust-field-fingerprint {
+		word-break: break-all;
+	}
+
+	.tls-trust-field-certificate-details {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		margin-top: 0.25rem;
+		font-size: 0.75rem;
+	}
+}
