@@ -1,5 +1,5 @@
 import { OpenApiGeneratorV3 } from '@asteasolutions/zod-to-openapi'
-import { registerButtonPaths } from '../../Controls/ButtonsRestApi.js'
+import { registerButtonPaths } from '../../Controls/RestApi/ButtonsRestApi.js'
 import { registerImageLibraryPaths } from '../../Graphics/ImageLibraryRestApi.js'
 import { registerInstanceRestApiPaths } from '../../Instance/RestApi.js'
 import { registerPagePaths } from '../../Page/PagesRestApi.js'

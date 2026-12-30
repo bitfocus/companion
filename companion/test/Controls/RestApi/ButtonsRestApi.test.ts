@@ -2,28 +2,36 @@ import express from 'express'
 import supertest from 'supertest'
 import { describe, expect, test, vi } from 'vitest'
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended'
-import { CreateBankControlId, CreateTriggerControlId } from '../../../shared-lib/lib/ControlId.js'
-import type { ControlLocation } from '../../../shared-lib/lib/Model/Common.js'
-import { EntityModelType, type SomeEntityModel } from '../../../shared-lib/lib/Model/EntityModel.js'
+import { CreateBankControlId, CreateTriggerControlId } from '../../../../shared-lib/lib/ControlId.js'
+import type { ActionSetsModel } from '../../../../shared-lib/lib/Model/ActionModel.js'
+import type { ControlLocation } from '../../../../shared-lib/lib/Model/Common.js'
+import {
+	EntityModelType,
+	type RawStoreResult,
+	type SomeEntityModel,
+	type SomeSocketEntityLocation,
+} from '../../../../shared-lib/lib/Model/EntityModel.js'
 import {
 	SomeButtonGraphicsElementSchema,
 	type SomeButtonGraphicsElement,
-} from '../../../shared-lib/lib/Model/StyleLayersModel.js'
-import { BUTTONS_API_BASE_PATH, createButtonsRestApiRouter } from '../../lib/Controls/ButtonsRestApi.js'
-import type { SomeControl } from '../../lib/Controls/IControlFragments.js'
+} from '../../../../shared-lib/lib/Model/StyleLayersModel.js'
+import type { ControlEntityInstance } from '../../../lib/Controls/Entities/EntityInstance.js'
+import type { SomeControl } from '../../../lib/Controls/IControlFragments.js'
+import { BUTTONS_API_BASE_PATH } from '../../../lib/Controls/RestApi/ButtonsContext.js'
+import { createButtonsRestApiRouter } from '../../../lib/Controls/RestApi/ButtonsRestApi.js'
 import type {
 	ActionDefinition,
 	CompositeElementDefinition,
 	InstanceDefinitions,
-} from '../../lib/Instance/Definitions.js'
-import type { IPageStore } from '../../lib/Page/Store.js'
-import { REST_API_BASE_PATH } from '../../lib/Service/RestApi/constants.js'
-import { createRestApiRouter } from '../../lib/Service/RestApi/RestApiRouter.js'
+} from '../../../lib/Instance/Definitions.js'
+import type { IPageStore } from '../../../lib/Page/Store.js'
+import { REST_API_BASE_PATH } from '../../../lib/Service/RestApi/constants.js'
+import { createRestApiRouter } from '../../../lib/Service/RestApi/RestApiRouter.js'
 import {
 	createTestEnabledUserConfig,
 	createTestRestApiResources,
 	createTestTokenStore,
-} from '../Service/RestApi/RestApiTestHelpers.js'
+} from '../../Service/RestApi/RestApiTestHelpers.js'
 
 const mockOptions = {
 	fallbackMockImplementation: () => {
@@ -87,6 +95,17 @@ const waitDefinition = {
 	actionHasResult: false,
 } as unknown as ActionDefinition
 
+/** An action which gives a result, and has outputs like one which runs a custom action */
+const fetchDefinition = {
+	entityType: EntityModelType.Action,
+	label: 'Fetch',
+	description: undefined,
+	options: [],
+	hasLearn: false,
+	actionHasResult: true,
+	actionOutputs: [{ id: 'status', label: 'Status' }],
+} as unknown as ActionDefinition
+
 const conditionDefinition = {
 	entityType: EntityModelType.Feedback,
 	label: 'Input is on program',
@@ -148,6 +167,17 @@ function createFakeButton(editable: boolean) {
 		}),
 	]
 	const down: SomeEntityModel[] = [makeAction('action1', 1)]
+	/** The action sets of step 0. A test can add more */
+	const sets: ActionSetsModel = {
+		down: { type: 'press', controlEvents: true, actions: down },
+		up: { type: 'release', controlEvents: true, actions: [] },
+		rotate_left: undefined,
+		rotate_right: undefined,
+	}
+	const getList = (listId: SomeSocketEntityLocation): SomeEntityModel[] | undefined => {
+		if (typeof listId !== 'object' || !('setId' in listId) || listId.stepId !== '0') return undefined
+		return sets[listId.setId]?.actions
+	}
 	const findIn = (list: SomeEntityModel[], id: string): SomeEntityModel | undefined => {
 		for (const entity of list) {
 			if (entity.id === id) return entity
@@ -158,40 +188,77 @@ function createFakeButton(editable: boolean) {
 		}
 		return undefined
 	}
-	const findAction = (id: string) => findIn(down, id)
+	const findAction = (listId: SomeSocketEntityLocation, id: string) => findIn(getList(listId) ?? [], id)
+	const asInstance = (model: SomeEntityModel) =>
+		({
+			id: model.id,
+			type: model.type,
+			connectionId: model.connectionId,
+			definitionId: model.definitionId,
+			asEntityModel: () => model,
+		}) as unknown as ControlEntityInstance
 
 	const entities = {
 		isEditable: editable,
-		entityAdd: vi.fn((_listId: unknown, _owner: unknown, ...models: SomeEntityModel[]) => {
-			down.push(...models)
+		hasEntityList: (listId: SomeSocketEntityLocation) => !!getList(listId),
+		findEntityInList: (listId: SomeSocketEntityLocation, id: string) => {
+			const action = findAction(listId, id)
+			return action ? asInstance(action) : undefined
+		},
+		getAllEntitiesInList: (listId: SomeSocketEntityLocation) => (getList(listId) ?? []).map(asInstance),
+		entityAdd: vi.fn((listId: SomeSocketEntityLocation, _owner: unknown, ...models: SomeEntityModel[]) => {
+			const list = getList(listId)
+			if (!list) return false
+			list.push(...models)
 			return true
 		}),
-		entitySetOption: vi.fn((_listId: unknown, id: string, key: string, value: any) => {
-			const action = findAction(id)
+		entitySetOption: vi.fn((listId: SomeSocketEntityLocation, id: string, key: string, value: any) => {
+			const action = findAction(listId, id)
 			if (!action) return false
 			action.options[key] = value
 			return true
 		}),
-		entityEnabled: vi.fn((_listId: unknown, id: string, enabled: boolean) => {
-			const action = findAction(id)
+		entityEnabled: vi.fn((listId: SomeSocketEntityLocation, id: string, enabled: boolean) => {
+			const action = findAction(listId, id)
 			if (!action) return false
 			action.disabled = !enabled
 			return true
 		}),
-		entityHeadline: vi.fn((_listId: unknown, id: string, headline: string) => {
-			const action = findAction(id)
+		entityHeadline: vi.fn((listId: SomeSocketEntityLocation, id: string, headline: string) => {
+			const action = findAction(listId, id)
 			if (!action) return false
 			action.headline = headline
 			return true
 		}),
-		entityReplaceAll: vi.fn((_listId: unknown, models: SomeEntityModel[]) => {
-			down.splice(0, down.length, ...models)
+		entitySetRawStoreResult: vi.fn(
+			(listId: SomeSocketEntityLocation, id: string, target: RawStoreResult | undefined) => {
+				const action = findAction(listId, id)
+				if (action?.type !== EntityModelType.Action) return false
+				action.storeResult = target
+				return true
+			}
+		),
+		entitySetRawOutputTarget: vi.fn(
+			(listId: SomeSocketEntityLocation, id: string, outputId: string, target: RawStoreResult | null) => {
+				const action = findAction(listId, id)
+				if (action?.type !== EntityModelType.Action) return false
+				action.outputTargets = { ...action.outputTargets }
+				if (target) action.outputTargets[outputId] = target
+				else delete action.outputTargets[outputId]
+				return true
+			}
+		),
+		entityReplaceAll: vi.fn((listId: SomeSocketEntityLocation, models: SomeEntityModel[]) => {
+			const list = getList(listId)
+			if (!list) return false
+			list.splice(0, list.length, ...models)
 			return true
 		}),
-		entityRemove: vi.fn((_listId: unknown, id: string) => {
-			const index = down.findIndex((a) => a.id === id)
-			if (index === -1) return false
-			down.splice(index, 1)
+		entityRemove: vi.fn((listId: SomeSocketEntityLocation, id: string) => {
+			const list = getList(listId)
+			const index = list?.findIndex((a) => a.id === id) ?? -1
+			if (!list || index === -1) return false
+			list.splice(index, 1)
 			return true
 		}),
 	}
@@ -202,22 +269,14 @@ function createFakeButton(editable: boolean) {
 		supportsLayeredStyle: true,
 		supportsEntities: true,
 		entities,
+		supportsActionSets: true,
+		actionSets: {
+			isEditable: editable,
+			asNormalButtonSteps: () => ({ '0': { action_sets: sets, options: {} } }),
+		},
 		supportsOptions: true,
 		// "Allow style changes" is only for the legacy APIs, so the REST API ignores it
 		options: { canModifyStyleInApis: false },
-		toJSON: () => ({
-			type: 'button-layered',
-			steps: {
-				'0': {
-					action_sets: {
-						down: { type: 'press', controlEvents: true, actions: down },
-						up: { type: 'release', controlEvents: true, actions: [] },
-					},
-					options: {},
-				},
-			},
-			style: { layers: elements },
-		}),
 		layeredStyleGetElements: () => elements,
 		elementTree: {
 			getElementById: (id: string) => elements.find((e) => e.id === id),
@@ -235,6 +294,7 @@ function createFakeButton(editable: boolean) {
 		updateStyleOptions: control.elementTree.updateOptions,
 		entities,
 		down,
+		sets,
 		elements,
 	}
 }
@@ -285,6 +345,7 @@ function createService(editable: boolean): TestService {
 		if (connectionId !== CONNECTION_ID) return undefined
 		if (type === EntityModelType.Action && definitionId === 'program') return programDefinition
 		if (type === EntityModelType.Action && definitionId === 'wait') return waitDefinition
+		if (type === EntityModelType.Action && definitionId === 'fetch') return fetchDefinition
 		if (type === EntityModelType.Feedback && definitionId === 'on_program') return conditionDefinition
 		return undefined
 	})
@@ -332,8 +393,7 @@ describe('REST API buttons', () => {
 		const button = res.body.data
 		expect(button.id).toBe(CONTROL_ID)
 		expect(button.type).toBe('button')
-		expect(button.editable).toBe(true)
-		expect(button.location).toEqual({ pageId: PAGE_ID, pageNumber: 1, row: 0, column: 1 })
+		expect(button.location).toEqual({ pageId: PAGE_ID, row: 0, column: 1 })
 		expect(button.style.elements.map((e: any) => e.id)).toEqual(['canvas', 'text1', 'meter1'])
 		expect(button.style.elements[1].options.text).toEqual({ isExpression: false, value: 'CAM 1' })
 		expect(button.style.elements[1].options.pinnedProperties).toBeUndefined()
@@ -359,6 +419,8 @@ describe('REST API buttons', () => {
 								enabled: true,
 								headline: null,
 								options: { input: { isExpression: false, value: 1 } },
+								storeResult: null,
+								outputTargets: null,
 								children: null,
 							},
 						],
@@ -385,12 +447,12 @@ describe('REST API buttons', () => {
 		expect(res.status).toBe(404)
 	})
 
-	test('a linked preset is not editable', async () => {
+	test('a linked preset shows neither its style nor its steps', async () => {
 		const { app } = createService(false)
 		const res = await supertest(app).get(`${BUTTONS_PATH}/${CONTROL_ID}`).set('Authorization', `Bearer ${tokens.read}`)
 
 		expect(res.status).toBe(200)
-		expect(res.body.data.editable).toBe(false)
+		expect(res.body.data).toMatchObject({ id: CONTROL_ID, style: null, steps: null })
 	})
 
 	describe('style elements', () => {
@@ -616,18 +678,7 @@ describe('REST API buttons', () => {
 		test('finds a held set whose duration is not a whole number', async () => {
 			const { app, button } = createService(true)
 			// The web UI can rename a held set to any number, which GET writes as it is
-			const control = button.control as any
-			const toJSON = control.toJSON
-			control.toJSON = () => {
-				const json = toJSON()
-				json.steps['0'].action_sets[1500.5] = {
-					type: 'duration',
-					controlEvents: true,
-					runWhileHeld: false,
-					actions: button.down,
-				}
-				return json
-			}
+			button.sets[1500.5] = { type: 'duration', controlEvents: true, runWhileHeld: false, actions: [] }
 
 			const res = await supertest(app)
 				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/1500.5/actions`)
@@ -686,15 +737,9 @@ describe('REST API buttons', () => {
 
 		test('names the rotation sets in the style of the API, and a held set by its duration', async () => {
 			const { app, button } = createService(true)
-			const control = button.control as any
-			const toJSON = control.toJSON
-			control.toJSON = () => {
-				const json = toJSON()
-				json.steps['0'].action_sets.rotate_left = { type: 'rotate', actions: [] }
-				json.steps['0'].action_sets.rotate_right = { type: 'rotate', actions: button.down }
-				json.steps['0'].action_sets[1500] = { type: 'duration', controlEvents: true, runWhileHeld: false, actions: [] }
-				return json
-			}
+			button.sets.rotate_left = { type: 'rotate', actions: [] }
+			button.sets.rotate_right = { type: 'rotate', actions: [] }
+			button.sets[1500] = { type: 'duration', controlEvents: true, runWhileHeld: false, actions: [] }
 
 			const get = await supertest(app)
 				.get(`${BUTTONS_PATH}/${CONTROL_ID}`)
@@ -843,6 +888,8 @@ describe('REST API buttons', () => {
 					enabled: true,
 					headline: null,
 					options: { input: { isExpression: false, value: 2 } },
+					storeResult: null,
+					outputTargets: null,
 					children: null,
 				},
 				{
@@ -853,6 +900,8 @@ describe('REST API buttons', () => {
 					enabled: false,
 					headline: 'Second',
 					options: { input: { isExpression: false, value: 1 } },
+					storeResult: null,
+					outputTargets: null,
 					children: null,
 				},
 			])
@@ -988,6 +1037,101 @@ describe('REST API buttons', () => {
 					options: { time: { isExpression: false, value: '$(internal:time_s) * 1000' } },
 				})
 			expect(good.status).toBe(201)
+		})
+
+		describe('where results are written', () => {
+			const target = {
+				type: 'custom-variable',
+				variableName: { isExpression: false, value: 'result' },
+				createIfNotExists: true,
+			}
+			const outputTarget = {
+				type: 'custom-variable',
+				variableName: { isExpression: false, value: 'status' },
+				createIfNotExists: false,
+			}
+
+			test('adds an action which writes its result and outputs', async () => {
+				const { app, button, definitions } = createService(true)
+				definitions.createEntityItem.mockImplementation(() => ({
+					...makeAction('new-action', 1),
+					definitionId: 'fetch',
+				}))
+				const res = await supertest(app)
+					.post(DOWN_PATH)
+					.set('Authorization', `Bearer ${tokens.write}`)
+					.send({
+						connectionId: CONNECTION_ID,
+						definitionId: 'fetch',
+						storeResult: target,
+						outputTargets: { status: outputTarget },
+					})
+
+				expect(res.status).toBe(201)
+				expect(res.body.data).toMatchObject({ storeResult: target, outputTargets: { status: outputTarget } })
+				expect(button.down[1]).toMatchObject({ storeResult: target, outputTargets: { status: outputTarget } })
+			})
+
+			test('refuses a result or output the action does not have', async () => {
+				const { app, button } = createService(true)
+				const res = await supertest(app)
+					.post(DOWN_PATH)
+					.set('Authorization', `Bearer ${tokens.write}`)
+					.send({
+						connectionId: CONNECTION_ID,
+						definitionId: 'program',
+						storeResult: target,
+						outputTargets: { status: outputTarget },
+					})
+
+				expect(res.status).toBe(422)
+				expect(Object.keys(res.body.error.details).sort()).toEqual(['outputTargets.status', 'storeResult'])
+				expect(button.entities.entityAdd).not.toHaveBeenCalled()
+			})
+
+			test('refuses a target expression that does not parse', async () => {
+				const { app, button } = createService(true)
+				button.down[0].definitionId = 'fetch'
+				const res = await supertest(app)
+					.patch(`${DOWN_PATH}/action1`)
+					.set('Authorization', `Bearer ${tokens.write}`)
+					.send({ storeResult: { ...target, variableName: { isExpression: true, value: '(' } } })
+
+				expect(res.status).toBe(422)
+				expect(Object.keys(res.body.error.details)).toEqual(['storeResult.variableName'])
+				expect(button.entities.entitySetRawStoreResult).not.toHaveBeenCalled()
+			})
+
+			test('changes and clears where the result and outputs are written', async () => {
+				const { app, button } = createService(true)
+				button.down[0].definitionId = 'fetch'
+				const set = await supertest(app)
+					.patch(`${DOWN_PATH}/action1`)
+					.set('Authorization', `Bearer ${tokens.write}`)
+					.send({ storeResult: target, outputTargets: { status: outputTarget } })
+
+				expect(set.status).toBe(200)
+				expect(set.body.data).toMatchObject({ storeResult: target, outputTargets: { status: outputTarget } })
+
+				const cleared = await supertest(app)
+					.patch(`${DOWN_PATH}/action1`)
+					.set('Authorization', `Bearer ${tokens.write}`)
+					.send({ storeResult: null, outputTargets: { status: null } })
+
+				expect(cleared.status).toBe(200)
+				expect(cleared.body.data).toMatchObject({ storeResult: null, outputTargets: null })
+				expect(button.entities.entitySetRawStoreResult).toHaveBeenLastCalledWith(
+					{ stepId: '0', setId: 'down' },
+					'action1',
+					undefined
+				)
+				expect(button.entities.entitySetRawOutputTarget).toHaveBeenLastCalledWith(
+					{ stepId: '0', setId: 'down' },
+					'action1',
+					'status',
+					null
+				)
+			})
 		})
 
 		test('removes an action', async () => {

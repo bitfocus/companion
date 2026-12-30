@@ -168,3 +168,27 @@ export function setActionSet(sets: ActionSetsModel, setId: ActionSetId, set: Som
 			return false
 	}
 }
+
+/**
+ * The sets of a step which are there, with their ids, in the order the web UI shows them: press, release, the
+ * rotation sets when rotation is enabled, then the held sets from the shortest duration
+ */
+export function getActionSetsInOrder(sets: ActionSetsModel): [ActionSetId, SomeActionSetModel][] {
+	const result: [ActionSetId, SomeActionSetModel][] = [
+		['down', sets.down],
+		['up', sets.up],
+	]
+	if (sets.rotate_left) result.push(['rotate_left', sets.rotate_left])
+	if (sets.rotate_right) result.push(['rotate_right', sets.rotate_right])
+
+	const durations = Object.keys(sets)
+		.map(Number)
+		.filter((duration) => Number.isFinite(duration))
+		.sort((a, b) => a - b)
+	for (const duration of durations) {
+		const set = sets[duration]
+		if (set) result.push([duration, set])
+	}
+
+	return result
+}

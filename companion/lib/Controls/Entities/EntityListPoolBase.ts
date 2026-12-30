@@ -312,6 +312,14 @@ export abstract class ControlEntityListPoolBase {
 	}
 
 	/**
+	 * Find an entity in one list, including inside the other entities of the list
+	 * @returns The entity instance if found, or undefined
+	 */
+	findEntityInList(listId: SomeSocketEntityLocation, id: string): ControlEntityInstance | undefined {
+		return this.getEntityList(listId)?.findById(id)
+	}
+
+	/**
 	 * Recursively get all the entities
 	 */
 	getAllEntities(): ControlEntityInstance[] {
@@ -324,6 +332,11 @@ export abstract class ControlEntityListPoolBase {
 	 */
 	getAllEntitiesWithTransient(): ControlEntityInstance[] {
 		return this.getAllEntityLists().flatMap((entityList) => entityList.getAllEntitiesWithTransient())
+	}
+
+	/** Whether this pool has a list of entities */
+	hasEntityList(listId: SomeSocketEntityLocation): boolean {
+		return !!this.getEntityList(listId)
 	}
 
 	/**

@@ -1,4 +1,5 @@
 import type { ActionSetId, ControlEventsActionSetId } from '@companion-app/shared/Model/ActionModel.js'
+import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 
 /**
  * The runtime step/action-set surface. These are runtime navigation/read operations that are safe on a
@@ -36,6 +37,11 @@ export interface ControlStepsRuntimeManager {
 	 * Whether automatic surface cues (control events) are enabled for an action-set
 	 */
 	isActionSetControlEventsEnabled(stepId: string, setId: ControlEventsActionSetId): boolean
+
+	/**
+	 * The steps, with their action-sets, as stored
+	 */
+	asNormalButtonSteps(): NormalButtonSteps
 }
 
 /**
