@@ -1,0 +1,301 @@
+import { EventEmitter } from 'node:events'
+import express from 'express'
+import supertest from 'supertest'
+import { describe, expect, test, vi } from 'vitest'
+import { CreateBankControlId } from '../../../../shared-lib/lib/ControlId.js'
+import { EntityModelType } from '../../../../shared-lib/lib/Model/EntityModel.js'
+import type { ControlDependencies } from '../../../lib/Controls/ControlDependencies.js'
+import { ControlButtonLayered } from '../../../lib/Controls/ControlTypes/Button/Layered.js'
+import type { SomeControl } from '../../../lib/Controls/IControlFragments.js'
+import { ReferencedLocationsIndex } from '../../../lib/Controls/ReferencedLocationsIndex.js'
+import { REST_API_SURFACE_ID } from '../../../lib/Controls/RestApi/ButtonEndpoints.js'
+import { BUTTONS_API_BASE_PATH } from '../../../lib/Controls/RestApi/ButtonsContext.js'
+import { createButtonsRestApiRouter } from '../../../lib/Controls/RestApi/ButtonsRestApi.js'
+import type { InstanceConfigStore } from '../../../lib/Instance/ConfigStore.js'
+import { InstanceDefinitions, type ActionDefinition } from '../../../lib/Instance/Definitions.js'
+import { REST_API_BASE_PATH } from '../../../lib/Service/RestApi/constants.js'
+import { createRestApiRouter } from '../../../lib/Service/RestApi/RestApiRouter.js'
+import { VariableDependencyRegistry } from '../../../lib/Variables/DependencyRegistry.js'
+import {
+	createTestEnabledUserConfig,
+	createTestRestApiResources,
+	createTestTokenStore,
+} from '../../Service/RestApi/RestApiTestHelpers.js'
+
+/**
+ * The editing endpoints of the buttons API, against a real layered button, so that what a request changes is what
+ * the web UI would see
+ */
+
+const { store: tokenStore, mint } = createTestTokenStore()
+const tokens = {
+	read: mint(['read']),
+	write: mint(['read', 'write']),
+	execute: mint(['read', 'execute']),
+}
+
+const CONTROL_ID = CreateBankControlId('button1')
+const PAGE_UP_ID = CreateBankControlId('pageup1')
+const CONNECTION_ID = 'conn1'
+const BUTTON_PATH = `${REST_API_BASE_PATH}${BUTTONS_API_BASE_PATH}/${CONTROL_ID}`
+
+const programDefinition = {
+	entityType: EntityModelType.Action,
+	label: 'Set input on Program',
+	description: undefined,
+	options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
+	hasLearn: false,
+	actionHasResult: false,
+} as unknown as ActionDefinition
+
+function createDeps(definitions: InstanceDefinitions): ControlDependencies {
+	return {
+		surfaces: {} as any,
+		pageStore: { getLocationOfControlId: vi.fn(() => null) } as any,
+		getPageVariableEntities: () => null,
+		triggerEvents: null as any,
+		expressionVariableNamesMap: null as any,
+		internalModule: {
+			entityUpgrade: vi.fn(() => undefined),
+			visitEntityReferences: vi.fn(),
+			entityUpdate: vi.fn(),
+			entityDelete: vi.fn(),
+			onVariablesChanged: vi.fn(),
+		} as any,
+		instance: {
+			definitions,
+			processManager: {
+				connectionEntityUpdate: vi.fn(async () => undefined),
+				connectionEntityDelete: vi.fn(async () => undefined),
+				connectionEntityLearnOptions: vi.fn(async () => undefined),
+			} as any,
+			getInstanceStatus: vi.fn(() => undefined),
+		} as any,
+		variableValues: Object.assign(new EventEmitter(), {
+			createVariablesAndExpressionParser: vi.fn(() => ({
+				executeExpression: vi.fn(() => ({ ok: true, value: 1, variableIds: new Set<string>() })),
+			})),
+		}) as any,
+		userconfig: {} as any,
+		graphics: Object.assign(new EventEmitter(), {
+			renderPixelBuffers: vi.fn(),
+			getCachedRender: vi.fn(() => undefined),
+		}) as any,
+		actionRunner: {} as any,
+		dbTable: { set: vi.fn(), delete: vi.fn() } as any,
+		events: new EventEmitter() as any,
+		changeEvents: new EventEmitter() as any,
+		renderClock: { subscribe: vi.fn(() => () => {}) } as any,
+		variableDependencies: new VariableDependencyRegistry(),
+		linkButtons: null as any,
+		referencedLocations: new ReferencedLocationsIndex(),
+		customActionInstances: { entityUpdate: vi.fn(), entityDelete: vi.fn() } as any,
+		customFeedbackInstances: { entityUpdate: vi.fn(), entityDelete: vi.fn(), evaluateLive: vi.fn() } as any,
+		controlsAccessor: {
+			getControl: vi.fn(() => undefined),
+			pressControl: vi.fn(() => false),
+			rotateControl: vi.fn(() => false),
+		},
+	}
+}
+
+function createService() {
+	const definitions = new InstanceDefinitions({
+		getConfigOfTypeForId: () => undefined,
+	} as unknown as InstanceConfigStore)
+	definitions.setActionDefinitions(CONNECTION_ID, { program: programDefinition })
+
+	const button = new ControlButtonLayered(createDeps(definitions), CONTROL_ID, null, false)
+	const pageUp = { controlId: PAGE_UP_ID, type: 'pageup', supportsOptions: false, supportsEntities: false } as any
+	const controls = new Map<string, SomeControl>([
+		[CONTROL_ID, button],
+		[PAGE_UP_ID, pageUp],
+	])
+
+	const controlsController = {
+		createButtonControl: vi.fn(),
+		deleteControl: vi.fn(),
+		pressControl: vi.fn((_controlId: string, _pressed: boolean, _source: unknown) => true),
+		rotateControl: vi.fn((_controlId: string, _delta: number, _surfaceId: string | undefined) => true),
+	}
+
+	const restApiRouter = createRestApiRouter(
+		createTestRestApiResources({
+			controls: {
+				createRestApiRouter: (logger) =>
+					createButtonsRestApiRouter({
+						logger,
+						controls,
+						controlsController,
+						pageStore: {
+							getLocationOfControlId: () => ({ pageNumber: 1, row: 0, column: 1 }),
+							getPageId: () => 'page1',
+						} as any,
+						definitions,
+						userconfig: { getKey: () => ({ minRow: 0, maxRow: 3, minColumn: 0, maxColumn: 7 }) } as any,
+					}),
+			},
+		}),
+		createTestEnabledUserConfig(),
+		tokenStore,
+		{ appVersion: '5.0.0-test' }
+	)
+
+	const app = express()
+	app.use(express.json({ strict: false }))
+	app.use(REST_API_BASE_PATH, restApiRouter)
+
+	const request = (method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string, token = tokens.write) =>
+		supertest(app)[method](`${BUTTON_PATH}${path}`).set('Authorization', `Bearer ${token}`)
+
+	return { app, button, controlsController, definitions, request }
+}
+
+describe('REST API button editing', () => {
+	describe('options', () => {
+		test('a button shows its options', async () => {
+			const { request } = createService()
+			const res = await request('get', '', tokens.read)
+
+			expect(res.status).toBe(200)
+			expect(res.body.data.options).toEqual({
+				stepProgression: 'auto',
+				stepExpression: '',
+				rotaryActions: false,
+				notes: '',
+			})
+		})
+
+		test('changes options', async () => {
+			const { button, request } = createService()
+			const res = await request('patch', '').send({ options: { rotaryActions: true, notes: 'hello' } })
+
+			expect(res.status).toBe(200)
+			expect(res.body.data.options.rotaryActions).toBe(true)
+			expect(button.options.rotaryActions).toBe(true)
+			expect(button.options.notes).toBe('hello')
+			// Rotation sets appear with the option
+			expect(res.body.data.steps[0].actionSets.map((set: any) => set.id)).toEqual([
+				'down',
+				'up',
+				'rotate-left',
+				'rotate-right',
+			])
+		})
+
+		test('changes the step progression to an expression', async () => {
+			const { button, request } = createService()
+			const res = await request('patch', '').send({
+				options: { stepProgression: 'expression', stepExpression: '$(internal:time_s) % 2' },
+			})
+
+			expect(res.status).toBe(200)
+			expect(button.options.stepProgression).toBe('expression')
+			expect(button.options.stepExpression).toBe('$(internal:time_s) % 2')
+		})
+
+		test('refuses an invalid step expression, changing nothing', async () => {
+			const { button, request } = createService()
+			const res = await request('patch', '').send({ options: { stepExpression: '1 +', notes: 'x' } })
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['options.stepExpression'])
+			expect(button.options.notes).toBe('')
+		})
+
+		test('refuses an unknown option, a value of the wrong type, or no options', async () => {
+			const { button, request } = createService()
+
+			for (const options of [{ nope: 1 }, { rotaryActions: 'yes' }, {}]) {
+				const res = await request('patch', '').send({ options })
+				expect(res.status).toBe(400)
+			}
+			expect(button.options.rotaryActions).toBe(false)
+		})
+
+		test('a button type without options is refused', async () => {
+			const { app } = createService()
+			const res = await supertest(app)
+				.patch(`${REST_API_BASE_PATH}${BUTTONS_API_BASE_PATH}/${PAGE_UP_ID}`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ options: { notes: 'x' } })
+
+			expect(res.status).toBe(409)
+		})
+
+		test('needs the write scope', async () => {
+			const { button, request } = createService()
+			const res = await request('patch', '', tokens.execute).send({ options: { notes: 'x' } })
+
+			expect(res.status).toBe(403)
+			expect(button.options.notes).toBe('')
+		})
+	})
+
+	describe('pressing', () => {
+		test('a press is released shortly after', async () => {
+			const { controlsController, request } = createService()
+			const res = await request('post', '/press', tokens.execute)
+
+			expect(res.status).toBe(204)
+			const source = { surfaceId: REST_API_SURFACE_ID, pressEvents: null }
+			expect(controlsController.pressControl.mock.calls).toEqual([[CONTROL_ID, true, source]])
+
+			await vi.waitFor(() => expect(controlsController.pressControl).toHaveBeenCalledTimes(2))
+			expect(controlsController.pressControl.mock.calls).toEqual([
+				[CONTROL_ID, true, source],
+				[CONTROL_ID, false, source],
+			])
+		})
+
+		test('down and up are separate', async () => {
+			const { controlsController, request } = createService()
+			await request('post', '/down', tokens.execute)
+			await new Promise((resolve) => setTimeout(resolve, 50))
+			expect(controlsController.pressControl.mock.calls.map((call) => call[1])).toEqual([true])
+
+			await request('post', '/up', tokens.execute)
+			expect(controlsController.pressControl.mock.calls.map((call) => call[1])).toEqual([true, false])
+		})
+
+		test('rotates by a number of steps', async () => {
+			const { controlsController, request } = createService()
+			const left = await request('post', '/rotate', tokens.execute).send({ direction: 'left', steps: 3 })
+			const right = await request('post', '/rotate', tokens.execute).send({ direction: 'right' })
+
+			expect(left.status).toBe(204)
+			expect(right.status).toBe(204)
+			expect(controlsController.rotateControl.mock.calls).toEqual([
+				[CONTROL_ID, -3, REST_API_SURFACE_ID],
+				[CONTROL_ID, 1, REST_API_SURFACE_ID],
+			])
+		})
+
+		test('refuses an unknown direction or too many steps', async () => {
+			const { controlsController, request } = createService()
+			for (const body of [{ direction: 'up' }, { direction: 'left', steps: 0 }, { direction: 'left', steps: 101 }]) {
+				const res = await request('post', '/rotate', tokens.execute).send(body)
+				expect(res.status).toBe(400)
+			}
+			expect(controlsController.rotateControl).not.toHaveBeenCalled()
+		})
+
+		test('an unknown button is not found', async () => {
+			const { app, controlsController } = createService()
+			const res = await supertest(app)
+				.post(`${REST_API_BASE_PATH}${BUTTONS_API_BASE_PATH}/${CreateBankControlId('nope')}/press`)
+				.set('Authorization', `Bearer ${tokens.execute}`)
+
+			expect(res.status).toBe(404)
+			expect(controlsController.pressControl).not.toHaveBeenCalled()
+		})
+
+		test('needs the execute scope', async () => {
+			const { controlsController, request } = createService()
+			const res = await request('post', '/press', tokens.write)
+
+			expect(res.status).toBe(403)
+			expect(controlsController.pressControl).not.toHaveBeenCalled()
+		})
+	})
+})

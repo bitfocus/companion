@@ -5,7 +5,7 @@ import {
 	type ActionSetId,
 	type SomeActionSetModel,
 } from '@companion-app/shared/Model/ActionModel.js'
-import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
+import type { LayeredButtonOptions, NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import {
 	EntityModelType,
 	zodRawStoreResult,
@@ -23,6 +23,7 @@ import type { SomeControl } from '../IControlFragments.js'
 import {
 	ACTION_SET_ID_DESCRIPTION,
 	ExpressionOrValueSchema,
+	getEditableButtonOptions,
 	getEditableElementTree,
 	getEditableSteps,
 	toApiActionSetId,
@@ -228,10 +229,28 @@ export const TextElementExample: StyleElementResponse = {
 	children: null,
 }
 
+export const ButtonOptionsSchema = z
+	.object({
+		stepProgression: z
+			.enum(['auto', 'manual', 'expression'])
+			.describe(
+				'How the button moves between its steps: "auto" to the next on each press, "manual" only by actions, "expression" to the step `stepExpression` gives.'
+			),
+		stepExpression: z
+			.string()
+			.describe('For "expression" progression, an expression giving the number of the step to run, from 1.'),
+		rotaryActions: z.boolean().describe('Whether the button has rotation action sets, run by an encoder.'),
+		notes: z.string().describe('Notes about the button, shown in the editor.'),
+	})
+	.meta({ id: 'ButtonOptions' })
+
+export type ButtonOptionsResponse = z.infer<typeof ButtonOptionsSchema>
+
 export const ButtonResponseExample: ButtonResponse = {
 	id: 'bank:4kZ3cS6pXyIb2xUuDqQvH',
 	type: 'button',
 	location: { pageId: 'ggmHXCUQ0RRXUwEr8HHtQ', row: 0, column: 1 },
+	options: { stepProgression: 'auto', stepExpression: '', rotaryActions: false, notes: '' },
 	style: {
 		elements: [
 			{
@@ -263,6 +282,9 @@ export const ButtonResponseSchema = z
 		id: z.string().describe('Unique control id of the button.').meta({ example: 'bank:4kZ3cS6pXyIb2xUuDqQvH' }),
 		type: RestApiButtonTypeSchema,
 		location: ButtonLocationSchema.nullable().describe('Where the button is placed, or null if it is not on a page.'),
+		options: ButtonOptionsSchema.nullable().describe(
+			'Options of the button, or null for a type of button without them.'
+		),
 		style: z
 			.object({
 				elements: z.array(StyleElementResponseSchema).describe('Style elements, from the bottom layer up.'),
@@ -381,17 +403,28 @@ export function buildStepResponse(stepId: string, step: NormalButtonSteps[string
 	}
 }
 
+function buildButtonOptionsResponse(options: LayeredButtonOptions): ButtonOptionsResponse {
+	return {
+		stepProgression: options.stepProgression,
+		stepExpression: options.stepExpression,
+		rotaryActions: options.rotaryActions,
+		notes: options.notes,
+	}
+}
+
 export function buildButtonResponse(control: SomeControl, pageStore: IPageStore): ButtonResponse {
 	const location = pageStore.getLocationOfControlId(control.controlId)
 	const pageId = location ? pageStore.getPageId(location.pageNumber) : undefined
 
 	const style = getEditableElementTree(control)
+	const options = getEditableButtonOptions(control)
 	const stepsEditor = getEditableSteps(control)
 
 	return ButtonResponseSchema.parse({
 		id: control.controlId,
 		type: getRestApiButtonType(control),
 		location: location && pageId ? { pageId, row: location.row, column: location.column } : null,
+		options: options ? buildButtonOptionsResponse(options.options) : null,
 		style: style ? { elements: style.control.layeredStyleGetElements().map(buildStyleElementResponse) } : null,
 		steps: stepsEditor
 			? Object.entries(stepsEditor.asNormalButtonSteps()).map(([stepId, step]) => buildStepResponse(stepId, step))

@@ -341,7 +341,13 @@ function createFakeButton(editable: boolean) {
 		},
 		supportsOptions: true,
 		// "Allow style changes" is only for the legacy APIs, so the REST API ignores it
-		options: { canModifyStyleInApis: false },
+		options: {
+			stepProgression: 'auto',
+			stepExpression: '',
+			rotaryActions: false,
+			canModifyStyleInApis: false,
+			notes: '',
+		},
 		layeredStyleGetElements: () => elements,
 		elementTree: {
 			getElementById: (id: string) => elements.find((e) => e.id === id),
@@ -439,7 +445,7 @@ function createService(editable: boolean): TestService {
 					createButtonsRestApiRouter({
 						logger,
 						controls,
-						controlsController: { createButtonControl, deleteControl },
+						controlsController: { createButtonControl, deleteControl, pressControl: vi.fn(), rotateControl: vi.fn() },
 						pageStore,
 						definitions,
 						userconfig: { getKey: () => ({ minRow: 0, maxRow: 3, minColumn: 0, maxColumn: 7 }) } as any,

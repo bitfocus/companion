@@ -1,6 +1,10 @@
 import z from 'zod'
 import { isLocationOnGrid, type BankControlId } from '@companion-app/shared/ControlId.js'
+import type { LayeredButtonOptions } from '@companion-app/shared/Model/ButtonModel.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import { assertNever } from '@companion-app/shared/Util.js'
+import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
+import { isValidExpression } from '@companion-app/shared/ValidateOptionValues.js'
 import { RestApiError } from '../../Service/RestApi/errors.js'
 import {
 	createSuccessSchema,
@@ -10,16 +14,31 @@ import {
 } from '../../Service/RestApi/schemas/common.js'
 import type { RestEndpointSpec } from '../../Service/RestApi/typedRoute.js'
 import type { SomeControl } from '../IControlFragments.js'
-import { buildButtonResponse, ButtonResponseExample, ButtonResponseSchema } from './ButtonResponse.js'
+import {
+	buildButtonResponse,
+	ButtonOptionsSchema,
+	ButtonResponseExample,
+	ButtonResponseSchema,
+	type ButtonResponse,
+} from './ButtonResponse.js'
 import {
 	BUTTONS_API_BASE_PATH,
 	BUTTONS_API_TAGS,
+	conflictResponse,
 	controlIdParam,
 	defineButtonsEndpointSpec,
 	getButton,
+	getEditableButtonOptions,
+	unprocessableResponse,
 	type ButtonsRestContext,
 } from './ButtonsContext.js'
 import type { RestApiButtonType } from './ButtonType.js'
+
+/** The surface a press or rotation from the REST API is made by */
+export const REST_API_SURFACE_ID = 'rest-api'
+
+/** How long a press is held before it is released, as the HTTP API does */
+const PRESS_DURATION_MS = 20
 
 /** The types of button that can be created, and the control type each is created as */
 const CREATABLE_BUTTON_TYPES = {
@@ -64,6 +83,76 @@ const ButtonCreateResponseSchema = z.object({
 			.meta({ example: null }),
 	}),
 })
+
+const RotaryButtonResponseExample: ButtonResponse = {
+	...ButtonResponseExample,
+	options: { stepProgression: 'auto', stepExpression: '', rotaryActions: true, notes: '' },
+}
+
+const ButtonPatchBodySchema = z
+	.object({
+		options: ButtonOptionsSchema.partial()
+			.strict()
+			.refine(
+				(options) => Object.values(options).some((value) => value !== undefined),
+				'At least one option is required'
+			)
+			.describe('Options to change. Options that are left out keep their value.'),
+	})
+	.strict()
+
+const RotateBodySchema = z
+	.object({
+		direction: z.enum(['left', 'right']).describe('Direction to rotate in.').meta({ example: 'right' }),
+		steps: z.number().int().min(1).max(100).default(1).describe('How many steps to rotate by.'),
+	})
+	.strict()
+
+type PressKind = 'press' | 'down' | 'up'
+
+function pressEndpointSpec(
+	kind: PressKind,
+	summary: string,
+	description: string
+): RestEndpointSpec<ButtonsRestContext> {
+	return defineButtonsEndpointSpec(
+		{
+			method: 'post',
+			path: `/:controlId/${kind}`,
+			scopes: ['execute'],
+			tags: BUTTONS_API_TAGS,
+			summary,
+			description,
+			request: { params: controlIdParam },
+			response: { status: 204, description: 'Done' },
+			errorResponses,
+		},
+		({ logger, controls, controlsController }) => {
+			return ({ params }) => {
+				const control = getButton(controls, params.controlId)
+				const source = { surfaceId: REST_API_SURFACE_ID, pressEvents: null }
+
+				logger.debug(`${kind} ${control.controlId}`)
+				switch (kind) {
+					case 'press':
+						controlsController.pressControl(control.controlId, true, source)
+						setTimeout(() => controlsController.pressControl(control.controlId, false, source), PRESS_DURATION_MS)
+						break
+					case 'down':
+						controlsController.pressControl(control.controlId, true, source)
+						break
+					case 'up':
+						controlsController.pressControl(control.controlId, false, source)
+						break
+					default:
+						assertNever(kind)
+				}
+
+				return { status: 204 }
+			}
+		}
+	)
+}
 
 export const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 	defineButtonsEndpointSpec(
@@ -162,7 +251,7 @@ export const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 			scopes: ['read'],
 			tags: BUTTONS_API_TAGS,
 			summary: 'Get a button',
-			description: 'Returns a button with its type, location, style, and the actions of its steps.',
+			description: 'Returns a button with its type, location, options, style, and the actions of its steps.',
 			request: { params: controlIdParam },
 			response: {
 				status: 200,
@@ -197,6 +286,86 @@ export const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 				const control = getButton(controls, params.controlId)
 				controlsController.deleteControl(control.controlId)
 				logger.info(`Deleted button ${control.controlId}`)
+				return { status: 204 }
+			}
+		}
+	),
+
+	defineButtonsEndpointSpec(
+		{
+			method: 'patch',
+			path: '/:controlId',
+			scopes: ['write'],
+			tags: BUTTONS_API_TAGS,
+			summary: 'Update a button',
+			description: 'Changes options of a button. Only send what changes.',
+			request: { params: controlIdParam, body: ButtonPatchBodySchema },
+			response: {
+				status: 200,
+				description: 'Updated button',
+				schema: createSuccessSchema(ButtonResponseSchema),
+			},
+			examples: {
+				body: { options: { rotaryActions: true } },
+				response: successResponse(RotaryButtonResponseExample),
+			},
+			extraResponses: { ...conflictResponse, ...unprocessableResponse },
+			errorResponses,
+		},
+		({ logger, controls, pageStore }) => {
+			return ({ params, body }) => {
+				const control = getButton(controls, params.controlId)
+				const options = getEditableButtonOptions(control)
+				if (!options) throw RestApiError.conflict('This type of button has no options')
+
+				if (body.options.stepExpression !== undefined && !isValidExpression(body.options.stepExpression)) {
+					throw RestApiError.unprocessable('Invalid options', {
+						'options.stepExpression': 'Not a valid expression',
+					})
+				}
+
+				for (const [key, value] of Object.entries(body.options)) {
+					if (value === undefined) continue
+					// The keys and values are those of the options, as the body schema allows only those
+					options.optionsSetField({ key, value } as KeyValueChange<LayeredButtonOptions>)
+				}
+
+				logger.info(`Updated options of ${control.controlId}`)
+				return { body: successResponse(buildButtonResponse(control, pageStore)) }
+			}
+		}
+	),
+
+	pressEndpointSpec('press', 'Press a button', 'Presses and releases a button, as a surface would.'),
+	pressEndpointSpec(
+		'down',
+		'Press a button down',
+		'Presses a button and holds it down, until it is released with `up`. Held action sets run while it is held.'
+	),
+	pressEndpointSpec('up', 'Release a button', 'Releases a button pressed with `down`.'),
+
+	defineButtonsEndpointSpec(
+		{
+			method: 'post',
+			path: '/:controlId/rotate',
+			scopes: ['execute'],
+			tags: BUTTONS_API_TAGS,
+			summary: 'Rotate a button',
+			description:
+				'Rotates a button, as an encoder of a surface would. This runs its rotation action sets, which are turned on with the `rotaryActions` option.',
+			request: { params: controlIdParam, body: RotateBodySchema },
+			response: { status: 204, description: 'Done' },
+			examples: { body: { direction: 'right', steps: 1 } },
+			errorResponses,
+		},
+		({ logger, controls, controlsController }) => {
+			return ({ params, body }) => {
+				const control = getButton(controls, params.controlId)
+				const delta = body.direction === 'right' ? body.steps : -body.steps
+
+				logger.debug(`Rotating ${control.controlId} by ${delta}`)
+				controlsController.rotateControl(control.controlId, delta, REST_API_SURFACE_ID)
+
 				return { status: 204 }
 			}
 		}

@@ -2,6 +2,7 @@ import type { JsonValue } from 'type-fest'
 import z from 'zod'
 import { ParseControlId, validateActionSetId } from '@companion-app/shared/ControlId.js'
 import type { ActionSetId } from '@companion-app/shared/Model/ActionModel.js'
+import type { LayeredButtonOptions } from '@companion-app/shared/Model/ButtonModel.js'
 import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import type { DataUserConfig } from '../../Data/UserConfig.js'
@@ -15,7 +16,7 @@ import type { ControlsController } from '../Controller.js'
 import type { ElementTreeEditor } from '../ControlTypes/Button/ElementTreeEditor.js'
 import type { ControlActionSetAndStepsEditor } from '../Entities/ControlActionSetAndStepsManager.js'
 import type { EditableEntityListPool } from '../Entities/EntityListPoolEditingMixin.js'
-import type { ControlWithLayeredStyle, SomeControl } from '../IControlFragments.js'
+import type { ControlWithLayeredStyle, ControlWithOptions, SomeControl } from '../IControlFragments.js'
 
 export const BUTTONS_API_BASE_PATH = '/buttons/v1'
 export const BUTTONS_API_TAGS = ['Buttons']
@@ -23,7 +24,10 @@ export const BUTTONS_API_TAGS = ['Buttons']
 export type ButtonsRestContext = {
 	logger: Logger
 	controls: Pick<Map<string, SomeControl>, 'get'>
-	controlsController: Pick<ControlsController, 'createButtonControl' | 'deleteControl'>
+	controlsController: Pick<
+		ControlsController,
+		'createButtonControl' | 'deleteControl' | 'pressControl' | 'rotateControl'
+	>
 	pageStore: IPageStore
 	definitions: InstanceDefinitions
 	userconfig: Pick<DataUserConfig, 'getKey'>
@@ -113,6 +117,13 @@ export function getEditableEntities(control: SomeControl): EditableEntityListPoo
 export function getEditableSteps(control: SomeControl): ControlActionSetAndStepsEditor | null {
 	if (control.supportsActionSets && control.actionSets.isEditable) return control.actionSets
 	return null
+}
+
+/** The options of a normal button. A button only shows them when it is one, as other types have other options */
+export function getEditableButtonOptions(control: SomeControl): ControlWithOptions<LayeredButtonOptions> | null {
+	if (control.type !== 'button-layered' || !control.supportsOptions) return null
+	// The control of a normal button has these options
+	return control as unknown as ControlWithOptions<LayeredButtonOptions>
 }
 
 /** The style elements of a button, if they can be changed. A button only shows them when they can be */
