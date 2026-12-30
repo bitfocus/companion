@@ -1160,6 +1160,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				type: config?.type || 'Unknown',
 				integrationType: config?.integrationType || '',
 				name: config?.name || '',
+				defaultName: config?.defaultName || null,
 				// location: 'Offline',
 				configFields: [],
 				isConnected: !!surfaceHandler,
@@ -1261,7 +1262,7 @@ export class SurfaceController extends EventEmitter<SurfaceControllerEvents> {
 				const groupResult: ClientDevicesListItem = {
 					id: groupId,
 					index: null,
-					displayName: `${surface.name || surface.type} (${surfaceId}) - Offline`,
+					displayName: `${getSurfaceName(surface, surfaceId)} - Offline`,
 					isAutoGroup: true,
 					surfaces: [translateSurfaceConfig(surfaceId, surface, null)],
 				}

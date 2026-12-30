@@ -36,6 +36,8 @@ export interface SurfacePanelInfo {
 	canChangePage?: boolean
 	/** Whether this opened device wants control events, such as a press running actions */
 	supportsControlEvents?: boolean
+	/** The name the device gives itself, shown until the user names the surface */
+	defaultName?: string
 }
 
 export interface SurfacePanel extends EventEmitter<SurfacePanelEvents> {
@@ -59,6 +61,9 @@ export interface SurfacePanel extends EventEmitter<SurfacePanelEvents> {
 	 * Only called when info.supportsControlEvents is set. Best-effort: errors are contained and nothing is replayed.
 	 */
 	controlEvent?: (x: number, y: number, event: SurfaceControlEvent) => void
+
+	/** Tell the device the name the user has given the surface, empty for none. Called when it opens and on change */
+	setName?: (name: string) => void
 
 	/**
 	 * If the surface will handle locking display of the locking state itself, this method should be implemented.

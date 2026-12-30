@@ -97,6 +97,7 @@ function satelliteDeviceInfo(overrides: Partial<SatelliteDeviceInfo> = {}): Sate
 		serial: 'dev1',
 		serialIsUnique: true,
 		productName: 'Stream Deck Neo',
+		defaultName: null,
 		socket: { remoteAddress: '1.2.3.4', write: vi.fn(), sendMessage: vi.fn() } as any,
 		gridSize: { columns: 1, rows: 2 },
 		supportsBrightness: true,
@@ -550,5 +551,84 @@ describe('SurfaceController enabled', () => {
 		expect(() => controller.setSurfaceEnabled(surfaceId, false)).toThrow(/can't be enabled or disabled/)
 		expect(controller.isSurfaceEnabled(surfaceId)).toBe(true)
 		expect(controller.isSurfaceConnected(surfaceId, false)).toBe(true)
+	})
+})
+
+describe('Satellite default names', () => {
+	function addSatellite(controller: SurfaceController, overrides: Partial<SatelliteDeviceInfo>) {
+		const info = satelliteDeviceInfo(overrides)
+		const panel = controller.addSatelliteDevice(info)
+		// The mocked graphics can't draw, which would close the device
+		vi.spyOn(panel, 'draw').mockImplementation(() => undefined)
+		const sendMessage = info.socket.sendMessage as ReturnType<typeof vi.fn>
+		const names = () => sendMessage.mock.calls.filter(([name]) => name === 'DEVICE-NAME')
+		return { panel, surfaceId: panel.info.surfaceId, names }
+	}
+	function listItem(controller: SurfaceController, surfaceId: string) {
+		return controller
+			.getDevicesList()
+			.flatMap((group) => group.surfaces)
+			.find((item) => item.id === surfaceId)
+	}
+	const flushImmediate = async () => new Promise((resolve) => setImmediate(resolve))
+
+	test('shows the default name until the user names the surface, and again once they clear it', async () => {
+		const { controller } = createController()
+		const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
+		const { surfaceId, names } = addSatellite(controller, { defaultName: 'Studio desk' })
+		await flushImmediate()
+
+		expect(listItem(controller, surfaceId)).toMatchObject({
+			name: '',
+			defaultName: 'Studio desk',
+			displayName: `Studio desk (${surfaceId})`,
+		})
+		expect(names()).toEqual([['DEVICE-NAME', null, 'dev1', { NAME: '' }]])
+
+		await caller.surfaceOrGroupSetName({ surfaceOrGroupId: surfaceId, name: 'Main desk' })
+		expect(listItem(controller, surfaceId)?.displayName).toBe(`Main desk (${surfaceId})`)
+		expect(names().at(-1)).toEqual(['DEVICE-NAME', null, 'dev1', { NAME: 'Main desk' }])
+
+		await caller.surfaceOrGroupSetName({ surfaceOrGroupId: surfaceId, name: '' })
+		expect(listItem(controller, surfaceId)?.displayName).toBe(`Studio desk (${surfaceId})`)
+		expect(names().at(-1)).toEqual(['DEVICE-NAME', null, 'dev1', { NAME: '' }])
+	})
+
+	test('keeps the name the user set while the client was away', async () => {
+		const { controller } = createController()
+		const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
+		const first = addSatellite(controller, { defaultName: 'A' })
+		controller.removeDevice(first.surfaceId)
+
+		await caller.surfaceOrGroupSetName({ surfaceOrGroupId: first.surfaceId, name: 'B' })
+		expect(listItem(controller, first.surfaceId)?.displayName).toBe(`B (${first.surfaceId})`)
+
+		const second = addSatellite(controller, { defaultName: 'A' })
+		await flushImmediate()
+		expect(listItem(controller, second.surfaceId)?.displayName).toBe(`B (${second.surfaceId})`)
+		expect(second.names()).toEqual([['DEVICE-NAME', null, 'dev1', { NAME: 'B' }]])
+	})
+
+	test('remembers the default name while the surface is offline, until it connects without one', async () => {
+		const { controller } = createController()
+		const first = addSatellite(controller, { defaultName: 'Studio desk' })
+		controller.removeDevice(first.surfaceId)
+
+		expect(listItem(controller, first.surfaceId)?.defaultName).toBe('Studio desk')
+
+		const second = addSatellite(controller, { defaultName: null })
+		await flushImmediate()
+		expect(listItem(controller, second.surfaceId)?.defaultName).toBeNull()
+		// It didn't send DEFAULT_NAME, so may not understand DEVICE-NAME
+		expect(second.names()).toEqual([])
+	})
+
+	test('a blank default name opts in to DEVICE-NAME without naming the surface', async () => {
+		const { controller } = createController()
+		const { surfaceId, names } = addSatellite(controller, { defaultName: '' })
+		await flushImmediate()
+
+		expect(listItem(controller, surfaceId)?.displayName).toBe(`Stream Deck Neo (${surfaceId})`)
+		expect(names()).toEqual([['DEVICE-NAME', null, 'dev1', { NAME: '' }]])
 	})
 })

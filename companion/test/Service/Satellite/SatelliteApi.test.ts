@@ -518,6 +518,37 @@ describe('ServiceSatelliteApi', () => {
 			expect(callArgs.controlEvents).toEqual(expected)
 		})
 
+		test.each([
+			['', null],
+			[' DEFAULT_NAME=""', ''],
+			[' DEFAULT_NAME="  Studio desk "', 'Studio desk'],
+		])('reads the default name from ADD-DEVICE%s', (flag, expected) => {
+			const { api, logger, surfaceController } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+
+			const mockDevice = mockDeep<SurfaceIPSatellite>(mockOptions)
+			surfaceController.addSatelliteDevice.mockReturnValueOnce(mockDevice)
+
+			processMessage(`ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test"${flag}\n`)
+
+			const callArgs = surfaceController.addSatelliteDevice.mock.calls[0][0]
+			expect(callArgs.defaultName).toBe(expected)
+		})
+
+		test.each([
+			['DEFAULT_NAME', 'Missing value for DEFAULT_NAME'],
+			[`DEFAULT_NAME="${'x'.repeat(101)}"`, 'DEFAULT_NAME is longer than 100 characters'],
+		])('rejects ADD-DEVICE with %s', (flag, error) => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage(`ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Test" ${flag}\n`)
+
+			expect(surfaceController.addSatelliteDevice).not.toHaveBeenCalled()
+			expect(socket.lastMessage).toContain('ERROR')
+			expect(socket.lastMessage).toContain(error)
+		})
+
 		test('falls back to rgb for an unadvertised BITMAP_FORMAT', () => {
 			const { api, logger, surfaceController } = createService()
 			const { processMessage } = createSocketAndInit(api, logger)

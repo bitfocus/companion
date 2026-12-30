@@ -352,6 +352,7 @@ const SurfaceEditPanelContent = observer<SurfaceEditPanelContentProps>(function 
 							<TextInputFieldSimple
 								id={nameFieldId}
 								value={surfaceInfo.name}
+								placeholder={surfaceInfo.defaultName ?? undefined}
 								setValue={(name) => updateName(surfaceInfo.id, name)}
 							/>
 						</Grid.Col>

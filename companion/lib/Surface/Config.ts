@@ -60,6 +60,7 @@ export function createOrSanitizeSurfaceHandlerConfig(
 
 		// Persist some values in the db for use when it is disconnected
 		type: panel.info.description || 'Unknown',
+		defaultName: panel.info.defaultName,
 		integrationType,
 		gridSize: panel.gridSize,
 		layout: panel.surfaceLayout,

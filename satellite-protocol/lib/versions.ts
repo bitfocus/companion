@@ -118,6 +118,12 @@ export const SATELLITE_FEATURES = {
 		description:
 			'CLIENT-INFO describes the client to the user: NAME (of this installation), APP_NAME and APP_VERSION (a semantic version, or dev), each optional. Each one sent replaces the last. Send it once encrypted, if encrypting',
 	},
+	defaultName: {
+		since: '1.18.0',
+		capsFlag: null,
+		description:
+			'ADD-DEVICE accepts DEFAULT_NAME, used until the user names the surface. A device added with it receives DEVICE-NAME with the name the user set, or empty for none',
+	},
 } as const satisfies Record<string, SatelliteFeatureDefinition>
 
 export type SatelliteFeatureId = keyof typeof SATELLITE_FEATURES

@@ -596,6 +596,9 @@
 							"type": {
 								"type": "string"
 							},
+							"defaultName": {
+								"type": "string"
+							},
 							"integrationType": {
 								"type": "string"
 							},

@@ -119,6 +119,8 @@ export interface ClientSurfaceItem {
 	type: string
 	integrationType: string
 	name: string
+	/** The name the surface gives itself, shown until the user sets `name`; null for none */
+	defaultName: string | null
 	configFields: CompanionSurfaceConfigField[]
 	isConnected: boolean
 	displayName: string
@@ -249,6 +251,8 @@ export const SurfaceConfigSchema = z.preprocess(
 
 		// Properties defined by the panel/integration, that may not be defined for old configs
 		type: z.string().optional(),
+		/** The name the surface gives itself, shown until the user sets `name` */
+		defaultName: z.string().optional(),
 		integrationType: z.string().optional(),
 		gridSize: z.object({ columns: z.number(), rows: z.number() }).optional(),
 		/** An invalid layout is dropped, as the surface supplies it again when it connects */

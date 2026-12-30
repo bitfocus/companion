@@ -45,11 +45,16 @@
  *          Lines are no longer sent with a space before the terminating newline.
  *          CLIENT-INFO lets the client describe itself (NAME, APP_NAME, APP_VERSION) for the user. APP_VERSION must
  *          be a semantic version, or `dev`.
+ *          Add DEFAULT_NAME to ADD-DEVICE, the name of the surface until the user names it in Companion. A device
+ *          added with it receives DEVICE-NAME with the NAME the user set, or empty when they haven't set one.
  */
 export const API_VERSION = '1.18.0'
 
 /** The longest value CLIENT-INFO accepts for each field */
 export const MAX_CLIENT_INFO_LENGTH = 100
+
+/** The longest DEFAULT_NAME ADD-DEVICE accepts */
+export const MAX_DEFAULT_NAME_LENGTH = 100
 
 /**
  * Maximum length of a single line (command) the receive buffer will accumulate before the

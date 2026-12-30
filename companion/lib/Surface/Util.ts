@@ -4,7 +4,14 @@ import type { GridSize } from '@companion-app/shared/Model/Surfaces.js'
  * Get the display name of a surface
  */
 export function getSurfaceName(config: Record<string, any>, surfaceId: string): string {
-	return `${config?.name || config?.type || 'Unknown'} (${surfaceId})`
+	return `${getSurfaceShortName(config)} (${surfaceId})`
+}
+
+/**
+ * The name of a surface without its id: the user's name, else the name the surface gives itself, else its type
+ */
+export function getSurfaceShortName(config: Record<string, any>): string {
+	return config?.name || config?.defaultName || config?.type || 'Unknown'
 }
 
 /**
