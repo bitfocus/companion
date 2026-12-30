@@ -608,9 +608,17 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 	Base: TBase
 ): Constructor<InstanceType<TBase> & ControlActionSetAndStepsEditor> {
 	abstract class StepEditingPool extends Base {
-		actionSetAdd(stepId: string): boolean {
+		actionSetAdd(stepId: string, duration: number | null): boolean {
 			const step = this.steps.get(stepId)
 			if (!step) return false
+
+			if (duration !== null) {
+				if (step.sets.has(duration)) return false
+
+				step.sets.set(duration, this.createActionSet(duration, null, false))
+				this.reportChange({ redraw: true })
+				return true
+			}
 
 			const existingKeys = step.sets
 				.keys()

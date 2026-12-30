@@ -181,7 +181,7 @@ describe('EntityListPool - action sets', () => {
 	test('actionSetAdd creates the first numbered set at 1000', () => {
 		const { pool } = createPool()
 
-		const ok = pool.actionSetAdd('0')
+		const ok = pool.actionSetAdd('0', null)
 
 		expect(ok).toBe(true)
 		const sets = [...(pool.getStepActions('0')?.sets.keys() ?? [])]
@@ -190,24 +190,48 @@ describe('EntityListPool - action sets', () => {
 
 	test('actionSetAdd adds subsequent sets after the last', () => {
 		const { pool } = createPool()
-		pool.actionSetAdd('0')
+		pool.actionSetAdd('0', null)
 
-		pool.actionSetAdd('0')
+		pool.actionSetAdd('0', null)
 
 		const sets = [...(pool.getStepActions('0')?.sets.keys() ?? [])]
 		expect(sets).toContain(1000)
 		expect(sets).toContain(2000)
 	})
 
+	test('actionSetAdd creates a set held for a duration', () => {
+		const { pool } = createPool()
+
+		expect(pool.actionSetAdd('0', 2500)).toBe(true)
+		pool.actionSetAdd('0', null)
+
+		const sets = [...(pool.getStepActions('0')?.sets.keys() ?? [])]
+		expect(sets).toContain(2500)
+		expect(sets).toContain(3000)
+		expect(pool.getStepActions('0')?.sets.get(2500)?.properties).toEqual({
+			type: 'duration',
+			runWhileHeld: false,
+			controlEvents: true,
+		})
+	})
+
+	test('actionSetAdd refuses a duration which already has a set', () => {
+		const { pool } = createPool()
+		pool.actionSetAdd('0', 1000)
+
+		expect(pool.actionSetAdd('0', 1000)).toBe(false)
+		expect([...(pool.getStepActions('0')?.sets.keys() ?? [])].filter((k) => k === 1000)).toHaveLength(1)
+	})
+
 	test('actionSetAdd returns false for an unknown step', () => {
 		const { pool } = createPool()
 
-		expect(pool.actionSetAdd('nope')).toBe(false)
+		expect(pool.actionSetAdd('nope', null)).toBe(false)
 	})
 
 	test('actionSetRemove removes a set', () => {
 		const { pool } = createPool()
-		pool.actionSetAdd('0')
+		pool.actionSetAdd('0', null)
 
 		const ok = pool.actionSetRemove('0', 1000)
 
@@ -223,7 +247,7 @@ describe('EntityListPool - action sets', () => {
 
 	test('actionSetRename renames a numbered set', () => {
 		const { pool } = createPool()
-		pool.actionSetAdd('0') // 1000
+		pool.actionSetAdd('0', null) // 1000
 
 		const ok = pool.actionSetRename('0', 1000, 2000)
 
@@ -235,15 +259,15 @@ describe('EntityListPool - action sets', () => {
 
 	test('actionSetRename refuses to clobber an existing set', () => {
 		const { pool } = createPool()
-		pool.actionSetAdd('0') // 1000
-		pool.actionSetAdd('0') // 2000
+		pool.actionSetAdd('0', null) // 1000
+		pool.actionSetAdd('0', null) // 2000
 
 		expect(pool.actionSetRename('0', 1000, 2000)).toBe(false)
 	})
 
 	test('actionSetRunWhileHeld toggles the runWhileHeld option', () => {
 		const { pool } = createPool()
-		pool.actionSetAdd('0') // 1000
+		pool.actionSetAdd('0', null) // 1000
 
 		expect(pool.actionSetRunWhileHeld('0', 1000, true)).toBe(true)
 		expect(pool.getStepActions('0')?.sets.get(1000)?.properties).toMatchObject({ runWhileHeld: true })

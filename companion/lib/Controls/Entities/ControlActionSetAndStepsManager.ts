@@ -53,9 +53,11 @@ export interface ControlActionSetAndStepsEditor extends Omit<ControlStepsRuntime
 	readonly isEditable: true
 
 	/**
-	 * Add an action set to this control
+	 * Add a held action set to this control
+	 * @param duration how long it must be held, or null for a second after the last held set
+	 * @returns false if the step is unknown, or it has a set held for that long
 	 */
-	actionSetAdd(stepId: string): boolean
+	actionSetAdd(stepId: string, duration: number | null): boolean
 
 	/**
 	 * Remove an action-set from this control

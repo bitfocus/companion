@@ -298,4 +298,162 @@ describe('REST API button editing', () => {
 			expect(controlsController.pressControl).not.toHaveBeenCalled()
 		})
 	})
+
+	describe('steps', () => {
+		test('adds, renames, swaps and removes steps', async () => {
+			const { button, request } = createService()
+
+			const added = await request('post', '/steps')
+			expect(added.status).toBe(201)
+			expect(added.headers.location).toBe(`${BUTTON_PATH}/steps/1`)
+			expect(added.body.data).toEqual({
+				id: '1',
+				name: null,
+				actionSets: [
+					{ id: 'down', runWhileHeld: null, controlEvents: true, actions: [] },
+					{ id: 'up', runWhileHeld: null, controlEvents: true, actions: [] },
+				],
+			})
+
+			const renamed = await request('patch', '/steps/1').send({ name: 'Live' })
+			expect(renamed.status).toBe(200)
+			expect(renamed.body.data.name).toBe('Live')
+
+			expect((await request('post', '/steps/0/swap').send({ stepId: '1' })).status).toBe(204)
+			let steps = (await request('get', '')).body.data.steps
+			expect(steps.map((step: any) => step.name)).toEqual(['Live', null])
+
+			expect((await request('delete', '/steps/0')).status).toBe(204)
+			steps = (await request('get', '')).body.data.steps
+			expect(steps.map((step: any) => step.id)).toEqual(['1'])
+			expect(Object.keys(button.actionSets.asNormalButtonSteps())).toEqual(['1'])
+		})
+
+		test('an empty name removes it', async () => {
+			const { request } = createService()
+			await request('patch', '/steps/0').send({ name: 'Live' })
+
+			const res = await request('patch', '/steps/0').send({ name: '' })
+			expect(res.body.data.name).toBeNull()
+		})
+
+		test('the last step can not be removed', async () => {
+			const { request } = createService()
+			expect((await request('delete', '/steps/0')).status).toBe(409)
+			expect((await request('delete', '/steps/9')).status).toBe(404)
+		})
+
+		test('swapping with an unknown step is refused', async () => {
+			const { request } = createService()
+			expect((await request('post', '/steps/9/swap').send({ stepId: '0' })).status).toBe(404)
+
+			const res = await request('post', '/steps/0/swap').send({ stepId: '9' })
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['stepId'])
+		})
+
+		test('a button whose steps can not be edited is refused', async () => {
+			const { app } = createService()
+			const res = await supertest(app)
+				.post(`${REST_API_BASE_PATH}${BUTTONS_API_BASE_PATH}/${PAGE_UP_ID}/steps`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+
+			expect(res.status).toBe(409)
+		})
+	})
+
+	describe('action sets', () => {
+		test('adds held sets', async () => {
+			const { request } = createService()
+
+			const first = await request('post', '/steps/0/action-sets').send({ durationMs: 2500 })
+			expect(first.status).toBe(201)
+			expect(first.headers.location).toBe(`${BUTTON_PATH}/steps/0/action-sets/2500`)
+			expect(first.body.data).toEqual({ id: '2500', runWhileHeld: false, controlEvents: true, actions: [] })
+
+			await request('post', '/steps/0/action-sets').send({ durationMs: 1000 })
+
+			const steps = (await request('get', '')).body.data.steps
+			expect(steps[0].actionSets.map((set: any) => set.id)).toEqual(['down', 'up', '1000', '2500'])
+		})
+
+		test('refuses a duration which already has a set, or is not a whole number of milliseconds', async () => {
+			const { request } = createService()
+			await request('post', '/steps/0/action-sets').send({ durationMs: 1000 })
+
+			expect((await request('post', '/steps/0/action-sets').send({ durationMs: 1000 })).status).toBe(409)
+			for (const body of [{}, { durationMs: 0 }, { durationMs: 1.5 }, { durationMs: '1000' }]) {
+				expect((await request('post', '/steps/0/action-sets').send(body)).status).toBe(400)
+			}
+			expect((await request('post', '/steps/9/action-sets').send({ durationMs: 1000 })).status).toBe(404)
+		})
+
+		test('changes the duration and behaviour of a held set', async () => {
+			const { request } = createService()
+			await request('post', '/steps/0/action-sets').send({ durationMs: 1000 })
+
+			const res = await request('patch', '/steps/0/action-sets/1000').send({
+				durationMs: 3000,
+				runWhileHeld: true,
+				controlEvents: false,
+			})
+			expect(res.status).toBe(200)
+			expect(res.body.data).toEqual({ id: '3000', runWhileHeld: true, controlEvents: false, actions: [] })
+			expect((await request('patch', '/steps/0/action-sets/1000').send({ runWhileHeld: true })).status).toBe(404)
+		})
+
+		test('refuses a duration which another set has, changing nothing', async () => {
+			const { request } = createService()
+			await request('post', '/steps/0/action-sets').send({ durationMs: 1000 })
+			await request('post', '/steps/0/action-sets').send({ durationMs: 2000 })
+
+			const res = await request('patch', '/steps/0/action-sets/1000').send({ durationMs: 2000, runWhileHeld: true })
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['durationMs'])
+
+			const steps = (await request('get', '')).body.data.steps
+			expect(steps[0].actionSets[2]).toMatchObject({ id: '1000', runWhileHeld: false })
+		})
+
+		test('only a held set has a duration, changing nothing', async () => {
+			const { request } = createService()
+			const res = await request('patch', '/steps/0/action-sets/down').send({
+				durationMs: 500,
+				runWhileHeld: true,
+				controlEvents: false,
+			})
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details).sort()).toEqual(['durationMs', 'runWhileHeld'])
+			const steps = (await request('get', '')).body.data.steps
+			expect(steps[0].actionSets[0].controlEvents).toBe(true)
+		})
+
+		test('turns off control events of the press set', async () => {
+			const { button, request } = createService()
+			const res = await request('patch', '/steps/0/action-sets/down').send({ controlEvents: false })
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toEqual({ id: 'down', runWhileHeld: null, controlEvents: false, actions: [] })
+			expect(button.actionSets.asNormalButtonSteps()['0'].action_sets.down.controlEvents).toBe(false)
+		})
+
+		test('a rotation set has no control events', async () => {
+			const { request } = createService()
+			await request('patch', '').send({ options: { rotaryActions: true } })
+
+			const res = await request('patch', '/steps/0/action-sets/rotate-left').send({ controlEvents: false })
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['controlEvents'])
+		})
+
+		test('removes a held set, but not the press set', async () => {
+			const { request } = createService()
+			await request('post', '/steps/0/action-sets').send({ durationMs: 1000 })
+
+			expect((await request('delete', '/steps/0/action-sets/down')).status).toBe(409)
+			expect((await request('delete', '/steps/0/action-sets/1000')).status).toBe(204)
+			expect((await request('delete', '/steps/0/action-sets/1000')).status).toBe(404)
+		})
+	})
 })

@@ -487,9 +487,12 @@ describe('REST API buttons', () => {
 		expect(button.steps).toEqual([
 			{
 				id: '0',
+				name: null,
 				actionSets: [
 					{
 						id: 'down',
+						runWhileHeld: null,
+						controlEvents: true,
 						actions: [
 							{
 								id: 'action1',
@@ -505,7 +508,7 @@ describe('REST API buttons', () => {
 							},
 						],
 					},
-					{ id: 'up', actions: [] },
+					{ id: 'up', runWhileHeld: null, controlEvents: true, actions: [] },
 				],
 			},
 		])

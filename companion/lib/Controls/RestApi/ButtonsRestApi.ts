@@ -4,12 +4,14 @@ import { mountRestEndpoint, registerRestEndpoint, type RestEndpointSpec } from '
 import { actionSetEntityEndpointSpecs } from './ActionSetEntityEndpoints.js'
 import { buttonEndpointSpecs } from './ButtonEndpoints.js'
 import { BUTTONS_API_BASE_PATH, type ButtonsRestContext } from './ButtonsContext.js'
+import { stepEndpointSpecs } from './StepEndpoints.js'
 import { styleEndpointSpecs } from './StyleEndpoints.js'
 
 /** Every endpoint. Each is for a part of a button, which the button may or may not have */
 const allEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 	...buttonEndpointSpecs,
 	...styleEndpointSpecs,
+	...stepEndpointSpecs,
 	...actionSetEntityEndpointSpecs,
 ]
 

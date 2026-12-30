@@ -49,8 +49,11 @@ export const elementParams = controlIdParam.extend({
 	elementId: z.string().describe('Id of the style element.').meta({ example: 'text0' }),
 })
 
-export const actionSetParams = controlIdParam.extend({
+export const stepParams = controlIdParam.extend({
 	stepId: z.string().describe('Step id. A button starts with step "0".').meta({ example: '0' }),
+})
+
+export const actionSetParams = stepParams.extend({
 	setId: z.string().describe(ACTION_SET_ID_DESCRIPTION).meta({ example: 'down' }),
 })
 

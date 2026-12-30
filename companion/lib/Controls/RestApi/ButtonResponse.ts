@@ -185,6 +185,16 @@ export const ActionSetResponseSchema = z
 			])
 			.describe(ACTION_SET_ID_DESCRIPTION)
 			.meta({ id: 'ButtonActionSetId', example: 'down' }),
+		runWhileHeld: z
+			.boolean()
+			.nullable()
+			.describe(
+				'For a held set, whether it runs as soon as the button has been held long enough, rather than on release. Null for other sets.'
+			),
+		controlEvents: z
+			.boolean()
+			.nullable()
+			.describe('Whether a surface pressing the button is told about the set running. Null for the rotation sets.'),
 		actions: z.array(EntityResponseSchema).describe('Actions in the set, in the order they run.'),
 	})
 	.meta({ id: 'ButtonActionSet' })
@@ -197,6 +207,7 @@ export const StepResponseSchema = z
 			.string()
 			.describe('Step id: a whole number, as a string. A button starts with step "0".')
 			.meta({ example: '0' }),
+		name: z.string().nullable().describe('Name of the step, or null if it has none.').meta({ example: 'Live' }),
 		actionSets: z
 			.array(ActionSetResponseSchema)
 			.describe('Action sets of the step: press, release, rotation when it is enabled, then the held sets.'),
@@ -204,6 +215,16 @@ export const StepResponseSchema = z
 	.meta({ id: 'ButtonStep' })
 
 export type StepResponse = z.infer<typeof StepResponseSchema>
+
+export const PressSetExample: ActionSetResponse = { id: 'down', runWhileHeld: null, controlEvents: true, actions: [] }
+export const ReleaseSetExample: ActionSetResponse = { id: 'up', runWhileHeld: null, controlEvents: true, actions: [] }
+export const HeldSetExample: ActionSetResponse = { id: '1000', runWhileHeld: false, controlEvents: true, actions: [] }
+
+export const EmptyStepExample: StepResponse = {
+	id: '0',
+	name: null,
+	actionSets: [PressSetExample, ReleaseSetExample],
+}
 
 export const ProgramActionExample: ActionResponse = {
 	type: 'action',
@@ -268,11 +289,8 @@ export const ButtonResponseExample: ButtonResponse = {
 	},
 	steps: [
 		{
-			id: '0',
-			actionSets: [
-				{ id: 'down', actions: [ProgramActionExample] },
-				{ id: 'up', actions: [] },
-			],
+			...EmptyStepExample,
+			actionSets: [{ ...PressSetExample, actions: [ProgramActionExample] }, ReleaseSetExample],
 		},
 	],
 }
@@ -393,12 +411,18 @@ export function buildStyleElementResponse(element: SomeButtonGraphicsElement): S
 }
 
 export function buildActionSetResponse(setId: ActionSetId, set: SomeActionSetModel): ActionSetResponse {
-	return { id: toApiActionSetId(setId), actions: set.actions.map(buildEntityResponse) }
+	return {
+		id: toApiActionSetId(setId),
+		runWhileHeld: set.type === 'duration' ? set.runWhileHeld : null,
+		controlEvents: set.type === 'rotate' ? null : set.controlEvents,
+		actions: set.actions.map(buildEntityResponse),
+	}
 }
 
 export function buildStepResponse(stepId: string, step: NormalButtonSteps[string]): StepResponse {
 	return {
 		id: stepId,
+		name: step.options.name || null,
 		actionSets: getActionSetsInOrder(step.action_sets).map(([setId, set]) => buildActionSetResponse(setId, set)),
 	}
 }

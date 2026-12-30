@@ -19,6 +19,7 @@ import {
 	ButtonOptionsSchema,
 	ButtonResponseExample,
 	ButtonResponseSchema,
+	EmptyStepExample,
 	type ButtonResponse,
 } from './ButtonResponse.js'
 import {
@@ -87,6 +88,16 @@ const ButtonCreateResponseSchema = z.object({
 const RotaryButtonResponseExample: ButtonResponse = {
 	...ButtonResponseExample,
 	options: { stepProgression: 'auto', stepExpression: '', rotaryActions: true, notes: '' },
+	steps: [
+		{
+			...EmptyStepExample,
+			actionSets: [
+				...EmptyStepExample.actionSets,
+				{ id: 'rotate-left', runWhileHeld: null, controlEvents: null, actions: [] },
+				{ id: 'rotate-right', runWhileHeld: null, controlEvents: null, actions: [] },
+			],
+		},
+	],
 }
 
 const ButtonPatchBodySchema = z
@@ -175,15 +186,7 @@ export const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 				response: {
 					data: {
 						...ButtonResponseExample,
-						steps: [
-							{
-								id: '0',
-								actionSets: [
-									{ id: 'down', actions: [] },
-									{ id: 'up', actions: [] },
-								],
-							},
-						],
+						steps: [EmptyStepExample],
 					},
 					meta: { replacedControlId: null },
 				},
