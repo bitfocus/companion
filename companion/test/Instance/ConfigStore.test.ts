@@ -212,6 +212,7 @@ describe('InstanceConfigStore.makeLabelValid', () => {
 		const { store } = createStore()
 		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'options', 'A')).toBe('options_1')
 		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'page', 'A')).toBe('page_1')
+		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'inputs', 'A')).toBe('inputs_1')
 	})
 
 	test('makes the suffixed label unique', () => {
@@ -223,5 +224,19 @@ describe('InstanceConfigStore.makeLabelValid', () => {
 		const store = new InstanceConfigStore(db.asDataDatabase(), vi.fn())
 
 		expect(store.makeLabelValid(ModuleInstanceType.Connection, 'options', 'A')).toBe('options_1_2')
+	})
+})
+
+describe('InstanceConfigStore.makeLabelUnique', () => {
+	test('never gives out a reserved word, so a new connection does not have to be renamed once in use', () => {
+		const db = new FakeDataDatabase()
+		db.getTableView('instances').data = {
+			A: { ...makeConnection(0), label: 'inputs_1' },
+		}
+		const store = new InstanceConfigStore(db.asDataDatabase(), vi.fn())
+
+		expect(store.makeLabelUnique(ModuleInstanceType.Connection, 'options')).toBe('options_1')
+		expect(store.makeLabelUnique(ModuleInstanceType.Connection, 'inputs')).toBe('inputs_1_2')
+		expect(store.makeLabelUnique(ModuleInstanceType.Connection, 'my_label')).toBe('my_label')
 	})
 })

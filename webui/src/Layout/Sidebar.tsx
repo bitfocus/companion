@@ -38,6 +38,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Transition } from 'react-transition-group'
+import { useLastButtonsPath } from '~/Buttons/GridPageNavigation.js'
 import type { MenuItemProps } from '~/Components/ActionMenu.js'
 import { Button } from '~/Components/Button.js'
 import { ContextMenu } from '~/Components/ContextMenu'
@@ -171,6 +172,12 @@ function SidebarMenuItem(item: SidebarMenuItemProps) {
 			</NarrowModePopover>
 		</li>
 	)
+}
+
+/** Links straight to wherever the buttons page was left, so it opens there without the URL being corrected */
+function ButtonsMenuItem() {
+	const path = useLastButtonsPath()
+	return <SidebarMenuItem name="Buttons" icon={faTableCells} path={path} />
 }
 
 interface SidebarSubMenuItemProps {
@@ -374,7 +381,7 @@ export const MySidebar = memo(function MySidebar() {
 				<ul className="sidebar-nav nav-main-scroller">
 					{/* Category: Program */}
 					<li className="nav-title">Program</li>
-					<SidebarMenuItem name="Buttons" icon={faTableCells} path="/buttons" />
+					<ButtonsMenuItem />
 					<SidebarMenuItem name="Triggers" icon={faClock} path="/triggers" />
 					<SidebarSectionNavGroup section={VARIABLES_SECTION} />
 					<SidebarMenuItem name="Image Library" icon={faImages} path="/image-library" />

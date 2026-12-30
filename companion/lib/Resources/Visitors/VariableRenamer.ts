@@ -4,12 +4,12 @@ import { VisitorReferencesBase } from './VisitorReferencesBase.js'
 
 /**
  * Renames one variable wherever the entities refer to it, such as an input of a custom action used as
- * `$(options:<id>)`
+ * `$(inputs:<id>)`
  */
 export class VisitorVariableRenamer extends VisitorReferencesBase<VisitorVariableRenamerVisitor> {
 	/**
-	 * @param fromVariableId The variable to rename, eg `options:old`
-	 * @param toVariableId What to rename it to, eg `options:new`
+	 * @param fromVariableId The variable to rename, eg `inputs:old`
+	 * @param toVariableId What to rename it to, eg `inputs:new`
 	 */
 	constructor(internalModule: InternalController, fromVariableId: string, toVariableId: string) {
 		super(internalModule, new VisitorVariableRenamerVisitor(fromVariableId, toVariableId))

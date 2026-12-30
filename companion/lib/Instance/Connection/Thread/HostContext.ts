@@ -199,6 +199,7 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 				sortKey: rawElement.sortName ? String(rawElement.sortName) : null,
 				description: rawElement.description,
 				options: translateEntityInputFields(rawElement.options || [], EntityModelType.Feedback),
+				optionsVariableLabel: 'options',
 				elements: ConvertLayerPresetElements(
 					this.#logger,
 					this.#connectionId,

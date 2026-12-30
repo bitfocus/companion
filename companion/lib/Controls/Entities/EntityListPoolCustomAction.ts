@@ -24,7 +24,7 @@ import type { NewSpecialExpressionValue } from './SpecialExpressions.js'
 import type { NewFeedbackValue } from './Types.js'
 
 export interface ControlEntityListPoolCustomActionProps extends ControlEntityListPoolProps {
-	/** Get the `$(options:*)` variables for when the custom action is not being run, from the defaults of its inputs */
+	/** Get the `$(inputs:*)` variables for when the custom action is not being run, from the defaults of its inputs */
 	getDefaultInputVariables: () => VariableValues
 	/** A local variable has been renamed, so that whatever refers to it by name can follow */
 	localVariableRenamed: (fromName: string, toName: string) => void
@@ -107,7 +107,7 @@ export class ControlEntityListPoolCustomAction extends WithEntityEditing(Control
 	 * @param localVariableEntities The local variables of the copy, or of this custom action for a test run
 	 * @param callerLocation The location of the control which called the custom action
 	 * @param callerPageEntities The page variables of the control which called the custom action
-	 * @param overrideVariableValues The `options:*` of the copy, and any other variables such as those of an execution
+	 * @param overrideVariableValues The `inputs:*` of the copy, and any other variables such as those of an execution
 	 * @param options Options for the parser
 	 */
 	createCopyParser(

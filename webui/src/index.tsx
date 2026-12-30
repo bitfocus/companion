@@ -13,8 +13,6 @@ import alignmentImg from '~/scss/img/alignment.png'
 import checkImg from '~/scss/img/check.svg?no-inline'
 import indeterminateImg from '~/scss/img/indeterminate.svg?no-inline' // This doesn't embed if being inlined
 
-// polyfills
-import 'intersection-observer'
 // Iterator helpers (Iterator.prototype.map/filter/etc) - can't be usage-detected by plugin-legacy, so import explicitly
 import 'core-js/proposals/iterator-helpers'
 import './Resources/AbortSignalAny.js'

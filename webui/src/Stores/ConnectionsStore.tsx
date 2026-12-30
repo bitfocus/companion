@@ -13,6 +13,12 @@ import type { GenericCollectionsStore } from './GenericCollectionsStore'
 export class ConnectionsStore implements GenericCollectionsStore<ConnectionCollectionData> {
 	readonly connections = observable.map<string, ClientConnectionConfig>()
 	readonly collections = observable.map<string, ConnectionCollection>()
+	readonly #loaded = observable.box(false)
+
+	/** Whether the connections are known, rather than not yet loaded or lost with the server */
+	public get isLoaded(): boolean {
+		return this.#loaded.get()
+	}
 
 	public get count(): number {
 		return this.connections.size
@@ -52,8 +58,10 @@ export class ConnectionsStore implements GenericCollectionsStore<ConnectionColle
 	public updateConnections = action((changes: ClientConnectionsUpdate[] | null) => {
 		if (!changes) {
 			this.connections.clear()
+			this.#loaded.set(false)
 			return
 		}
+		this.#loaded.set(true)
 
 		for (const change of changes) {
 			const changeType = change.type

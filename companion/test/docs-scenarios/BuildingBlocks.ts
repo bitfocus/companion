@@ -53,7 +53,7 @@ export async function seed(app: TestApp): Promise<void> {
 	app.addCustomActionAction(select, null, 'custom_variable_set_value', {
 		name: exprVal('selected_camera'),
 		create: exprVal(false),
-		value: exprExpr('$(options:camera)'),
+		value: exprExpr('$(inputs:camera)'),
 	})
 	app.addCustomActionAction(select, null, 'custom_variable_set_value', {
 		name: exprVal('selected_from'),
@@ -81,17 +81,17 @@ export async function seed(app: TestApp): Promise<void> {
 	app.addLocalVariable(ramp, 'level', 'user_value', { startup_value: exprVal(0) })
 	const loopId = app.addCustomActionAction(ramp, null, 'logic_while', {})
 	app.addCustomActionChildFeedback(ramp, { parentId: loopId, childGroup: 'condition' }, 'check_expression', {
-		expression: exprVal('$(local:level) < $(options:target)'),
+		expression: exprVal('$(local:level) < $(inputs:target)'),
 	})
 	const loopBody = { parentId: loopId, childGroup: 'actions' }
 	app.addCustomActionAction(ramp, loopBody, 'local_variable_set_value', {
 		location: exprVal('run'),
 		name: exprVal('level'),
 		value: exprExpr(
-			'$(local:level) + $(options:step) > $(options:target) ? $(options:target) : $(local:level) + $(options:step)'
+			'$(local:level) + $(inputs:step) > $(inputs:target) ? $(inputs:target) : $(local:level) + $(inputs:step)'
 		),
 	})
-	app.addCustomActionAction(ramp, loopBody, 'wait', { time: exprExpr('$(options:delay)') })
+	app.addCustomActionAction(ramp, loopBody, 'wait', { time: exprExpr('$(inputs:delay)') })
 	await app.trpc().controls.customActions.outputSet({ controlId: ramp, variableName: 'level', label: 'Level' })
 
 	const selected = await app.trpc().controls.customFeedbacks.create({ name: 'Camera is selected' })
@@ -104,7 +104,7 @@ export async function seed(app: TestApp): Promise<void> {
 		field: { type: 'number', id: 'camera', label: 'Camera', default: 1, min: 1, max: 8 },
 	})
 	app.addInternalFeedback(selected, 'check_expression', {
-		expression: exprVal('$(custom:selected_camera) == $(options:camera)'),
+		expression: exprVal('$(custom:selected_camera) == $(inputs:camera)'),
 	})
 	const selectedId = ParseControlId(selected)
 	if (selectedId?.type !== 'custom-feedback') throw new Error(`"${selected}" is not a custom feedback`)
@@ -180,11 +180,11 @@ async function seedCustomElements(app: TestApp): Promise<void> {
 		field: { type: 'colorpicker', id: 'color', label: 'Color', default: '#cc0000', enableAlpha: false },
 	})
 	await addElement(app, label, 'box', 'Bar', null, {
-		color: exprExpr('$(options:color)'),
+		color: exprExpr('$(inputs:color)'),
 		cornerRadius: exprVal(15),
 	})
 	await addElement(app, label, 'text', 'Label text', null, {
-		text: exprExpr('$(options:name)'),
+		text: exprExpr('$(inputs:name)'),
 		color: exprVal(0xffffff),
 	})
 
@@ -305,7 +305,7 @@ async function seedCustomPresets(app: TestApp): Promise<void> {
 		'Camera',
 		'Select a camera',
 		'',
-		'$(custom:selected_camera) == $(options:camera)',
+		'$(custom:selected_camera) == $(inputs:camera)',
 		0xcc0000
 	)
 	await app.trpc().controls.buildingBlockInputs.add({
@@ -316,12 +316,12 @@ async function seedCustomPresets(app: TestApp): Promise<void> {
 		controlId: camera.controlId,
 		elementId: 'text0',
 		key: 'text',
-		value: exprExpr('`CAM ${$(options:camera)}`'),
+		value: exprExpr('`CAM ${$(inputs:camera)}`'),
 	})
 	app.addInternalAction(camera.controlId, 'custom_variable_set_value', {
 		name: exprVal('selected_camera'),
 		create: exprVal(false),
-		value: exprExpr('$(options:camera)'),
+		value: exprExpr('$(inputs:camera)'),
 	})
 
 	const place = async (

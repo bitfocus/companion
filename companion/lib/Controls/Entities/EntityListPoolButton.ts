@@ -111,10 +111,10 @@ export abstract class ButtonEntityListPoolBase
 		}
 	}
 
-	/** The `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
+	/** The `$(inputs:*)` variables of the button, which only a custom preset has (its inputs) */
 	readonly #getInputVariables: () => ButtonInputVariables | null
 
-	/** The `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
+	/** The `$(inputs:*)` variables of the button, which only a custom preset has (its inputs) */
 	getInputVariables(): ButtonInputVariables | null {
 		return this.#getInputVariables()
 	}
@@ -124,13 +124,13 @@ export abstract class ButtonEntityListPoolBase
 		const inputVariables = this.#getInputVariables()
 		return (
 			!!inputVariables &&
-			(Object.hasOwn(inputVariables.values, `options:${id}`) ||
-				Object.hasOwn(inputVariables.expressions, `options:${id}`))
+			(Object.hasOwn(inputVariables.values, `inputs:${id}`) ||
+				Object.hasOwn(inputVariables.expressions, `inputs:${id}`))
 		)
 	}
 
 	/**
-	 * @param getInputVariables The `$(options:*)` variables of the button, which only a custom preset has
+	 * @param getInputVariables The `$(inputs:*)` variables of the button, which only a custom preset has
 	 */
 	constructor(
 		props: ControlEntityListPoolProps,
@@ -845,7 +845,7 @@ export type ButtonEntityPoolConstructor<TPool extends SomeButtonEntityPool> = ne
 	getInputVariables: () => ButtonInputVariables | null
 ) => TPool
 
-/** The `$(options:*)` variables of a button, by id, which only a custom preset has (its inputs) */
+/** The `$(inputs:*)` variables of a button, by id, which only a custom preset has (its inputs) */
 export interface ButtonInputVariables {
 	readonly values: VariableValues
 	/** Those of the expression inputs, worked out when they are read */

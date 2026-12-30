@@ -1,6 +1,6 @@
 {
   "name": "@companion-app/satellite-protocol",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Wire protocol definitions for the Bitfocus Companion Satellite API",
   "license": "MIT",
   "repository": {
@@ -30,6 +30,11 @@
       "companion:source": "./lib/versions.ts",
       "types": "./dist/versions.d.ts",
       "default": "./dist/versions.js"
+    },
+    "./encryption": {
+      "companion:source": "./lib/encryption.ts",
+      "types": "./dist/encryption.d.ts",
+      "default": "./dist/encryption.js"
     },
     "./schemas": {
       "companion:source": "./lib/schemas.ts",

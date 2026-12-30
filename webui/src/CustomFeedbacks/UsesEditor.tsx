@@ -66,7 +66,7 @@ export function CustomFeedbackUsesEditor({ controlId }: CustomFeedbackUsesEditor
 function UseRow({ use }: { use: CustomFeedbackUse }) {
 	return (
 		<li className="building-block-use">
-			<BuildingBlockUseName controlId={use.controlId} />
+			<BuildingBlockUseName controlId={use.controlId} buttonTab="feedbacks" />
 			{use.disabled && <div className="building-block-use-status">Disabled</div>}
 		</li>
 	)

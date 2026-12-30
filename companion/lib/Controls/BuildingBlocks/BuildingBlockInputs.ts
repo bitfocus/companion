@@ -11,13 +11,13 @@ import { VisitorVariableRenamer } from '../../Resources/Visitors/VariableRenamer
 import type { ControlEntityListPoolBase } from '../Entities/EntityListPoolBase.js'
 
 /**
- * Where a building block references its inputs, as `$(options:<id>)`, so that a renamed input can be followed
+ * Where a building block references its inputs, as `$(inputs:<id>)`, so that a renamed input can be followed
  */
 export interface BuildingBlockInputReferences {
 	/**
 	 * Rename the references to a variable
-	 * @param fromVariableId The old variable, eg `options:old`
-	 * @param toVariableId The new variable, eg `options:new`
+	 * @param fromVariableId The old variable, eg `inputs:old`
+	 * @param toVariableId The new variable, eg `inputs:new`
 	 */
 	rename(fromVariableId: string, toVariableId: string): void
 }
@@ -46,7 +46,7 @@ export function entityInputReferences(
 
 /**
  * The user defined inputs of a building block, such as a custom action, custom feedback or custom element.
- * This keeps the `$(options:<id>)` references in the building block in step with them, but not whatever uses the
+ * This keeps the `$(inputs:<id>)` references in the building block in step with them, but not whatever uses the
  * building block, which is the caller's job.
  */
 export class BuildingBlockInputs {
@@ -179,7 +179,7 @@ export class BuildingBlockInputs {
 			// Renaming, so the new id must be unused
 			if (this.#fields.some((input) => input.id === field.id)) return false
 
-			this.#references.rename(`options:${inputId}`, `options:${field.id}`)
+			this.#references.rename(`inputs:${inputId}`, `inputs:${field.id}`)
 		}
 
 		this.#fields[index] = structuredClone(field)

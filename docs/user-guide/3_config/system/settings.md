@@ -126,6 +126,20 @@ something which still needs them.
 - **Satellite TCP Listen Port** and **Satellite Websocket Listen Port**  
   The ports Companion listens for [satellite](../../5_remote-control/satellite.md) clients on.
 
+- **Require encryption**  
+  Refuses satellite clients which don't encrypt their connection.
+
+- **Require approval**  
+  New satellite clients must be approved on the [Satellites](../connect/surfaces.md#satellites) tab of the Surfaces
+  page before they can add surfaces. A client which doesn't encrypt its connection is approved by its address, so if
+  that address is later given to another device, such as by DHCP, that device is approved too. See
+  [Approval](../../5_remote-control/satellite.md#approval).
+
+- **Fingerprint**  
+  The fingerprint encrypted satellite clients show when they first connect, to check they have found this Companion.
+  The button beside it regenerates Companion's key: encrypted clients are disconnected, and any which remember the old
+  fingerprint refuse to connect until they are reset to trust the new one.
+
 - **Enable Button Subscriptions API**  
   Allows satellite clients to subscribe to any button in Companion, rather than only showing the pages of a
   surface. This is needed for some integrations to work fully, such as the Elgato Stream Deck plugin, but it lets

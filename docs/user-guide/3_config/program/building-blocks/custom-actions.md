@@ -42,7 +42,7 @@ They run in the same way as a button's actions, see [Execution order](../buttons
 
 ### Inputs
 
-Inputs are the options that appear on the action when you add it to a button. Inside the custom action, you read the value with `$(options:<id>)`, where `<id>` is the id of the input.
+Inputs are the options that appear on the action when you add it to a button. Inside the custom action, you read the value with `$(inputs:<id>)`, where `<id>` is the id of the input.
 
 ![Inputs of a custom action](images/custom-actions/inputs.png)
 
@@ -52,7 +52,7 @@ A few things to know:
 
 - **Callers can use variables and expressions in inputs.** The value is worked out where the caller is, so `$(this:page)` in an input is the caller's page. Execution variables such as the delta of a rotary encoder work too.
 - **An invalid value stops the action.** If a caller gives an input a value that isn't valid (a number out of range, for example), the custom action does not run, and an error is logged. Fix the value to make it run again.
-- **Renaming an input keeps the values.** When you change the id of an input, the value each caller set for it comes along, and references to `$(options:<old id>)` inside the custom action are updated for you.
+- **Renaming an input keeps the values.** When you change the id of an input, the value each caller set for it comes along, and references to `$(inputs:<old id>)` inside the custom action are updated for you.
 
 ### Local variables
 
@@ -64,11 +64,11 @@ Each run of the custom action gets its **own** set of local variables. The run s
 
 The type of local variable makes a difference:
 
-| Local variable               | Its value inside a run                                                                                                                                                |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **User Value**               | Starts at its **Startup Value**. The run can change it with the **Local Variable** actions. Only this type can be an output.                                          |
-| **Expression**               | Calculated for the run, so it can use `$(options:…)`, other local variables, and any other variable.                                                                  |
-| **Feedback** (from a module) | Comes from the connection, using the inputs of the caller. Each caller has its own subscription, so a feedback that uses `$(options:…)` follows that caller's inputs. |
+| Local variable               | Its value inside a run                                                                                                                                               |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **User Value**               | Starts at its **Startup Value**. The run can change it with the **Local Variable** actions. Only this type can be an output.                                         |
+| **Expression**               | Calculated for the run, so it can use `$(inputs:…)`, other local variables, and any other variable.                                                                  |
+| **Feedback** (from a module) | Comes from the connection, using the inputs of the caller. Each caller has its own subscription, so a feedback that uses `$(inputs:…)` follows that caller's inputs. |
 
 To change a local variable during a run, use **Local Variable: Set value** with the **Location** set to `run`. This is the default inside a custom action.
 
@@ -127,7 +127,7 @@ A custom action is a definition. You add it as an action on a button, trigger or
 
 | Variable                                             | Inside a run                                                                                                                                                                                                                                                                                                             |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `$(options:…)`                                       | The caller's inputs, resolved **once, when the run starts**. If a variable used in an input changes during the run, the run keeps the value it started with. The next run uses the new value.                                                                                                                            |
+| `$(inputs:…)`                                        | The caller's inputs, resolved **once, when the run starts**. If a variable used in an input changes during the run, the run keeps the value it started with. The next run uses the new value.                                                                                                                            |
 | `$(local:…)`                                         | The run's **own** local variables. Every run starts from the startup values, and no other run can see or change them.                                                                                                                                                                                                    |
 | `$(this:…)`                                          | The **control that called it**: the button (or trigger) where the run started. These stay live, so if the button's page is renumbered during a run, the run sees the new number, just like the button's own actions would. When custom actions call each other, `$(this:…)` is still the button at the top of the chain. |
 | `$(page:…)`                                          | The page variables of the caller's page.                                                                                                                                                                                                                                                                                 |
@@ -177,7 +177,7 @@ It only remembers the choice, in Companion. A real setup would act on it elsewhe
 
 - **Input**: `camera` (number, 1–8, default 1)
 - **Actions**:
-  - **Custom Variable: Set value**. Set `selected_camera` to the expression `$(options:camera)`.
+  - **Custom Variable: Set value**. Set `selected_camera` to the expression `$(inputs:camera)`.
   - **Custom Variable: Set value**. Set `selected_from` to the expression `$(this:location)`.
 
 Button `CAM 3` calls it with **Camera** set to `3`. When you press it, `selected_camera` becomes `3` and `selected_from` becomes `1/0/2`. `$(this:location)` is the location of the button that was pressed, not of the custom action.
@@ -191,12 +191,12 @@ This one runs for a while. It counts up to a target, a step at a time, and repor
 - **Inputs**: `target` (number, default 100), `step` (number, default 10), `delay` (number, default 100)
 - **Local variable**: `level`, a **User Value** with a startup value of `0`, with **Output to caller** turned on and the label `Level`
 - **Actions**:
-  - **Logic: While loop**, with the condition **Variable: Check boolean expression** `$(local:level) < $(options:target)`
+  - **Logic: While loop**, with the condition **Variable: Check boolean expression** `$(local:level) < $(inputs:target)`
     - **Local Variable: Set value**. Location `run`, name `level`, with the expression:
       ```
-      $(local:level) + $(options:step) > $(options:target) ? $(options:target) : $(local:level) + $(options:step)
+      $(local:level) + $(inputs:step) > $(inputs:target) ? $(inputs:target) : $(local:level) + $(inputs:step)
       ```
-    - **Internal: Wait** for `$(options:delay)` ms
+    - **Internal: Wait** for `$(inputs:delay)` ms
 
 ![The actions of Ramp value](images/custom-actions/ramp-actions.png)
 

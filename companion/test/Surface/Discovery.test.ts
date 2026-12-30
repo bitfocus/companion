@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SurfacesDiscoveryUpdate } from '@companion-app/shared/Model/Surfaces.js'
-import { getSatelliteServices, ServiceSurfaceDiscovery } from '../../lib/Surface/Discovery.js'
+import { formatSatelliteKeyFingerprintSync } from '../../lib/Service/Satellite/SatelliteTrustStore.js'
+import {
+	getSatelliteServiceFingerprint,
+	getSatelliteServices,
+	ServiceSurfaceDiscovery,
+} from '../../lib/Surface/Discovery.js'
 import { createCallerFactory } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 
@@ -47,6 +52,8 @@ function uiInfo(service: ReturnType<typeof satellite>) {
 		addresses: service.addresses,
 		port: service.port,
 		apiEnabled: service.txt.restEnabled === 'true',
+		apiAuth: service.txt.apiAuth === '1',
+		fingerprint: null,
 	}
 }
 
@@ -163,6 +170,29 @@ describe('ServiceSurfaceDiscovery', () => {
 		current().services = [restEnabled]
 		current().emit('txt-update', restEnabled, sameInfo)
 		expect(await events()).toEqual([{ type: 'update', info: uiInfo(restEnabled) }])
+	})
+
+	it('says when the api of a satellite requires logging in', async () => {
+		const a = satellite('A', 'comp-sat-app', { restEnabled: 'true', apiAuth: '1' })
+		up(current(), a)
+		expect(await subscribe()).toEqual({
+			type: 'init',
+			infos: [expect.objectContaining({ apiEnabled: true, apiAuth: true })],
+		})
+	})
+})
+
+describe('getSatelliteServiceFingerprint', () => {
+	it('is the fingerprint of the announced key, as its connection shows it', () => {
+		const publicKey = Buffer.alloc(32, 7)
+		expect(
+			getSatelliteServiceFingerprint(satellite('A', 'comp-sat-app', { publicKey: publicKey.toString('hex') }) as any)
+		).toBe(formatSatelliteKeyFingerprintSync(publicKey))
+	})
+
+	it.each([undefined, '', 'zz'.repeat(32), '07'.repeat(31)])('is null for a publicKey of %j', (publicKey) => {
+		const txt: Record<string, string> = publicKey === undefined ? {} : { publicKey }
+		expect(getSatelliteServiceFingerprint(satellite('A', 'comp-sat-app', txt) as any)).toBeNull()
 	})
 })
 

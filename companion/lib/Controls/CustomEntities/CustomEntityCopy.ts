@@ -24,7 +24,7 @@ import type { RenderClock } from '../RenderClock.js'
  * What every copy of a custom action or feedback is given: the inputs of the copy
  */
 export interface CustomEntityCopyValues {
-	/** The values of the inputs, exposed to the entities as `$(options:<id>)` */
+	/** The values of the inputs, exposed to the entities as `$(inputs:<id>)` */
 	readonly inputValues: VariableValues
 }
 
@@ -58,7 +58,7 @@ export interface CustomEntityCopySource<TValues extends CustomEntityCopyValues> 
 /**
  * A copy of the entities and local variables of a custom action or feedback, held by an entity which uses it. It is
  * also the scope its entities parse their options in: they see the `this:*` variables of the control holding the
- * copy, the inputs of the copy as `$(options:*)`, and the local variables of the copy.
+ * copy, the inputs of the copy as `$(inputs:*)`, and the local variables of the copy.
  */
 export class CustomEntityCopy<TValues extends CustomEntityCopyValues> implements EntityScope, TransientCopy {
 	readonly specialExpressionManager: EntityPoolSpecialExpressionManager
@@ -168,7 +168,7 @@ export class CustomEntityCopy<TValues extends CustomEntityCopyValues> implements
 
 		const changed = new Set<string>()
 		for (const id of new Set([...Object.keys(oldInputValues), ...Object.keys(values.inputValues)])) {
-			if (!isEqual(oldInputValues[id], values.inputValues[id])) changed.add(`options:${id}`)
+			if (!isEqual(oldInputValues[id], values.inputValues[id])) changed.add(`inputs:${id}`)
 		}
 		this.variablesChanged(changed)
 	}

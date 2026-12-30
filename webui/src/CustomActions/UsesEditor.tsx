@@ -134,7 +134,7 @@ function UseRow({ customActionId, use }: { customActionId: CustomActionControlId
 
 	return (
 		<li className="building-block-use">
-			<BuildingBlockUseName controlId={use.controlId} />
+			<BuildingBlockUseName controlId={use.controlId} buttonTab="actions" />
 			<RunsStatus runs={use.runs} useControlId={use.controlId} disabled={use.disabled} />
 			<Button
 				size="sm"

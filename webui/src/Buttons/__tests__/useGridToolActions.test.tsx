@@ -172,7 +172,7 @@ describe('transferring buttons', () => {
 			)
 		)
 
-		expect(onGridChanged).toHaveBeenCalledWith(pairs)
+		expect(onGridChanged).toHaveBeenCalledWith('move', pairs)
 	})
 
 	it('asks before replacing anything, naming how much would go', () => {

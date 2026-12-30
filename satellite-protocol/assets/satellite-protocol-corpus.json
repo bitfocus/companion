@@ -1,6 +1,6 @@
 {
-	"$comment": "Conformance cases for the Satellite API line format. `parse` cases give the parameters part of a line (after the command name) and the expected result of parsing it, where `true` is a parameter given without a value. `format` cases give a message and the exact line (including the terminating newline) it is sent as. `formatErrors` cases give messages that can't be represented on the wire and must be rejected. `roundTrip` values must parse back to themselves after being formatted as a string argument.",
-	"version": 1,
+	"$comment": "Conformance cases for the Satellite API line format. `parse` cases give the parameters part of a line (after the command name) and the expected result of parsing it, where `true` is a parameter given without a value. `format` cases give a message and the exact line (including the terminating newline) it is sent as. `formatErrors` cases give messages that can't be represented on the wire and must be rejected. `roundTrip` values must parse back to themselves after being formatted as a string argument. `encryption` cases cover choosing how a session continues from the `ENCRYPTION` of CAPS (`absent` means the parameter is not given), `MAX_MESSAGE_SIZE` validation (null means invalid), the handshake prologue, TCP framing of Noise messages, and key fingerprints. Byte values are hex.",
+	"version": 2,
 	"parse": [
 		{
 			"name": "single key=value",
@@ -165,6 +165,22 @@
 				"BITMAP": "data:image/png;base64,iVBORw0KGgo=",
 				"PRESSED": "0"
 			}
+		},
+		{
+			"name": "trailing space, as sent by servers before 1.18.0",
+			"line": "DEVICEID=\"abc\" KEY=5 ",
+			"expected": {
+				"DEVICEID": "abc",
+				"KEY": "5"
+			}
+		},
+		{
+			"name": "no trailing space",
+			"line": "DEVICEID=\"abc\" KEY=5",
+			"expected": {
+				"DEVICEID": "abc",
+				"KEY": "5"
+			}
 		}
 	],
 	"format": [
@@ -174,7 +190,7 @@
 			"status": null,
 			"deviceId": null,
 			"args": {},
-			"expected": "PING \n"
+			"expected": "PING\n"
 		},
 		{
 			"name": "status and device",
@@ -182,7 +198,7 @@
 			"status": "OK",
 			"deviceId": "abc",
 			"args": {},
-			"expected": "ADD-DEVICE OK DEVICEID=\"abc\" \n"
+			"expected": "ADD-DEVICE OK DEVICEID=\"abc\"\n"
 		},
 		{
 			"name": "value kinds",
@@ -195,7 +211,7 @@
 				"LOCKED": false,
 				"COLOR": "#ff0000"
 			},
-			"expected": "KEY-STATE DEVICEID=\"abc\" KEY=5 PRESSED=1 LOCKED=0 COLOR=\"#ff0000\" \n"
+			"expected": "KEY-STATE DEVICEID=\"abc\" KEY=5 PRESSED=1 LOCKED=0 COLOR=\"#ff0000\"\n"
 		},
 		{
 			"name": "escaping",
@@ -205,7 +221,7 @@
 			"args": {
 				"MESSAGE": "path C:\\x \"quoted\""
 			},
-			"expected": "ERROR DEVICEID=\"a\\\"b\" MESSAGE=\"path C:\\\\x \\\"quoted\\\"\" \n"
+			"expected": "ERROR DEVICEID=\"a\\\"b\" MESSAGE=\"path C:\\\\x \\\"quoted\\\"\"\n"
 		}
 	],
 	"formatErrors": [
@@ -270,5 +286,155 @@
 		"ends with backslash\\",
 		"\"quoted\" and \\escaped\\",
 		"unicode ✓ — ü"
-	]
+	],
+	"encryption": {
+		"options": [
+			{
+				"name": "absent, from a server before 1.18.0",
+				"caps": {
+					"SUBSCRIPTIONS": "1"
+				},
+				"expected": ["plaintext"]
+			},
+			{
+				"name": "encryption optional",
+				"caps": {
+					"ENCRYPTION": "Noise_XX_25519_ChaChaPoly_BLAKE2b,plaintext"
+				},
+				"expected": ["Noise_XX_25519_ChaChaPoly_BLAKE2b", "plaintext"]
+			},
+			{
+				"name": "encryption required",
+				"caps": {
+					"ENCRYPTION": "Noise_XX_25519_ChaChaPoly_BLAKE2b"
+				},
+				"expected": ["Noise_XX_25519_ChaChaPoly_BLAKE2b"]
+			},
+			{
+				"name": "spaces and empty entries are ignored",
+				"caps": {
+					"ENCRYPTION": " Noise_XX_25519_ChaChaPoly_BLAKE2b , ,plaintext"
+				},
+				"expected": ["Noise_XX_25519_ChaChaPoly_BLAKE2b", "plaintext"]
+			}
+		],
+		"choose": [
+			{
+				"name": "first supported",
+				"options": ["Noise_Future", "Noise_XX_25519_ChaChaPoly_BLAKE2b", "plaintext"],
+				"supported": ["Noise_XX_25519_ChaChaPoly_BLAKE2b", "plaintext"],
+				"expected": "Noise_XX_25519_ChaChaPoly_BLAKE2b"
+			},
+			{
+				"name": "plaintext when no protocol in common",
+				"options": ["Noise_Future", "plaintext"],
+				"supported": ["Noise_XX_25519_ChaChaPoly_BLAKE2b", "plaintext"],
+				"expected": "plaintext"
+			},
+			{
+				"name": "nothing in common",
+				"options": ["Noise_Future"],
+				"supported": ["Noise_XX_25519_ChaChaPoly_BLAKE2b", "plaintext"],
+				"expected": null
+			},
+			{
+				"name": "client requiring encryption refuses plaintext",
+				"options": ["Noise_Future", "plaintext"],
+				"supported": ["Noise_XX_25519_ChaChaPoly_BLAKE2b"],
+				"expected": null
+			}
+		],
+		"maxMessageSize": [
+			{
+				"name": "absent is the default",
+				"value": "absent",
+				"expected": 65535
+			},
+			{
+				"name": "smallest",
+				"value": "1024",
+				"expected": 1024
+			},
+			{
+				"name": "largest",
+				"value": "65535",
+				"expected": 65535
+			},
+			{
+				"name": "too small",
+				"value": "1023",
+				"expected": null
+			},
+			{
+				"name": "too large",
+				"value": "65536",
+				"expected": null
+			},
+			{
+				"name": "not a number",
+				"value": "4k",
+				"expected": null
+			},
+			{
+				"name": "no value",
+				"value": true,
+				"expected": null
+			}
+		],
+		"prologue": [
+			{
+				"name": "prologue",
+				"begin": "BEGIN CompanionVersion=\"5.0.0\" ApiVersion=\"1.18.0\"",
+				"caps": "CAPS SUBSCRIPTIONS=1 ENCRYPTION=\"Noise_XX_25519_ChaChaPoly_BLAKE2b,plaintext\"",
+				"encryptStart": "ENCRYPT-START PROTOCOL=\"Noise_XX_25519_ChaChaPoly_BLAKE2b\"",
+				"expected": "436f6d70616e696f6e536174656c6c6974650a424547494e20436f6d70616e696f6e56657273696f6e3d22352e302e30222041706956657273696f6e3d22312e31382e30220a4341505320535542534352495054494f4e533d3120454e4352595054494f4e3d224e6f6973655f58585f32353531395f436861436861506f6c795f424c414b4532622c706c61696e74657874220a454e43525950542d53544152542050524f544f434f4c3d224e6f6973655f58585f32353531395f436861436861506f6c795f424c414b453262220a"
+			}
+		],
+		"tcpFrames": [
+			{
+				"name": "short message",
+				"message": "0102",
+				"expected": "00020102"
+			},
+			{
+				"name": "length is big endian",
+				"message": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+				"expected": "012cabababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+			}
+		],
+		"fingerprint": [
+			{
+				"name": "key 00..1f",
+				"publicKey": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+				"expected": "63:0D:CD:29:66:C4:33:66:91:12:54:48:BB:B2:5B:4F:F4:12:A4:9C:73:2D:B2:C8:AB:C1:B8:58:1B:D7:10:DD"
+			}
+		],
+		"normaliseFingerprint": [
+			{
+				"name": "already normal",
+				"input": "63:0D:CD:29:66:C4:33:66:91:12:54:48:BB:B2:5B:4F:F4:12:A4:9C:73:2D:B2:C8:AB:C1:B8:58:1B:D7:10:DD",
+				"expected": "63:0D:CD:29:66:C4:33:66:91:12:54:48:BB:B2:5B:4F:F4:12:A4:9C:73:2D:B2:C8:AB:C1:B8:58:1B:D7:10:DD"
+			},
+			{
+				"name": "lowercase without separators",
+				"input": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
+				"expected": "63:0D:CD:29:66:C4:33:66:91:12:54:48:BB:B2:5B:4F:F4:12:A4:9C:73:2D:B2:C8:AB:C1:B8:58:1B:D7:10:DD"
+			},
+			{
+				"name": "with spaces",
+				"input": "63 0d cd 29 66 c4 33 66 91 12 54 48 bb b2 5b 4f f4 12 a4 9c 73 2d b2 c8 ab c1 b8 58 1b d7 10 dd",
+				"expected": "63:0D:CD:29:66:C4:33:66:91:12:54:48:BB:B2:5B:4F:F4:12:A4:9C:73:2D:B2:C8:AB:C1:B8:58:1B:D7:10:DD"
+			},
+			{
+				"name": "too short",
+				"input": "63:0D:CD:29:66:C4:33:66:91:12:54:48:BB:B2:5B:4F:F4:12:A4:9C:73:2D:B2:C8:AB:C1:B8:58:1B:D7:10",
+				"expected": null
+			},
+			{
+				"name": "not hex",
+				"input": "ZZ:0D:CD:29:66:C4:33:66:91:12:54:48:BB:B2:5B:4F:F4:12:A4:9C:73:2D:B2:C8:AB:C1:B8:58:1B:D7:10:DD",
+				"expected": null
+			}
+		]
+	}
 }

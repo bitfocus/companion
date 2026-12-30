@@ -21,6 +21,7 @@ const RESERVED_LABELS: ReadonlySet<string> = new Set([
 	'expression',
 	'page',
 	'options',
+	'inputs',
 ])
 
 /**

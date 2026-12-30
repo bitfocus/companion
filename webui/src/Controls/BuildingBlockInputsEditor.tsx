@@ -59,14 +59,14 @@ function InputsDescription({ usedAs }: { usedAs: BuildingBlockInputsEditorProps[
 			return (
 				<>
 					The inputs are the options of the {usedAs}. Their values are available to the {usedAs}s as{' '}
-					<code>$(options:id)</code>.
+					<code>$(inputs:id)</code>.
 				</>
 			)
 		case 'preset':
 			return (
 				<>
 					Each button placed from the preset has its own value for each input, which can be set on a linked button.
-					Their values are available to the preset as <code>$(options:id)</code>. On a placed button, each input is a
+					Their values are available to the preset as <code>$(inputs:id)</code>. On a placed button, each input is a
 					local variable with its id, so an input can't have the same id as a local variable of the preset.
 				</>
 			)

@@ -72,7 +72,7 @@ export const CustomElementModelSchema = z.object({
 	type: z.literal('custom-element'),
 	options: CustomElementOptionsSchema.default(() => CustomElementOptionsSchema.parse({})),
 
-	/** The inputs of the element, available to its elements as `$(options:<id>)` */
+	/** The inputs of the element, available to its elements as `$(inputs:<id>)` */
 	inputs: z.array(AuthorableInputFieldSchema).default(() => []),
 
 	/** The elements drawn in place of the element. It has no canvas, as it is drawn inside the bounds of its use */

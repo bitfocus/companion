@@ -1,4 +1,5 @@
-import CryptoJS from 'crypto-js'
+import { sha1 } from '@noble/hashes/legacy.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { useCallback } from 'react'
 import { blobToDataURL } from '~/Helpers/FileUpload.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
@@ -17,9 +18,7 @@ export function useImageLibraryUpload(): {
 
 	const uploadEncodedData = useCallback(
 		async (data: Uint8Array, filename: string, imageName: string) => {
-			const hasher = CryptoJS.algo.SHA1.create()
-			hasher.update(CryptoJS.lib.WordArray.create(data))
-			const checksum = hasher.finalize().toString(CryptoJS.enc.Hex)
+			const checksum = bytesToHex(sha1(data))
 
 			// Start upload
 			const sessionId = await startUploadMutation.mutateAsync({

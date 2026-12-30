@@ -70,7 +70,7 @@ export function CustomPresetUsesEditor({ controlId }: CustomPresetUsesEditorProp
 function UseRow({ use }: { use: CustomPresetUse }) {
 	return (
 		<li className="building-block-use">
-			<BuildingBlockUseName controlId={use.controlId} />
+			<BuildingBlockUseName controlId={use.controlId} buttonTab={null} />
 		</li>
 	)
 }

@@ -12,15 +12,9 @@ interface ButtonReferencePanelProps {
 	controlId: SomeControlId
 	location: ControlLocation
 	config: ButtonReferenceButtonModel
-	navigateToControl: ((location: ControlLocation) => void) | undefined
 }
 
-export function ButtonReferencePanel({
-	controlId,
-	location,
-	config,
-	navigateToControl,
-}: ButtonReferencePanelProps): React.JSX.Element {
+export function ButtonReferencePanel({ controlId, location, config }: ButtonReferencePanelProps): React.JSX.Element {
 	const setControlNotes = useControlNotesSetter(controlId, 'button-reference')
 	const notesState = useNotesEditor(controlId, config.options.notes, setControlNotes)
 
@@ -37,7 +31,7 @@ export function ButtonReferencePanel({
 			editorTabs={null}
 		>
 			<MyErrorBoundary>
-				<ButtonReferenceEditor config={config} controlId={controlId} navigateToControl={navigateToControl} />
+				<ButtonReferenceEditor config={config} controlId={controlId} />
 			</MyErrorBoundary>
 		</EditButtonLayout>
 	)

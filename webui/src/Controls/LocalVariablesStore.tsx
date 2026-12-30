@@ -42,7 +42,7 @@ export class LocalVariablesStore {
 	/** The variables owned by this control's page, exposed to it as `$(page:x)` (grid controls only). */
 	#pageVariables = observable.map<string, SomeEntityModel>()
 	#values = observable.map<string, VariableValue | undefined>()
-	/** The inputs of a custom action, exposed to it as `$(options:x)` */
+	/** The inputs of a custom action, exposed to it as `$(inputs:x)` */
 	#inputs = observable.array<SomeCompanionInputField>([], { deep: false })
 	/** The names a local variable can't have, as something else becomes a local variable with that name */
 	#reservedNames = observable.set<string>()
@@ -133,7 +133,7 @@ export class LocalVariablesStore {
 			// A custom action can reference its inputs
 			for (const input of this.#inputs) {
 				if (input.type === 'static-text') continue
-				dynamicVariables.push({ value: `options:${input.id}`, label: input.label || input.id })
+				dynamicVariables.push({ value: `inputs:${input.id}`, label: input.label || input.id })
 			}
 
 			return [...fixedVariables, ...dynamicVariables]

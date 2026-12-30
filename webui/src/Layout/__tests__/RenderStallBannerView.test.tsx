@@ -29,11 +29,12 @@ describe('RenderStallBannerView', () => {
 		expect(container).toBeEmptyDOMElement()
 	})
 
-	it('lists what stalled, with a link to its page, and retries it', async () => {
+	it('lists what stalled, with a link to its editor, and retries it', async () => {
 		const { onRetry } = renderBanner({ quarantined: [BUTTON_ENTRY], lostThreads: 0, restart: null })
 
 		const link = await screen.findByText('Button 2/1/3')
-		expect(link.closest('a')).toHaveAttribute('href', '/buttons/2')
+		// By location, which the buttons page opens as whatever is there now
+		expect(link.closest('a')).toHaveAttribute('href', '/buttons/2/create/2/1/3')
 		expect(screen.getByText('"Hello 👋"')).toBeInTheDocument()
 		expect(screen.queryByText('Restart now')).not.toBeInTheDocument()
 

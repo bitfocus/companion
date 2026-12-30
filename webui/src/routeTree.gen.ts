@@ -39,7 +39,8 @@ import { Route as AppModulesRouteImport } from './routes/_app/modules.tsx'
 import { Route as AppSurfacesRouteImport } from './routes/_app/surfaces.tsx'
 import { Route as AppTriggersRouteImport } from './routes/_app/triggers.tsx'
 import { Route as StandaloneEmulatorRouteImport } from './routes/_standalone/emulator.tsx'
-import { Route as AppButtonsPageRouteImport } from './routes/_app/buttons/$page.tsx'
+import { Route as AppButtonsIndexRouteImport } from './routes/_app/buttons/index.tsx'
+import { Route as AppButtonsSplatRouteImport } from './routes/_app/buttons/$.tsx'
 import { Route as AppConnectionsIndexRouteImport } from './routes/_app/connections/index.tsx'
 import { Route as AppConnectionsConnectionIdRouteImport } from './routes/_app/connections/$connectionId.tsx'
 import { Route as AppConnectionsAddRouteImport } from './routes/_app/connections/add.tsx'
@@ -72,6 +73,7 @@ import { Route as AppSurfacesDiscoverRouteImport } from './routes/_app/surfaces/
 import { Route as AppSurfacesOutboundRouteImport } from './routes/_app/surfaces/outbound.tsx'
 import { Route as AppSurfacesIntegrationsRouteImport } from './routes/_app/surfaces_/integrations.tsx'
 import { Route as AppSurfacesRemoteRouteImport } from './routes/_app/surfaces_/remote.tsx'
+import { Route as AppSurfacesSatellitesRouteImport } from './routes/_app/surfaces_/satellites.tsx'
 import { Route as AppTriggersIndexRouteImport } from './routes/_app/triggers/index.tsx'
 import { Route as AppTriggersControlIdRouteImport } from './routes/_app/triggers/$controlId.tsx'
 import { Route as AppVariablesOldLabelRouteImport } from './routes/_app/variables/$oldLabel.tsx'
@@ -113,6 +115,8 @@ import { Route as AppSurfacesIntegrationsAddRouteImport } from './routes/_app/su
 import { Route as AppSurfacesRemoteIndexRouteImport } from './routes/_app/surfaces_/remote/index.tsx'
 import { Route as AppSurfacesRemoteConnectionIdRouteImport } from './routes/_app/surfaces_/remote/$connectionId.tsx'
 import { Route as AppSurfacesRemoteDiscoverRouteImport } from './routes/_app/surfaces_/remote/discover.tsx'
+import { Route as AppSurfacesSatellitesIndexRouteImport } from './routes/_app/surfaces_/satellites/index.tsx'
+import { Route as AppSurfacesSatellitesSatelliteIdRouteImport } from './routes/_app/surfaces_/satellites/$satelliteId.tsx'
 import { Route as AppVariablesConnectionsIndexRouteImport } from './routes/_app/variables/_connections/index.tsx'
 import { Route as AppVariablesCustomIndexRouteImport } from './routes/_app/variables/custom/index.tsx'
 import { Route as AppVariablesCustomNameRouteImport } from './routes/_app/variables/custom/$name.tsx'
@@ -276,9 +280,14 @@ const StandaloneTabletDotlazyRoute = StandaloneTabletDotlazyRouteImport.update({
 } as any).lazy(() =>
   import('./routes/_standalone/tablet.lazy.tsx').then((d) => d.Route),
 )
-const AppButtonsPageRoute = AppButtonsPageRouteImport.update({
-  id: '/$page',
-  path: '/$page',
+const AppButtonsIndexRoute = AppButtonsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppButtonsRoute,
+} as any)
+const AppButtonsSplatRoute = AppButtonsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => AppButtonsRoute,
 } as any)
 const AppConnectionsIndexRoute = AppConnectionsIndexRouteImport.update({
@@ -445,6 +454,11 @@ const AppSurfacesIntegrationsRoute = AppSurfacesIntegrationsRouteImport.update({
 const AppSurfacesRemoteRoute = AppSurfacesRemoteRouteImport.update({
   id: '/surfaces_/remote',
   path: '/surfaces/remote',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSurfacesSatellitesRoute = AppSurfacesSatellitesRouteImport.update({
+  id: '/surfaces_/satellites',
+  path: '/surfaces/satellites',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTriggersIndexRoute = AppTriggersIndexRouteImport.update({
@@ -692,6 +706,18 @@ const AppSurfacesRemoteDiscoverRoute =
     path: '/discover',
     getParentRoute: () => AppSurfacesRemoteRoute,
   } as any)
+const AppSurfacesSatellitesIndexRoute =
+  AppSurfacesSatellitesIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppSurfacesSatellitesRoute,
+  } as any)
+const AppSurfacesSatellitesSatelliteIdRoute =
+  AppSurfacesSatellitesSatelliteIdRouteImport.update({
+    id: '/$satelliteId',
+    path: '/$satelliteId',
+    getParentRoute: () => AppSurfacesSatellitesRoute,
+  } as any)
 const AppVariablesConnectionsIndexRoute =
   AppVariablesConnectionsIndexRouteImport.update({
     id: '/',
@@ -774,7 +800,7 @@ export interface FileRoutesByFullPath {
   '/triggers': typeof AppTriggersRouteWithChildren
   '/emulator': typeof StandaloneEmulatorRouteWithChildren
   '/tablet': typeof StandaloneTabletDotlazyRoute
-  '/buttons/$page': typeof AppButtonsPageRoute
+  '/buttons/$': typeof AppButtonsSplatRoute
   '/connections/$connectionId': typeof AppConnectionsConnectionIdRouteWithChildren
   '/connections/add': typeof AppConnectionsAddRoute
   '/custom-actions/$controlId': typeof AppCustomActionsControlIdRouteWithChildren
@@ -797,6 +823,7 @@ export interface FileRoutesByFullPath {
   '/surfaces/outbound': typeof AppSurfacesOutboundRoute
   '/surfaces/integrations': typeof AppSurfacesIntegrationsRouteWithChildren
   '/surfaces/remote': typeof AppSurfacesRemoteRouteWithChildren
+  '/surfaces/satellites': typeof AppSurfacesSatellitesRouteWithChildren
   '/triggers/$controlId': typeof AppTriggersControlIdRoute
   '/variables/$oldLabel': typeof AppVariablesOldLabelRoute
   '/variables': typeof AppVariablesConnectionsRouteWithChildren
@@ -804,6 +831,7 @@ export interface FileRoutesByFullPath {
   '/variables/expression': typeof AppVariablesExpressionRouteWithChildren
   '/connection-debug/$connectionId': typeof StandaloneConnectionDebugDotconnectionIdRoute
   '/emulator/$emulatorId': typeof StandaloneEmulatorEmulatorIdDotlazyRoute
+  '/buttons/': typeof AppButtonsIndexRoute
   '/connections/': typeof AppConnectionsIndexRoute
   '/custom-actions/': typeof AppCustomActionsIndexRoute
   '/custom-elements/': typeof AppCustomElementsIndexRoute
@@ -843,6 +871,7 @@ export interface FileRoutesByFullPath {
   '/surfaces/integrations/add': typeof AppSurfacesIntegrationsAddRoute
   '/surfaces/remote/$connectionId': typeof AppSurfacesRemoteConnectionIdRoute
   '/surfaces/remote/discover': typeof AppSurfacesRemoteDiscoverRoute
+  '/surfaces/satellites/$satelliteId': typeof AppSurfacesSatellitesSatelliteIdRoute
   '/variables/custom/$name': typeof AppVariablesCustomNameRoute
   '/variables/expression/$controlId': typeof AppVariablesExpressionControlIdRoute
   '/surfaces/debug/$instanceId': typeof StandaloneSurfacesDotdebugDotinstanceIdRoute
@@ -852,6 +881,7 @@ export interface FileRoutesByFullPath {
   '/settings/protocols/': typeof AppSettingsProtocolsIndexRoute
   '/surfaces/integrations/': typeof AppSurfacesIntegrationsIndexRoute
   '/surfaces/remote/': typeof AppSurfacesRemoteIndexRoute
+  '/surfaces/satellites/': typeof AppSurfacesSatellitesIndexRoute
   '/variables/': typeof AppVariablesConnectionsIndexRoute
   '/variables/custom/': typeof AppVariablesCustomIndexRoute
   '/variables/expression/': typeof AppVariablesExpressionIndexRoute
@@ -871,13 +901,12 @@ export interface FileRoutesByTo {
   '/tablet3': typeof RedirectsTablet3Route
   '/$': typeof AppSplatRoute
   '/action-recorder': typeof AppActionRecorderRoute
-  '/buttons': typeof AppButtonsRouteWithChildren
   '/cloud': typeof AppCloudRoute
   '/import-export': typeof AppImportExportRoute
   '/log': typeof AppLogRoute
   '/tablet': typeof StandaloneTabletDotlazyRoute
   '/': typeof AppIndexRoute
-  '/buttons/$page': typeof AppButtonsPageRoute
+  '/buttons/$': typeof AppButtonsSplatRoute
   '/connections/$connectionId': typeof AppConnectionsConnectionIdRouteWithChildren
   '/connections/add': typeof AppConnectionsAddRoute
   '/custom-actions/$controlId': typeof AppCustomActionsControlIdRouteWithChildren
@@ -898,6 +927,7 @@ export interface FileRoutesByTo {
   '/variables/$oldLabel': typeof AppVariablesOldLabelRoute
   '/connection-debug/$connectionId': typeof StandaloneConnectionDebugDotconnectionIdRoute
   '/emulator/$emulatorId': typeof StandaloneEmulatorEmulatorIdDotlazyRoute
+  '/buttons': typeof AppButtonsIndexRoute
   '/connections': typeof AppConnectionsIndexRoute
   '/custom-actions': typeof AppCustomActionsIndexRoute
   '/custom-elements': typeof AppCustomElementsIndexRoute
@@ -937,6 +967,7 @@ export interface FileRoutesByTo {
   '/surfaces/integrations/add': typeof AppSurfacesIntegrationsAddRoute
   '/surfaces/remote/$connectionId': typeof AppSurfacesRemoteConnectionIdRoute
   '/surfaces/remote/discover': typeof AppSurfacesRemoteDiscoverRoute
+  '/surfaces/satellites/$satelliteId': typeof AppSurfacesSatellitesSatelliteIdRoute
   '/variables/custom/$name': typeof AppVariablesCustomNameRoute
   '/variables/expression/$controlId': typeof AppVariablesExpressionControlIdRoute
   '/surfaces/debug/$instanceId': typeof StandaloneSurfacesDotdebugDotinstanceIdRoute
@@ -946,6 +977,7 @@ export interface FileRoutesByTo {
   '/settings/protocols': typeof AppSettingsProtocolsIndexRoute
   '/surfaces/integrations': typeof AppSurfacesIntegrationsIndexRoute
   '/surfaces/remote': typeof AppSurfacesRemoteIndexRoute
+  '/surfaces/satellites': typeof AppSurfacesSatellitesIndexRoute
   '/variables': typeof AppVariablesConnectionsIndexRoute
   '/variables/custom': typeof AppVariablesCustomIndexRoute
   '/variables/expression': typeof AppVariablesExpressionIndexRoute
@@ -984,7 +1016,7 @@ export interface FileRoutesById {
   '/_standalone/emulator': typeof StandaloneEmulatorRouteWithChildren
   '/_standalone/tablet': typeof StandaloneTabletDotlazyRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/buttons/$page': typeof AppButtonsPageRoute
+  '/_app/buttons/$': typeof AppButtonsSplatRoute
   '/_app/connections/$connectionId': typeof AppConnectionsConnectionIdRouteWithChildren
   '/_app/connections/add': typeof AppConnectionsAddRoute
   '/_app/custom-actions/$controlId': typeof AppCustomActionsControlIdRouteWithChildren
@@ -1007,6 +1039,7 @@ export interface FileRoutesById {
   '/_app/surfaces/outbound': typeof AppSurfacesOutboundRoute
   '/_app/surfaces_/integrations': typeof AppSurfacesIntegrationsRouteWithChildren
   '/_app/surfaces_/remote': typeof AppSurfacesRemoteRouteWithChildren
+  '/_app/surfaces_/satellites': typeof AppSurfacesSatellitesRouteWithChildren
   '/_app/triggers/$controlId': typeof AppTriggersControlIdRoute
   '/_app/variables/$oldLabel': typeof AppVariablesOldLabelRoute
   '/_app/variables/_connections': typeof AppVariablesConnectionsRouteWithChildren
@@ -1014,6 +1047,7 @@ export interface FileRoutesById {
   '/_app/variables/expression': typeof AppVariablesExpressionRouteWithChildren
   '/_standalone/connection-debug/$connectionId': typeof StandaloneConnectionDebugDotconnectionIdRoute
   '/_standalone/emulator/$emulatorId': typeof StandaloneEmulatorEmulatorIdDotlazyRoute
+  '/_app/buttons/': typeof AppButtonsIndexRoute
   '/_app/connections/': typeof AppConnectionsIndexRoute
   '/_app/custom-actions/': typeof AppCustomActionsIndexRoute
   '/_app/custom-elements/': typeof AppCustomElementsIndexRoute
@@ -1053,6 +1087,7 @@ export interface FileRoutesById {
   '/_app/surfaces_/integrations/add': typeof AppSurfacesIntegrationsAddRoute
   '/_app/surfaces_/remote/$connectionId': typeof AppSurfacesRemoteConnectionIdRoute
   '/_app/surfaces_/remote/discover': typeof AppSurfacesRemoteDiscoverRoute
+  '/_app/surfaces_/satellites/$satelliteId': typeof AppSurfacesSatellitesSatelliteIdRoute
   '/_app/variables/custom/$name': typeof AppVariablesCustomNameRoute
   '/_app/variables/expression/$controlId': typeof AppVariablesExpressionControlIdRoute
   '/_standalone/surfaces/debug/$instanceId': typeof StandaloneSurfacesDotdebugDotinstanceIdRoute
@@ -1062,6 +1097,7 @@ export interface FileRoutesById {
   '/_app/settings/protocols/': typeof AppSettingsProtocolsIndexRoute
   '/_app/surfaces_/integrations/': typeof AppSurfacesIntegrationsIndexRoute
   '/_app/surfaces_/remote/': typeof AppSurfacesRemoteIndexRoute
+  '/_app/surfaces_/satellites/': typeof AppSurfacesSatellitesIndexRoute
   '/_app/variables/_connections/': typeof AppVariablesConnectionsIndexRoute
   '/_app/variables/custom/': typeof AppVariablesCustomIndexRoute
   '/_app/variables/expression/': typeof AppVariablesExpressionIndexRoute
@@ -1100,7 +1136,7 @@ export interface FileRouteTypes {
     | '/triggers'
     | '/emulator'
     | '/tablet'
-    | '/buttons/$page'
+    | '/buttons/$'
     | '/connections/$connectionId'
     | '/connections/add'
     | '/custom-actions/$controlId'
@@ -1123,6 +1159,7 @@ export interface FileRouteTypes {
     | '/surfaces/outbound'
     | '/surfaces/integrations'
     | '/surfaces/remote'
+    | '/surfaces/satellites'
     | '/triggers/$controlId'
     | '/variables/$oldLabel'
     | '/variables'
@@ -1130,6 +1167,7 @@ export interface FileRouteTypes {
     | '/variables/expression'
     | '/connection-debug/$connectionId'
     | '/emulator/$emulatorId'
+    | '/buttons/'
     | '/connections/'
     | '/custom-actions/'
     | '/custom-elements/'
@@ -1169,6 +1207,7 @@ export interface FileRouteTypes {
     | '/surfaces/integrations/add'
     | '/surfaces/remote/$connectionId'
     | '/surfaces/remote/discover'
+    | '/surfaces/satellites/$satelliteId'
     | '/variables/custom/$name'
     | '/variables/expression/$controlId'
     | '/surfaces/debug/$instanceId'
@@ -1178,6 +1217,7 @@ export interface FileRouteTypes {
     | '/settings/protocols/'
     | '/surfaces/integrations/'
     | '/surfaces/remote/'
+    | '/surfaces/satellites/'
     | '/variables/'
     | '/variables/custom/'
     | '/variables/expression/'
@@ -1197,13 +1237,12 @@ export interface FileRouteTypes {
     | '/tablet3'
     | '/$'
     | '/action-recorder'
-    | '/buttons'
     | '/cloud'
     | '/import-export'
     | '/log'
     | '/tablet'
     | '/'
-    | '/buttons/$page'
+    | '/buttons/$'
     | '/connections/$connectionId'
     | '/connections/add'
     | '/custom-actions/$controlId'
@@ -1224,6 +1263,7 @@ export interface FileRouteTypes {
     | '/variables/$oldLabel'
     | '/connection-debug/$connectionId'
     | '/emulator/$emulatorId'
+    | '/buttons'
     | '/connections'
     | '/custom-actions'
     | '/custom-elements'
@@ -1263,6 +1303,7 @@ export interface FileRouteTypes {
     | '/surfaces/integrations/add'
     | '/surfaces/remote/$connectionId'
     | '/surfaces/remote/discover'
+    | '/surfaces/satellites/$satelliteId'
     | '/variables/custom/$name'
     | '/variables/expression/$controlId'
     | '/surfaces/debug/$instanceId'
@@ -1272,6 +1313,7 @@ export interface FileRouteTypes {
     | '/settings/protocols'
     | '/surfaces/integrations'
     | '/surfaces/remote'
+    | '/surfaces/satellites'
     | '/variables'
     | '/variables/custom'
     | '/variables/expression'
@@ -1309,7 +1351,7 @@ export interface FileRouteTypes {
     | '/_standalone/emulator'
     | '/_standalone/tablet'
     | '/_app/'
-    | '/_app/buttons/$page'
+    | '/_app/buttons/$'
     | '/_app/connections/$connectionId'
     | '/_app/connections/add'
     | '/_app/custom-actions/$controlId'
@@ -1332,6 +1374,7 @@ export interface FileRouteTypes {
     | '/_app/surfaces/outbound'
     | '/_app/surfaces_/integrations'
     | '/_app/surfaces_/remote'
+    | '/_app/surfaces_/satellites'
     | '/_app/triggers/$controlId'
     | '/_app/variables/$oldLabel'
     | '/_app/variables/_connections'
@@ -1339,6 +1382,7 @@ export interface FileRouteTypes {
     | '/_app/variables/expression'
     | '/_standalone/connection-debug/$connectionId'
     | '/_standalone/emulator/$emulatorId'
+    | '/_app/buttons/'
     | '/_app/connections/'
     | '/_app/custom-actions/'
     | '/_app/custom-elements/'
@@ -1378,6 +1422,7 @@ export interface FileRouteTypes {
     | '/_app/surfaces_/integrations/add'
     | '/_app/surfaces_/remote/$connectionId'
     | '/_app/surfaces_/remote/discover'
+    | '/_app/surfaces_/satellites/$satelliteId'
     | '/_app/variables/custom/$name'
     | '/_app/variables/expression/$controlId'
     | '/_standalone/surfaces/debug/$instanceId'
@@ -1387,6 +1432,7 @@ export interface FileRouteTypes {
     | '/_app/settings/protocols/'
     | '/_app/surfaces_/integrations/'
     | '/_app/surfaces_/remote/'
+    | '/_app/surfaces_/satellites/'
     | '/_app/variables/_connections/'
     | '/_app/variables/custom/'
     | '/_app/variables/expression/'
@@ -1617,11 +1663,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StandaloneTabletDotlazyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/buttons/$page': {
-      id: '/_app/buttons/$page'
-      path: '/$page'
-      fullPath: '/buttons/$page'
-      preLoaderRoute: typeof AppButtonsPageRouteImport
+    '/_app/buttons/': {
+      id: '/_app/buttons/'
+      path: '/'
+      fullPath: '/buttons/'
+      preLoaderRoute: typeof AppButtonsIndexRouteImport
+      parentRoute: typeof AppButtonsRoute
+    }
+    '/_app/buttons/$': {
+      id: '/_app/buttons/$'
+      path: '/$'
+      fullPath: '/buttons/$'
+      preLoaderRoute: typeof AppButtonsSplatRouteImport
       parentRoute: typeof AppButtonsRoute
     }
     '/_app/connections/': {
@@ -1846,6 +1899,13 @@ declare module '@tanstack/react-router' {
       path: '/surfaces/remote'
       fullPath: '/surfaces/remote'
       preLoaderRoute: typeof AppSurfacesRemoteRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/surfaces_/satellites': {
+      id: '/_app/surfaces_/satellites'
+      path: '/surfaces/satellites'
+      fullPath: '/surfaces/satellites'
+      preLoaderRoute: typeof AppSurfacesSatellitesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/triggers/': {
@@ -2142,6 +2202,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSurfacesRemoteDiscoverRouteImport
       parentRoute: typeof AppSurfacesRemoteRoute
     }
+    '/_app/surfaces_/satellites/': {
+      id: '/_app/surfaces_/satellites/'
+      path: '/'
+      fullPath: '/surfaces/satellites/'
+      preLoaderRoute: typeof AppSurfacesSatellitesIndexRouteImport
+      parentRoute: typeof AppSurfacesSatellitesRoute
+    }
+    '/_app/surfaces_/satellites/$satelliteId': {
+      id: '/_app/surfaces_/satellites/$satelliteId'
+      path: '/$satelliteId'
+      fullPath: '/surfaces/satellites/$satelliteId'
+      preLoaderRoute: typeof AppSurfacesSatellitesSatelliteIdRouteImport
+      parentRoute: typeof AppSurfacesSatellitesRoute
+    }
     '/_app/variables/_connections/': {
       id: '/_app/variables/_connections/'
       path: '/'
@@ -2209,11 +2283,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppButtonsRouteChildren {
-  AppButtonsPageRoute: typeof AppButtonsPageRoute
+  AppButtonsSplatRoute: typeof AppButtonsSplatRoute
+  AppButtonsIndexRoute: typeof AppButtonsIndexRoute
 }
 
 const AppButtonsRouteChildren: AppButtonsRouteChildren = {
-  AppButtonsPageRoute: AppButtonsPageRoute,
+  AppButtonsSplatRoute: AppButtonsSplatRoute,
+  AppButtonsIndexRoute: AppButtonsIndexRoute,
 }
 
 const AppButtonsRouteWithChildren = AppButtonsRoute._addFileChildren(
@@ -2606,6 +2682,21 @@ const AppSurfacesRemoteRouteChildren: AppSurfacesRemoteRouteChildren = {
 const AppSurfacesRemoteRouteWithChildren =
   AppSurfacesRemoteRoute._addFileChildren(AppSurfacesRemoteRouteChildren)
 
+interface AppSurfacesSatellitesRouteChildren {
+  AppSurfacesSatellitesSatelliteIdRoute: typeof AppSurfacesSatellitesSatelliteIdRoute
+  AppSurfacesSatellitesIndexRoute: typeof AppSurfacesSatellitesIndexRoute
+}
+
+const AppSurfacesSatellitesRouteChildren: AppSurfacesSatellitesRouteChildren = {
+  AppSurfacesSatellitesSatelliteIdRoute: AppSurfacesSatellitesSatelliteIdRoute,
+  AppSurfacesSatellitesIndexRoute: AppSurfacesSatellitesIndexRoute,
+}
+
+const AppSurfacesSatellitesRouteWithChildren =
+  AppSurfacesSatellitesRoute._addFileChildren(
+    AppSurfacesSatellitesRouteChildren,
+  )
+
 interface AppVariablesConnectionsRouteChildren {
   AppVariablesConnectionsIndexRoute: typeof AppVariablesConnectionsIndexRoute
   AppVariablesConnectionsConnectionDotlabelRoute: typeof AppVariablesConnectionsConnectionDotlabelRoute
@@ -2679,6 +2770,7 @@ interface AppRouteChildren {
   AppSettingsSurfacesRoute: typeof AppSettingsSurfacesRoute
   AppSurfacesIntegrationsRoute: typeof AppSurfacesIntegrationsRouteWithChildren
   AppSurfacesRemoteRoute: typeof AppSurfacesRemoteRouteWithChildren
+  AppSurfacesSatellitesRoute: typeof AppSurfacesSatellitesRouteWithChildren
   AppVariablesOldLabelRoute: typeof AppVariablesOldLabelRoute
   AppVariablesConnectionsRoute: typeof AppVariablesConnectionsRouteWithChildren
   AppVariablesCustomRoute: typeof AppVariablesCustomRouteWithChildren
@@ -2713,6 +2805,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsSurfacesRoute: AppSettingsSurfacesRoute,
   AppSurfacesIntegrationsRoute: AppSurfacesIntegrationsRouteWithChildren,
   AppSurfacesRemoteRoute: AppSurfacesRemoteRouteWithChildren,
+  AppSurfacesSatellitesRoute: AppSurfacesSatellitesRouteWithChildren,
   AppVariablesOldLabelRoute: AppVariablesOldLabelRoute,
   AppVariablesConnectionsRoute: AppVariablesConnectionsRouteWithChildren,
   AppVariablesCustomRoute: AppVariablesCustomRouteWithChildren,

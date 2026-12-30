@@ -37,7 +37,7 @@ export interface DrawElementsVisitor {
  */
 export interface LayeredButtonDrawerEntitySource {
 	getLocalVariableEntities(): ControlEntityInstance[]
-	/** The `$(options:*)` variables of the button, which only a custom preset has (its inputs) */
+	/** The `$(inputs:*)` variables of the button, which only a custom preset has (its inputs) */
 	getInputVariables(): ButtonInputVariables | null
 	/**
 	 * @param defaultNoTopBar the button's resolved top-bar state, so legacy feedback sizes scale correctly

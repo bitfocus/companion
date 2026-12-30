@@ -154,7 +154,7 @@ export interface RunActionExtras {
 	rotationDelta: number | null
 	/**
 	 * The run of a custom action that this execution is part of, or `null` when it is not inside a custom action.
-	 * Exposes the inputs of the custom action as `$(options:x)`, and holds its local variables for the run.
+	 * Exposes the inputs of the custom action as `$(inputs:x)`, and holds its local variables for the run.
 	 */
 	frame: CustomActionRunFrame | null
 }

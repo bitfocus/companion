@@ -2,10 +2,12 @@ import { describe, expect, test, vi } from 'vitest'
 import { mock, mockDeep } from 'vitest-mock-extended'
 import { API_VERSION, MAX_KEYS_TOTAL, MAX_LINE_LENGTH, parseLineParameters } from '@companion-app/satellite-protocol'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
+import { DataDatabase } from '../../../lib/Data/Database.js'
 import type { DataUserConfig } from '../../../lib/Data/UserConfig.js'
 import type { ImageResult } from '../../../lib/Graphics/ImageResult.js'
 import type { Logger } from '../../../lib/Log/Controller.js'
 import { SatelliteSocketWrapper, ServiceSatelliteApi } from '../../../lib/Service/Satellite/SatelliteApi.js'
+import { SatelliteTrustStore } from '../../../lib/Service/Satellite/SatelliteTrustStore.js'
 import type { ServiceApi } from '../../../lib/Service/ServiceApi.js'
 import type { SurfaceController } from '../../../lib/Surface/Controller.js'
 import type { SurfaceIPSatellite } from '../../../lib/Surface/IP/Satellite.js'
@@ -18,12 +20,18 @@ const mockOptions = {
 
 // Concrete test implementation of the abstract SatelliteSocketWrapper
 class TestSocketWrapper extends SatelliteSocketWrapper {
-	readonly remoteAddress = '127.0.0.1'
+	socketAddress: string | undefined = '127.0.0.1'
+	readonly transport = 'tcp'
 	readonly writtenData: string[] = []
+	readonly noiseMessages: Uint8Array[] = []
 	destroyed = false
 
 	protected write(data: string): void {
 		this.writtenData.push(data)
+	}
+
+	writeNoiseMessage(message: Uint8Array): void {
+		this.noiseMessages.push(message)
 	}
 
 	destroy(): void {
@@ -40,16 +48,24 @@ class TestSocketWrapper extends SatelliteSocketWrapper {
 	}
 }
 
-function createService({ subscriptionsEnabled = false }: { subscriptionsEnabled?: boolean } = {}) {
+function createService({
+	subscriptionsEnabled = false,
+	encryptionRequired = false,
+}: { subscriptionsEnabled?: boolean; encryptionRequired?: boolean } = {}) {
 	const serviceApi = mockDeep<ServiceApi>(mockOptions)
 	const surfaceController = mockDeep<SurfaceController>(mockOptions)
 	const userconfig = mockDeep<DataUserConfig>(mockOptions)
 
 	serviceApi.appInfo.appBuild = 'test-build-123'
 	serviceApi.acquireDisplayedLocation.mockReturnValue(() => undefined)
-	userconfig.getKey.mockReturnValue(subscriptionsEnabled)
+	const config = new Map<string, boolean>([
+		['satellite_subscriptions_enabled', subscriptionsEnabled],
+		['satellite_encryption_required', encryptionRequired],
+	])
+	userconfig.getKey.mockImplementation((key) => config.get(key) as any)
 
-	const api = new ServiceSatelliteApi(serviceApi, surfaceController, userconfig)
+	const trust = new SatelliteTrustStore(new DataDatabase(':memory:', () => {}))
+	const api = new ServiceSatelliteApi(serviceApi, surfaceController, userconfig, trust)
 	const logger = mock<Logger>({
 		info: vi.fn(),
 		debug: vi.fn(),
@@ -58,7 +74,7 @@ function createService({ subscriptionsEnabled = false }: { subscriptionsEnabled?
 		warn: vi.fn(),
 	})
 
-	return { serviceApi, surfaceController, userconfig, api, logger }
+	return { serviceApi, surfaceController, userconfig, config, trust, api, logger }
 }
 
 function createSocketAndInit(api: ServiceSatelliteApi, logger: Logger) {
@@ -200,7 +216,15 @@ describe('ServiceSatelliteApi', () => {
 			const { socket, processMessage } = createSocketAndInit(api, logger)
 
 			processMessage('PING a\rb\r\n')
-			expect(socket.lastMessage).toBe('PONG a\rb \n')
+			expect(socket.lastMessage).toBe('PONG a\rb\n')
+		})
+
+		test('answers a PING without a payload with a bare PONG', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('PING\n')
+			expect(socket.lastMessage).toBe('PONG\n')
 		})
 	})
 
@@ -237,6 +261,83 @@ describe('ServiceSatelliteApi', () => {
 			expect(socket.writtenData).toHaveLength(1)
 			expect(socket.lastMessage).toContain('ERROR')
 			expect(socket.lastMessage).toContain('Unknown command: FOOBAR')
+		})
+	})
+
+	describe('CLIENT-INFO', () => {
+		test('is shown in the status, and each one replaces the last', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('CLIENT-INFO NAME=" Studio desk " APP_NAME="Companion Satellite" APP_VERSION="1.12.0"\n')
+			expect(socket.lastMessage).toBe('CLIENT-INFO OK\n')
+			expect(api.getStatus().connections[0].clientInfo).toEqual({
+				name: 'Studio desk',
+				appName: 'Companion Satellite',
+				appVersion: '1.12.0',
+			})
+
+			processMessage('CLIENT-INFO NAME=""\n')
+			expect(api.getStatus().connections[0].clientInfo).toEqual({ name: null, appName: null, appVersion: null })
+		})
+
+		test.each([
+			['NAME\n', 'Missing value for NAME'],
+			[`APP_NAME="${'x'.repeat(101)}"\n`, 'APP_NAME is longer than 100 characters'],
+			['APP_VERSION="v1.2"\n', 'APP_VERSION must be a semantic version, or dev'],
+		])('rejects %s, keeping what was sent before', (args, message) => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+			processMessage('CLIENT-INFO NAME="Studio desk"\n')
+
+			processMessage(`CLIENT-INFO ${args}`)
+
+			expect(socket.lastMessage).toBe(`CLIENT-INFO ERROR MESSAGE="${message}"\n`)
+			expect(api.getStatus().connections[0].clientInfo.name).toBe('Studio desk')
+		})
+	})
+
+	describe('status', () => {
+		test('lists a plaintext connection once it sends something other than ENCRYPT-START', () => {
+			const { api, logger } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+			expect(api.getStatus().connections).toEqual([])
+
+			processMessage('PING\n')
+
+			expect(api.getStatus().connections).toMatchObject([{ encryption: 'plaintext' }])
+		})
+
+		test('lists a plaintext connection which sends nothing after 2 seconds', () => {
+			vi.useFakeTimers()
+			try {
+				const { api, logger } = createService()
+				createSocketAndInit(api, logger)
+
+				vi.advanceTimersByTime(1999)
+				expect(api.getStatus().connections).toEqual([])
+				vi.advanceTimersByTime(1)
+				expect(api.getStatus().connections).toMatchObject([{ encryption: 'plaintext' }])
+			} finally {
+				vi.useRealTimers()
+			}
+		})
+
+		test('lists the surfaces by device id, as a serial need not be unique', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+			for (const deviceId of ['a', 'b']) {
+				const device = mockDeep<SurfaceIPSatellite>(mockOptions)
+				Object.defineProperty(device, 'info', { value: { surfaceId: deviceId } })
+				surfaceController.addSatelliteDevice.mockReturnValueOnce(device)
+				processMessage(`ADD-DEVICE DEVICEID="${deviceId}" SERIAL="panel" SERIAL_IS_UNIQUE=0 PRODUCT_NAME="Panel"\n`)
+			}
+
+			expect(socket.lastMessage).toBe('ADD-DEVICE OK DEVICEID="b"\n')
+			expect(api.getStatus().connections[0].surfaces).toEqual([
+				{ deviceId: 'a', serial: 'panel', productName: 'Panel' },
+				{ deviceId: 'b', serial: 'panel', productName: 'Panel' },
+			])
 		})
 	})
 
@@ -1734,7 +1835,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=100000\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=100000 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=100000\n'])
 			expect(socket.bitmapCache?.budgetBytes).toBe(100000)
 		})
 
@@ -1750,7 +1851,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=200\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-EVICT BITMAP_IDS="a" \n', 'BITMAP-CACHE OK BYTES=200 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT BITMAP_IDS="a"\n', 'BITMAP-CACHE OK BYTES=200\n'])
 			expect(socket.bitmapCache?.entryCount).toBe(2)
 		})
 
@@ -1764,7 +1865,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=1000\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=1000 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=1000\n'])
 			expect(socket.bitmapCache?.has('a')).toBe(true)
 		})
 
@@ -1779,7 +1880,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=50\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-EVICT ALL=1 \n', 'BITMAP-CACHE OK BYTES=50 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT ALL=1\n', 'BITMAP-CACHE OK BYTES=50\n'])
 			expect(socket.bitmapCache?.entryCount).toBe(0)
 		})
 
@@ -1793,7 +1894,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=0\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-EVICT ALL=1 \n', 'BITMAP-CACHE OK BYTES=0 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT ALL=1\n', 'BITMAP-CACHE OK BYTES=0\n'])
 			expect(socket.bitmapCache).toBeNull()
 		})
 
@@ -1803,7 +1904,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-CACHE BYTES=0\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=0 \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-CACHE OK BYTES=0\n'])
 			expect(socket.bitmapCache).toBeNull()
 		})
 
@@ -1848,7 +1949,7 @@ describe('ServiceSatelliteApi', () => {
 
 			processMessage('BITMAP-COST BITMAP_ID=b BYTES=150\n')
 
-			expect(socket.writtenData).toEqual(['BITMAP-EVICT BITMAP_IDS="a" \n'])
+			expect(socket.writtenData).toEqual(['BITMAP-EVICT BITMAP_IDS="a"\n'])
 		})
 
 		test('is ignored for a bitmap which has been evicted, or when not caching', () => {
@@ -2508,7 +2609,7 @@ describe('ServiceSatelliteApi', () => {
 
 			socket.sendMessage('TEST', 'OK', 'dev1', { KEY: 'value', NUM: 42, BOOL: true })
 
-			expect(socket.lastMessage).toBe('TEST OK DEVICEID="dev1" KEY="value" NUM=42 BOOL=1 \n')
+			expect(socket.lastMessage).toBe('TEST OK DEVICEID="dev1" KEY="value" NUM=42 BOOL=1\n')
 		})
 
 		test('sendMessage handles null status and deviceId', () => {
@@ -2516,7 +2617,7 @@ describe('ServiceSatelliteApi', () => {
 
 			socket.sendMessage('PONG', null, null, {})
 
-			expect(socket.lastMessage).toBe('PONG \n')
+			expect(socket.lastMessage).toBe('PONG\n')
 		})
 
 		test('sendMessage formats boolean false as 0', () => {
@@ -2524,7 +2625,7 @@ describe('ServiceSatelliteApi', () => {
 
 			socket.sendMessage('TEST', null, null, { FLAG: false })
 
-			expect(socket.lastMessage).toBe('TEST FLAG=0 \n')
+			expect(socket.lastMessage).toBe('TEST FLAG=0\n')
 		})
 
 		test('sendMessage with ERROR status', () => {
@@ -2532,7 +2633,7 @@ describe('ServiceSatelliteApi', () => {
 
 			socket.sendMessage('CMD', 'ERROR', 'dev1', { MESSAGE: 'Something went wrong' })
 
-			expect(socket.lastMessage).toBe('CMD ERROR DEVICEID="dev1" MESSAGE="Something went wrong" \n')
+			expect(socket.lastMessage).toBe('CMD ERROR DEVICEID="dev1" MESSAGE="Something went wrong"\n')
 		})
 	})
 

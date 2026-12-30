@@ -24,7 +24,7 @@ export interface CustomPresetButton {
 
 /**
  * Build the button a custom preset places. Each input becomes a local variable of the button, starting with the
- * default of the input, and the `$(options:<id>)` references to it become `$(local:<id>)`, so that a placed button is
+ * default of the input, and the `$(inputs:<id>)` references to it become `$(local:<id>)`, so that a placed button is
  * a button like any other. A local variable of the custom preset with the same name as an input is replaced by it.
  * @param internalModule The internal module, to visit the references in its entities
  * @param preset The custom preset
@@ -68,7 +68,7 @@ export function buildCustomPresetButton(
 	}
 
 	for (const inputId of inputIds) {
-		const renamer = new VisitorVariableRenamer(internalModule, `options:${inputId}`, `local:${inputId}`)
+		const renamer = new VisitorVariableRenamer(internalModule, `inputs:${inputId}`, `local:${inputId}`)
 			.visitEntityModels(allEntities)
 			.visitDrawElements(model.style.layers)
 		const stepExpression = { value: model.options.stepExpression, isExpression: true }
