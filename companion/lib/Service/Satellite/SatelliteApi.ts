@@ -1456,8 +1456,6 @@ export class ServiceSatelliteApi {
 						self.#setupLogger,
 						self.#setupHost(),
 						{
-							// TODO - choose the address reachable from here
-							satelliteAddress: input.satelliteAddresses[0],
 							satellitePort: input.satellitePort,
 							satelliteAddresses: input.satelliteAddresses,
 							announcedFingerprint: input.announcedFingerprint,

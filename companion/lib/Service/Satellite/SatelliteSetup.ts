@@ -1,3 +1,4 @@
+import { isIPv4, isIPv6 } from 'node:net'
 import { z } from 'zod'
 import type {
 	SatelliteSetupProgress,
@@ -49,10 +50,9 @@ const KNOWN_ERROR_CODES = [
 type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number]
 
 export interface SatelliteSetupInput {
-	/** The address and port of the satellite app's http api */
-	satelliteAddress: string
+	/** The port of the satellite app's http api */
 	satellitePort: number
-	/** The addresses the satellite announced, to recognise its connection when it isn't encrypted */
+	/** The addresses the satellite announced. Its api is used through the first IPv4 one, else the first */
 	satelliteAddresses: string[]
 	/** The fingerprint the satellite announced over mDNS, or null if it announced none */
 	announcedFingerprint: string | null
@@ -264,12 +264,15 @@ export async function setupSatellite(
 	signal: AbortSignal,
 	onProgress: (progress: SatelliteSetupProgress) => void
 ): Promise<SatelliteSetupResult> {
+	// An unscoped link-local IPv6 address can't be reached, so IPv4 is preferred
+	const satelliteAddress = input.satelliteAddresses.find((address) => isIPv4(address)) ?? input.satelliteAddresses[0]
 	const baseUrl = new URL('http://localhost/api/')
-	baseUrl.hostname = input.satelliteAddress
+	// Setting hostname to an IPv6 address without brackets is silently ignored
+	baseUrl.hostname = isIPv6(satelliteAddress) ? `[${satelliteAddress}]` : satelliteAddress
 	baseUrl.port = input.satellitePort.toString()
 	const api = new SatelliteAppApi(baseUrl, signal)
 	const companionAddress = `${input.companionAddress}:${SATELLITE_TCP_PORT}`
-	const steps = new SetupSteps(input.satelliteAddress, companionAddress, onProgress)
+	const steps = new SetupSteps(satelliteAddress, companionAddress, onProgress)
 
 	logger.info(`Setting up satellite at ${api.host} to connect to ${companionAddress}`)
 
@@ -326,6 +329,9 @@ async function runSetup(
 		} catch (e) {
 			if (e instanceof SatelliteHttpError && e.status === 401) {
 				return { ok: false, credentialsNeeded: true, message: 'Wrong username or password' }
+			}
+			if (e instanceof SatelliteHttpError && e.status === 429) {
+				return { ok: false, credentialsNeeded: true, message: 'Too many login attempts. Try again in a minute' }
 			}
 			throw e
 		}

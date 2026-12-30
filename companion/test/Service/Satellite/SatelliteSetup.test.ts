@@ -36,6 +36,8 @@ function errorResponse(statusCode: number, message: string): Response {
 function createSatellite(encryption: FakeEncryption | undefined) {
 	const satellite = {
 		reachable: true,
+		/** The host its api is expected to be used through */
+		host: '192.168.1.50:9999',
 		connected: true,
 		encryption,
 		/** Accounts when its api requires logging in, or 'legacy' for one from before auth */
@@ -53,7 +55,7 @@ function createSatellite(encryption: FakeEncryption | undefined) {
 		'fetch',
 		vi.fn(async (url: URL, init?: RequestInit) => {
 			if (!satellite.reachable) throw new Error('ECONNREFUSED')
-			expect(url.host).toBe('192.168.1.50:9999')
+			expect(url.host).toBe(satellite.host)
 
 			const accounts = satellite.auth
 			if (url.pathname === '/api/auth/status') {
@@ -64,6 +66,7 @@ function createSatellite(encryption: FakeEncryption | undefined) {
 				const body = JSON.parse(init.body as string)
 				satellite.logins.push(body)
 				const account = accounts && accounts !== 'legacy' ? accounts[body.username] : undefined
+				if (body.username === 'throttled') return errorResponse(429, 'Rate limit exceeded')
 				if (!account || account.password !== body.password) return errorResponse(401, 'Invalid credentials')
 				const token = `token-${satellite.tokens.size}`
 				satellite.tokens.set(token, { account, loggedOut: false })
@@ -141,9 +144,8 @@ function createHost(options: Partial<Pick<SatelliteSetupHost, 'encryptionRequire
 }
 
 const input: SatelliteSetupInput = {
-	satelliteAddress: '192.168.1.50',
 	satellitePort: 9999,
-	satelliteAddresses: ['192.168.1.50', 'fe80::1'],
+	satelliteAddresses: ['fe80::1', '192.168.1.50'],
 	announcedFingerprint: SATELLITE_FINGERPRINT,
 	companionAddress: '192.168.1.10',
 }
@@ -452,6 +454,16 @@ describe('setupSatellite', () => {
 			expect(satellite.posted).toHaveLength(0)
 		})
 
+		it('says when it has refused too many login attempts', async () => {
+			createAuthSatellite()
+
+			await expect(run(createHost().host, input, { username: 'throttled', password: 'nope' })).resolves.toEqual({
+				ok: false,
+				credentialsNeeded: true,
+				message: 'Too many login attempts. Try again in a minute',
+			})
+		})
+
 		it('asks for an admin account when given a readonly one, before approving anything', async () => {
 			const satellite = createAuthSatellite()
 			const { host } = createHost()
@@ -495,6 +507,22 @@ describe('setupSatellite', () => {
 				message: 'This Satellite needs a username and password',
 			})
 			expect(satellite.posted).toHaveLength(0)
+		})
+	})
+
+	it('uses its api through an IPv4 address it announced, ahead of an IPv6 one', async () => {
+		createSatellite(encryptedTo(COMPANION_FINGERPRINT, true))
+
+		await expect(run(createHost().host)).resolves.toMatchObject({ ok: true })
+		expect(reported.at(-1)?.satelliteAddress).toBe('192.168.1.50')
+	})
+
+	it('uses its api through an IPv6 address when it announced no IPv4 one', async () => {
+		const satellite = createSatellite(encryptedTo(COMPANION_FINGERPRINT, true))
+		satellite.host = '[fd00::50]:9999'
+
+		await expect(run(createHost().host, { ...input, satelliteAddresses: ['fd00::50'] })).resolves.toMatchObject({
+			ok: true,
 		})
 	})
 
