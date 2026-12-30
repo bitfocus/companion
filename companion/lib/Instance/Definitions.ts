@@ -10,6 +10,7 @@ import {
 } from '@companion-app/shared/ConnectionId.js'
 import type { ControlIdKind } from '@companion-app/shared/ControlId.js'
 import { diffObject, diffObjects } from '@companion-app/shared/Diff.js'
+import { canAddEntityToFeedbackList } from '@companion-app/shared/Entity.js'
 import { createEmptyActionSets, type SomeActionSetModel } from '@companion-app/shared/Model/ActionModel.js'
 import type {
 	LayeredButtonModel,
@@ -31,6 +32,7 @@ import {
 	type ActionEntityModel,
 	type EntityModelBase,
 	type FeedbackEntityModel,
+	type RawStoreResult,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
 import type { EventInstance } from '@companion-app/shared/Model/EventModel.js'
@@ -54,6 +56,12 @@ import { ButtonGraphicsElementUsage, compositeElementOptionKey } from '@companio
 import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import { createStableObjectHash } from '@companion-app/shared/Util/Hash.js'
+import {
+	prefixErrors,
+	validateEntityValues,
+	type EntityValuesChange,
+} from '@companion-app/shared/ValidateEntityValues.js'
+import type { OptionValues } from '@companion-app/shared/ValidateOptionValues.js'
 import type { CompanionButtonStyleProps, Complete } from '@companion-module/base'
 import LogController from '../Log/Controller.js'
 import {
@@ -63,6 +71,7 @@ import {
 } from '../Resources/ConvertLegacyStyleToElements.js'
 import { EventDefinitions } from '../Resources/EventDefinitions.js'
 import { randomIdGenerator } from '../Resources/IdGenerator.js'
+import { InvalidValuesError } from '../Resources/UserError.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import {
 	injectOverriddenLocalVariableValues,
@@ -122,6 +131,49 @@ export type EntityDefinition = ActionDefinition | FeedbackDefinition
 export interface EntityDefinitionOfType {
 	[EntityModelType.Action]: ActionDefinition
 	[EntityModelType.Feedback]: FeedbackDefinition
+}
+
+interface NewEntityBase {
+	connectionId: string
+	definitionId: string
+	/** Option values to use in place of their defaults. Defaults to none */
+	options?: OptionValues
+	/** Defaults to false */
+	disabled?: boolean
+	/** Defaults to none */
+	headline?: string
+	/** The entities to create in its child groups, by group id. Only an internal entity has child groups. Defaults to none */
+	children?: Record<string, NewEntity[]>
+}
+
+export interface NewAction extends NewEntityBase {
+	type: EntityModelType.Action
+	/** Where to write its result. Defaults to nowhere */
+	storeResult?: RawStoreResult
+	/** Where to write each of its outputs, by output id. Defaults to none */
+	outputTargets?: Record<string, RawStoreResult>
+}
+
+export interface NewFeedback extends NewEntityBase {
+	type: EntityModelType.Feedback
+	/** Defaults to not inverted */
+	isInverted?: ExpressionOrValue<boolean>
+}
+
+/** An action or feedback to create, with any values to give it in place of the defaults of its definition */
+export type NewEntity = NewAction | NewFeedback
+
+/** The values given for a new entity, to check */
+function getNewEntityValues(newEntity: NewEntity): EntityValuesChange {
+	switch (newEntity.type) {
+		case EntityModelType.Action:
+			return { options: newEntity.options, storeResult: newEntity.storeResult, outputTargets: newEntity.outputTargets }
+		case EntityModelType.Feedback:
+			return { options: newEntity.options, isInverted: newEntity.isInverted }
+		default:
+			assertNever(newEntity)
+			return {}
+	}
 }
 
 export interface CompositeElementDefinition {
@@ -276,29 +328,101 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 	}
 
 	/**
-	 * Create a entity item without saving
-	 * @param connectionId - the id of the instance
-	 * @param entityType - the type of the entity
-	 * @param definitionId - the id of the definition
+	 * Create an entity without saving it, with the defaults of its definition and any values given.
+	 * Given values are checked against the definition first, as are any children, with the definitions of theirs.
+	 * @param newEntity - what to create, and the values to give it
 	 * @param controlKind - the kind of control the entity is for, to pick option defaults
 	 * @param layeredStyleSelectedElementIds - selected element ids for layered style controls
+	 * @returns null if there is no definition to create it from
+	 * @throws InvalidValuesError if any given value is invalid
 	 */
 	createEntityItem(
-		connectionId: string,
-		entityType: EntityModelType,
-		definitionId: string,
+		newEntity: NewEntity,
 		controlKind: ControlIdKind | null,
 		layeredStyleSelectedElementIds: { [usage in ButtonGraphicsElementUsage]: string | undefined } | null
 	): SomeEntityModel | null {
-		const definition = this.getEntityDefinition(entityType, connectionId, definitionId)
+		const definition = this.#getNewEntityDefinition(newEntity, controlKind)
 		if (!definition) return null
 
-		const connectionConfig = this.#configStore.getConfigOfTypeForId(connectionId, ModuleInstanceType.Connection)
+		const errors = this.#checkNewEntityValues(newEntity, definition, controlKind)
+		if (Object.keys(errors).length > 0) throw new InvalidValuesError(`Invalid ${newEntity.type}`, errors)
+
+		return this.#buildNewEntity(newEntity, definition, controlKind, layeredStyleSelectedElementIds)
+	}
+
+	/** The definition to create an entity from, if there is one which may be added to a control of the kind */
+	#getNewEntityDefinition(
+		newEntity: NewEntity,
+		controlKind: ControlIdKind | null
+	): ActionDefinition | FeedbackDefinition | undefined {
+		const definition = this.getEntityDefinition(newEntity.type, newEntity.connectionId, newEntity.definitionId)
+		if (!definition || definition.hiddenFromPicker) return undefined
+		if (controlKind && definition.hiddenForControlTypes?.includes(controlKind)) return undefined
+		return definition
+	}
+
+	/** Check the values given for a new entity and its children. Errors are keyed by the field */
+	#checkNewEntityValues(
+		newEntity: NewEntity,
+		definition: ActionDefinition | FeedbackDefinition,
+		controlKind: ControlIdKind | null
+	): Record<string, string> {
+		const errors = validateEntityValues(definition, getNewEntityValues(newEntity))
+
+		// Children are only checked when they are loaded, so must all be checked here
+		const childGroups = isInternalConnectionId(newEntity.connectionId) ? definition.supportsChildGroups : []
+		for (const [groupId, children] of Object.entries(newEntity.children ?? {})) {
+			const group = childGroups.find((group) => group.groupId === groupId)
+			if (!group) {
+				errors[`children.${groupId}`] = `Unknown group "${groupId}"`
+				continue
+			}
+			if (group.maximumChildren !== undefined && children.length > group.maximumChildren) {
+				errors[`children.${groupId}`] = `At most ${group.maximumChildren} can be in this group`
+				continue
+			}
+
+			children.forEach((child, index) => {
+				const prefix = `children.${groupId}.${index}.`
+				if (child.type !== group.type) {
+					errors[`${prefix}type`] = `Only a ${group.type} can be in this group`
+					return
+				}
+
+				const childDefinition = this.#getNewEntityDefinition(child, controlKind)
+				if (!childDefinition) {
+					errors[`${prefix}definitionId`] =
+						`Unknown ${child.type} "${child.definitionId}" for connection "${child.connectionId}"`
+				} else if (
+					group.type === EntityModelType.Feedback &&
+					!canAddEntityToFeedbackList(group.feedbackListType ?? null, childDefinition)
+				) {
+					errors[`${prefix}definitionId`] = `This ${child.type} can not be in this group`
+				} else {
+					Object.assign(errors, prefixErrors(prefix, this.#checkNewEntityValues(child, childDefinition, controlKind)))
+				}
+			})
+		}
+
+		return errors
+	}
+
+	/** Build a checked new entity and its children */
+	#buildNewEntity(
+		newEntity: NewEntity,
+		definition: ActionDefinition | FeedbackDefinition,
+		controlKind: ControlIdKind | null,
+		layeredStyleSelectedElementIds: { [usage in ButtonGraphicsElementUsage]: string | undefined } | null
+	): SomeEntityModel {
+		const connectionConfig = this.#configStore.getConfigOfTypeForId(
+			newEntity.connectionId,
+			ModuleInstanceType.Connection
+		)
 
 		const entity: Omit<EntityModelBase, 'type'> = {
 			id: nanoid(),
-			definitionId: definitionId,
-			connectionId: connectionId,
+			definitionId: newEntity.definitionId,
+			connectionId: newEntity.connectionId,
 			options: {},
 			upgradeIndex: connectionConfig?.lastUpgradeIndex,
 		}
@@ -314,19 +438,41 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 				} satisfies ExpressionOrValue<JsonValue | undefined>
 			}
 		}
+		Object.assign(entity.options, newEntity.options)
+
+		if (newEntity.disabled) entity.disabled = true
+		if (newEntity.headline) entity.headline = newEntity.headline
+
+		if (newEntity.children) {
+			entity.children = {}
+			for (const [groupId, children] of Object.entries(newEntity.children)) {
+				entity.children[groupId] = children.map((child) => {
+					// Checked to exist with the values
+					const childDefinition = this.#getNewEntityDefinition(child, controlKind)
+					if (!childDefinition) throw new Error(`Definition of ${child.type} "${child.definitionId}" went missing`)
+					return this.#buildNewEntity(child, childDefinition, controlKind, null)
+				})
+			}
+		}
 
 		switch (definition.entityType) {
-			case EntityModelType.Action:
-				return {
-					...entity,
-					type: EntityModelType.Action,
-				} satisfies ActionEntityModel
+			case EntityModelType.Action: {
+				const action: ActionEntityModel = { ...entity, type: EntityModelType.Action }
+				if (newEntity.type === EntityModelType.Action) {
+					if (newEntity.storeResult) action.storeResult = newEntity.storeResult
+					if (newEntity.outputTargets && Object.keys(newEntity.outputTargets).length > 0) {
+						action.outputTargets = newEntity.outputTargets
+					}
+				}
+				return action
+			}
 
 			case EntityModelType.Feedback: {
 				const feedback: FeedbackEntityModel = {
 					...entity,
 					type: EntityModelType.Feedback,
-					isInverted: exprVal(false),
+					isInverted:
+						newEntity.type === EntityModelType.Feedback && newEntity.isInverted ? newEntity.isInverted : exprVal(false),
 					styleOverrides: [],
 				}
 
@@ -353,7 +499,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 
 			default:
 				assertNever(definition)
-				return null
+				throw new Error(`Unknown entity type`)
 		}
 	}
 
