@@ -1,0 +1,1617 @@
+# Generated from the http api by `yarn openapi:generate`, do not edit
+openapi: 3.1.0
+info:
+  title: Bitfocus Companion Satellite Configuration API
+  description: |-
+    This is the public API for the Companion Satellite client.
+
+    Requests made by a browser are refused with a 403 status when they come from another website (code CROSS_ORIGIN), or when Satellite was opened through a hostname which is not one of its own (code HOST_NOT_ALLOWED, see httpAllowAnyHost).
+
+    Once any account has been created, every request needs a bearer token from POST /auth/login, except GET /auth/status and the login itself. A missing, invalid or expired token is refused with a 401 status. Changing anything needs an admin account, and is refused for a readonly account with a 403 status (code ADMIN_REQUIRED). While there are no accounts, no token is needed.
+  version: 0.3.0
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: A token from POST /auth/login
+  schemas:
+    StatusResponse:
+      type: object
+      properties:
+        connected:
+          type: boolean
+          description: Whether the client is connected to the Companion Satellite
+        companionVersion:
+          description: Version of the Companion Satellite
+          type:
+            - string
+            - "null"
+        companionApiVersion:
+          description: API version of the Companion Satellite
+          type:
+            - string
+            - "null"
+        companionUnsupportedApi:
+          type: boolean
+          description: Whether the last successful Companion connection was with an unsupported API version
+        encryption:
+          $ref: "#/components/schemas/EncryptionStatus"
+      required:
+        - connected
+        - companionVersion
+        - companionApiVersion
+        - companionUnsupportedApi
+        - encryption
+      additionalProperties: false
+    EncryptionStatus:
+      type: object
+      properties:
+        protocols:
+          type: array
+          items:
+            type: string
+          description: The Noise protocols this Satellite supports, most preferred first
+        clientPublicKey:
+          type: string
+          description: The static public key which identifies this Satellite to Companion, as hex. Companion knows an encrypted client as `key:<this value>`
+        clientFingerprint:
+          type: string
+          description: The fingerprint of clientPublicKey, as shown to users (SHA-256, uppercase hex pairs separated by `:`)
+        state:
+          type: string
+          enum:
+            - disconnected
+            - negotiating
+            - plaintext
+            - encrypted
+          description: Whether the current connection is encrypted
+        serverEncryptionOptions:
+          anyOf:
+            - type: array
+              items:
+                type: string
+            - type: "null"
+          description: The ENCRYPTION list Companion offered on this connection. Null when Companion sent none (it does not support encryption), or it is not known yet
+        serverFingerprint:
+          description: The fingerprint of Companion's key, from the most recent encryption handshake
+          type:
+            - string
+            - "null"
+        pinnedServerFingerprint:
+          description: The fingerprint pinned for the Companion currently connected to, if any
+          type:
+            - string
+            - "null"
+        approved:
+          description: Whether Companion has approved this Satellite. Null when not known, or for an unencrypted connection
+          type:
+            - boolean
+            - "null"
+        error:
+          anyOf:
+            - $ref: "#/components/schemas/EncryptionError"
+            - type: "null"
+          description: Why the last connection was refused for a security reason. Cleared once a connection succeeds
+      required:
+        - protocols
+        - clientPublicKey
+        - clientFingerprint
+        - state
+        - serverEncryptionOptions
+        - serverFingerprint
+        - pinnedServerFingerprint
+        - approved
+        - error
+      additionalProperties: false
+      description: Encryption of the connection to Companion (Satellite API 1.18.0 and later). Its presence means this Satellite supports encryption
+    EncryptionError:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+            - server-key-mismatch
+            - no-common-protocol
+            - encryption-unavailable
+            - handshake-failed
+            - rejected
+          description: "server-key-mismatch: Companion's key does not match the pinned one. no-common-protocol: Companion requires encryption using protocols this Satellite doesn't support. encryption-unavailable: this Satellite requires encryption (or has pinned the server), but Companion doesn't offer it. handshake-failed: the encryption handshake failed. rejected: Companion closed the connection straight after the handshake, which it does to a blocked client"
+        message:
+          type: string
+          description: A description of the error, for the log
+        expectedFingerprint:
+          description: For server-key-mismatch, the pinned fingerprint
+          type: string
+        receivedFingerprint:
+          description: For server-key-mismatch, the fingerprint of the key Companion presented
+          type: string
+      required:
+        - code
+        - message
+      additionalProperties: false
+    ErrorResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: HTTP status code
+        code:
+          description: Error code
+          type: string
+        error:
+          type: string
+          description: Error name
+        message:
+          type: string
+          description: Error message
+        details:
+          description: Per-field validation errors
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                description: Location of the invalid value, e.g. body.email
+              message:
+                type: string
+                description: What is wrong with the value
+            required:
+              - field
+              - message
+            additionalProperties: false
+      required:
+        - statusCode
+        - error
+        - message
+      additionalProperties: false
+    SurfaceInfo:
+      type: object
+      properties:
+        surfaceId:
+          type: string
+          description: ID of the surface
+        productName:
+          type: string
+          description: Product Name of the surface
+        pluginId:
+          type: string
+          description: Plugin ID of the surface
+        pluginName:
+          type: string
+          description: Plugin name of the surface
+      required:
+        - surfaceId
+        - productName
+        - pluginId
+        - pluginName
+      additionalProperties: false
+    SurfacePluginInfo:
+      type: object
+      properties:
+        pluginId:
+          type: string
+          description: Plugin ID of the surface
+        pluginName:
+          type: string
+          description: Plugin name of the surface
+        version:
+          type: string
+          description: Version of the plugin
+        pluginComment:
+          description: Comment about the plugin
+          type: array
+          items:
+            type: string
+      required:
+        - pluginId
+        - pluginName
+        - version
+      additionalProperties: false
+    ConfigData:
+      type: object
+      properties:
+        protocol:
+          type: string
+          enum:
+            - tcp
+            - ws
+          description: Protocol to use for the connection
+        host:
+          type: string
+          description: Address of the Companion server to connect to, for TCP protocol
+        port:
+          type: number
+          description: Port number of the Companion server to connect to, for TCP protocol
+        wsAddress:
+          type: string
+          description: Address of the Companion server to connect to, for WS protocol
+        installationName:
+          type: string
+          description: Name of the installation, reported in the mDNS announcement
+        mdnsEnabled:
+          type: boolean
+          description: Enable mDNS announcement to allow automatic discovery of the Companion Satellite
+        detailedUsageEnabled:
+          type: boolean
+          description: Enable reporting of detailed usage statistics
+        bitmapCacheSize:
+          type: string
+          enum:
+            - off
+            - low
+            - medium
+            - high
+          description: Size of the cache of button bitmaps, so that Companion only has to send each one once. The cache grows with the number and resolution of the buttons on the connected surfaces
+        httpEnabled:
+          type: boolean
+          description: Enable the HTTP api. This is readonly in the HTTP api
+        httpPort:
+          type: number
+          description: Port number of the HTTP api. This is readonly in the HTTP api
+        httpAllowAnyHost:
+          type: boolean
+          description: Allow the HTTP api to be used through any hostname, rather than only the IP addresses and names of this machine. Leaving this off protects against websites changing the config using DNS rebinding
+        encryptionRequired:
+          type: boolean
+          description: Never connect to Companion unencrypted, even when it allows that. Connecting to a Companion without encryption support then fails
+        pinServerKeyOnFirstUse:
+          type: boolean
+          description: Remember the key of each Companion on the first approved encrypted connection to it, and refuse a different key after that
+        pinnedServerFingerprint:
+          description: The fingerprint Companion's key must have, for the Companion address in this config. While set, the connection must be encrypted. Pins are kept per full address (see /trusted-servers), so changing the address shows the pin for the new one.
+          type:
+            - string
+            - "null"
+      required:
+        - protocol
+        - host
+        - port
+        - wsAddress
+        - installationName
+        - mdnsEnabled
+        - detailedUsageEnabled
+        - bitmapCacheSize
+        - httpEnabled
+        - httpPort
+        - httpAllowAnyHost
+        - encryptionRequired
+        - pinServerKeyOnFirstUse
+        - pinnedServerFingerprint
+      additionalProperties: false
+    ConfigDataUpdate:
+      type: object
+      properties:
+        protocol:
+          type: string
+          enum:
+            - tcp
+            - ws
+          description: Protocol to use for the connection
+        host:
+          type: string
+          description: Address of the Companion server to connect to, for TCP protocol
+        port:
+          description: Port number of the Companion server to connect to, for TCP protocol
+          type: integer
+          minimum: 1
+          maximum: 65535
+        wsAddress:
+          type: string
+          description: Address of the Companion server to connect to, for WS protocol
+        installationName:
+          type: string
+          description: Name of the installation, reported in the mDNS announcement
+        mdnsEnabled:
+          type: boolean
+          description: Enable mDNS announcement to allow automatic discovery of the Companion Satellite
+        detailedUsageEnabled:
+          type: boolean
+          description: Enable reporting of detailed usage statistics
+        bitmapCacheSize:
+          type: string
+          enum:
+            - off
+            - low
+            - medium
+            - high
+          description: Size of the cache of button bitmaps, so that Companion only has to send each one once. The cache grows with the number and resolution of the buttons on the connected surfaces
+        httpAllowAnyHost:
+          type: boolean
+          description: Allow the HTTP api to be used through any hostname, rather than only the IP addresses and names of this machine. Leaving this off protects against websites changing the config using DNS rebinding
+        encryptionRequired:
+          type: boolean
+          description: Never connect to Companion unencrypted, even when it allows that. Connecting to a Companion without encryption support then fails
+        pinServerKeyOnFirstUse:
+          type: boolean
+          description: Remember the key of each Companion on the first approved encrypted connection to it, and refuse a different key after that
+        pinnedServerFingerprint:
+          description: The fingerprint Companion's key must have, for the Companion address in this config. While set, the connection must be encrypted. Pins are kept per full address (see /trusted-servers), so changing the address shows the pin for the new one. It applies to the address in the same update if there is one, and null or an empty string removes it. Accepted in either case, with or without the `:` separators
+          type:
+            - string
+            - "null"
+      additionalProperties: false
+    TrustedServer:
+      type: object
+      properties:
+        address:
+          type: string
+          description: The full address the key is pinned for, eg `tcp://companion.local:16622` or `ws://proxy.local/companion-a`. TCP and WebSocket to the same Companion are pinned separately
+        fingerprint:
+          type: string
+          description: The fingerprint its key must have
+        source:
+          type: string
+          enum:
+            - manual
+            - first-use
+          description: Whether it was pinned by the user or the api, or on the first approved connection
+        addedAt:
+          type: number
+          description: When it was pinned, in ms since the epoch
+        lastConnectedAt:
+          description: When an approved encrypted session with it was last established, in ms since the epoch
+          type:
+            - number
+            - "null"
+      required:
+        - address
+        - fingerprint
+        - source
+        - addedAt
+        - lastConnectedAt
+      additionalProperties: false
+      description: A Companion whose key is pinned
+    UpdateInfoResponse:
+      type: object
+      properties:
+        info:
+          anyOf:
+            - $ref: "#/components/schemas/UpdateInfo"
+            - type: "null"
+          description: The latest update message, or null if there is nothing to show
+      required:
+        - info
+      additionalProperties: false
+    UpdateInfo:
+      oneOf:
+        - $ref: "#/components/schemas/UpdateInfoUpdate"
+        - $ref: "#/components/schemas/UpdateInfoNotice"
+    UpdateInfoUpdate:
+      type: object
+      properties:
+        type:
+          type: string
+          const: update
+        version:
+          type: string
+          description: The version which is available
+        message:
+          type: string
+          description: Message to show to the user
+        message2:
+          description: Additional message to show to the user
+          type: string
+        link:
+          description: Download URL
+          type: string
+        dismissed:
+          type: boolean
+          description: Whether the user has dismissed the notice for this version
+      required:
+        - type
+        - version
+        - message
+        - dismissed
+      additionalProperties: false
+      description: A newer version is available
+    UpdateInfoNotice:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - beta
+            - info
+        message:
+          type: string
+          description: Message to show to the user
+        message2:
+          description: Additional message to show to the user
+          type: string
+        link:
+          description: Download URL
+          type: string
+      required:
+        - type
+        - message
+      additionalProperties: false
+      description: "A notice which is not about an available update. beta: this is a beta build. info: anything else, eg the version could not be checked"
+paths:
+  /status:
+    get:
+      operationId: getConnectionStatus
+      summary: Get Connection status to Companion
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /surfaces:
+    get:
+      operationId: getConnectedSurfaces
+      summary: Get Connected surfaces
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SurfaceInfo"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /surfaces/rescan:
+    post:
+      operationId: postSurfaceesScan
+      summary: Rescan for connected surfaces
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /surfaces/plugins/installed:
+    get:
+      operationId: getSurfacePluginsInstalled
+      summary: Get installed surface plugins
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SurfacePluginInfo"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /surfaces/plugins/enabled:
+    get:
+      operationId: getSurfacePluginsEnabled
+      summary: Get enabled status of surface plugins
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Whether each surface plugin is enabled, by plugin ID
+          content:
+            application/json:
+              schema:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties:
+                  type: boolean
+                description: Whether each surface plugin is enabled, by plugin ID
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: updateSurfacePluginsEnabled
+      summary: Update enabled status of surface plugins
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: boolean
+              description: Whether each surface plugin is enabled, by plugin ID
+        description: Whether each surface plugin is enabled, by plugin ID
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Whether each surface plugin is enabled, by plugin ID
+          content:
+            application/json:
+              schema:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties:
+                  type: boolean
+                description: Whether each surface plugin is enabled, by plugin ID
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /config:
+    get:
+      operationId: getConfig
+      summary: Get current configuration
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigData"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: updateConfig
+      summary: Update current configuration
+      description: Only the fields given are changed. If any of them is invalid, none of them are saved
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigDataUpdate"
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigData"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /trusted-servers:
+    get:
+      operationId: getTrustedServers
+      summary: Get the Companions whose keys are pinned
+      description: Most recently used first
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TrustedServer"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: removeTrustedServer
+      summary: Forget the pinned key of a Companion
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          in: query
+          name: address
+          required: true
+          description: The address of the trusted server, as listed
+      security: &a2
+        - bearerAuth: []
+        - {}
+        - {}
+        - {}
+        - {}
+        - {}
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - Needs an admin account (code ADMIN_REQUIRED), or refused for coming from another website
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /update-info:
+    get:
+      operationId: getUpdateInfo
+      summary: Get the latest update message
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateInfoResponse"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /update-info/dismiss:
+    post:
+      operationId: dismissUpdateInfo
+      summary: Dismiss the notice for the available update version
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /usage-statistics:
+    get:
+      operationId: getUsageStatistics
+      summary: Get the detailed usage statistics that are reported when enabled
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/status:
+    get:
+      operationId: getAuthStatus
+      summary: Get whether the api needs a login, and who the token sent with this is for
+      tags: &a1
+        - Auth
+      description: This needs no login, and never fails because of the token
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authEnabled:
+                    type: boolean
+                    description: Whether the api needs a login. It does once any account exists, and needs none while there are none
+                  account:
+                    anyOf:
+                      - type: object
+                        properties:
+                          username:
+                            type: string
+                          role:
+                            type: string
+                            enum:
+                              - admin
+                              - readonly
+                            description: "admin: can change anything. readonly: can only read, so is refused anything else with a 403 status"
+                        required:
+                          - username
+                          - role
+                        additionalProperties: false
+                      - type: "null"
+                    description: The account the token sent with this request is for, or null if there was no valid token
+                required:
+                  - authEnabled
+                  - account
+                additionalProperties: false
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+        - bearerAuth: []
+        - {}
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: End the session of the token sent with this
+      tags: *a1
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/accounts:
+    get:
+      operationId: getAuthAccounts
+      summary: List the accounts
+      tags: *a1
+      description: Needs an admin account
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    username:
+                      type: string
+                    role:
+                      type: string
+                      enum:
+                        - admin
+                        - readonly
+                      description: "admin: can change anything. readonly: can only read, so is refused anything else with a 403 status"
+                    source:
+                      type: string
+                      enum:
+                        - config
+                        - file
+                      description: "config: can be changed through the api. file: from the auth file Satellite was started with, so can only be changed there"
+                  required:
+                    - username
+                    - role
+                    - source
+                  additionalProperties: false
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: createAuthAccount
+      summary: Create an account
+      tags: *a1
+      description: Needs an admin account. The first account must be an admin, and the api needs a login as soon as it is created. Refused with a 409 status if the username is taken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  pattern: ^[A-Za-z0-9._@-]{1,64}$
+                  description: 1 to 64 characters, of letters, numbers and any of . _ @ -
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 1024
+                  description: At least 8 characters
+                role:
+                  type: string
+                  enum:
+                    - admin
+                    - readonly
+                  description: "admin: can change anything. readonly: can only read, so is refused anything else with a 403 status"
+              required:
+                - username
+                - password
+                - role
+              additionalProperties: false
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  username:
+                    type: string
+                  role:
+                    type: string
+                    enum:
+                      - admin
+                      - readonly
+                    description: "admin: can change anything. readonly: can only read, so is refused anything else with a 403 status"
+                  source:
+                    type: string
+                    enum:
+                      - config
+                      - file
+                    description: "config: can be changed through the api. file: from the auth file Satellite was started with, so can only be changed there"
+                required:
+                  - username
+                  - role
+                  - source
+                additionalProperties: false
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/accounts/{username}:
+    put:
+      operationId: updateAuthAccount
+      summary: Change an account's role or password
+      tags: *a1
+      description: Needs an admin account. This ends the sessions of the account. Refused with a 404 status for an unknown account, and a 409 status for an account from the auth file, or if it would leave no admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+                  enum:
+                    - admin
+                    - readonly
+                  description: "admin: can change anything. readonly: can only read, so is refused anything else with a 403 status"
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 1024
+                  description: At least 8 characters
+              additionalProperties: false
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: username
+          required: true
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  username:
+                    type: string
+                  role:
+                    type: string
+                    enum:
+                      - admin
+                      - readonly
+                    description: "admin: can change anything. readonly: can only read, so is refused anything else with a 403 status"
+                  source:
+                    type: string
+                    enum:
+                      - config
+                      - file
+                    description: "config: can be changed through the api. file: from the auth file Satellite was started with, so can only be changed there"
+                required:
+                  - username
+                  - role
+                  - source
+                additionalProperties: false
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteAuthAccount
+      summary: Delete an account
+      tags: *a1
+      description: Needs an admin account. Deleting the last account means the api needs no login. Refused with a 404 status for an unknown account, and a 409 status for an account from the auth file, or if it would leave no admin
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: username
+          required: true
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - The token is not allowed to use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/login:
+    post:
+      operationId: login
+      summary: Log in, to get a token for the other requests
+      tags: *a1
+      description: "Refused with a 401 status for a wrong username or password. Attempts are rate limited. Send the token as `Authorization: Bearer <token>`, and use POST /auth/logout when done with it"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                ttlSeconds:
+                  description: How long the token should last. Defaults to, and is at most, 30 days
+                  type: integer
+                  minimum: 60
+                  maximum: 2592000
+              required:
+                - username
+                - password
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                    description: "Send this as `Authorization: Bearer <token>`"
+                  expiresAt:
+                    type: string
+                    description: When the token expires, as an ISO 8601 time
+                  account:
+                    type: object
+                    properties:
+                      username:
+                        type: string
+                      role:
+                        type: string
+                        enum:
+                          - admin
+                          - readonly
+                        description: "admin: can change anything. readonly: can only read, so is refused anything else with a 403 status"
+                    required:
+                      - username
+                      - role
+                    additionalProperties: false
+                required:
+                  - token
+                  - expiresAt
+                  - account
+                additionalProperties: false
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Wrong username or password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /connected:
+    get:
+      operationId: getConnected
+      summary: Get whether this is connected to Companion
+      tags:
+        - Legacy
+      description: Kept for compatibility. Use /status instead
+      security: *a2
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: boolean
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - Needs an admin account (code ADMIN_REQUIRED), or refused for coming from another website
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /host:
+    get:
+      operationId: getHost
+      summary: Get the address of the Companion server to connect to
+      tags: &a3
+        - Legacy
+      description: Kept for compatibility. Use /config instead, which can change all of the config at once
+      security: *a2
+      responses:
+        "200":
+          description: Default Response
+          content:
+            text/plain:
+              schema:
+                type: string
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - Needs an admin account (code ADMIN_REQUIRED), or refused for coming from another website
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: setHost
+      summary: Set the address of the Companion server to connect to
+      tags: *a3
+      description: Kept for compatibility. Use /config instead, which can change all of the config at once
+      requestBody:
+        required: true
+        content:
+          application/json: &a4
+            schema:
+              anyOf:
+                - type: string
+                - type: object
+                  properties:
+                    host:
+                      type: string
+                  required:
+                    - host
+          text/plain: *a4
+      security: *a2
+      responses:
+        "200":
+          description: Default Response
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum:
+                  - OK
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - Needs an admin account (code ADMIN_REQUIRED), or refused for coming from another website
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /port:
+    get:
+      operationId: getPort
+      summary: Get the port number of the Companion server to connect to
+      tags: *a3
+      description: Kept for compatibility. Use /config instead, which can change all of the config at once
+      security: *a2
+      responses:
+        "200":
+          description: Default Response
+          content:
+            text/plain:
+              schema:
+                type: string
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - Needs an admin account (code ADMIN_REQUIRED), or refused for coming from another website
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: setPort
+      summary: Set the port number of the Companion server to connect to
+      tags: *a3
+      description: Kept for compatibility. Use /config instead, which can change all of the config at once
+      requestBody:
+        required: true
+        content:
+          application/json: &a5
+            schema:
+              anyOf:
+                - type: string
+                - type: object
+                  properties:
+                    port:
+                      type:
+                        - number
+                        - string
+                  required:
+                    - port
+          text/plain: *a5
+      security: *a2
+      responses:
+        "200":
+          description: Default Response
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum:
+                  - OK
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - Needs an admin account (code ADMIN_REQUIRED), or refused for coming from another website
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+servers:
+  - url: /api
+tags: []

@@ -4,6 +4,11 @@ import { defineConfig, type OpenApiOperationObject, type UserConfig } from '@hey
 export const specs = [
 	{ name: 'ModuleStore', url: 'https://developer-staging.bitfocus.io/openapi.yaml', file: 'ModuleStore.yaml' },
 	{ name: 'CompanionUpdates', url: 'https://updates.companion.free/docs/json', file: 'CompanionUpdates.json' },
+	{
+		name: 'Satellite',
+		url: 'https://raw.githubusercontent.com/bitfocus/companion-satellite/main/openapi.yaml',
+		file: 'Satellite.yaml',
+	},
 ] as const
 
 export const specsDir = './shared-lib/openapi'

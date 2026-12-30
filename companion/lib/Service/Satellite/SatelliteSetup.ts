@@ -6,9 +6,19 @@ import type {
 	SatelliteSetupStep,
 	SatelliteSetupStepState,
 } from '@companion-app/shared/Model/Satellite.js'
+import { createClient, createConfig, type Client } from '@companion-app/shared/OpenApi/Satellite/client/index.js'
+import {
+	getAuthStatus,
+	getConnectionStatus,
+	login,
+	logout,
+	updateConfig,
+	type ConfigDataUpdate,
+} from '@companion-app/shared/OpenApi/Satellite/index.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import type { Logger } from '../../Log/Controller.js'
+import { throwTransportErrors } from '../../Resources/OpenApiClient.js'
 import { formatSatelliteKeyFingerprintSync, satelliteAddressClientId } from './SatelliteTrustStore.js'
 
 const SATELLITE_TCP_PORT = 16622
@@ -98,50 +108,41 @@ class SatelliteHttpError extends Error {
 	}
 }
 
+/** The data of a successful response, else throws a SatelliteHttpError */
+function unwrap<TData>(res: { data?: TData; error?: unknown; response?: Response }): TData {
+	// Failures without a response are thrown by throwTransportErrors
+	if (!res.response) throw new Error('No response')
+	if (!res.response.ok) {
+		const parsed = ErrorBodySchema.safeParse(res.error)
+		throw new SatelliteHttpError(res.response.status, parsed.success ? parsed.data.message : null)
+	}
+	return res.data as TData
+}
+
 /** The satellite app's http api, logged in to when it needs that */
 class SatelliteAppApi {
-	readonly #baseUrl: URL
+	readonly #client: Client
 	readonly #signal: AbortSignal
+	readonly host: string
 	#token: string | null = null
 
 	constructor(baseUrl: URL, signal: AbortSignal) {
-		this.#baseUrl = baseUrl
+		this.host = baseUrl.host
 		this.#signal = signal
+		this.#client = createClient(createConfig({ baseUrl: baseUrl.href, auth: () => this.#token ?? undefined }))
+		this.#client.interceptors.error.use(throwTransportErrors)
 	}
 
-	get host(): string {
-		return this.#baseUrl.host
-	}
-
-	async #request(
-		path: string,
-		init: { method: 'GET' | 'POST'; body: unknown; cancellable: boolean }
-	): Promise<Response> {
-		const headers: Record<string, string> = {}
-		if (init.body !== undefined) headers['Content-Type'] = 'application/json'
-		if (this.#token) headers.Authorization = `Bearer ${this.#token}`
-
-		const res = await fetch(new URL(path, this.#baseUrl), {
-			method: init.method,
-			headers,
-			body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-			signal: init.cancellable
-				? AbortSignal.any([this.#signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])
-				: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-		})
-		if (!res.ok) {
-			const body: unknown = await res.json().catch(() => null)
-			const parsed = ErrorBodySchema.safeParse(body)
-			throw new SatelliteHttpError(res.status, parsed.success ? parsed.data.message : null)
-		}
-		return res
+	#requestSignal(cancellable: boolean): AbortSignal {
+		const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+		return cancellable ? AbortSignal.any([this.#signal, timeout]) : timeout
 	}
 
 	/** Whether the api requires logging in. Satellites from before it could return 404, and need none */
 	async authEnabled(): Promise<boolean> {
 		try {
-			const res = await this.#request('auth/status', { method: 'GET', body: undefined, cancellable: true })
-			return AuthStatusSchema.parse(await res.json()).authEnabled
+			const res = await getAuthStatus({ client: this.#client, signal: this.#requestSignal(true) })
+			return AuthStatusSchema.parse(unwrap(res)).authEnabled
 		} catch (e) {
 			if (e instanceof SatelliteHttpError && e.status === 404) return false
 			throw e
@@ -150,12 +151,12 @@ class SatelliteAppApi {
 
 	/** Log in, returning the role of the account */
 	async login(credentials: SatelliteSetupCredentials): Promise<SatelliteAccountRole> {
-		const res = await this.#request('auth/login', {
-			method: 'POST',
+		const res = await login({
+			client: this.#client,
 			body: { username: credentials.username, password: credentials.password, ttlSeconds: TOKEN_TTL_SECONDS },
-			cancellable: true,
+			signal: this.#requestSignal(true),
 		})
-		const response = LoginResponseSchema.parse(await res.json())
+		const response = LoginResponseSchema.parse(unwrap(res))
 		this.#token = response.token
 		return response.account.role
 	}
@@ -167,17 +168,17 @@ class SatelliteAppApi {
 	async logout(): Promise<void> {
 		if (!this.#token) return
 		// Not cancellable, so it still logs out when setup is cancelled
-		await this.#request('auth/logout', { method: 'POST', body: undefined, cancellable: false })
+		unwrap(await logout({ client: this.#client, signal: this.#requestSignal(false) }))
 		this.#token = null
 	}
 
 	async status(): Promise<SatelliteAppStatus> {
-		const res = await this.#request('status', { method: 'GET', body: undefined, cancellable: true })
-		return SatelliteAppStatusSchema.parse(await res.json())
+		const res = await getConnectionStatus({ client: this.#client, signal: this.#requestSignal(true) })
+		return SatelliteAppStatusSchema.parse(unwrap(res))
 	}
 
-	async setConfig(config: Record<string, unknown>): Promise<void> {
-		await this.#request('config', { method: 'POST', body: config, cancellable: true })
+	async setConfig(config: ConfigDataUpdate): Promise<void> {
+		unwrap(await updateConfig({ client: this.#client, body: config, signal: this.#requestSignal(true) }))
 	}
 }
 
@@ -343,7 +344,7 @@ async function runSetup(
 	steps.start('key', 'Read its key')
 	const initialStatus = await api.status()
 
-	const config: Record<string, unknown> = {
+	const config: ConfigDataUpdate = {
 		protocol: 'tcp',
 		host: input.companionAddress,
 		port: SATELLITE_TCP_PORT,

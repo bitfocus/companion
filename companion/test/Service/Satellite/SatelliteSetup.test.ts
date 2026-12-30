@@ -53,8 +53,9 @@ function createSatellite(encryption: FakeEncryption | undefined) {
 
 	vi.stubGlobal(
 		'fetch',
-		vi.fn(async (url: URL, init?: RequestInit) => {
+		vi.fn(async (request: Request) => {
 			if (!satellite.reachable) throw new Error('ECONNREFUSED')
+			const url = new URL(request.url)
 			expect(url.host).toBe(satellite.host)
 
 			const accounts = satellite.auth
@@ -62,8 +63,8 @@ function createSatellite(encryption: FakeEncryption | undefined) {
 				if (accounts === 'legacy') return errorResponse(404, 'Not Found')
 				return Response.json({ authEnabled: !!accounts, account: null })
 			}
-			if (url.pathname === '/api/auth/login' && init?.method === 'POST') {
-				const body = JSON.parse(init.body as string)
+			if (url.pathname === '/api/auth/login' && request.method === 'POST') {
+				const body = (await request.json()) as { username: string; password: string }
 				satellite.logins.push(body)
 				const account = accounts && accounts !== 'legacy' ? accounts[body.username] : undefined
 				if (body.username === 'throttled') return errorResponse(429, 'Rate limit exceeded')
@@ -79,14 +80,14 @@ function createSatellite(encryption: FakeEncryption | undefined) {
 
 			let account: FakeAccount | null = null
 			if (accounts && accounts !== 'legacy') {
-				const header = new Headers(init?.headers).get('Authorization')
+				const header = request.headers.get('Authorization')
 				const issued = header?.startsWith('Bearer ') ? satellite.tokens.get(header.slice(7)) : undefined
 				if (!issued || issued.loggedOut) return errorResponse(401, 'Unauthorized')
 				account = issued.account
 			}
 
-			if (url.pathname === '/api/auth/logout' && init?.method === 'POST') {
-				const header = new Headers(init.headers).get('Authorization')!
+			if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
+				const header = request.headers.get('Authorization')!
 				satellite.tokens.get(header.slice(7))!.loggedOut = true
 				return new Response(null, { status: 204 })
 			}
@@ -99,9 +100,9 @@ function createSatellite(encryption: FakeEncryption | undefined) {
 					...(satellite.encryption ? { encryption: { protocols: [], ...satellite.encryption } } : {}),
 				})
 			}
-			if (url.pathname === '/api/config' && init?.method === 'POST') {
+			if (url.pathname === '/api/config' && request.method === 'POST') {
 				if (account?.role === 'readonly') return errorResponse(403, 'Forbidden')
-				const body = JSON.parse(init.body as string)
+				const body = (await request.json()) as Record<string, unknown>
 				satellite.posted.push(body)
 				if (satellite.configResponse.status !== 200) {
 					return errorResponse(satellite.configResponse.status, satellite.configResponse.message)
@@ -483,10 +484,10 @@ describe('setupSatellite', () => {
 			// eg the account was made readonly after logging in
 			satellite.auth = { admin: { password: 'secret', role: 'admin' } }
 			const original = vi.mocked(fetch).getMockImplementation()!
-			vi.mocked(fetch).mockImplementation(async (url, init) =>
-				(url as URL).pathname === '/api/config'
+			vi.mocked(fetch).mockImplementation(async (request) =>
+				new URL((request as Request).url).pathname === '/api/config'
 					? Response.json({ statusCode: 403 }, { status: 403 })
-					: original(url, init)
+					: original(request)
 			)
 
 			await expect(run(createHost().host, input, admin)).resolves.toEqual({
