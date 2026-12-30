@@ -1,16 +1,16 @@
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi'
 import Express from 'express'
 import z from 'zod'
-import { isLocationOnGrid } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import type { ControlsController } from '../Controls/Controller.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
-import type { IPageStore } from '../Page/Store.js'
+import type { Logger } from '../Log/Controller.js'
 import { RestApiError } from '../Service/RestApi/errors.js'
 import {
 	collectionResponse,
-	createCollectionSchema,
 	createSuccessSchema,
 	errorResponses,
+	PaginationMetaSchema,
 	successResponse,
 } from '../Service/RestApi/schemas/common.js'
 import {
@@ -19,13 +19,14 @@ import {
 	registerRestEndpoint,
 	type RestEndpointSpec,
 } from '../Service/RestApi/typedRoute.js'
-import type { ControlsController } from './Controller.js'
-import type { SomeControl } from './IControlFragments.js'
+import type { PageController } from './Controller.js'
+import type { IPageStore } from './Store.js'
 
 export const PAGES_API_BASE_PATH = '/pages/v1'
 const PAGES_API_TAGS = ['Pages']
 
 const PageExample = { id: 'ggmHXCUQ0RRXUwEr8HHtQ', number: 1, name: 'Main' }
+const GridExample = { minRow: 0, maxRow: 3, minColumn: 0, maxColumn: 7 }
 
 export const PageResponseSchema = z
 	.object({
@@ -36,6 +37,18 @@ export const PageResponseSchema = z
 		name: z.string().describe('Display name of the page.').meta({ example: PageExample.name }),
 	})
 	.meta({ id: 'Page' })
+
+type PageResponse = z.infer<typeof PageResponseSchema>
+
+export const PageGridSchema = z
+	.object({
+		minRow: z.number().describe('First row of the grid.').meta({ example: GridExample.minRow }),
+		maxRow: z.number().describe('Last row of the grid.').meta({ example: GridExample.maxRow }),
+		minColumn: z.number().describe('First column of the grid.').meta({ example: GridExample.minColumn }),
+		maxColumn: z.number().describe('Last column of the grid.').meta({ example: GridExample.maxColumn }),
+	})
+	.describe('Bounds of the button grid. It is the same for every page.')
+	.meta({ id: 'PageGrid', example: GridExample })
 
 const PageControlExample = { row: 0, column: 1, controlId: 'bank:4kZ3cS6pXyIb2xUuDqQvH', type: 'button-layered' }
 
@@ -57,25 +70,31 @@ export const PageControlResponseSchema = z
 type PageControlResponse = z.infer<typeof PageControlResponseSchema>
 
 export const PageDetailResponseSchema = PageResponseSchema.extend({
+	grid: PageGridSchema,
 	controls: z.array(PageControlResponseSchema).describe('Buttons on the page, by row then column.'),
 }).meta({
 	id: 'PageDetail',
 	example: {
 		...PageExample,
+		grid: GridExample,
 		controls: [PageControlExample],
 	},
 })
 
-/** The button types that can be created at an empty location */
-const CREATABLE_BUTTON_TYPES = ['button-layered', 'pageup', 'pagedown', 'pagenum'] as const
+type PageDetailResponse = z.infer<typeof PageDetailResponseSchema>
 
-const ButtonCreateBodySchema = z
+const PageListResponseSchema = z
 	.object({
-		type: z
-			.enum(CREATABLE_BUTTON_TYPES)
-			.default('button-layered')
-			.describe('Type of button to create.')
-			.meta({ example: 'button-layered' }),
+		data: z.array(PageResponseSchema),
+		meta: PaginationMetaSchema.extend({ grid: PageGridSchema }),
+	})
+	.meta({
+		example: { data: [PageExample], meta: { total: 1, limit: 1, offset: 0, grid: GridExample } },
+	})
+
+const PagePatchBodySchema = z
+	.object({
+		name: z.string().optional().describe('New display name of the page.').meta({ example: 'Main' }),
 	})
 	.strict()
 
@@ -91,9 +110,10 @@ const locationParams = pageIdParam.extend({
 })
 
 export type PagesRestContext = {
-	controls: Pick<Map<string, SomeControl>, 'get'>
-	controlsController: Pick<ControlsController, 'resetControlAt'>
+	logger: Logger
+	pageController: Pick<PageController, 'setPageName'>
 	pageStore: IPageStore
+	controlsController: Pick<ControlsController, 'getControl'>
 	userconfig: Pick<DataUserConfig, 'getKey'>
 }
 
@@ -105,17 +125,40 @@ function getPageNumber(pageStore: IPageStore, pageId: string): number {
 	return pageNumber
 }
 
-function getLocation(pageStore: IPageStore, params: z.infer<typeof locationParams>): ControlLocation {
-	return { pageNumber: getPageNumber(pageStore, params.pageId), row: params.row, column: params.column }
+function getPageDetail(
+	{ pageStore, controlsController, userconfig }: PagesRestContext,
+	pageId: string
+): PageDetailResponse {
+	const pageNumber = getPageNumber(pageStore, pageId)
+	const page = pageStore.getPageInfo(pageNumber)
+	if (!page) throw RestApiError.notFound('Page not found')
+
+	const pageControls: PageControlResponse[] = []
+	for (const [row, rowControls] of Object.entries(page.controls)) {
+		for (const [column, controlId] of Object.entries(rowControls)) {
+			const control = controlId ? controlsController.getControl(controlId) : undefined
+			if (!control) continue
+			pageControls.push({ row: Number(row), column: Number(column), controlId, type: control.type })
+		}
+	}
+	pageControls.sort((a, b) => a.row - b.row || a.column - b.column)
+
+	return PageDetailResponseSchema.parse({
+		id: pageId,
+		number: pageNumber,
+		name: page.name,
+		grid: userconfig.getKey('gridSize'),
+		controls: pageControls,
+	} satisfies PageDetailResponse)
 }
 
 /** The button at a location, if there is one */
 function getPageControl(
-	{ pageStore, controls }: Pick<PagesRestContext, 'pageStore' | 'controls'>,
+	{ pageStore, controlsController }: PagesRestContext,
 	location: ControlLocation
 ): PageControlResponse | null {
 	const controlId = pageStore.getControlIdAt(location)
-	const control = controlId ? controls.get(controlId) : undefined
+	const control = controlId ? controlsController.getControl(controlId) : undefined
 	if (!controlId || !control) return null
 
 	return PageControlResponseSchema.parse({
@@ -134,23 +177,23 @@ const pageEndpointSpecs: RestEndpointSpec<PagesRestContext>[] = [
 			scopes: ['read'],
 			tags: PAGES_API_TAGS,
 			summary: 'List pages',
-			description: 'Returns all pages in page order.',
+			description: 'Returns all pages in page order, and the bounds of the button grid.',
 			response: {
 				status: 200,
 				description: 'List of pages',
-				schema: createCollectionSchema(PageResponseSchema),
+				schema: PageListResponseSchema,
 			},
-			examples: { response: collectionResponse([PageExample], { total: 1, limit: 1, offset: 0 }) },
 			errorResponses,
 		},
-		({ pageStore }) => {
+		({ pageStore, userconfig }) => {
 			return () => {
-				const pages = pageStore.getPageIds().map((id, index) => ({
+				const pages = pageStore.getPageIds().map((id, index): PageResponse => ({
 					id,
 					number: index + 1,
 					name: pageStore.getPageName(index + 1) ?? '',
 				}))
-				return { body: collectionResponse(pages, { total: pages.length, limit: pages.length, offset: 0 }) }
+				const list = collectionResponse(pages, { total: pages.length, limit: pages.length, offset: 0 })
+				return { body: { ...list, meta: { ...list.meta, grid: userconfig.getKey('gridSize') } } }
 			}
 		}
 	),
@@ -169,35 +212,40 @@ const pageEndpointSpecs: RestEndpointSpec<PagesRestContext>[] = [
 				description: 'Page details',
 				schema: createSuccessSchema(PageDetailResponseSchema),
 			},
-			examples: { response: successResponse({ ...PageExample, controls: [PageControlExample] }) },
 			errorResponses,
 		},
-		({ pageStore, controls }) => {
-			return ({ params }) => {
-				const pageNumber = getPageNumber(pageStore, params.pageId)
-				const page = pageStore.getPageInfo(pageNumber)
-				if (!page) throw RestApiError.notFound('Page not found')
+		(context) => {
+			return ({ params }) => ({ body: successResponse(getPageDetail(context, params.pageId)) })
+		}
+	),
 
-				const pageControls: PageControlResponse[] = []
-				for (const [row, rowControls] of Object.entries(page.controls)) {
-					for (const [column, controlId] of Object.entries(rowControls)) {
-						const control = controlId ? controls.get(controlId) : undefined
-						if (!control) continue
-						pageControls.push({ row: Number(row), column: Number(column), controlId, type: control.type })
-					}
-				}
-				pageControls.sort((a, b) => a.row - b.row || a.column - b.column)
+	definePagesEndpointSpec(
+		{
+			method: 'patch',
+			path: '/:pageId',
+			scopes: ['write'],
+			tags: PAGES_API_TAGS,
+			summary: 'Update a page',
+			description: 'Update a page. Currently only the name can be changed.',
+			request: { params: pageIdParam, body: PagePatchBodySchema },
+			response: {
+				status: 200,
+				description: 'Updated page',
+				schema: createSuccessSchema(PageDetailResponseSchema),
+			},
+			examples: { body: { name: 'Main' } },
+			errorResponses,
+		},
+		(context) => {
+			return ({ params, body }) => {
+				const pageNumber = getPageNumber(context.pageStore, params.pageId)
 
-				return {
-					body: successResponse(
-						PageDetailResponseSchema.parse({
-							id: params.pageId,
-							number: pageNumber,
-							name: page.name,
-							controls: pageControls,
-						})
-					),
+				if (body.name !== undefined) {
+					context.pageController.setPageName(pageNumber, body.name)
+					context.logger.info(`Renamed page ${pageNumber} (${params.pageId}) to "${body.name}"`)
 				}
+
+				return { body: successResponse(getPageDetail(context, params.pageId)) }
 			}
 		}
 	),
@@ -221,86 +269,33 @@ const pageEndpointSpecs: RestEndpointSpec<PagesRestContext>[] = [
 		},
 		(context) => {
 			return ({ params }) => {
-				const control = getPageControl(context, getLocation(context.pageStore, params))
+				const location: ControlLocation = {
+					pageNumber: getPageNumber(context.pageStore, params.pageId),
+					row: params.row,
+					column: params.column,
+				}
+				const control = getPageControl(context, location)
 				if (!control) throw RestApiError.notFound('No button at location')
 
 				return { body: successResponse(control) }
 			}
 		}
 	),
-
-	definePagesEndpointSpec(
-		{
-			method: 'put',
-			path: '/:pageId/controls/:row/:column',
-			scopes: ['write'],
-			tags: PAGES_API_TAGS,
-			summary: 'Create a button',
-			description:
-				'Creates a new, empty button at a location. A button already at the location is deleted first, as when a button is reset in the web UI.',
-			request: { params: locationParams, body: ButtonCreateBodySchema },
-			response: {
-				status: 201,
-				description: 'Button created',
-				schema: createSuccessSchema(PageControlResponseSchema),
-			},
-			examples: { body: { type: 'button-layered' }, response: successResponse(PageControlExample) },
-			errorResponses,
-		},
-		(context) => {
-			return ({ params, body, basePath }) => {
-				const location = getLocation(context.pageStore, params)
-				if (!isLocationOnGrid(context.userconfig.getKey('gridSize'), location)) {
-					throw RestApiError.badRequest('Location is outside of the grid')
-				}
-
-				context.controlsController.resetControlAt(location, body.type)
-				const control = getPageControl(context, location)
-				if (!control) throw new Error('Button was not created')
-
-				return {
-					status: 201,
-					location: `${basePath}${PAGES_API_BASE_PATH}/${params.pageId}/controls/${params.row}/${params.column}`,
-					body: successResponse(control),
-				}
-			}
-		}
-	),
-
-	definePagesEndpointSpec(
-		{
-			method: 'delete',
-			path: '/:pageId/controls/:row/:column',
-			scopes: ['write'],
-			tags: PAGES_API_TAGS,
-			summary: 'Delete a button',
-			description: 'Deletes the button at a location, leaving it empty, as when a button is reset in the web UI.',
-			request: { params: locationParams },
-			response: { status: 204, description: 'Button deleted' },
-			errorResponses,
-		},
-		({ pageStore, controlsController }) => {
-			return ({ params }) => {
-				const location = getLocation(pageStore, params)
-				if (!pageStore.getControlIdAt(location)) throw RestApiError.notFound('No button at location')
-
-				controlsController.resetControlAt(location, null)
-				return { status: 204 }
-			}
-		}
-	),
 ]
 
 /**
- * Create the pages router for /api/v2/pages/v1
+ * Create the router for /api/v2/pages/v1
  */
-export function createPagesRouter(context: PagesRestContext): Express.Router {
+export function createPagesRestApiRouter(context: PagesRestContext): Express.Router {
 	const router = Express.Router()
+	const pagesRouter = Express.Router()
+	const pagesContext = { ...context, logger: context.logger.child({ source: 'pages/v1' }) }
 
 	for (const endpointSpec of pageEndpointSpecs) {
-		mountRestEndpoint(router, endpointSpec.createEndpoint(context))
+		mountRestEndpoint(pagesRouter, endpointSpec.createEndpoint(pagesContext))
 	}
 
+	router.use(PAGES_API_BASE_PATH, pagesRouter)
 	return router
 }
 

@@ -304,7 +304,14 @@ export function createControlsTrpcRouter(
 						continue
 					}
 
-					controlsController.resetControlAt(location, input.newType)
+					const controlId = pageStore.getControlIdAt(location)
+					if (controlId) {
+						controlsController.deleteControl(controlId)
+					}
+
+					if (input.newType) {
+						controlsController.createButtonControl(location, input.newType)
+					}
 				}
 			}),
 

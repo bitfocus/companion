@@ -15,7 +15,6 @@ export function createTestEnabledUserConfig(): DataUserConfig {
 
 /** The only member the REST API router uses from each Registry resource. */
 type FakeRestApiResource = { createRestApiRouter: (logger: Logger) => express.Router }
-type FakeControlsRestApiResource = { createRestApiRouter: () => express.Router }
 
 /**
  * Build the fake Registry for REST API router tests. Every resource defaults to an empty router;
@@ -23,15 +22,13 @@ type FakeControlsRestApiResource = { createRestApiRouter: () => express.Router }
  * default here once, rather than editing every resource's test file.
  */
 export function createTestRestApiResources(
-	overrides: Partial<Record<'instance' | 'surfaces' | 'imageLibrary', FakeRestApiResource>> & {
-		controls?: FakeControlsRestApiResource
-	}
+	overrides: Partial<Record<'instance' | 'surfaces' | 'page' | 'imageLibrary', FakeRestApiResource>>
 ): Registry {
 	const emptyResource: FakeRestApiResource = { createRestApiRouter: () => express.Router() }
 	return {
 		instance: overrides.instance ?? emptyResource,
 		surfaces: overrides.surfaces ?? emptyResource,
-		controls: overrides.controls ?? emptyResource,
+		page: overrides.page ?? emptyResource,
 		graphics: { imageLibrary: overrides.imageLibrary ?? emptyResource },
 	} as unknown as Registry
 }
