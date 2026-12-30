@@ -130,9 +130,9 @@ describe('validateStyleElementValues', () => {
 		).toEqual(['type'])
 	})
 
-	test('refuses a value the element schema would replace', () => {
+	test('refuses a value its field does not allow', () => {
 		expect(validateStyleElementValues(text, null, { halign: { isExpression: false, value: 'sideways' } })).toEqual({
-			halign: 'Invalid value for "halign"',
+			halign: 'Value must be one of left, center, right',
 		})
 	})
 

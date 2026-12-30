@@ -1,5 +1,7 @@
+import type z from 'zod'
 import type { CompanionAlignment, CompanionTextSize } from '@companion-module/base'
 import type { ControlLocationString } from './Common.js'
+import type { HorizontalAlignmentSchema, TextStyleSchema, VerticalAlignmentSchema } from './Options.js'
 import type { SomeButtonGraphicsDrawElement } from './StyleLayersModel.js'
 
 export type DrawStyleModel = DrawStyleLayeredButtonModel
@@ -97,10 +99,10 @@ export enum ButtonGraphicsElementUsage {
 	Leds = 'leds',
 }
 
-export type HorizontalAlignment = 'left' | 'center' | 'right'
-export type VerticalAlignment = 'top' | 'center' | 'bottom'
+export type HorizontalAlignment = z.infer<typeof HorizontalAlignmentSchema>
+export type VerticalAlignment = z.infer<typeof VerticalAlignmentSchema>
 
-export type TextStyle = 'italic' | 'underline' | 'strikethrough'
+export type TextStyle = z.infer<typeof TextStyleSchema>
 
 export type CompositeElementOptionKey = `opt:${string}`
 

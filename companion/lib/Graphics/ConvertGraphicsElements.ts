@@ -10,7 +10,7 @@ import {
 import type { ControlLocation, ControlLocationString } from '@companion-app/shared/Model/Common.js'
 import { MAX_CUSTOM_ELEMENT_DEPTH } from '@companion-app/shared/Model/CustomElementModel.js'
 import type { ResolvedFeedbackStyleOverride } from '@companion-app/shared/Model/EntityModel.js'
-import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
+import { TextStyleSchema, type ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type {
 	ButtonGraphicsBorder,
 	ButtonGraphicsBounds,
@@ -95,8 +95,6 @@ const CANVAS_SHOW_STATUS_ICONS_CHOICES = dropdownChoices<ButtonGraphicsShowStatu
 const IMAGE_FILL_MODE_CHOICES = dropdownChoices<ButtonGraphicsImageDrawElement['fillMode']>('image', 'fillMode')
 const TEXT_FONT_CHOICES = dropdownChoices<ButtonGraphicsTextDrawElement['font']>('text', 'font')
 const TEXT_WEIGHT_CHOICES = dropdownChoices<ButtonGraphicsTextDrawElement['weight']>('text', 'weight')
-// The `styles` field is an internal:text-styles multi-toggle with a fixed set of values (no schema choices).
-const TEXT_STYLE_VALUES = ['italic', 'underline', 'strikethrough'] as const
 // box/circle share inside/center/outside; a line instead sits left/center/right of its path
 const BORDER_POSITION_CHOICES = dropdownChoices<ButtonGraphicsDrawBorder['borderPosition']>('box', 'borderPosition')
 const LINE_POSITION_CHOICES = dropdownChoices<ButtonGraphicsLineDrawElement['borderPosition']>('line', 'borderPosition')
@@ -819,7 +817,7 @@ function convertTextElementForDrawing(
 		fontsizeAllowShrink: helper.getBoolean('fontsizeAllowShrink', false),
 		font: helper.getEnum('font', TEXT_FONT_CHOICES, 'companion-sans'),
 		weight: helper.getEnum('weight', TEXT_WEIGHT_CHOICES, 'normal'),
-		styles: helper.getEnumArray('styles', TEXT_STYLE_VALUES, []),
+		styles: helper.getEnumArray('styles', TextStyleSchema.options, []),
 		color: helper.getColor('color', 0),
 		halign: helper.getHorizontalAlignment('halign'),
 		valign: helper.getVerticalAlignment('valign'),

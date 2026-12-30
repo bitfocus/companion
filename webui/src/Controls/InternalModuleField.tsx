@@ -5,6 +5,7 @@ import type { CollectionBase } from '@companion-app/shared/Model/Collections.js'
 import type { DropdownChoice } from '@companion-app/shared/Model/Common.js'
 import type { ClientConnectionConfig } from '@companion-app/shared/Model/Connections.js'
 import type { InternalInputField, InternalInputFieldSurfaceSerial } from '@companion-app/shared/Model/Options.js'
+import { VariableIdRegex } from '@companion-app/shared/Variables.js'
 import { HorizontalAlignmentInputField, VerticalAlignmentInputField } from '~/Components/AlignmentInputField.js'
 import { DateInputField } from '~/Components/DateInputField.js'
 import type { DropdownChoicesOrGroups } from '~/Components/DropdownChoices.js'
@@ -490,7 +491,7 @@ const InternalVariableDropdown = observer(function InternalVariableDropdown({
 			value={optionValueAsChoiceId(value)}
 			choices={choices}
 			setValue={setValue}
-			regex="/^([\w-_]+):([a-zA-Z0-9-_\.]+)$/"
+			regex={VariableIdRegex}
 			allowCustom /* Allow specifying a variable which doesnt currently exist, perhaps as something is offline */
 			onPasteIntercept={onPasteIntercept}
 		/>

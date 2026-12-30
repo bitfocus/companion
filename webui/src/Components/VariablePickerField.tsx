@@ -18,7 +18,7 @@ interface VariablePickerFieldProps {
 	className?: string
 	choices: DropdownChoicesOrGroups
 	allowCustom?: boolean
-	regex?: string
+	regex?: string | RegExp
 	value: DropdownChoiceId
 	setValue: (value: DropdownChoiceId) => void
 	disabled?: boolean

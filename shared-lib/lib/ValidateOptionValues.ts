@@ -72,8 +72,7 @@ export function validateOptionValues(
  * Check new values for the properties of a style element, against the fields of its type: those the web UI edits
  * them with. A composite element also has the options of its definition, which must be given.
  *
- * Some fields have no checks of their own, such as the alignments, so the element is also parsed with the schema it
- * is loaded with. That schema replaces a bad value with a default rather than failing, so a value which does not come
+ * In case a field checks less than the schema the element is loaded with, the element is also parsed with that schema. That schema replaces a bad value with a default rather than failing, so a value which does not come
  * back unchanged is invalid. Errors are keyed by the property id.
  */
 export function validateStyleElementValues(

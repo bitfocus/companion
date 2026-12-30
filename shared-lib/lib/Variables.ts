@@ -1,5 +1,8 @@
 export const VARIABLE_UNKNOWN_VALUE = '$NA'
 
+/** A variable id, as `label:name` */
+export const VariableIdRegex = /^([\w-]+):([\w.-]+)$/
+
 export function SplitVariableId(variableId: string): [string, string] {
 	const res = TrySplitVariableId(variableId)
 	if (res === null) throw new Error(`"${variableId}" is not a valid variable id`)

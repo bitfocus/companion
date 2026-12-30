@@ -6,7 +6,12 @@ import { combineClockCycles } from '@companion-app/shared/Graphics/AnimationTimi
 import type { HorizontalAlignment, VerticalAlignment } from '@companion-app/shared/Graphics/Util.js'
 import type { ControlLocation, ControlLocationString } from '@companion-app/shared/Model/Common.js'
 import type { ResolvedFeedbackStyleOverride } from '@companion-app/shared/Model/EntityModel.js'
-import { isExpressionOrValue, type ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
+import {
+	HorizontalAlignmentSchema,
+	isExpressionOrValue,
+	VerticalAlignmentSchema,
+	type ExpressionOrValue,
+} from '@companion-app/shared/Model/Options.js'
 import type { DrawImageBuffer } from '@companion-app/shared/Model/StyleModel.js'
 import {
 	stringifyVariableValue,
@@ -374,7 +379,7 @@ export class ElementExpressionHelper<T> {
 		return (stringified ?? defaultValue) as TVal
 	}
 
-	getEnum<TVal extends string | number>(propertyName: keyof T, values: TVal[], defaultValue: TVal): TVal {
+	getEnum<TVal extends string | number>(propertyName: keyof T, values: readonly TVal[], defaultValue: TVal): TVal {
 		const { value, variableOverrides, undefinedFallback } = this.#getValue(propertyName)
 
 		let actualValue: TVal = value.value as TVal
@@ -461,7 +466,7 @@ export class ElementExpressionHelper<T> {
 		const { value, variableOverrides, undefinedFallback } = this.#getValue(propertyName)
 
 		if (!value.isExpression) {
-			return this.getEnum<HorizontalAlignment>(propertyName, ['left', 'center', 'right'], 'center')
+			return this.getEnum(propertyName, HorizontalAlignmentSchema.options, 'center')
 		}
 
 		const result = this.#resolveOverrideExpression(value.value, 'string', variableOverrides, undefinedFallback)
@@ -500,7 +505,7 @@ export class ElementExpressionHelper<T> {
 		const { value, variableOverrides, undefinedFallback } = this.#getValue(propertyName)
 
 		if (!value.isExpression) {
-			return this.getEnum<VerticalAlignment>(propertyName, ['top', 'center', 'bottom'], 'center')
+			return this.getEnum(propertyName, VerticalAlignmentSchema.options, 'center')
 		}
 
 		const result = this.#resolveOverrideExpression(value.value, 'string', variableOverrides, undefinedFallback)

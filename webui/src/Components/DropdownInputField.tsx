@@ -23,7 +23,7 @@ interface DropdownInputFieldProps<TId extends DropdownChoiceId> {
 	allowCustom?: string extends TId ? boolean : false
 	disableEditingCustom?: boolean
 	tooltip?: string
-	regex?: string
+	regex?: string | RegExp
 	value: TId
 	setValue: (value: TId) => void
 	disabled?: boolean

@@ -37,7 +37,7 @@ interface MultiDropdownInputFieldProps {
 	maxSelection?: number
 	sortSelection?: boolean
 	tooltip?: string
-	regex?: string
+	regex?: string | RegExp
 	value: DropdownChoiceId[]
 	setValue: (value: DropdownChoiceId[]) => void
 	checkValid?: (value: DropdownChoiceId[]) => boolean | undefined

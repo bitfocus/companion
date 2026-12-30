@@ -297,18 +297,22 @@ export const InternalInputFieldPageSchema = z.object({
 })
 export type InternalInputFieldPage = z.infer<typeof InternalInputFieldPageSchema>
 
+export const HorizontalAlignmentSchema = z.enum(['left', 'center', 'right'])
+export const VerticalAlignmentSchema = z.enum(['top', 'center', 'bottom'])
+export const TextStyleSchema = z.enum(['italic', 'underline', 'strikethrough'])
+
 export const InternalInputFieldHorizontalAlignmentSchema = z.object(
-	fieldShape('internal:horizontal-alignment', z.enum(['left', 'center', 'right']), true)
+	fieldShape('internal:horizontal-alignment', HorizontalAlignmentSchema, true)
 )
 export type InternalInputFieldHorizontalAlignment = z.infer<typeof InternalInputFieldHorizontalAlignmentSchema>
 
 export const InternalInputFieldVerticalAlignmentSchema = z.object(
-	fieldShape('internal:vertical-alignment', z.enum(['top', 'center', 'bottom']), true)
+	fieldShape('internal:vertical-alignment', VerticalAlignmentSchema, true)
 )
 export type InternalInputFieldVerticalAlignment = z.infer<typeof InternalInputFieldVerticalAlignmentSchema>
 
 export const InternalInputFieldTextStylesSchema = z.object(
-	fieldShape('internal:text-styles', z.array(z.enum(['italic', 'underline', 'strikethrough'])), true)
+	fieldShape('internal:text-styles', z.array(TextStyleSchema), true)
 )
 export type InternalInputFieldTextStyles = z.infer<typeof InternalInputFieldTextStylesSchema>
 

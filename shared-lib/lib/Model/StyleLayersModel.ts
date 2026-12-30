@@ -9,7 +9,10 @@ import {
 	ExpressionOrJsonValueSchema,
 	ExpressionOrNumberSchema,
 	ExpressionOrStringSchema,
+	HorizontalAlignmentSchema,
 	JsonValueSchema,
+	TextStyleSchema,
+	VerticalAlignmentSchema,
 	type ExpressionOrValue,
 } from '../Model/Options.js'
 import {
@@ -202,15 +205,15 @@ export type SomeButtonGraphicsDrawElement =
 	| ButtonGraphicsRemoteDrawElement
 	| ButtonGraphicsRasterDrawElement
 
-const ExpressionOrHorizontalAlignmentSchema = createExpressionOrValueSchema(
-	z.literal(['left', 'center', 'right'])
-).meta({ id: 'ExpressionOrHorizontalAlignment' })
-const ExpressionOrVerticalAlignmentSchema = createExpressionOrValueSchema(z.literal(['top', 'center', 'bottom'])).meta({
+const ExpressionOrHorizontalAlignmentSchema = createExpressionOrValueSchema(HorizontalAlignmentSchema).meta({
+	id: 'ExpressionOrHorizontalAlignment',
+})
+const ExpressionOrVerticalAlignmentSchema = createExpressionOrValueSchema(VerticalAlignmentSchema).meta({
 	id: 'ExpressionOrVerticalAlignment',
 })
-const ExpressionOrTextStylesSchema = createExpressionOrValueSchema(
-	z.array(z.literal(['italic', 'underline', 'strikethrough']))
-).meta({ id: 'ExpressionOrTextStyles' })
+const ExpressionOrTextStylesSchema = createExpressionOrValueSchema(z.array(TextStyleSchema)).meta({
+	id: 'ExpressionOrTextStyles',
+})
 const ExpressionOrBorderPositionSchema = createExpressionOrValueSchema(z.literal(['inside', 'center', 'outside'])).meta(
 	{ id: 'ExpressionOrBorderPosition' }
 )

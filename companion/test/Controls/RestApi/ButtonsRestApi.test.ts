@@ -615,7 +615,7 @@ describe('REST API buttons', () => {
 			expect(button.updateStyleOptions).not.toHaveBeenCalled()
 		})
 
-		test('checks a property that its field does not check against the element schema', async () => {
+		test('refuses a property value its field does not allow', async () => {
 			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/text1`)
@@ -623,7 +623,7 @@ describe('REST API buttons', () => {
 				.send({ options: { halign: { isExpression: false, value: 'sideways' } } })
 
 			expect(res.status).toBe(422)
-			expect(res.body.error.details).toEqual({ 'options.halign': 'Invalid value for "halign"' })
+			expect(res.body.error.details).toEqual({ 'options.halign': 'Value must be one of left, center, right' })
 			expect(button.updateStyleOptions).not.toHaveBeenCalled()
 		})
 

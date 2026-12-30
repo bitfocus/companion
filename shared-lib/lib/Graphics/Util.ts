@@ -4,12 +4,13 @@ import type { SomeButtonGraphicsDrawElement } from '../Model/StyleLayersModel.js
 import {
 	ButtonGraphicsDecorationType,
 	ButtonGraphicsShowStatusIcons,
+	type HorizontalAlignment,
 	type ResolvedButtonGraphicsDecoration,
+	type VerticalAlignment,
 } from '../Model/StyleModel.js'
 import type { UserConfigModel } from '../Model/UserConfigModel.js'
 
-export type HorizontalAlignment = 'left' | 'right' | 'center'
-export type VerticalAlignment = 'top' | 'bottom' | 'center'
+export type { HorizontalAlignment, VerticalAlignment }
 
 export type LineOrientation = 'inside' | 'center' | 'outside'
 

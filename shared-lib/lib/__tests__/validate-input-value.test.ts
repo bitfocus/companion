@@ -13,10 +13,23 @@ import type {
 	CompanionInputFieldStaticTextExtended,
 	CompanionInputFieldTextInputExtended,
 	CompanionInputFieldTlsTrustExtended,
+	InternalInputFieldConnectionId,
+	InternalInputFieldCustomVariable,
+	InternalInputFieldDate,
+	InternalInputFieldHorizontalAlignment,
 	InternalInputFieldKeyboardKey,
 	InternalInputFieldList,
+	InternalInputFieldPage,
+	InternalInputFieldPngImage,
+	InternalInputFieldSurfaceSerial,
 	InternalInputFieldTable,
+	InternalInputFieldTextStyles,
 	InternalInputFieldTime,
+	InternalInputFieldTrigger,
+	InternalInputFieldVariable,
+	InternalInputFieldVariableValue,
+	InternalInputFieldVerticalAlignment,
+	SomeCompanionInputField,
 } from '../Model/Options.js'
 import { validateInputValue } from '../ValidateInputValue.js'
 
@@ -243,42 +256,340 @@ describe('validateInputValue', () => {
 		})
 	})
 
-	describe('internal fields', () => {
-		const internalTypes = [
-			'internal:connection_id',
+	describe('internal id fields', () => {
+		it.each([
 			'internal:connection_collection',
-			'internal:custom_variable',
-			'internal:date',
-			'internal:page',
-			'internal:surface_serial',
-			'internal:surface_integration_id',
-			'internal:time',
-			'internal:variable',
-			'internal:trigger',
 			'internal:trigger_collection',
-		] as const
+			'internal:outbound_surface_id',
+			'internal:surface_integration_id',
+		] as const)('%s accepts an id, or nothing picked', (type) => {
+			const definition = { id: 'test', type, label: 'Test' } satisfies SomeCompanionInputField
 
-		it.each(internalTypes)('should always return undefined for %s', (type) => {
-			const definition: InternalInputFieldTime = {
-				id: 'test',
-				type: type as 'internal:time',
-				label: 'Test',
+			expect(validateInputValue(definition, 'abc')).toMatchObject({ sanitisedValue: 'abc', validity: true })
+			// An expression may give a number
+			expect(validateInputValue(definition, 123)).toMatchObject({ sanitisedValue: '123', validity: true })
+			for (const value of [undefined, null, '']) {
+				expect(validateInputValue(definition, value)).toMatchObject({ sanitisedValue: value, validity: true })
 			}
+			for (const value of [true, {}, ['abc']]) {
+				expect(validateInputValue(definition, value)).toMatchObject({
+					validationError: 'Value must be an id',
+					validity: false,
+				})
+			}
+		})
+	})
 
-			expect(validateInputValue(definition, undefined)).toEqual({
-				sanitisedValue: undefined,
-				validationError: undefined,
-				validationWarnings: [],
+	describe('internal:surface_serial', () => {
+		const definition: InternalInputFieldSurfaceSerial = {
+			id: 'test',
+			type: 'internal:surface_serial',
+			label: 'Test',
+			default: 'self',
+			includeSelf: true,
+			listMode: 'groups',
+		}
+
+		it('accepts a surface or group id', () => {
+			expect(validateInputValue(definition, 'streamdeck:abc')).toMatchObject({ validity: true })
+			expect(validateInputValue(definition, 'self')).toMatchObject({ validity: true })
+		})
+
+		it('rejects self unless includeSelf', () => {
+			expect(validateInputValue({ ...definition, includeSelf: false }, 'self')).toMatchObject({
+				validationError: 'The current surface is not allowed here',
+				validity: false,
 			})
-			expect(validateInputValue(definition, 'any-value')).toEqual({
-				sanitisedValue: 'any-value',
-				validationError: undefined,
-				validationWarnings: [],
+		})
+
+		it('rejects a value which is not an id', () => {
+			expect(validateInputValue(definition, { a: 1 })).toMatchObject({ validity: false })
+		})
+	})
+
+	describe('internal:trigger', () => {
+		const definition: InternalInputFieldTrigger = { id: 'test', type: 'internal:trigger', label: 'Test' }
+
+		it('accepts a trigger control id, or nothing picked', () => {
+			expect(validateInputValue(definition, 'trigger:abc')).toMatchObject({ validity: true })
+			expect(validateInputValue(definition, undefined)).toMatchObject({ validity: true })
+		})
+
+		it.each(['abc', 'bank:abc', 12])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'Value is not a trigger id',
+				validity: false,
 			})
-			expect(validateInputValue(definition, 123)).toEqual({
-				sanitisedValue: 123,
-				validationError: undefined,
-				validationWarnings: [],
+		})
+
+		it('accepts self only with includeSelf', () => {
+			expect(validateInputValue(definition, 'self')).toMatchObject({ validity: false })
+			expect(validateInputValue({ ...definition, includeSelf: true }, 'self')).toMatchObject({ validity: true })
+		})
+
+		it('accepts the runs of self only with includeSelf abort', () => {
+			for (const value of ['self:only-this-run', 'self:all-runs']) {
+				expect(validateInputValue({ ...definition, includeSelf: true }, value)).toMatchObject({ validity: false })
+				expect(validateInputValue({ ...definition, includeSelf: 'abort' }, value)).toMatchObject({ validity: true })
+			}
+		})
+	})
+
+	describe('internal:connection_id', () => {
+		const single: InternalInputFieldConnectionId = {
+			id: 'test',
+			type: 'internal:connection_id',
+			label: 'Test',
+			multiple: false,
+		}
+		const multiple: InternalInputFieldConnectionId = { ...single, multiple: true }
+
+		it('accepts a single id', () => {
+			expect(validateInputValue(single, 'abc')).toMatchObject({ sanitisedValue: 'abc', validity: true })
+			expect(validateInputValue(single, ['abc'])).toMatchObject({ validity: false })
+		})
+
+		it('accepts a list of ids when multiple', () => {
+			expect(validateInputValue(multiple, ['abc', 'def'])).toMatchObject({
+				sanitisedValue: ['abc', 'def'],
+				validity: true,
+			})
+			expect(validateInputValue(multiple, 'abc')).toMatchObject({ sanitisedValue: ['abc'], validity: true })
+			expect(validateInputValue(multiple, undefined)).toMatchObject({ sanitisedValue: [], validity: true })
+			expect(validateInputValue(multiple, ['abc', {}])).toMatchObject({
+				validationError: 'Value must be a list of connection ids',
+				validity: false,
+			})
+		})
+
+		it('accepts all only with includeAll', () => {
+			for (const definition of [single, multiple]) {
+				const value = definition.multiple ? ['all'] : 'all'
+				expect(validateInputValue(definition, value)).toMatchObject({
+					validationError: 'All connections is not allowed here',
+					validity: false,
+				})
+				expect(validateInputValue({ ...definition, includeAll: true }, value)).toMatchObject({ validity: true })
+			}
+		})
+	})
+
+	describe('internal:custom_variable', () => {
+		const definition: InternalInputFieldCustomVariable = {
+			id: 'test',
+			type: 'internal:custom_variable',
+			label: 'Test',
+		}
+
+		it('accepts a custom variable name', () => {
+			expect(validateInputValue(definition, 'my_var')).toMatchObject({ sanitisedValue: 'my_var', validity: true })
+		})
+
+		it.each(['custom:my_var', 'my var', 12])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'Value is not a valid custom variable name',
+				validity: false,
+			})
+		})
+
+		it('requires a variable unless includeNone', () => {
+			for (const value of [undefined, null, '']) {
+				expect(validateInputValue(definition, value)).toMatchObject({
+					validationError: 'A custom variable is required',
+					validity: false,
+				})
+				expect(validateInputValue({ ...definition, includeNone: true }, value)).toMatchObject({ validity: true })
+			}
+		})
+	})
+
+	describe('internal:variable', () => {
+		const definition: InternalInputFieldVariable = {
+			id: 'test',
+			type: 'internal:variable',
+			label: 'Test',
+			supportsLocal: true,
+		}
+
+		it.each(['internal:time_hms', 'my-conn:some.var', 'local:abc'])('accepts %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({ sanitisedValue: value, validity: true })
+		})
+
+		it.each(['time_hms', '$(internal:time_hms)', 'internal:', 12])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'Value must be a variable id, such as internal:time_hms',
+				validity: false,
+			})
+		})
+
+		it('allows nothing picked', () => {
+			expect(validateInputValue(definition, undefined)).toMatchObject({ validationError: undefined })
+		})
+	})
+
+	describe('internal:variable_value', () => {
+		it.each(['abc', 12, { a: [1] }, null, undefined])('accepts %s', (value) => {
+			const definition: InternalInputFieldVariableValue = {
+				id: 'test',
+				type: 'internal:variable_value',
+				label: 'Test',
+				default: '',
+			}
+			expect(validateInputValue(definition, value)).toMatchObject({ sanitisedValue: value, validationError: undefined })
+		})
+	})
+
+	describe('internal:page', () => {
+		const definition: InternalInputFieldPage = {
+			id: 'test',
+			type: 'internal:page',
+			label: 'Test',
+			default: 0,
+			includeStartup: false,
+			includeDirection: false,
+		}
+
+		it('accepts a page number, as a number or a string', () => {
+			expect(validateInputValue(definition, 0)).toMatchObject({ sanitisedValue: 0, validity: true })
+			expect(validateInputValue(definition, 3)).toMatchObject({ sanitisedValue: 3, validity: true })
+			expect(validateInputValue(definition, '3')).toMatchObject({ sanitisedValue: 3, validity: true })
+		})
+
+		it.each([-1, 1.5, 'abc', '', true, [1]])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'Value must be a page number',
+				validity: false,
+			})
+		})
+
+		it('accepts startup only with includeStartup', () => {
+			expect(validateInputValue(definition, 'startup')).toMatchObject({ validity: false })
+			expect(validateInputValue({ ...definition, includeStartup: true }, 'startup')).toMatchObject({
+				sanitisedValue: 'startup',
+				validity: true,
+			})
+		})
+
+		it.each(['back', 'forward', '+1', '-1'])('accepts %s only with includeDirection', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({ validity: false })
+			expect(validateInputValue({ ...definition, includeDirection: true }, value)).toMatchObject({
+				sanitisedValue: value,
+				validity: true,
+			})
+		})
+	})
+
+	describe('internal:time', () => {
+		const definition: InternalInputFieldTime = { id: 'test', type: 'internal:time', label: 'Test' }
+
+		it.each(['00:00:00', '23:59:59', '12:30'])('accepts %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({ sanitisedValue: value, validity: true })
+		})
+
+		it.each(['24:00:00', '12:60:00', '1:00:00', 'noon', 1200])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'Value must be a time, as HH:mm:ss',
+				validity: false,
+			})
+		})
+
+		it('allows nothing picked', () => {
+			expect(validateInputValue(definition, null)).toMatchObject({ validationError: undefined })
+		})
+	})
+
+	describe('internal:date', () => {
+		const definition: InternalInputFieldDate = { id: 'test', type: 'internal:date', label: 'Test' }
+
+		it.each(['2026-12-30', '2028-02-29', '2026-12-30T10:00:00.000Z'])('accepts %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({ sanitisedValue: value, validity: true })
+		})
+
+		it.each(['2026-02-29', '2026-13-01', '30/12/2026', 'tomorrow', 1767052800000])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'Value must be a date, as YYYY-MM-DD',
+				validity: false,
+			})
+		})
+	})
+
+	describe('internal alignment fields', () => {
+		it('accepts only the horizontal alignments', () => {
+			const definition: InternalInputFieldHorizontalAlignment = {
+				id: 'test',
+				type: 'internal:horizontal-alignment',
+				label: 'Test',
+				default: 'center',
+			}
+			for (const value of ['left', 'center', 'right']) {
+				expect(validateInputValue(definition, value)).toMatchObject({ validity: true })
+			}
+			for (const value of ['top', 'Left', undefined]) {
+				expect(validateInputValue(definition, value)).toMatchObject({ validity: false })
+			}
+		})
+
+		it('accepts only the vertical alignments', () => {
+			const definition: InternalInputFieldVerticalAlignment = {
+				id: 'test',
+				type: 'internal:vertical-alignment',
+				label: 'Test',
+				default: 'center',
+			}
+			for (const value of ['top', 'center', 'bottom']) {
+				expect(validateInputValue(definition, value)).toMatchObject({ validity: true })
+			}
+			for (const value of ['left', 1, undefined]) {
+				expect(validateInputValue(definition, value)).toMatchObject({ validity: false })
+			}
+		})
+	})
+
+	describe('internal:text-styles', () => {
+		const definition: InternalInputFieldTextStyles = {
+			id: 'test',
+			type: 'internal:text-styles',
+			label: 'Test',
+			default: [],
+		}
+
+		it('accepts a list of text styles, without repeats', () => {
+			expect(validateInputValue(definition, ['italic', 'underline', 'italic'])).toMatchObject({
+				sanitisedValue: ['italic', 'underline'],
+				validity: true,
+			})
+			expect(validateInputValue(definition, undefined)).toMatchObject({ sanitisedValue: [], validity: true })
+		})
+
+		it('rejects unknown styles', () => {
+			expect(validateInputValue(definition, ['italic', 'bold'])).toMatchObject({
+				validationError: 'The following text styles are not valid: "bold"',
+				validity: false,
+			})
+			expect(validateInputValue(definition, 'italic')).toMatchObject({ validity: false })
+		})
+	})
+
+	describe('internal:image-file', () => {
+		const definition: InternalInputFieldPngImage = {
+			id: 'test',
+			type: 'internal:image-file',
+			label: 'Test',
+			default: null,
+		}
+
+		it.each(['data:image/png;base64,iVBORw0KGgo=', 'iVBORw0KGgo='])('accepts %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({ sanitisedValue: value, validity: true })
+		})
+
+		it.each([undefined, null, ''])('treats %s as no image', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({ sanitisedValue: null, validity: true })
+		})
+
+		it.each(['not an image!', 'https://example.com/a.png', 12])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'Value must be an image, as a data url or base64',
+				validity: false,
 			})
 		})
 	})
