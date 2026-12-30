@@ -684,6 +684,49 @@ describe('REST API buttons', () => {
 			expect(button.entities.entityAdd).not.toHaveBeenCalled()
 		})
 
+		test('names the rotation sets in the style of the API, and a held set by its duration', async () => {
+			const { app, button } = createService(true)
+			const control = button.control as any
+			const toJSON = control.toJSON
+			control.toJSON = () => {
+				const json = toJSON()
+				json.steps['0'].action_sets.rotate_left = { type: 'rotate', actions: [] }
+				json.steps['0'].action_sets.rotate_right = { type: 'rotate', actions: button.down }
+				json.steps['0'].action_sets[1500] = { type: 'duration', controlEvents: true, runWhileHeld: false, actions: [] }
+				return json
+			}
+
+			const get = await supertest(app)
+				.get(`${BUTTONS_PATH}/${CONTROL_ID}`)
+				.set('Authorization', `Bearer ${tokens.read}`)
+			expect(get.status).toBe(200)
+			expect(get.body.data.steps[0].actionSets.map((set: any) => set.id)).toEqual([
+				'down',
+				'up',
+				'rotate-left',
+				'rotate-right',
+				'1500',
+			])
+
+			const added = await supertest(app)
+				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/rotate-right/actions`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+			expect(added.status).toBe(201)
+			expect(button.entities.entityAdd).toHaveBeenCalledWith(
+				{ stepId: '0', setId: 'rotate_right' },
+				null,
+				expect.objectContaining({ id: 'new-action' })
+			)
+
+			// Not by the internal name
+			const internal = await supertest(app)
+				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/rotate_right/actions`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+			expect(internal.status).toBe(404)
+		})
+
 		test('unknown action set is 404', async () => {
 			const { app } = createService(true)
 			const res = await supertest(app)

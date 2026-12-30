@@ -16,6 +16,8 @@ import {
 	SomeButtonGraphicsElementSchema,
 	type SomeButtonGraphicsElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
+import { ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleModel.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import { validateInputValue } from '@companion-app/shared/ValidateInputValue.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import type { CompositeElementDefinition, InstanceDefinitions } from '../Instance/Definitions.js'
@@ -125,11 +127,23 @@ export const ActionResponseSchema: z.ZodType<ActionResponse> = z
 	})
 	.meta({ id: 'ButtonAction' })
 
+type StyleElementType = keyof typeof elementSchemas
+
+const StyleElementTypeSchema = z
+	.enum(Object.keys(elementSchemas) as [StyleElementType, ...StyleElementType[]])
+	.describe('Element type. More types may be added in future.')
+	.meta({ id: 'ButtonStyleElementType', example: 'text' })
+
+const StyleElementUsageSchema = z
+	.enum(ButtonGraphicsElementUsage)
+	.describe('What the element is used for when a legacy style is applied.')
+	.meta({ id: 'ButtonStyleElementUsage', example: ButtonGraphicsElementUsage.Automatic })
+
 export interface StyleElementResponse {
 	id: string
-	type: string
+	type: StyleElementType
 	name: string
-	usage: string
+	usage: ButtonGraphicsElementUsage
 	connectionId: string | null
 	elementId: string | null
 	options: Record<string, unknown>
@@ -139,14 +153,9 @@ export interface StyleElementResponse {
 export const StyleElementResponseSchema: z.ZodType<StyleElementResponse> = z
 	.object({
 		id: z.string().describe('Unique element id within the button.').meta({ example: 'text0' }),
-		type: z
-			.string()
-			.describe('Element type, such as "canvas", "text", "box", "image" or "group".')
-			.meta({ example: 'text' }),
+		type: StyleElementTypeSchema,
 		name: z.string().describe('Display name of the element.').meta({ example: 'Text' }),
-		usage: z.string().describe('What the element is used for when a legacy style is applied.').meta({
-			example: 'auto',
-		}),
+		usage: StyleElementUsageSchema,
 		connectionId: z
 			.string()
 			.nullable()
@@ -159,7 +168,9 @@ export const StyleElementResponseSchema: z.ZodType<StyleElementResponse> = z
 			.meta({ example: null }),
 		options: z
 			.record(z.string(), z.unknown())
-			.describe('Properties of the element, keyed by property id. Most are an ExpressionOrValue.')
+			.describe(
+				'Properties of the element, keyed by property id. Most are an ExpressionOrValue. The properties of each type are listed by `GET /definitions/v1/elements/internal/{type}`, and those of a composite element by `GET /definitions/v1/elements/{connectionId}/{elementId}`.'
+			)
 			.meta({ example: { text: { isExpression: false, value: 'CAM 1' } } }),
 		children: z
 			.array(z.lazy(() => StyleElementResponseSchema))
@@ -168,13 +179,23 @@ export const StyleElementResponseSchema: z.ZodType<StyleElementResponse> = z
 	})
 	.meta({ id: 'ButtonStyleElement' })
 
+/** The names of the action sets which are not held sets, as the API calls them */
+const NAMED_ACTION_SET_IDS = ['down', 'up', 'rotate-left', 'rotate-right'] as const
+type NamedActionSetId = (typeof NAMED_ACTION_SET_IDS)[number]
+
+const ActionSetIdSchema = z
+	.union([
+		z.enum(NAMED_ACTION_SET_IDS),
+		// How a number of milliseconds is written in JSON
+		z.string().regex(/^-?\d+(\.\d+)?(e[+-]\d+)?$/),
+	])
+	.describe(
+		'Action set id: "down" for when the button is pressed, "up" for when it is released, "rotate-left" and "rotate-right" for when it is rotated, or a number of milliseconds for when it is held that long.'
+	)
+	.meta({ id: 'ButtonActionSetId', example: 'down' })
+
 const ActionSetResponseSchema = z.object({
-	id: z
-		.string()
-		.describe(
-			'Action set id: "down", "up", "rotate_left", "rotate_right", or a number of milliseconds for actions run when the button is held that long.'
-		)
-		.meta({ example: 'down' }),
+	id: ActionSetIdSchema,
 	actions: z.array(ActionResponseSchema).describe('Actions in the set, in the order they run.'),
 })
 
@@ -192,9 +213,9 @@ const ButtonResponseExample = {
 		elements: [
 			{
 				id: 'canvas',
-				type: 'canvas',
+				type: 'canvas' as const,
 				name: 'Canvas',
-				usage: 'auto',
+				usage: ButtonGraphicsElementUsage.Automatic,
 				connectionId: null,
 				elementId: null,
 				options: { decoration: { isExpression: false, value: 'default' } },
@@ -202,9 +223,9 @@ const ButtonResponseExample = {
 			},
 			{
 				id: 'text0',
-				type: 'text',
+				type: 'text' as const,
 				name: 'Text',
-				usage: 'auto',
+				usage: ButtonGraphicsElementUsage.Automatic,
 				connectionId: null,
 				elementId: null,
 				options: { text: { isExpression: false, value: 'CAM 1' } },
@@ -315,6 +336,40 @@ function buildStyleElementResponse(element: SomeButtonGraphicsElement): StyleEle
 /** The order the web UI shows the action sets of a step in */
 const NAMED_ACTION_SETS: readonly ActionSetId[] = ['down', 'up', 'rotate_left', 'rotate_right']
 
+/** The id of an action set in the API. These are decoupled from the internal ids, so those can be renamed */
+function toApiActionSetId(setId: ActionSetId): string {
+	if (typeof setId === 'number') return String(setId)
+	switch (setId) {
+		case 'down':
+			return 'down'
+		case 'up':
+			return 'up'
+		case 'rotate_left':
+			return 'rotate-left'
+		case 'rotate_right':
+			return 'rotate-right'
+		default:
+			assertNever(setId)
+			return setId
+	}
+}
+
+function fromNamedActionSetId(setId: NamedActionSetId): ActionSetId {
+	switch (setId) {
+		case 'down':
+			return 'down'
+		case 'up':
+			return 'up'
+		case 'rotate-left':
+			return 'rotate_left'
+		case 'rotate-right':
+			return 'rotate_right'
+		default:
+			assertNever(setId)
+			return setId
+	}
+}
+
 function buildStepsResponse(steps: NormalButtonSteps): ButtonResponse['steps'] {
 	return Object.entries(steps)
 		.sort(([a], [b]) => Number(a) - Number(b))
@@ -332,7 +387,9 @@ function buildStepsResponse(steps: NormalButtonSteps): ButtonResponse['steps'] {
 					const set = step.action_sets[setId as ActionSetId]
 					// A rotary set that is turned off is not there
 					if (!set) return []
-					return [{ id: setId, actions: set.actions.map(buildActionResponse) }]
+					// The keys of a held set are its duration
+					const internalId = NAMED_ACTION_SETS.includes(setId as ActionSetId) ? (setId as ActionSetId) : Number(setId)
+					return [{ id: toApiActionSetId(internalId), actions: set.actions.map(buildActionResponse) }]
 				}),
 			}
 		})
@@ -378,7 +435,8 @@ export function buildButtonResponse(control: SomeControl, pageStore: IPageStore)
 
 /** Parse an action set id from a path */
 function parseActionSetId(setId: string): ActionSetId | null {
-	if (NAMED_ACTION_SETS.includes(setId as ActionSetId)) return setId as ActionSetId
+	if ((NAMED_ACTION_SET_IDS as readonly string[]).includes(setId))
+		return fromNamedActionSetId(setId as NamedActionSetId)
 	// A held set is named by its duration, written as the GET response writes it
 	const duration = Number(setId)
 	if (Number.isFinite(duration) && String(duration) === setId) return duration
@@ -530,7 +588,7 @@ const actionSetParams = controlIdParam.extend({
 	stepId: z.string().describe('Step id. A button starts with one step, "0".').meta({ example: '0' }),
 	setId: z
 		.string()
-		.describe('Action set id: "down", "up", "rotate_left", "rotate_right", or a number of milliseconds for a held set.')
+		.describe('Action set id: "down", "up", "rotate-left", "rotate-right", or a number of milliseconds for a held set.')
 		.meta({ example: 'down' }),
 })
 
@@ -861,9 +919,9 @@ const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 				body: { options: { text: { isExpression: false, value: 'CAM 2' } } },
 				response: successResponse({
 					id: 'text0',
-					type: 'text',
+					type: 'text' as const,
 					name: 'Text',
-					usage: 'auto',
+					usage: ButtonGraphicsElementUsage.Automatic,
 					connectionId: null,
 					elementId: null,
 					options: { text: { isExpression: false, value: 'CAM 2' } },
