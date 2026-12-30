@@ -35,11 +35,15 @@ export function satelliteKeyClientId(publicKey: Uint8Array): string {
 	return `key:${Buffer.from(publicKey).toString('hex')}`
 }
 
+/** A client address as shown and stored. An IPv4 client of a dual stack socket is reported as an IPv4-mapped IPv6 address */
+export function unmapIPv4Address(address: string | undefined): string | undefined {
+	return address?.startsWith('::ffff:') && address.includes('.') ? address.slice(7) : address
+}
+
 /** The id of a plaintext client, or null when its address is unknown */
 export function satelliteAddressClientId(address: string | undefined): string | null {
 	if (!address) return null
-	// An IPv4 client of a dual stack socket is reported as an IPv4-mapped IPv6 address
-	return `address:${address.startsWith('::ffff:') && address.includes('.') ? address.slice(7) : address}`
+	return `address:${unmapIPv4Address(address)}`
 }
 
 /** The public key of a `key:` client id, or null for an address */

@@ -73,12 +73,18 @@ import {
 	satelliteAddressClientId,
 	SatelliteClientIdSchema,
 	satelliteKeyClientId,
+	unmapIPv4Address,
 	type SatelliteTrustStore,
 } from './SatelliteTrustStore.js'
 
 export abstract class SatelliteSocketWrapper {
-	abstract readonly remoteAddress?: string
+	/** The address as the socket reports it */
+	protected abstract readonly socketAddress: string | undefined
 	abstract readonly transport: 'tcp' | 'websocket'
+
+	get remoteAddress(): string | undefined {
+		return unmapIPv4Address(this.socketAddress)
+	}
 
 	/** The bitmaps the client is caching for this connection, or null if it has not opted in to caching */
 	bitmapCache: SatelliteBitmapCache | null = null
