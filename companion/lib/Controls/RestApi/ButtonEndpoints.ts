@@ -41,8 +41,8 @@ const ButtonCreateBodySchema = z
 			.describe('Where to place the button.'),
 		type: z
 			.enum(Object.keys(CREATABLE_BUTTON_TYPES) as [keyof typeof CREATABLE_BUTTON_TYPES])
-			.default('button')
-			.describe('Type of button to create.'),
+			.describe('Type of button to create. More of the button may be given with it in future, as its type allows.')
+			.meta({ example: 'button' }),
 	})
 	.strict()
 

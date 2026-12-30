@@ -50,8 +50,11 @@ export const actionSetParams = controlIdParam.extend({
 	setId: z.string().describe(ACTION_SET_ID_DESCRIPTION).meta({ example: 'down' }),
 })
 
-export const actionParams = actionSetParams.extend({
-	actionId: z.string().describe('Id of the action.').meta({ example: 'Ys0bqVZ1kKUlH2hSmmT6m' }),
+export const actionSetEntityParams = actionSetParams.extend({
+	entityId: z
+		.string()
+		.describe('Id of the action, or of a condition inside an action.')
+		.meta({ example: 'Ys0bqVZ1kKUlH2hSmmT6m' }),
 })
 
 /** The id of an action set in the API. They are decoupled from the internal ids, so those can be renamed */
@@ -148,11 +151,6 @@ export function asOptionValues(
 	values: z.infer<typeof OptionValuesSchema>
 ): Record<string, ExpressionOrValue<JsonValue | undefined>> {
 	return values as Record<string, ExpressionOrValue<JsonValue | undefined>>
-}
-
-/** Prefix the keys of validation errors, such as with `options.` for the options of an action */
-export function prefixErrors(prefix: string, errors: Record<string, string>): Record<string, string> {
-	return Object.fromEntries(Object.entries(errors).map(([key, message]) => [`${prefix}${key}`, message]))
 }
 
 export const conflictResponse = {

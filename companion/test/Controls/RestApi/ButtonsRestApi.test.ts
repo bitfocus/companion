@@ -7,24 +7,31 @@ import type { ActionSetsModel } from '../../../../shared-lib/lib/Model/ActionMod
 import type { ControlLocation } from '../../../../shared-lib/lib/Model/Common.js'
 import {
 	EntityModelType,
+	FeedbackEntitySubType,
+	type EntityOwner,
 	type RawStoreResult,
 	type SomeEntityModel,
 	type SomeSocketEntityLocation,
 } from '../../../../shared-lib/lib/Model/EntityModel.js'
+import type { ExpressionOrValue } from '../../../../shared-lib/lib/Model/Options.js'
 import {
 	SomeButtonGraphicsElementSchema,
 	type SomeButtonGraphicsElement,
 } from '../../../../shared-lib/lib/Model/StyleLayersModel.js'
 import type { ControlEntityInstance } from '../../../lib/Controls/Entities/EntityInstance.js'
+import type { EntityInsertPosition } from '../../../lib/Controls/Entities/Types.js'
 import type { SomeControl } from '../../../lib/Controls/IControlFragments.js'
 import { BUTTONS_API_BASE_PATH } from '../../../lib/Controls/RestApi/ButtonsContext.js'
 import { createButtonsRestApiRouter } from '../../../lib/Controls/RestApi/ButtonsRestApi.js'
-import type {
-	ActionDefinition,
-	CompositeElementDefinition,
+import type { InstanceConfigStore } from '../../../lib/Instance/ConfigStore.js'
+import {
 	InstanceDefinitions,
+	type ActionDefinition,
+	type CompositeElementDefinition,
+	type FeedbackDefinition,
 } from '../../../lib/Instance/Definitions.js'
 import type { IPageStore } from '../../../lib/Page/Store.js'
+import { UserError } from '../../../lib/Resources/UserError.js'
 import { REST_API_BASE_PATH } from '../../../lib/Service/RestApi/constants.js'
 import { createRestApiRouter } from '../../../lib/Service/RestApi/RestApiRouter.js'
 import {
@@ -51,7 +58,7 @@ const CONTROL_ID = CreateBankControlId('button1')
 const TRIGGER_ID = CreateTriggerControlId('trigger1')
 const PAGE_ID = 'page-id-1'
 const CONNECTION_ID = 'conn1'
-const DOWN_PATH = `${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/down/actions`
+const DOWN_PATH = `${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/down/entities`
 
 const programDefinition = {
 	entityType: EntityModelType.Action,
@@ -106,13 +113,45 @@ const fetchDefinition = {
 	actionOutputs: [{ id: 'status', label: 'Status' }],
 } as unknown as ActionDefinition
 
+/** Like the built-in "If" action, which holds a condition and actions */
+const ifDefinition = {
+	entityType: EntityModelType.Action,
+	label: 'Logic: If statement',
+	description: undefined,
+	options: [],
+	hasLearn: false,
+	actionHasResult: false,
+	supportsChildGroups: [
+		{
+			type: EntityModelType.Feedback,
+			feedbackListType: FeedbackEntitySubType.Boolean,
+			groupId: 'condition',
+			entityTypeLabel: 'condition',
+			label: 'When True',
+		},
+		{ type: EntityModelType.Action, groupId: 'actions', entityTypeLabel: 'action', label: 'Then', maximumChildren: 2 },
+	],
+} as unknown as ActionDefinition
+
+const internalConditionDefinition = {
+	entityType: EntityModelType.Feedback,
+	feedbackType: FeedbackEntitySubType.Boolean,
+	label: 'Variable check',
+	description: undefined,
+	options: [],
+	hasLearn: false,
+	showInvert: true,
+} as unknown as FeedbackDefinition
+
 const conditionDefinition = {
 	entityType: EntityModelType.Feedback,
 	label: 'Input is on program',
 	description: undefined,
+	feedbackType: FeedbackEntitySubType.Boolean,
 	options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
 	hasLearn: false,
-} as unknown as ActionDefinition
+	showInvert: true,
+} as unknown as FeedbackDefinition
 
 const meterDefinition = {
 	id: 'meter',
@@ -206,12 +245,32 @@ function createFakeButton(editable: boolean) {
 			return action ? asInstance(action) : undefined
 		},
 		getAllEntitiesInList: (listId: SomeSocketEntityLocation) => (getList(listId) ?? []).map(asInstance),
-		entityAdd: vi.fn((listId: SomeSocketEntityLocation, _owner: unknown, ...models: SomeEntityModel[]) => {
-			const list = getList(listId)
-			if (!list) return false
-			list.push(...models)
-			return true
-		}),
+		entityInsert: vi.fn(
+			(
+				listId: SomeSocketEntityLocation,
+				owner: EntityOwner | null,
+				position: EntityInsertPosition,
+				model: SomeEntityModel
+			) => {
+				let list = getList(listId)
+				if (list && owner) {
+					const parent = findAction(listId, owner.parentId)
+					if (!parent) throw new UserError('not_found', 'No parent')
+					parent.children = { ...parent.children }
+					list = parent.children[owner.childGroup] ??= []
+				}
+				if (!list) return false
+				let index = list.length
+				if (position) {
+					const id = 'afterId' in position ? position.afterId : position.beforeId
+					index = list.findIndex((entity) => entity.id === id)
+					if (index === -1) throw new UserError('not_found', `"${id}" is not in this group`)
+					if ('afterId' in position) index++
+				}
+				list.splice(index, 0, model)
+				return true
+			}
+		),
 		entitySetOption: vi.fn((listId: SomeSocketEntityLocation, id: string, key: string, value: any) => {
 			const action = findAction(listId, id)
 			if (!action) return false
@@ -222,6 +281,12 @@ function createFakeButton(editable: boolean) {
 			const action = findAction(listId, id)
 			if (!action) return false
 			action.disabled = !enabled
+			return true
+		}),
+		entitySetInverted: vi.fn((listId: SomeSocketEntityLocation, id: string, isInverted: ExpressionOrValue<boolean>) => {
+			const entity = findAction(listId, id)
+			if (entity?.type !== EntityModelType.Feedback) return false
+			entity.isInverted = isInverted
 			return true
 		}),
 		entityHeadline: vi.fn((listId: SomeSocketEntityLocation, id: string, headline: string) => {
@@ -304,7 +369,7 @@ type TestService = {
 	controls: Map<string, SomeControl>
 	button: ReturnType<typeof createFakeButton>
 	pageStore: DeepMockProxy<IPageStore>
-	definitions: DeepMockProxy<InstanceDefinitions>
+	definitions: InstanceDefinitions
 	createButtonControl: ReturnType<typeof vi.fn>
 	deleteControl: ReturnType<typeof vi.fn>
 }
@@ -313,7 +378,9 @@ function createService(editable: boolean): TestService {
 	const button = createFakeButton(editable)
 	const controls = new Map<string, SomeControl>([[CONTROL_ID, button.control]])
 	const pageStore = mockDeep<IPageStore>(mockOptions)
-	const definitions = mockDeep<InstanceDefinitions>(mockOptions)
+	const definitions = new InstanceDefinitions({
+		getConfigOfTypeForId: () => undefined,
+	} as unknown as InstanceConfigStore)
 
 	pageStore.getLocationOfControlId.mockReturnValue({ pageNumber: 1, row: 0, column: 1 })
 	pageStore.getPageId.mockReturnValue(PAGE_ID)
@@ -341,21 +408,28 @@ function createService(editable: boolean): TestService {
 	})
 	controls.set(TRIGGER_ID, { controlId: TRIGGER_ID, type: 'trigger' } as any)
 
-	definitions.getEntityDefinition.mockImplementation((type, connectionId, definitionId) => {
-		if (connectionId !== CONNECTION_ID) return undefined
-		if (type === EntityModelType.Action && definitionId === 'program') return programDefinition
-		if (type === EntityModelType.Action && definitionId === 'wait') return waitDefinition
-		if (type === EntityModelType.Action && definitionId === 'fetch') return fetchDefinition
-		if (type === EntityModelType.Feedback && definitionId === 'on_program') return conditionDefinition
-		return undefined
+	definitions.setActionDefinitions(CONNECTION_ID, {
+		program: programDefinition,
+		wait: waitDefinition,
+		fetch: fetchDefinition,
 	})
-	definitions.getCompositeElementDefinition.mockImplementation((connectionId, elementId) =>
+	definitions.setFeedbackDefinitions(CONNECTION_ID, { on_program: conditionDefinition })
+	definitions.setActionDefinitions('internal', { logic_if: ifDefinition })
+	definitions.setFeedbackDefinitions('internal', { variable_check: internalConditionDefinition })
+	vi.spyOn(definitions, 'getEntityDefinition')
+	vi.spyOn(definitions, 'getCompositeElementDefinition').mockImplementation((connectionId, elementId) =>
 		connectionId === CONNECTION_ID && elementId === 'meter' ? meterDefinition : undefined
 	)
+	// The real one, with ids which can be checked
+	const createEntityItem = definitions.createEntityItem.bind(definitions)
 	let created = 0
-	definitions.createEntityItem.mockImplementation(() => {
-		created++
-		return makeAction(created === 1 ? 'new-action' : `new-action-${created}`, 1)
+	vi.spyOn(definitions, 'createEntityItem').mockImplementation((...args) => {
+		const entity = createEntityItem(...args)
+		if (entity) {
+			created++
+			entity.id = created === 1 ? 'new-action' : `new-action-${created}`
+		}
+		return entity
 	})
 
 	const restApiRouter = createRestApiRouter(
@@ -603,7 +677,7 @@ describe('REST API buttons', () => {
 
 		test('a composite whose definition is not loaded is 409', async () => {
 			const { app, button, definitions } = createService(true)
-			definitions.getCompositeElementDefinition.mockReturnValue(undefined)
+			vi.mocked(definitions.getCompositeElementDefinition).mockReturnValue(undefined)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/meter1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -631,6 +705,7 @@ describe('REST API buttons', () => {
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
 				.send({
+					type: 'action',
 					connectionId: CONNECTION_ID,
 					definitionId: 'program',
 					options: { input: { isExpression: false, value: 2 } },
@@ -644,14 +719,13 @@ describe('REST API buttons', () => {
 				options: { input: { isExpression: false, value: 2 } },
 			})
 			expect(definitions.createEntityItem).toHaveBeenCalledWith(
-				CONNECTION_ID,
-				EntityModelType.Action,
-				'program',
+				expect.objectContaining({ type: EntityModelType.Action, connectionId: CONNECTION_ID, definitionId: 'program' }),
 				'bank',
 				null
 			)
-			expect(button.entities.entityAdd).toHaveBeenCalledWith(
+			expect(button.entities.entityInsert).toHaveBeenCalledWith(
 				{ stepId: '0', setId: 'down' },
+				null,
 				null,
 				expect.objectContaining({ id: 'new-action' })
 			)
@@ -661,15 +735,15 @@ describe('REST API buttons', () => {
 		test('responds with the action as it was added', async () => {
 			const { app, button } = createService(true)
 			// Adding an internal action can fill in its child groups
-			button.entities.entityAdd.mockImplementationOnce((_listId, _owner, ...models) => {
-				button.down.push(...models.map((model) => ({ ...model, children: { actions: [] } })))
+			button.entities.entityInsert.mockImplementationOnce((_listId, _owner, _afterId, model) => {
+				button.down.push({ ...model, children: { actions: [] } })
 				return true
 			})
 
 			const res = await supertest(app)
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
-				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
 
 			expect(res.status).toBe(201)
 			expect(res.body.data).toMatchObject({ id: 'new-action', children: { actions: [] } })
@@ -681,13 +755,14 @@ describe('REST API buttons', () => {
 			button.sets[1500.5] = { type: 'duration', controlEvents: true, runWhileHeld: false, actions: [] }
 
 			const res = await supertest(app)
-				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/1500.5/actions`)
+				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/1500.5/entities`)
 				.set('Authorization', `Bearer ${tokens.write}`)
-				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
 
 			expect(res.status).toBe(201)
-			expect(button.entities.entityAdd).toHaveBeenCalledWith(
+			expect(button.entities.entityInsert).toHaveBeenCalledWith(
 				{ stepId: '0', setId: 1500.5 },
+				null,
 				null,
 				expect.objectContaining({ id: 'new-action' })
 			)
@@ -696,12 +771,12 @@ describe('REST API buttons', () => {
 		test('refuses an action set id which is not how a duration is written', async () => {
 			const { app, button } = createService(true)
 			const res = await supertest(app)
-				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/1e3/actions`)
+				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/1e3/entities`)
 				.set('Authorization', `Bearer ${tokens.write}`)
-				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
 
 			expect(res.status).toBe(404)
-			expect(button.entities.entityAdd).not.toHaveBeenCalled()
+			expect(button.entities.entityInsert).not.toHaveBeenCalled()
 		})
 
 		test('refuses an unknown action', async () => {
@@ -709,10 +784,10 @@ describe('REST API buttons', () => {
 			const res = await supertest(app)
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
-				.send({ connectionId: CONNECTION_ID, definitionId: 'nope' })
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'nope' })
 
 			expect(res.status).toBe(422)
-			expect(button.entities.entityAdd).not.toHaveBeenCalled()
+			expect(button.entities.entityInsert).not.toHaveBeenCalled()
 		})
 
 		test('refuses invalid option values without adding anything', async () => {
@@ -721,6 +796,7 @@ describe('REST API buttons', () => {
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
 				.send({
+					type: 'action',
 					connectionId: CONNECTION_ID,
 					definitionId: 'program',
 					options: {
@@ -732,7 +808,7 @@ describe('REST API buttons', () => {
 
 			expect(res.status).toBe(422)
 			expect(Object.keys(res.body.error.details).sort()).toEqual(['options.input', 'options.nope', 'options.note'])
-			expect(button.entities.entityAdd).not.toHaveBeenCalled()
+			expect(button.entities.entityInsert).not.toHaveBeenCalled()
 		})
 
 		test('names the rotation sets in the style of the API, and a held set by its duration', async () => {
@@ -754,30 +830,31 @@ describe('REST API buttons', () => {
 			])
 
 			const added = await supertest(app)
-				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/rotate-right/actions`)
+				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/rotate-right/entities`)
 				.set('Authorization', `Bearer ${tokens.write}`)
-				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
 			expect(added.status).toBe(201)
-			expect(button.entities.entityAdd).toHaveBeenCalledWith(
+			expect(button.entities.entityInsert).toHaveBeenCalledWith(
 				{ stepId: '0', setId: 'rotate_right' },
+				null,
 				null,
 				expect.objectContaining({ id: 'new-action' })
 			)
 
 			// Not by the internal name
 			const internal = await supertest(app)
-				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/rotate_right/actions`)
+				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/rotate_right/entities`)
 				.set('Authorization', `Bearer ${tokens.write}`)
-				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
 			expect(internal.status).toBe(404)
 		})
 
 		test('unknown action set is 404', async () => {
 			const { app } = createService(true)
 			const res = await supertest(app)
-				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/rotate_left/actions`)
+				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/rotate_left/entities`)
 				.set('Authorization', `Bearer ${tokens.write}`)
-				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
 
 			expect(res.status).toBe(404)
 		})
@@ -848,10 +925,13 @@ describe('REST API buttons', () => {
 
 		test('adds an action that is disabled and has a headline', async () => {
 			const { app, button } = createService(true)
-			const res = await supertest(app)
-				.post(DOWN_PATH)
-				.set('Authorization', `Bearer ${tokens.write}`)
-				.send({ connectionId: CONNECTION_ID, definitionId: 'program', enabled: false, headline: 'Wide' })
+			const res = await supertest(app).post(DOWN_PATH).set('Authorization', `Bearer ${tokens.write}`).send({
+				type: 'action',
+				connectionId: CONNECTION_ID,
+				definitionId: 'program',
+				enabled: false,
+				headline: 'Wide',
+			})
 
 			expect(res.status).toBe(201)
 			expect(res.body.data).toMatchObject({ enabled: false, headline: 'Wide' })
@@ -864,13 +944,20 @@ describe('REST API buttons', () => {
 				.put(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
 				.send({
-					actions: [
+					entities: [
 						{
+							type: 'action',
 							connectionId: CONNECTION_ID,
 							definitionId: 'program',
 							options: { input: { isExpression: false, value: 2 } },
 						},
-						{ connectionId: CONNECTION_ID, definitionId: 'program', enabled: false, headline: 'Second' },
+						{
+							type: 'action',
+							connectionId: CONNECTION_ID,
+							definitionId: 'program',
+							enabled: false,
+							headline: 'Second',
+						},
 					],
 				})
 
@@ -878,7 +965,7 @@ describe('REST API buttons', () => {
 			expect(button.entities.entityReplaceAll).toHaveBeenCalledTimes(1)
 			expect(button.entities.entityReplaceAll).toHaveBeenCalledWith({ stepId: '0', setId: 'down' }, expect.any(Array))
 			expect(button.entities.entityRemove).not.toHaveBeenCalled()
-			expect(button.entities.entityAdd).not.toHaveBeenCalled()
+			expect(button.entities.entityInsert).not.toHaveBeenCalled()
 			expect(res.body.data).toEqual([
 				{
 					id: 'new-action',
@@ -887,7 +974,11 @@ describe('REST API buttons', () => {
 					definitionId: 'program',
 					enabled: true,
 					headline: null,
-					options: { input: { isExpression: false, value: 2 } },
+					options: {
+						input: { isExpression: false, value: 2 },
+						wide: { isExpression: false, value: false },
+						level: { isExpression: false, value: 0 },
+					},
 					storeResult: null,
 					outputTargets: null,
 					children: null,
@@ -899,7 +990,11 @@ describe('REST API buttons', () => {
 					definitionId: 'program',
 					enabled: false,
 					headline: 'Second',
-					options: { input: { isExpression: false, value: 1 } },
+					options: {
+						input: { isExpression: false, value: 1 },
+						wide: { isExpression: false, value: false },
+						level: { isExpression: false, value: 0 },
+					},
 					storeResult: null,
 					outputTargets: null,
 					children: null,
@@ -909,25 +1004,28 @@ describe('REST API buttons', () => {
 		})
 
 		test('one invalid action in a replace changes nothing', async () => {
-			const { app, button, definitions } = createService(true)
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.put(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
 				.send({
-					actions: [
-						{ connectionId: CONNECTION_ID, definitionId: 'program' },
+					entities: [
+						{ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' },
 						{
+							type: 'action',
 							connectionId: CONNECTION_ID,
 							definitionId: 'program',
 							options: { input: { isExpression: false, value: 99 } },
 						},
-						{ connectionId: CONNECTION_ID, definitionId: 'nope' },
+						{ type: 'action', connectionId: CONNECTION_ID, definitionId: 'nope' },
 					],
 				})
 
 			expect(res.status).toBe(422)
-			expect(Object.keys(res.body.error.details).sort()).toEqual(['actions.1.options.input', 'actions.2.definitionId'])
-			expect(definitions.createEntityItem).not.toHaveBeenCalled()
+			expect(Object.keys(res.body.error.details).sort()).toEqual([
+				'entities.1.options.input',
+				'entities.2.definitionId',
+			])
 			expect(button.entities.entityReplaceAll).not.toHaveBeenCalled()
 			expect(button.down.map((a) => a.id)).toEqual(['action1'])
 		})
@@ -937,7 +1035,7 @@ describe('REST API buttons', () => {
 			const res = await supertest(app)
 				.put(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
-				.send({ actions: [] })
+				.send({ entities: [] })
 
 			expect(res.status).toBe(200)
 			expect(res.body.data).toEqual([])
@@ -949,7 +1047,7 @@ describe('REST API buttons', () => {
 			const res = await supertest(app)
 				.put(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
-				.send({ actions: [] })
+				.send({ entities: [] })
 
 			expect(res.status).toBe(409)
 			expect(button.entities.entityReplaceAll).not.toHaveBeenCalled()
@@ -1019,6 +1117,7 @@ describe('REST API buttons', () => {
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
 				.send({
+					type: 'action',
 					connectionId: CONNECTION_ID,
 					definitionId: 'wait',
 					options: { time: { isExpression: false, value: '(' } },
@@ -1026,12 +1125,13 @@ describe('REST API buttons', () => {
 
 			expect(bad.status).toBe(422)
 			expect(bad.body.error.details).toEqual({ 'options.time': 'Option "time" is not a valid expression' })
-			expect(button.entities.entityAdd).not.toHaveBeenCalled()
+			expect(button.entities.entityInsert).not.toHaveBeenCalled()
 
 			const good = await supertest(app)
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
 				.send({
+					type: 'action',
 					connectionId: CONNECTION_ID,
 					definitionId: 'wait',
 					options: { time: { isExpression: false, value: '$(internal:time_s) * 1000' } },
@@ -1052,15 +1152,12 @@ describe('REST API buttons', () => {
 			}
 
 			test('adds an action which writes its result and outputs', async () => {
-				const { app, button, definitions } = createService(true)
-				definitions.createEntityItem.mockImplementation(() => ({
-					...makeAction('new-action', 1),
-					definitionId: 'fetch',
-				}))
+				const { app, button } = createService(true)
 				const res = await supertest(app)
 					.post(DOWN_PATH)
 					.set('Authorization', `Bearer ${tokens.write}`)
 					.send({
+						type: 'action',
 						connectionId: CONNECTION_ID,
 						definitionId: 'fetch',
 						storeResult: target,
@@ -1078,6 +1175,7 @@ describe('REST API buttons', () => {
 					.post(DOWN_PATH)
 					.set('Authorization', `Bearer ${tokens.write}`)
 					.send({
+						type: 'action',
 						connectionId: CONNECTION_ID,
 						definitionId: 'program',
 						storeResult: target,
@@ -1086,7 +1184,7 @@ describe('REST API buttons', () => {
 
 				expect(res.status).toBe(422)
 				expect(Object.keys(res.body.error.details).sort()).toEqual(['outputTargets.status', 'storeResult'])
-				expect(button.entities.entityAdd).not.toHaveBeenCalled()
+				expect(button.entities.entityInsert).not.toHaveBeenCalled()
 			})
 
 			test('refuses a target expression that does not parse', async () => {
@@ -1158,6 +1256,206 @@ describe('REST API buttons', () => {
 		})
 	})
 
+	describe('placing and nesting', () => {
+		const ifAction = {
+			type: 'action',
+			connectionId: 'internal',
+			definitionId: 'logic_if',
+			children: {
+				condition: [{ type: 'feedback', connectionId: 'internal', definitionId: 'variable_check' }],
+				actions: [{ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' }],
+			},
+		}
+
+		test('needs the type of entity', async () => {
+			const { app, button } = createService(true)
+			const res = await supertest(app)
+				.post(DOWN_PATH)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ connectionId: CONNECTION_ID, definitionId: 'program' })
+
+			expect(res.status).toBe(400)
+			expect(button.entities.entityInsert).not.toHaveBeenCalled()
+		})
+
+		test('adds an action with its children', async () => {
+			const { app, button } = createService(true)
+			const res = await supertest(app).post(DOWN_PATH).set('Authorization', `Bearer ${tokens.write}`).send(ifAction)
+
+			expect(res.status).toBe(201)
+			expect(res.body.data.children).toMatchObject({
+				condition: [{ type: 'feedback', definitionId: 'variable_check' }],
+				actions: [{ type: 'action', definitionId: 'program', options: { input: { value: 1 } } }],
+			})
+			expect(button.down[1].children?.actions?.[0].id).toEqual(expect.any(String))
+		})
+
+		test('checks every child against its group and definition', async () => {
+			const { app, button } = createService(true)
+			const res = await supertest(app)
+				.post(DOWN_PATH)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({
+					...ifAction,
+					children: {
+						condition: [
+							{ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' },
+							{ type: 'feedback', connectionId: CONNECTION_ID, definitionId: 'nope' },
+						],
+						actions: [
+							{
+								type: 'action',
+								connectionId: CONNECTION_ID,
+								definitionId: 'program',
+								options: { input: { isExpression: false, value: 99 } },
+							},
+						],
+						nope: [],
+					},
+				})
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details).sort()).toEqual([
+				'children.actions.0.options.input',
+				'children.condition.0.type',
+				'children.condition.1.definitionId',
+				'children.nope',
+			])
+			expect(button.entities.entityInsert).not.toHaveBeenCalled()
+		})
+
+		test('refuses more children than a group takes', async () => {
+			const { app } = createService(true)
+			const action = { type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' }
+			const res = await supertest(app)
+				.post(DOWN_PATH)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ ...ifAction, children: { actions: [action, action, action] } })
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['children.actions'])
+		})
+
+		test('refuses children for an entity which has no groups', async () => {
+			const { app } = createService(true)
+			const res = await supertest(app)
+				.post(DOWN_PATH)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program', children: { actions: [] } })
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['children.actions'])
+		})
+
+		test('adds an entity to a group of another, after one of its children', async () => {
+			const { app, button } = createService(true)
+			addCondition(button.down[0])
+			const res = await supertest(app)
+				.post(`${DOWN_PATH}?parentId=action1&childGroup=condition&afterId=cond1`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ type: 'feedback', connectionId: CONNECTION_ID, definitionId: 'on_program' })
+
+			expect(res.status).toBe(201)
+			expect(button.entities.entityInsert).toHaveBeenCalledWith(
+				{ stepId: '0', setId: 'down' },
+				{ parentId: 'action1', childGroup: 'condition' },
+				{ afterId: 'cond1' },
+				expect.objectContaining({ id: 'new-action', type: EntityModelType.Feedback })
+			)
+			expect(button.down[0].children?.condition?.map((entity) => entity.id)).toEqual(['cond1', 'new-action'])
+		})
+
+		test('adds an action after another', async () => {
+			const { app, button } = createService(true)
+			button.down.push(makeAction('action2', 2))
+			const res = await supertest(app)
+				.post(`${DOWN_PATH}?afterId=action1`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
+
+			expect(res.status).toBe(201)
+			expect(button.down.map((entity) => entity.id)).toEqual(['action1', 'new-action', 'action2'])
+		})
+
+		test('adds an action at the start', async () => {
+			const { app, button } = createService(true)
+			const res = await supertest(app)
+				.post(`${DOWN_PATH}?beforeId=action1`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
+
+			expect(res.status).toBe(201)
+			expect(button.down.map((entity) => entity.id)).toEqual(['new-action', 'action1'])
+		})
+
+		test('only one of after and before can be given', async () => {
+			const { app, button } = createService(true)
+			const res = await supertest(app)
+				.post(`${DOWN_PATH}?afterId=action1&beforeId=action1`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
+
+			expect(res.status).toBe(400)
+			expect(button.entities.entityInsert).not.toHaveBeenCalled()
+		})
+
+		test('an entity to add after which is not in the group is 404', async () => {
+			const { app } = createService(true)
+			const res = await supertest(app)
+				.post(`${DOWN_PATH}?afterId=nope`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
+
+			expect(res.status).toBe(404)
+		})
+
+		test('a parent needs a group', async () => {
+			const { app, button } = createService(true)
+			const res = await supertest(app)
+				.post(`${DOWN_PATH}?parentId=action1`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' })
+
+			expect(res.status).toBe(400)
+			expect(button.entities.entityInsert).not.toHaveBeenCalled()
+		})
+
+		test('only actions replace the actions of a set', async () => {
+			const { app, button } = createService(true)
+			const res = await supertest(app)
+				.put(DOWN_PATH)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ entities: [{ type: 'feedback', connectionId: CONNECTION_ID, definitionId: 'on_program' }] })
+
+			expect(res.status).toBe(400)
+			expect(button.entities.entityReplaceAll).not.toHaveBeenCalled()
+		})
+
+		test('inverts a condition', async () => {
+			const { app, button } = createService(true)
+			addCondition(button.down[0])
+			const res = await supertest(app)
+				.patch(`${DOWN_PATH}/cond1`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ isInverted: { isExpression: false, value: true } })
+
+			expect(res.status).toBe(200)
+			expect(res.body.data.isInverted).toEqual({ isExpression: false, value: true })
+		})
+
+		test('only a feedback can be inverted', async () => {
+			const { app, button } = createService(true)
+			const res = await supertest(app)
+				.patch(`${DOWN_PATH}/action1`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ isInverted: { isExpression: false, value: true } })
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['isInverted'])
+			expect(button.entities.entitySetInverted).not.toHaveBeenCalled()
+		})
+	})
+
 	describe('creating and deleting', () => {
 		const create = (app: express.Express, body: unknown, query = '') =>
 			supertest(app)
@@ -1167,7 +1465,7 @@ describe('REST API buttons', () => {
 
 		test('creates a button at an empty location', async () => {
 			const { app, createButtonControl } = createService(true)
-			const res = await create(app, { location: { pageId: PAGE_ID, row: 2, column: 3 } })
+			const res = await create(app, { location: { pageId: PAGE_ID, row: 2, column: 3 }, type: 'button' })
 
 			expect(res.status).toBe(201)
 			expect(createButtonControl).toHaveBeenCalledWith({ pageNumber: 1, row: 2, column: 3 }, 'button-layered')
@@ -1188,7 +1486,7 @@ describe('REST API buttons', () => {
 
 		test('refuses an occupied location', async () => {
 			const { app, createButtonControl, deleteControl } = createService(true)
-			const res = await create(app, { location: { pageId: PAGE_ID, row: 0, column: 1 } })
+			const res = await create(app, { location: { pageId: PAGE_ID, row: 0, column: 1 }, type: 'button' })
 
 			expect(res.status).toBe(409)
 			expect(res.body.error.details).toEqual({ controlId: CONTROL_ID })
@@ -1198,7 +1496,11 @@ describe('REST API buttons', () => {
 
 		test('replaces an occupied location when asked', async () => {
 			const { app, createButtonControl, deleteControl } = createService(true)
-			const res = await create(app, { location: { pageId: PAGE_ID, row: 0, column: 1 } }, '?replace=true')
+			const res = await create(
+				app,
+				{ location: { pageId: PAGE_ID, row: 0, column: 1 }, type: 'button' },
+				'?replace=true'
+			)
 
 			expect(res.status).toBe(201)
 			expect(deleteControl).toHaveBeenCalledWith(CONTROL_ID)
@@ -1208,7 +1510,7 @@ describe('REST API buttons', () => {
 
 		test('refuses an unknown page', async () => {
 			const { app, createButtonControl } = createService(true)
-			const res = await create(app, { location: { pageId: 'nope', row: 0, column: 0 } })
+			const res = await create(app, { location: { pageId: 'nope', row: 0, column: 0 }, type: 'button' })
 
 			expect(res.status).toBe(422)
 			expect(createButtonControl).not.toHaveBeenCalled()
@@ -1216,7 +1518,7 @@ describe('REST API buttons', () => {
 
 		test('refuses a location outside the grid', async () => {
 			const { app, createButtonControl } = createService(true)
-			const res = await create(app, { location: { pageId: PAGE_ID, row: 9, column: 9 } })
+			const res = await create(app, { location: { pageId: PAGE_ID, row: 9, column: 9 }, type: 'button' })
 
 			expect(res.status).toBe(422)
 			expect(createButtonControl).not.toHaveBeenCalled()
@@ -1225,6 +1527,14 @@ describe('REST API buttons', () => {
 		test('refuses a type that can not be created', async () => {
 			const { app, createButtonControl } = createService(true)
 			const res = await create(app, { location: { pageId: PAGE_ID, row: 2, column: 3 }, type: 'button-layered' })
+
+			expect(res.status).toBe(400)
+			expect(createButtonControl).not.toHaveBeenCalled()
+		})
+
+		test('needs the type of button', async () => {
+			const { app, createButtonControl } = createService(true)
+			const res = await create(app, { location: { pageId: PAGE_ID, row: 2, column: 3 } })
 
 			expect(res.status).toBe(400)
 			expect(createButtonControl).not.toHaveBeenCalled()
@@ -1243,7 +1553,7 @@ describe('REST API buttons', () => {
 			const res = await supertest(app)
 				.post(BUTTONS_PATH)
 				.set('Authorization', `Bearer ${tokens.read}`)
-				.send({ location: { pageId: PAGE_ID, row: 2, column: 3 } })
+				.send({ location: { pageId: PAGE_ID, row: 2, column: 3 }, type: 'button' })
 
 			expect(res.status).toBe(403)
 			expect(createButtonControl).not.toHaveBeenCalled()
@@ -1292,7 +1602,7 @@ describe('REST API buttons', () => {
 			expect(style.status).toBe(404)
 
 			const patch = await supertest(app)
-				.patch(`${BUTTONS_PATH}/${TRIGGER_ID}/steps/0/action-sets/down/actions/action1`)
+				.patch(`${BUTTONS_PATH}/${TRIGGER_ID}/steps/0/action-sets/down/entities/action1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
 				.send({ enabled: false })
 			expect(patch.status).toBe(404)
@@ -1302,7 +1612,7 @@ describe('REST API buttons', () => {
 	test('a step id that is a property of every object is not a step', async () => {
 		const { app, button } = createService(true)
 		const res = await supertest(app)
-			.patch(`${BUTTONS_PATH}/${CONTROL_ID}/steps/toString/action-sets/down/actions/action1`)
+			.patch(`${BUTTONS_PATH}/${CONTROL_ID}/steps/toString/action-sets/down/entities/action1`)
 			.set('Authorization', `Bearer ${tokens.write}`)
 			.send({ enabled: false })
 

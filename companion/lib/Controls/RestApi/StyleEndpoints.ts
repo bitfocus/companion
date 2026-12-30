@@ -1,4 +1,5 @@
 import z from 'zod'
+import { prefixErrors } from '@companion-app/shared/ValidateEntityValues.js'
 import { validateStyleElementValues } from '@companion-app/shared/ValidateOptionValues.js'
 import { RestApiError } from '../../Service/RestApi/errors.js'
 import { createSuccessSchema, errorResponses, successResponse } from '../../Service/RestApi/schemas/common.js'
@@ -13,7 +14,6 @@ import {
 	getButton,
 	getEditableElementTree,
 	OptionValuesSchema,
-	prefixErrors,
 	unprocessableResponse,
 	type ButtonsRestContext,
 } from './ButtonsContext.js'

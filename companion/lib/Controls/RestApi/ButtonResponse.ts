@@ -67,7 +67,7 @@ export interface ActionResponse extends EntityResponseBase {
 
 export interface FeedbackResponse extends EntityResponseBase {
 	type: 'feedback'
-	inverted: ExpressionOrValueResponse | null
+	isInverted: ExpressionOrValueResponse | null
 }
 
 export type EntityResponse = ActionResponse | FeedbackResponse
@@ -109,7 +109,7 @@ export const FeedbackResponseSchema: z.ZodType<FeedbackResponse> = z
 	.object({
 		type: z.literal('feedback'),
 		...entityResponseBaseShape,
-		inverted: ExpressionOrValueSchema.nullable().describe(
+		isInverted: ExpressionOrValueSchema.nullable().describe(
 			'For a boolean feedback, whether its value is inverted. Null when it is not set.'
 		),
 	})
@@ -323,7 +323,7 @@ function buildFeedbackResponse(feedback: FeedbackEntityModel): FeedbackResponse 
 		enabled: !feedback.disabled,
 		headline: feedback.headline || null,
 		options: buildOptionsResponse(feedback.options),
-		inverted: feedback.isInverted ?? null,
+		isInverted: feedback.isInverted ?? null,
 		children: buildChildrenResponse(feedback),
 	}
 }
