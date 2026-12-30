@@ -1,6 +1,6 @@
 import { faCopy, faEllipsisVertical, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 import { Button, ButtonGroup } from './Button'
 import { Popover } from './Popover'

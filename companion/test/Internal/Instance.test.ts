@@ -3,12 +3,20 @@ import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
 import type { ConnectionCollection } from '@companion-app/shared/Model/Connections.js'
 import { EntityModelType, type FeedbackEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import type { InstanceStatusEntry } from '@companion-app/shared/Model/InstanceStatus.js'
-import { exprVal } from '@companion-app/shared/Model/Options.js'
+import { exprExpr, exprVal, type ExpressionableOptionsObject } from '@companion-app/shared/Model/Options.js'
 import type { RunActionExtras } from '../../lib/Instance/Connection/ChildHandlerApi.js'
 import type { InstanceController } from '../../lib/Instance/Controller.js'
+import type { EntityDefinition } from '../../lib/Instance/Definitions.js'
 import { InternalInstance } from '../../lib/Internal/Instance.js'
-import type { ActionForInternalExecution, FeedbackForInternalExecution } from '../../lib/Internal/Types.js'
+import type {
+	ActionForInternalExecution,
+	FeedbackForInternalExecution,
+	InternalActionDefinition,
+	InternalFeedbackDefinition,
+} from '../../lib/Internal/Types.js'
 import { visitInputFieldReferences } from '../../lib/Resources/Visitors/InputFieldVisitor.js'
+import { VariablesAndExpressionParser } from '../../lib/Variables/VariablesAndExpressionParser.js'
+import { mockUserConfig } from '../utils/MockUserConfig.js'
 
 // ---- helpers ----------------------------------------------------------------
 
@@ -36,6 +44,7 @@ interface HarnessOptions {
 	configs?: Record<string, { enabled: boolean; label: string; collectionId?: string } | undefined>
 	collections?: ConnectionCollection[]
 	disabledCollectionIds?: string[]
+	enabledSurfaceInstanceIds?: string[]
 }
 
 /**
@@ -64,6 +73,8 @@ function createHarness(opts: HarnessOptions = {}) {
 				config.enabled && isCollectionEnabled(config.collectionId)
 		),
 		enableDisableConnection: vi.fn(),
+		isSurfaceInstanceEnabled: vi.fn((id: string) => !!opts.enabledSurfaceInstanceIds?.includes(id)),
+		enableDisableSurfaceInstance: vi.fn(),
 		connectionCollections: {
 			collectionData: opts.collections ?? [],
 			setCollectionEnabled: vi.fn(),
@@ -152,6 +163,57 @@ describe('InternalInstance', () => {
 			expect(disabledChoice.id).toBe('null')
 			// A null id cannot be represented/selected by the UI dropdown
 			expect(disabledChoice.id).not.toBeNull()
+		})
+	})
+
+	describe('option parsing', () => {
+		function parseOptions(
+			definition: InternalActionDefinition | InternalFeedbackDefinition,
+			options: ExpressionableOptionsObject
+		) {
+			const parser = new VariablesAndExpressionParser(
+				mockUserConfig({ timezone: '' }),
+				null as any,
+				{},
+				new Map(),
+				null,
+				null,
+				null,
+				undefined
+			)
+			return parser.parseEntityOptions(definition as unknown as EntityDefinition, options, null)
+		}
+
+		it('gives instance_control its plain values, not evaluating one stored as an expression', () => {
+			const definition = createInstance().getActionDefinitions()['instance_control']
+
+			const result = parseOptions(definition, { instance_id: exprVal('c1'), enable: exprExpr('toggle') })
+
+			expect(result).toMatchObject({ ok: true, parsedOptions: { instance_id: 'c1', enable: 'toggle' } })
+		})
+
+		it('gives instance_status its colours as numbers, and one it cannot use unchanged', () => {
+			const definition = createInstance().getFeedbackDefinitions()['instance_status']
+
+			const result = parseOptions(definition, {
+				instance_id: exprVal('all'),
+				ok_fg: exprVal('#ff0000'),
+				ok_bg: exprVal('nope'),
+			})
+
+			// The colours which are missing are left for the feedback to leave out, as before
+			expect(result).toMatchObject({
+				ok: true,
+				parsedOptions: { instance_id: 'all', ok_fg: 0xff0000, ok_bg: 'nope', warning_fg: undefined },
+			})
+		})
+
+		it('rejects a value which is not one of the choices', () => {
+			const definition = createInstance().getActionDefinitions()['instance_control']
+
+			const result = parseOptions(definition, { instance_id: exprVal('c1'), enable: exprVal('sometimes') })
+
+			expect(result.ok).toBe(false)
 		})
 	})
 
@@ -264,6 +326,63 @@ describe('InternalInstance', () => {
 			)
 
 			expect(controller.connectionCollections.setCollectionEnabled).not.toHaveBeenCalled()
+		})
+	})
+
+	describe('executeAction - surface_integration_set_enabled', () => {
+		it('enables a surface integration when set to true', () => {
+			const { internal, controller } = createHarness()
+
+			internal.executeAction(
+				makeAction('surface_integration_set_enabled', { instance_id: 'surf1', enable: 'true' }),
+				fakeExtras
+			)
+
+			expect(controller.enableDisableSurfaceInstance).toHaveBeenCalledWith('surf1', true)
+		})
+
+		it('disables a surface integration when set to false', () => {
+			const { internal, controller } = createHarness({ enabledSurfaceInstanceIds: ['surf1'] })
+
+			internal.executeAction(
+				makeAction('surface_integration_set_enabled', { instance_id: 'surf1', enable: 'false' }),
+				fakeExtras
+			)
+
+			expect(controller.enableDisableSurfaceInstance).toHaveBeenCalledWith('surf1', false)
+		})
+
+		it('toggles an enabled surface integration off', () => {
+			const { internal, controller } = createHarness({ enabledSurfaceInstanceIds: ['surf1'] })
+
+			internal.executeAction(
+				makeAction('surface_integration_set_enabled', { instance_id: 'surf1', enable: 'toggle' }),
+				fakeExtras
+			)
+
+			expect(controller.enableDisableSurfaceInstance).toHaveBeenCalledWith('surf1', false)
+		})
+
+		it('toggles a disabled surface integration on', () => {
+			const { internal, controller } = createHarness()
+
+			internal.executeAction(
+				makeAction('surface_integration_set_enabled', { instance_id: 'surf1', enable: 'toggle' }),
+				fakeExtras
+			)
+
+			expect(controller.enableDisableSurfaceInstance).toHaveBeenCalledWith('surf1', true)
+		})
+
+		it('does nothing when no surface integration is selected', () => {
+			const { internal, controller } = createHarness()
+
+			internal.executeAction(
+				makeAction('surface_integration_set_enabled', { instance_id: '', enable: 'true' }),
+				fakeExtras
+			)
+
+			expect(controller.enableDisableSurfaceInstance).not.toHaveBeenCalled()
 		})
 	})
 
@@ -424,6 +543,38 @@ describe('InternalInstance', () => {
 					makeExecFeedback('connection_collection_enabled', { collection_id: '', enable: 'true' })
 				)
 			).toBe(false)
+		})
+	})
+
+	describe('executeFeedback - surface_integration_enabled', () => {
+		it('reflects whether the surface integration is enabled', () => {
+			const { internal } = createHarness({ enabledSurfaceInstanceIds: ['surf1'] })
+
+			expect(internal.executeFeedback(makeExecFeedback('surface_integration_enabled', { instance_id: 'surf1' }))).toBe(
+				true
+			)
+			expect(internal.executeFeedback(makeExecFeedback('surface_integration_enabled', { instance_id: 'surf2' }))).toBe(
+				false
+			)
+		})
+
+		it('returns false when no surface integration is selected', () => {
+			const { internal } = createHarness()
+
+			expect(internal.executeFeedback(makeExecFeedback('surface_integration_enabled', { instance_id: '' }))).toBe(false)
+		})
+
+		it('is rechecked when a surface integration changes or is removed', () => {
+			const { internal, controller } = createHarness()
+			const checkFeedbacks = vi.fn()
+			internal.on('checkFeedbacks', checkFeedbacks)
+
+			const handlers = new Map(controller.on.mock.calls.map(([event, fn]) => [event, fn as () => void]))
+			handlers.get('surface_instance_updated')!()
+			handlers.get('surface_instance_deleted')!()
+
+			expect(checkFeedbacks).toHaveBeenCalledTimes(2)
+			expect(checkFeedbacks).toHaveBeenCalledWith('surface_integration_enabled')
 		})
 	})
 

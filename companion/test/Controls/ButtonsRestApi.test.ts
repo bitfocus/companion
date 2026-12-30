@@ -3,7 +3,6 @@ import supertest from 'supertest'
 import { describe, expect, test, vi } from 'vitest'
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended'
 import { CreateBankControlId } from '../../../shared-lib/lib/ControlId.js'
-import type { ClientEntityDefinition } from '../../../shared-lib/lib/Model/EntityDefinitionModel.js'
 import { EntityModelType, type SomeEntityModel } from '../../../shared-lib/lib/Model/EntityModel.js'
 import {
 	SomeButtonGraphicsElementSchema,
@@ -11,7 +10,11 @@ import {
 } from '../../../shared-lib/lib/Model/StyleLayersModel.js'
 import { BUTTONS_API_BASE_PATH, createButtonsRouter } from '../../lib/Controls/ButtonsRestApi.js'
 import type { SomeControl } from '../../lib/Controls/IControlFragments.js'
-import type { CompositeElementDefinition, InstanceDefinitions } from '../../lib/Instance/Definitions.js'
+import type {
+	ActionDefinition,
+	CompositeElementDefinition,
+	InstanceDefinitions,
+} from '../../lib/Instance/Definitions.js'
 import type { IPageStore } from '../../lib/Page/Store.js'
 import { REST_API_BASE_PATH } from '../../lib/Service/RestApi/constants.js'
 import { createRestApiRouter } from '../../lib/Service/RestApi/RestApiRouter.js'
@@ -60,7 +63,7 @@ const programDefinition = {
 	],
 	hasLearn: false,
 	actionHasResult: false,
-} as unknown as ClientEntityDefinition
+} as unknown as ActionDefinition
 
 /** Like the built-in "wait": an expression field that allows invalid values */
 const waitDefinition = {
@@ -79,7 +82,7 @@ const waitDefinition = {
 	],
 	hasLearn: false,
 	actionHasResult: false,
-} as unknown as ClientEntityDefinition
+} as unknown as ActionDefinition
 
 const conditionDefinition = {
 	entityType: EntityModelType.Feedback,
@@ -87,7 +90,7 @@ const conditionDefinition = {
 	description: undefined,
 	options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
 	hasLearn: false,
-} as unknown as ClientEntityDefinition
+} as unknown as ActionDefinition
 
 const meterDefinition = {
 	id: 'meter',
@@ -129,7 +132,7 @@ function addCondition(action: SomeEntityModel): void {
  * A layered button kept in memory. The mutators change the same model the REST API reads back, so a test can see
  * the effect of a request the way the web UI would.
  */
-function createFakeButton(editable = true) {
+function createFakeButton(editable: boolean) {
 	const elements: SomeButtonGraphicsElement[] = [
 		SomeButtonGraphicsElementSchema.parse({ type: 'canvas', id: 'canvas' }),
 		SomeButtonGraphicsElementSchema.parse({ type: 'text', id: 'text1', text: { isExpression: false, value: 'CAM 1' } }),
@@ -201,22 +204,32 @@ function createFakeButton(editable = true) {
 		options: { canModifyStyleInApis: false },
 		toJSON: () => ({
 			type: 'button-layered',
-			steps: { '0': { action_sets: { down, up: [] }, options: { runWhileHeld: [] } } },
+			steps: {
+				'0': {
+					action_sets: {
+						down: { type: 'press', controlEvents: true, actions: down },
+						up: { type: 'release', controlEvents: true, actions: [] },
+					},
+					options: {},
+				},
+			},
 			style: { layers: elements },
 		}),
 		layeredStyleGetElements: () => elements,
-		layeredStyleGetElementById: (id: string) => elements.find((e) => e.id === id),
-		layeredStyleUpdateOptions: vi.fn((id: string, values: Record<string, unknown>) => {
-			const element = elements.find((e) => e.id === id)
-			if (!element) return false
-			Object.assign(element, values)
-			return true
-		}),
+		elementTree: {
+			getElementById: (id: string) => elements.find((e) => e.id === id),
+			updateOptions: vi.fn((id: string, values: Record<string, unknown>) => {
+				const element = elements.find((e) => e.id === id)
+				if (!element) return false
+				Object.assign(element, values)
+				return true
+			}),
+		},
 	}
 
 	return {
 		control: control as unknown as SomeControl,
-		updateStyleOptions: control.layeredStyleUpdateOptions,
+		updateStyleOptions: control.elementTree.updateOptions,
 		entities,
 		down,
 		elements,
@@ -231,7 +244,7 @@ type TestService = {
 	definitions: DeepMockProxy<InstanceDefinitions>
 }
 
-function createService(editable = true): TestService {
+function createService(editable: boolean): TestService {
 	const button = createFakeButton(editable)
 	const controls = new Map<string, SomeControl>([[CONTROL_ID, button.control]])
 	const pageStore = mockDeep<IPageStore>(mockOptions)
@@ -287,7 +300,7 @@ function createService(editable = true): TestService {
 
 describe('REST API buttons', () => {
 	test('gets a button with its style and actions', async () => {
-		const { app } = createService()
+		const { app } = createService(true)
 		const res = await supertest(app).get(`${BUTTONS_PATH}/${CONTROL_ID}`).set('Authorization', `Bearer ${tokens.read}`)
 
 		expect(res.status).toBe(200)
@@ -332,7 +345,7 @@ describe('REST API buttons', () => {
 	})
 
 	test('reads an option stored without a value', async () => {
-		const { app, button } = createService()
+		const { app, button } = createService(true)
 		// An option cleared in the web UI is stored as just { isExpression: false }
 		button.down[0].options.input = { isExpression: false } as any
 		const res = await supertest(app).get(`${BUTTONS_PATH}/${CONTROL_ID}`).set('Authorization', `Bearer ${tokens.read}`)
@@ -342,7 +355,7 @@ describe('REST API buttons', () => {
 	})
 
 	test('unknown button is 404', async () => {
-		const { app } = createService()
+		const { app } = createService(true)
 		const res = await supertest(app).get(`${BUTTONS_PATH}/bank:nope`).set('Authorization', `Bearer ${tokens.read}`)
 		expect(res.status).toBe(404)
 	})
@@ -357,7 +370,7 @@ describe('REST API buttons', () => {
 
 	describe('style elements', () => {
 		test('sets the text of a text element', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/text1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -371,7 +384,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('accepts an expression', async () => {
-			const { app } = createService()
+			const { app } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/text1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -381,7 +394,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('refuses a value of the wrong type', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/text1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -393,7 +406,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('refuses unknown and structural properties', async () => {
-			const { app } = createService()
+			const { app } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/text1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -409,7 +422,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('unknown element is 404', async () => {
-			const { app } = createService()
+			const { app } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/nope`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -419,7 +432,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('ignores "Allow style changes", which is only for the legacy APIs', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/text1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -430,7 +443,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('checks a value against the field of the property', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/text1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -442,7 +455,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('checks a property that its field does not check against the element schema', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/text1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -454,7 +467,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('refuses a style expression that does not parse', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/text1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -466,7 +479,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('changes an option of a composite element', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/meter1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -480,7 +493,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('checks composite options against the composite definition', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/meter1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -502,7 +515,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('a composite whose definition is not loaded is 409', async () => {
-			const { app, button, definitions } = createService()
+			const { app, button, definitions } = createService(true)
 			definitions.getCompositeElementDefinition.mockReturnValue(undefined)
 			const res = await supertest(app)
 				.patch(`${BUTTONS_PATH}/${CONTROL_ID}/style/elements/meter1`)
@@ -526,7 +539,7 @@ describe('REST API buttons', () => {
 
 	describe('actions', () => {
 		test('adds an action with options', async () => {
-			const { app, button, definitions } = createService()
+			const { app, button, definitions } = createService(true)
 			const res = await supertest(app)
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -559,7 +572,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('refuses an unknown action', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -570,7 +583,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('refuses invalid option values without adding anything', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -590,7 +603,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('unknown action set is 404', async () => {
-			const { app } = createService()
+			const { app } = createService(true)
 			const res = await supertest(app)
 				.post(`${BUTTONS_PATH}/${CONTROL_ID}/steps/0/action-sets/rotate_left/actions`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -600,7 +613,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('updates options, enabled and headline', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${DOWN_PATH}/action1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -620,7 +633,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('an invalid option changes nothing', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${DOWN_PATH}/action1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -632,7 +645,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('refuses a value that would be coerced to another type', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${DOWN_PATH}/action1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -644,7 +657,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('accepts an expression for an option', async () => {
-			const { app } = createService()
+			const { app } = createService(true)
 			const res = await supertest(app)
 				.patch(`${DOWN_PATH}/action1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -654,7 +667,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('an empty update is refused', async () => {
-			const { app } = createService()
+			const { app } = createService(true)
 			const res = await supertest(app)
 				.patch(`${DOWN_PATH}/action1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -664,7 +677,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('adds an action that is disabled and has a headline', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -676,7 +689,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('replaces every action of a set in one change', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.put(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -722,7 +735,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('one invalid action in a replace changes nothing', async () => {
-			const { app, button, definitions } = createService()
+			const { app, button, definitions } = createService(true)
 			const res = await supertest(app)
 				.put(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -746,7 +759,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('replacing with an empty list removes every action', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.put(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -769,7 +782,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('reads a condition inside an action as a feedback', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			addCondition(button.down[0])
 			const res = await supertest(app)
 				.get(`${BUTTONS_PATH}/${CONTROL_ID}`)
@@ -782,7 +795,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('changes an option of a condition, checked against its feedback definition', async () => {
-			const { app, button, definitions } = createService()
+			const { app, button, definitions } = createService(true)
 			addCondition(button.down[0])
 			const res = await supertest(app)
 				.patch(`${DOWN_PATH}/cond1`)
@@ -803,7 +816,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('refuses an invalid option of a condition', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			addCondition(button.down[0])
 			const res = await supertest(app)
 				.patch(`${DOWN_PATH}/cond1`)
@@ -815,7 +828,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('refuses an expression that does not parse', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app)
 				.patch(`${DOWN_PATH}/action1`)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -827,7 +840,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('parses an expression field even when it allows invalid values', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const bad = await supertest(app)
 				.post(DOWN_PATH)
 				.set('Authorization', `Bearer ${tokens.write}`)
@@ -853,7 +866,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('removes an action', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app).delete(`${DOWN_PATH}/action1`).set('Authorization', `Bearer ${tokens.write}`)
 
 			expect(res.status).toBe(204)
@@ -861,7 +874,7 @@ describe('REST API buttons', () => {
 		})
 
 		test('removing an unknown action is 404', async () => {
-			const { app, button } = createService()
+			const { app, button } = createService(true)
 			const res = await supertest(app).delete(`${DOWN_PATH}/nope`).set('Authorization', `Bearer ${tokens.write}`)
 
 			expect(res.status).toBe(404)

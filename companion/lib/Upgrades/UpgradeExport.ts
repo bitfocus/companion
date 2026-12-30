@@ -2,6 +2,7 @@ import z from 'zod'
 import { EXPORT_VERSION, SomeExportSchema, type SomeExport } from '@companion-app/shared/Model/Export/Latest.js'
 import type { UserConfigModel } from '@companion-app/shared/Model/UserConfigModel.js'
 import LogController from '../Log/Controller.js'
+import { UserError } from '../Resources/UserError.js'
 import { repairExport } from './ExportRepair.js'
 import { LEGACY_VERSION, legacyUpgrades } from './LegacyUpgrades.js'
 
@@ -19,9 +20,11 @@ const MAX_REPAIR_ATTEMPTS = 5
 export function upgradeImport(obj: unknown, userConfig: UserConfigModel): SomeExport {
 	let upgraded: any = obj
 	const currentVersion = upgraded?.version || 1
-	if (typeof currentVersion !== 'number') throw new Error(`Invalid export version: ${String(currentVersion)}`)
+	if (typeof currentVersion !== 'number')
+		throw new UserError('bad_request', `Invalid export version: ${String(currentVersion)}`)
 	if (currentVersion > EXPORT_VERSION) {
-		throw new Error(
+		throw new UserError(
+			'bad_request',
 			`This file is from a newer version of Companion (export version ${currentVersion}, this supports up to ${EXPORT_VERSION})`
 		)
 	}

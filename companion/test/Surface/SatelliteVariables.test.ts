@@ -30,6 +30,7 @@ describe('SurfaceIPSatellite output variables', () => {
 			canChangePage: undefined,
 			bitmapFormat: 'rgb',
 			variableEncoding,
+			defaultName: null,
 		}
 
 		const executeExpression = vi.fn().mockReturnValue({ ok: true, value, variableIds: new Set() })

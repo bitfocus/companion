@@ -140,6 +140,9 @@ function findRepairTarget(control: unknown, path: readonly PropertyKey[]): Repai
 				// The single entity of an expression variable
 				found = { container: value, key, kind: 'entity', entityType: EntityModelType.Feedback, path: [key] }
 				nextKind = 'entity'
+			} else if (i === 0 && key === 'elements') {
+				// The elements of a custom element
+				nextKind = 'elementList'
 			} else if (i === 0 && key === 'inputs') {
 				// The input fields of a control, such as the inputs of a custom action
 				nextKind = 'inputList'
@@ -151,8 +154,9 @@ function findRepairTarget(control: unknown, path: readonly PropertyKey[]): Repai
 				// Each group of children may be actions or feedbacks; an action unless the entity says otherwise
 				nextKind = 'actionList'
 			} else if (kind === 'actionSets') {
-				// Each set of actions, keyed by its name or hold duration
-				nextKind = 'actionList'
+				// Each set, keyed by its name or hold duration. Its `actions` are found as any other, except in a v17
+				// export, where the set is the list of actions
+				if (Array.isArray(value[key])) nextKind = 'actionList'
 			} else if (key === 'layers') {
 				nextKind = 'elementList'
 			} else if (key === 'action_sets') {

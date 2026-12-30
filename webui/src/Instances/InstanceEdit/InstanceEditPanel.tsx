@@ -1,3 +1,5 @@
+import { EditPanelSaveFooter } from '~/Components/EditPanelSaveFooter.js'
+import { getErrorMessage, logUnexpectedError } from '~/Resources/TRPCErrors.js'
 import './InstanceEditPanel.css'
 import {
 	faArrowsRotate,
@@ -34,10 +36,12 @@ import { SwitchInputField } from '~/Components/SwitchInputField.js'
 import { TextInputFieldSimple } from '~/Components/TextInputField.js'
 import { StaticTextFieldText } from '~/Controls/StaticTextField.js'
 import { useSaveShortcut } from '~/Hooks/useSaveShortcut.js'
+import { InstanceConfigButtonField } from '~/Instances/InstanceEdit/InstanceConfigButtonField.js'
 import { InstanceEditField } from '~/Instances/InstanceEdit/InstanceEditField.js'
 import type { InstanceEditPanelService } from '~/Instances/InstanceEdit/InstanceEditPanelService.js'
 import { InstanceEditPanelStore, isConfigFieldSecret } from '~/Instances/InstanceEdit/InstanceEditPanelStore.js'
 import { InstanceSecretField } from '~/Instances/InstanceEdit/InstanceSecretField.js'
+import { InstanceTlsTrustField } from '~/Instances/InstanceEdit/InstanceTlsTrustField.js'
 import { UpdateInstanceToLatestBadge } from '~/Instances/UpdateInstanceToLatestBadge.js'
 import { getModuleVersionInfo } from '~/Instances/Util.js'
 import { ModuleDeprecationAlert, useModuleDeprecation } from '~/Modules/ModuleDeprecation.js'
@@ -83,23 +87,30 @@ export const InstanceGenericEditPanel = observer(function InstanceGenericEditPan
 		// Bail early if the form is not dirty
 		if (!panelStore.isDirty()) return
 
+		if (panelStore.isLoading) {
+			setSaveError(`${capitalize(service.moduleTypeDisplayName)} is still loading, cannot save changes`)
+			return
+		}
+
 		isSaving.set(true)
 
-		Promise.resolve()
-			.then(async () => {
-				const error = await service.saveConfig(panelStore)
-
-				setSaveError(error)
-				isSaving.set(false)
-			})
+		service
+			.saveConfig(panelStore)
 			.catch((error) => {
+				logUnexpectedError('Failed to save instance:', error)
+				setSaveError(getErrorMessage(error))
+			})
+			.finally(() => {
 				isSaving.set(false)
-				setSaveError(`Failed to save ${capitalize(service.moduleTypeDisplayName)}: ${error.message || error}`)
-				console.error('Failed to save instance:', error)
 			})
 	}, [service, panelStore, isSaving])
 
 	useSaveShortcut(performSave)
+
+	const discardChanges = useCallback(() => {
+		setSaveError(null)
+		panelStore.discardChanges()
+	}, [panelStore])
 
 	return (
 		<>
@@ -145,7 +156,7 @@ export const InstanceGenericEditPanel = observer(function InstanceGenericEditPan
 					<DangerZoneSection panelStore={panelStore} isSaving={isSaving.get()} />
 				</div>
 
-				<InstanceFormButtons panelStore={panelStore} isSaving={isSaving.get()} />
+				<InstanceFormButtons panelStore={panelStore} isSaving={isSaving.get()} onDiscard={discardChanges} />
 			</Form>
 		</>
 	)
@@ -169,6 +180,9 @@ const InstanceDeprecationAlert = observer(function InstanceDeprecationAlert<TCon
 })
 
 function InstanceFieldLabel({ fieldInfo }: { fieldInfo: SomeCompanionInputField }) {
+	// The button shows its own label
+	if (fieldInfo.type === 'button') return null
+
 	return (
 		<>
 			{fieldInfo.label}
@@ -419,6 +433,7 @@ const InstanceConfigFields = observer(function InstanceConfigFields<TConfig exte
 				const inputId = `${idPrefix}_${fieldInfo.id}`
 
 				const isSecret = isConfigFieldSecret(fieldInfo)
+				const pressConfigButton = panelStore.service.pressConfigButton
 				return (
 					<InstanceFormRow
 						key={fieldInfo.id}
@@ -427,7 +442,25 @@ const InstanceConfigFields = observer(function InstanceConfigFields<TConfig exte
 						isVisible={isVisible}
 						useNewLayout={configData.useNewLayout}
 					>
-						{isSecret ? (
+						{fieldInfo.type === 'button' ? (
+							pressConfigButton ? (
+								<InstanceConfigButtonField
+									inputId={inputId}
+									definition={fieldInfo}
+									isDirty={panelStore.isDirty()}
+									press={pressConfigButton}
+								/>
+							) : (
+								<p>Buttons are not supported here</p>
+							)
+						) : fieldInfo.type === 'tls-trust' ? (
+							<InstanceTlsTrustField
+								inputId={inputId}
+								definition={fieldInfo}
+								value={configData.config[fieldInfo.id]}
+								setValue={(value) => panelStore.setConfigValue(fieldInfo.id, value)}
+							/>
+						) : isSecret ? (
 							<InstanceSecretField
 								inputId={inputId}
 								definition={fieldInfo}
@@ -454,45 +487,20 @@ const InstanceConfigFields = observer(function InstanceConfigFields<TConfig exte
 const InstanceFormButtons = observer(function InstanceFormButtons<TConfig extends ClientInstanceConfigBase>({
 	panelStore,
 	isSaving,
+	onDiscard,
 }: {
 	panelStore: InstanceEditPanelStore<TConfig>
 	isSaving: boolean
+	onDiscard: () => void
 }): React.JSX.Element {
-	const isValid = panelStore.isValid()
-	const isLoading = panelStore.isLoading
-	const isDirty = panelStore.isDirty()
-
 	return (
-		<div className="shrink-0 bg-surface border-t border-border px-3 py-2 z-10">
-			<div className="max-w-readable flex items-center justify-between gap-3">
-				<div className="flex items-center gap-2">
-					{isDirty ? (
-						<StatusBadge tone="warning" className="select-none">
-							Unsaved Changes
-						</StatusBadge>
-					) : (
-						<span className="text-xs text-muted select-none">No unsaved changes</span>
-					)}
-				</div>
-
-				<div className="flex items-center gap-2">
-					<Button color="secondary" size="sm" onClick={panelStore.service.closePanel} disabled={isSaving || isLoading}>
-						{isDirty ? 'Cancel' : 'Done'}
-					</Button>
-
-					<Button
-						color="primary"
-						size="sm"
-						disabled={isLoading || isSaving || !isValid || !isDirty}
-						type="submit"
-						title={!isValid ? 'Please fix the errors before saving' : 'Save changes (Cmd+S / Ctrl+S)'}
-						aria-busy={isSaving}
-					>
-						{isSaving ? 'Saving...' : 'Save Changes'}
-					</Button>
-				</div>
-			</div>
-		</div>
+		<EditPanelSaveFooter
+			isDirty={panelStore.isDirty()}
+			isValid={panelStore.isValid()}
+			isSaving={isSaving}
+			isBusy={panelStore.isLoading}
+			onDiscard={onDiscard}
+		/>
 	)
 })
 

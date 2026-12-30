@@ -97,6 +97,7 @@ describe('EntityPoolSpecialExpressionManager', () => {
 		mockParseVariablesResult = {
 			text: 'reset-parse-variables-result',
 			variableIds: new Set<string>(),
+			clockCycleMs: 0,
 		}
 		mockCreateVariablesAndExpressionParser.mockReturnValue(mockVariablesParser as any)
 
@@ -476,6 +477,7 @@ describe('EntityPoolSpecialExpressionManager', () => {
 			mockParseVariablesResult = {
 				text: 'custom:variable-name',
 				variableIds: new Set<string>(['custom:BeefCafe']),
+				clockCycleMs: 0,
 			}
 
 			// Now a wrapper, with not-yet-computed referencedVariableIds.
@@ -618,6 +620,7 @@ storeResultW=${JSON.stringify(storeResultW)}, storeResultW.referencedVariableIds
 			mockParseVariablesResult = {
 				text: 'overridden-parse-variables-result',
 				variableIds: new Set<string>(),
+				clockCycleMs: 0,
 			}
 
 			const mockEntity = createMockActionEntity('entity-17', {
@@ -663,6 +666,7 @@ storeResultW=${JSON.stringify(storeResultW)}, storeResultW.referencedVariableIds
 			mockParseVariablesResult = {
 				text: 'parsed-variable-name',
 				variableIds: new Set<string>(['local:foo']),
+				clockCycleMs: 0,
 			}
 
 			const mockEntity = createMockActionEntity('entity-17', {
@@ -711,6 +715,7 @@ storeResultW=${JSON.stringify(storeResultW)}, storeResultW.referencedVariableIds
 			mockParseVariablesResult = {
 				text: 'parsed-variable-name',
 				variableIds: new Set<string>([CreatePageControlId('foo')]),
+				clockCycleMs: 0,
 			}
 
 			const mockEntity = createMockActionEntity('entity-18', {
@@ -787,6 +792,7 @@ storeResultW=${JSON.stringify(storeResultW)}, storeResultW.referencedVariableIds
 			mockParseVariablesResult = {
 				text: 'local-variable-name',
 				variableIds: new Set<string>(['foobar']),
+				clockCycleMs: 0,
 			}
 
 			const mockEntity = createMockActionEntity('entity-42', {
@@ -970,6 +976,7 @@ storeResultW=${JSON.stringify(storeResultW)}, storeResultW.referencedVariableIds
 			mockParseVariablesResult = {
 				text: 'foobar',
 				variableIds: new Set<string>(['var42']),
+				clockCycleMs: 0,
 			}
 
 			const mockEntity = createMockActionEntity('entity-314', {
@@ -1110,6 +1117,7 @@ storeResultW=${JSON.stringify(storeResultW)}, storeResultW.referencedVariableIds
 				mockParseVariablesResult = {
 					text: 'parsed-variableName',
 					variableIds: new Set(ParseVariablesVariableIds),
+					clockCycleMs: 0,
 				}
 			}
 
@@ -1269,6 +1277,7 @@ storeResultW=${JSON.stringify(storeResultW)}, storeResultW.referencedVariableIds
 			mockParseVariablesResult = {
 				text: 'parsed-variables-result',
 				variableIds: new Set(['parsed-var']),
+				clockCycleMs: 0,
 			}
 
 			const mockEntity = createMockActionEntity('entity-17', {
@@ -1328,6 +1337,7 @@ storeResultW=${JSON.stringify(storeResultW)}, storeResultW.referencedVariableIds
 			mockParseVariablesResult = {
 				text: 'variable-name',
 				variableIds: new Set(['shared-var', 'exclusive-var']),
+				clockCycleMs: 0,
 			}
 
 			const mockEntity1 = createMockActionEntity('entity-1', {
@@ -1424,6 +1434,7 @@ storeResultW=${JSON.stringify(storeResultW)}, storeResultW.referencedVariableIds
 			mockParseVariablesResult = {
 				text: 'hello',
 				variableIds: new Set(['var2']),
+				clockCycleMs: 0,
 			}
 
 			const mockEntity = createMockActionEntity('entity-1', {

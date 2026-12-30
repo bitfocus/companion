@@ -12,6 +12,8 @@ import type {
 	CompanionInputFieldSecretExtended,
 	CompanionInputFieldStaticTextExtended,
 	CompanionInputFieldTextInputExtended,
+	CompanionInputFieldTlsTrustExtended,
+	InternalInputFieldKeyboardKey,
 	InternalInputFieldList,
 	InternalInputFieldTable,
 	InternalInputFieldTime,
@@ -103,6 +105,7 @@ describe('validateInputValue', () => {
 			id: 'test',
 			type: 'bonjour-device',
 			label: 'Test',
+			valueFormat: 'address',
 		}
 
 		it('should always return undefined', () => {
@@ -121,6 +124,86 @@ describe('validateInputValue', () => {
 				validationError: undefined,
 				validationWarnings: [],
 			})
+		})
+	})
+
+	describe('tls-trust', () => {
+		const definition: CompanionInputFieldTlsTrustExtended = {
+			id: 'test',
+			type: 'tls-trust',
+			label: 'Test',
+			untrustedCertificate: null,
+		}
+
+		it('accepts each mode', () => {
+			const pinned = { mode: 'pinned', publicKey: 'a'.repeat(64), fingerprint: 'b'.repeat(64), approvedFor: 'host:443' }
+			for (const value of [{ mode: 'verify' }, { mode: 'any' }, pinned]) {
+				expect(validateInputValue(definition, value)).toEqual({
+					sanitisedValue: value,
+					validationError: undefined,
+					validationWarnings: [],
+					validity: true,
+				})
+			}
+		})
+
+		it('treats a missing value as verify', () => {
+			expect(validateInputValue(definition, undefined).sanitisedValue).toEqual({ mode: 'verify' })
+		})
+
+		it('rejects a malformed value', () => {
+			for (const value of ['any', { mode: 'pinned', publicKey: 'ABC', fingerprint: 'b'.repeat(64) }, { mode: 'all' }]) {
+				expect(validateInputValue(definition, value as any).validationError).toBe('Value is not a valid TLS trust')
+			}
+		})
+	})
+
+	describe("bonjour-device with valueFormat 'service'", () => {
+		const definition: CompanionInputFieldBonjourDeviceExtended = {
+			id: 'test',
+			type: 'bonjour-device',
+			label: 'Test',
+			valueFormat: 'service',
+		}
+		const service = {
+			name: 'Studio',
+			fqdn: 'Studio._oca._udp.local',
+			hostname: 'studio.local',
+			type: 'oca',
+			protocol: 'udp',
+			host: '10.0.0.1',
+			port: 65000,
+			txt: { model: 'X1' },
+		}
+
+		it('accepts a service, and one converted from host:port', () => {
+			for (const value of [service, { ...service, fqdn: null, hostname: null }]) {
+				expect(validateInputValue(definition, value)).toEqual({
+					sanitisedValue: value,
+					validationError: undefined,
+					validationWarnings: [],
+					validity: true,
+				})
+			}
+		})
+
+		it('accepts null or undefined as Manual', () => {
+			for (const value of [null, undefined]) {
+				expect(validateInputValue(definition, value)).toEqual({
+					sanitisedValue: null,
+					validationError: undefined,
+					validationWarnings: [],
+					validity: true,
+				})
+			}
+		})
+
+		it('rejects a host:port string or a malformed service', () => {
+			for (const value of ['10.0.0.1:65000', { ...service, protocol: 'sctp' }, { ...service, txt: { a: 1 } }, 5]) {
+				expect(validateInputValue(definition, value).validationError).toBe(
+					'Value must be a discovered service, or null'
+				)
+			}
 		})
 	})
 
@@ -168,6 +251,7 @@ describe('validateInputValue', () => {
 			'internal:date',
 			'internal:page',
 			'internal:surface_serial',
+			'internal:surface_integration_id',
 			'internal:time',
 			'internal:variable',
 			'internal:trigger',
@@ -195,6 +279,30 @@ describe('validateInputValue', () => {
 				sanitisedValue: 123,
 				validationError: undefined,
 				validationWarnings: [],
+			})
+		})
+	})
+
+	describe('internal:keyboard-key', () => {
+		const definition: InternalInputFieldKeyboardKey = {
+			id: 'test',
+			type: 'internal:keyboard-key',
+			label: 'Test',
+			default: null,
+		}
+
+		it('accepts a key code', () => {
+			expect(validateInputValue(definition, 'PageDown')).toMatchObject({
+				sanitisedValue: 'PageDown',
+				validationError: undefined,
+				validity: true,
+			})
+		})
+
+		it.each([null, undefined, '', 12])('rejects %s', (value) => {
+			expect(validateInputValue(definition, value)).toMatchObject({
+				validationError: 'A key is required',
+				validity: false,
 			})
 		})
 	})
@@ -825,6 +933,11 @@ describe('validateInputValue', () => {
 					validity: true,
 				})
 			})
+
+			it.each(['waiting', 'ready'] as const)('accepts any value with %s dynamicChoices', (dynamicChoices) => {
+				const dynamicDef: CompanionInputFieldDropdownExtended = { ...definition, choices: [], dynamicChoices }
+				expect(validateInputValue(dynamicDef, 'not-found')).toMatchObject({ validity: true })
+			})
 		})
 
 		describe('multidropdown', () => {
@@ -865,6 +978,11 @@ describe('validateInputValue', () => {
 					validity: false,
 				})
 				expect(validateInputValue(constrainedDef, ['option1'])).toMatchObject({ validity: true })
+			})
+
+			it.each(['waiting', 'ready'] as const)('accepts any values with %s dynamicChoices', (dynamicChoices) => {
+				const dynamicDef: CompanionInputFieldMultiDropdownExtended = { ...definition, dynamicChoices }
+				expect(validateInputValue(dynamicDef, ['option1', 'not-found'])).toMatchObject({ validity: true })
 			})
 		})
 	})

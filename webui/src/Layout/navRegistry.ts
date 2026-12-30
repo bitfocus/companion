@@ -17,8 +17,11 @@ import {
 	faNetworkWired,
 	faPlug,
 	faPuzzlePiece,
+	faSatelliteDish,
 	faServer,
+	faShapes,
 	faSquareRootVariable,
+	faSwatchbook,
 	faTh,
 	faVideoCamera,
 	faWarning,
@@ -101,6 +104,20 @@ export const BUILDING_BLOCKS_SECTION: NavSection = {
 			path: '/custom-feedbacks',
 			icon: faCubesStacked,
 		},
+		{
+			id: 'elements',
+			label: 'Custom Elements',
+			shortLabel: 'Elements',
+			path: '/custom-elements',
+			icon: faShapes,
+		},
+		{
+			id: 'presets',
+			label: 'Custom Presets',
+			shortLabel: 'Presets',
+			path: '/custom-presets',
+			icon: faSwatchbook,
+		},
 	],
 }
 
@@ -118,6 +135,7 @@ export const SURFACES_SECTION: NavSection = {
 			icon: faGlobe,
 			alsoMatches: ['/surfaces/discover'],
 		},
+		{ id: 'satellites', label: 'Satellites', path: '/surfaces/satellites', icon: faSatelliteDish },
 	],
 }
 

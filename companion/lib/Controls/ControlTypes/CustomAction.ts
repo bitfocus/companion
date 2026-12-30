@@ -11,13 +11,13 @@ import {
 	type CustomActionOutput,
 	type CustomActionRuntimeProps,
 } from '@companion-app/shared/Model/CustomActionModel.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { EntityModelType, isCustomActionCall, isCustomFeedbackUse } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionableOptionsObject } from '@companion-app/shared/Model/Options.js'
 import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import type { CompanionOptionValues } from '@companion-module/base'
 import type { RunActionExtras } from '../../Instance/Connection/ChildHandlerApi.js'
+import type { ActionDefinition } from '../../Instance/Definitions.js'
 import { VisitorReferencesCollector } from '../../Resources/Visitors/ReferencesCollector.js'
 import { VisitorReferencesUpdater } from '../../Resources/Visitors/ReferencesUpdater.js'
 import type {
@@ -25,7 +25,9 @@ import type {
 	VariablesAndExpressionParser,
 } from '../../Variables/VariablesAndExpressionParser.js'
 import { ControlActionRunner } from '../ActionRunner.js'
-import { BuildingBlockInputs } from '../BuildingBlocks/BuildingBlockInputs.js'
+import { BuildingBlockInputs, entityInputReferences } from '../BuildingBlocks/BuildingBlockInputs.js'
+import type { NestedCallAnalysis } from '../BuildingBlocks/NestedCalls.js'
+import type { ControlPressSource } from '../ButtonPressEvents.js'
 import { ControlBase } from '../ControlBase.js'
 import type { ControlDependencies } from '../ControlDependencies.js'
 import {
@@ -33,7 +35,7 @@ import {
 	type CustomActionRunFrame,
 	type CustomActionValues,
 } from '../CustomActionRunFrame.js'
-import type { CustomActionCallAnalysis, CustomActionCalls } from '../CustomActions/CustomActionCalls.js'
+import type { CustomActionCalls } from '../CustomActions/CustomActionCalls.js'
 import { isInternalUserValueFeedback, type ControlEntityInstance } from '../Entities/EntityInstance.js'
 import type { ControlEntityListChangeProps } from '../Entities/EntityListPoolBase.js'
 import { ControlEntityListPoolCustomAction } from '../Entities/EntityListPoolCustomAction.js'
@@ -115,7 +117,7 @@ export class ControlCustomAction
 	/**
 	 * What it calls through the other custom actions, and why some of those calls can't run, if they can't
 	 */
-	#callAnalysis: { analysis: CustomActionCallAnalysis; problem: string | null } | null = null
+	#callAnalysis: { analysis: NestedCallAnalysis; problem: string | null } | null = null
 
 	readonly buildingBlockInputs: BuildingBlockInputs
 
@@ -169,7 +171,12 @@ export class ControlCustomAction
 			localVariableRenamed: (fromName, toName) => this.#localVariableRenamed(fromName, toName),
 		})
 
-		this.buildingBlockInputs = new BuildingBlockInputs(deps.internalModule, this.entities, () => this.commitChange())
+		this.buildingBlockInputs = new BuildingBlockInputs(
+			entityInputReferences(deps.internalModule, this.entities),
+			// Its local variables are `$(local:*)`, apart from its inputs
+			() => false,
+			() => this.commitChange()
+		)
 
 		this.options = this.optionsSchema.parse({})
 
@@ -199,12 +206,12 @@ export class ControlCustomAction
 		}
 	}
 
-	abortDelayedActions(_skip_up: boolean, exceptSignal: AbortSignal | null): void {
+	abortDelayedActions(_markReleased: boolean, exceptSignal: AbortSignal | null): void {
 		this.#testActionRunner.abortAll(exceptSignal)
 	}
 
-	abortDelayedActionsSingle(_skip_up: boolean, exceptSignal: AbortSignal): void {
-		this.#testActionRunner.abortSingle(exceptSignal)
+	abortDelayedActionsSingle(_markReleased: boolean, onlySignal: AbortSignal): void {
+		this.#testActionRunner.abortSingle(onlySignal)
 	}
 
 	checkCollectionIdIsValid(validCollectionIds: ReadonlySet<string>): boolean {
@@ -223,22 +230,17 @@ export class ControlCustomAction
 	/**
 	 * The definition of the action which runs this custom action
 	 */
-	toActionDefinition(): ClientEntityDefinition {
+	toActionDefinition(): ActionDefinition {
 		return {
 			entityType: EntityModelType.Action,
 			label: this.options.name || 'Custom action',
 			sortKey: null,
-			description: this.options.description || undefined,
+			description: this.options.description || null,
 			options: this.buildingBlockInputs.toCompanionInputFields(),
 			optionsToMonitorForInvalidations: null,
-			feedbackType: null,
-			feedbackStyle: undefined,
-			feedbackDisableStyleOverrides: false,
-			feedbackStyleOverridesUnsupported: false,
 			hasLifecycleFunctions: false,
 			hasLearn: false,
 			learnTimeout: undefined,
-			showInvert: false,
 			actionHasResult: false,
 			actionExecutionTimeout: undefined,
 			actionOutputs: this.outputs.map((output) => ({
@@ -246,8 +248,6 @@ export class ControlCustomAction
 				label: output.label || output.variableName,
 			})),
 			warning: this.#callAnalysis?.problem ?? null,
-			feedbackAffectedProperties: undefined,
-			optionsSupportExpressions: true,
 			showButtonPreview: false,
 			supportsChildGroups: [],
 		}
@@ -310,7 +310,7 @@ export class ControlCustomAction
 
 	/**
 	 * A parser for the entities of a copy of this custom action: one held by an action which calls it, or one made for
-	 * a run. The `options:*` and `local:*` variables are those of the copy, and the `this:*` and `page:*` variables
+	 * a run. The `inputs:*` and `local:*` variables are those of the copy, and the `this:*` and `page:*` variables
 	 * those of the caller, where it is now
 	 * @param values The inputs and local variable values of the copy
 	 * @param localVariableEntities The local variables of the copy
@@ -396,7 +396,9 @@ export class ControlCustomAction
 			foundConnectionLabels,
 			foundVariables,
 			undefined
-		).visitEntityInstances(this.entities.getAllEntities())
+		)
+			.visitEntityInstances(this.entities.getAllEntities())
+			.visitInputFieldDefaults(this.buildingBlockInputs.fields)
 	}
 
 	/**
@@ -452,7 +454,7 @@ export class ControlCustomAction
 	 * @param analysis What it calls
 	 * @param problem Why some of those calls can't run, for the user, or null if they all can
 	 */
-	setCallAnalysis(analysis: CustomActionCallAnalysis, problem: string | null): void {
+	setCallAnalysis(analysis: NestedCallAnalysis, problem: string | null): void {
 		this.#callAnalysis = { analysis, problem }
 
 		this.#sendClientJsonChange()
@@ -474,6 +476,7 @@ export class ControlCustomAction
 		)
 			.visitEntityInstances(this.entities.getAllEntities())
 			.recheckChangedFeedbacks()
+			.visitInputFieldDefaults(this.buildingBlockInputs.fields)
 			.hasChanges()
 
 		// 'redraw' if needed and save changes
@@ -575,7 +578,7 @@ export class ControlCustomAction
 	/**
 	 * Execute a press of this control
 	 */
-	pressControl(_pressed: boolean, _surfaceId: string | undefined): void {
+	pressControl(_pressed: boolean, _source: ControlPressSource | null): void {
 		// Nothing to do
 	}
 }

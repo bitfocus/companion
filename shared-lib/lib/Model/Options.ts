@@ -13,6 +13,14 @@ z.globalRegistry.add(JsonValueSchema, { id: 'JsonValue' })
 
 export const JsonObjectSchema = z.record(z.string(), JsonValueSchema.optional())
 
+/** An expression, which is the same whatever the kind of value it is for */
+const ExpressionSchema = z
+	.object({
+		value: z.string(),
+		isExpression: z.literal(true),
+	})
+	.meta({ id: 'Expression' })
+
 export function createExpressionOrValueSchema<T extends JsonValue | undefined>(
 	schema: z.ZodType<T>
 ): z.ZodType<ExpressionOrValue<T>> {
@@ -21,26 +29,35 @@ export function createExpressionOrValueSchema<T extends JsonValue | undefined>(
 			value: schema,
 			isExpression: z.literal(false),
 		}),
-		z.object({
-			value: z.string(),
-			isExpression: z.literal(true),
-		}),
+		ExpressionSchema,
 	])
 }
-export const ExpressionOrJsonValueSchema = createExpressionOrValueSchema(JsonValueSchema.optional())
+// The common kinds of value, named so that a JSON schema describes each once rather than at every use
+export const ExpressionOrJsonValueSchema = createExpressionOrValueSchema(JsonValueSchema.optional()).meta({
+	id: 'ExpressionOrJsonValue',
+})
+export const ExpressionOrNumberSchema = createExpressionOrValueSchema(z.number()).meta({ id: 'ExpressionOrNumber' })
+export const ExpressionOrStringSchema = createExpressionOrValueSchema(z.string()).meta({ id: 'ExpressionOrString' })
+export const ExpressionOrBooleanSchema = createExpressionOrValueSchema(z.boolean()).meta({ id: 'ExpressionOrBoolean' })
+/** A colour, as a number or a css string */
+export const ExpressionOrColorSchema = createExpressionOrValueSchema(z.union([z.number(), z.string()])).meta({
+	id: 'ExpressionOrColor',
+})
 
 export const ExpressionableOptionsObjectSchema: z.ZodType<ExpressionableOptionsObject> = z.record(
 	z.string(),
 	ExpressionOrJsonValueSchema.optional()
 )
 
-export const CompanionColorPresetValueSchema = z.union([
-	z.string(),
-	z.object({
-		color: z.string(),
-		title: z.string(),
-	}),
-])
+export const CompanionColorPresetValueSchema = z
+	.union([
+		z.string(),
+		z.object({
+			color: z.string(),
+			title: z.string(),
+		}),
+	])
+	.meta({ id: 'ColorPreset' })
 export type CompanionColorPresetValue = z.infer<typeof CompanionColorPresetValueSchema>
 
 export enum CompanionFieldVariablesSupport {
@@ -52,27 +69,34 @@ export enum CompanionFieldVariablesSupport {
 	Basic = 'basic',
 }
 
-export const DropdownChoiceSchema: z.ZodType<DropdownChoice> = z.object({
-	id: z.union([z.string(), z.number()]),
-	label: z.string(),
-	disabled: z.boolean().optional(),
-})
+// The id DropdownChoice is taken, by the satellite protocol's schema
+export const DropdownChoiceSchema: z.ZodType<DropdownChoice> = z
+	.object({
+		id: z.union([z.string(), z.number()]),
+		label: z.string(),
+		disabled: z.boolean().optional(),
+	})
+	.meta({ id: 'InputFieldChoice' })
 
-export const IsVisibleUiFnSchema = z.object({
-	type: z.enum(['function', 'expression']),
-	fn: z.string(),
-	data: z.any().optional(),
-})
+export const IsVisibleUiFnSchema = z
+	.object({
+		type: z.enum(['function', 'expression']),
+		fn: z.string(),
+		data: z.any().optional(),
+	})
+	.meta({ id: 'IsVisibleUiFn' })
 export type IsVisibleUiFn = z.infer<typeof IsVisibleUiFnSchema>
 
-export const ContextVariableResolutionSchema = z.discriminatedUnion('type', [
-	z.object({ type: z.literal('localVariable'), locationFieldId: z.string(), nameFieldId: z.string() }),
-	z.object({ type: z.literal('pageVariable'), pageFieldId: z.string(), nameFieldId: z.string() }),
-	z.object({ type: z.literal('customVariable'), nameFieldId: z.string() }),
-])
+export const ContextVariableResolutionSchema = z
+	.discriminatedUnion('type', [
+		z.object({ type: z.literal('localVariable'), locationFieldId: z.string(), nameFieldId: z.string() }),
+		z.object({ type: z.literal('pageVariable'), pageFieldId: z.string(), nameFieldId: z.string() }),
+		z.object({ type: z.literal('customVariable'), nameFieldId: z.string() }),
+	])
+	.meta({ id: 'ContextVariableResolution' })
 export type ContextVariableResolution = z.infer<typeof ContextVariableResolutionSchema>
 
-const ControlIdKindSchema = z.enum(ALL_CONTROL_ID_KINDS)
+const ControlIdKindSchema = z.enum(ALL_CONTROL_ID_KINDS).meta({ id: 'ControlIdKind' })
 
 /**
  * The properties shared by every input field, except for `type`, `default` and `defaultForControlType`
@@ -261,6 +285,11 @@ export const InternalInputFieldOutboundSurfaceIdSchema = z.object(
 )
 export type InternalInputFieldOutboundSurfaceId = z.infer<typeof InternalInputFieldOutboundSurfaceIdSchema>
 
+export const InternalInputFieldSurfaceIntegrationIdSchema = z.object(
+	fieldShape('internal:surface_integration_id', NoValueSchema, false)
+)
+export type InternalInputFieldSurfaceIntegrationId = z.infer<typeof InternalInputFieldSurfaceIntegrationIdSchema>
+
 export const InternalInputFieldPageSchema = z.object({
 	...fieldShape('internal:page', z.number(), true),
 	includeStartup: z.boolean(),
@@ -289,6 +318,12 @@ export const InternalInputFieldPngImageSchema = z.object({
 	min: z.object({ width: z.number(), height: z.number() }).optional(),
 })
 export type InternalInputFieldPngImage = z.infer<typeof InternalInputFieldPngImageSchema>
+
+/** A key on the keyboard, as its `KeyboardEvent.code` (the physical key, whatever the layout) */
+export const InternalInputFieldKeyboardKeySchema = z.object(
+	fieldShape('internal:keyboard-key', z.string().nullable(), true)
+)
+export type InternalInputFieldKeyboardKey = z.infer<typeof InternalInputFieldKeyboardKeySchema>
 
 const TableRowSchema = z.record(z.string(), JsonValueSchema)
 
@@ -375,6 +410,11 @@ export const CompanionInputFieldDropdownExtendedSchema = z.object({
 	choices: z.array(DropdownChoiceSchema),
 	allowCustom: z.boolean().optional(),
 	regex: z.string().optional(),
+	/**
+	 * Config fields only: the choices come from the connection while a config panel is open. 'waiting' until it has
+	 * provided them, then 'ready'. The value is validated as if allowCustom were set. Default: static choices
+	 */
+	dynamicChoices: z.enum(['waiting', 'ready']).optional(),
 })
 export type CompanionInputFieldDropdownExtended = z.infer<typeof CompanionInputFieldDropdownExtendedSchema>
 
@@ -394,6 +434,11 @@ export const CompanionInputFieldMultiDropdownExtendedSchema = z.object({
 
 	allowCustom: z.boolean().optional(),
 	regex: z.string().optional(),
+	/**
+	 * Config fields only: the choices come from the connection while a config panel is open. 'waiting' until it has
+	 * provided them, then 'ready'. The value is validated as if allowCustom were set. Default: static choices
+	 */
+	dynamicChoices: z.enum(['waiting', 'ready']).optional(),
 })
 export type CompanionInputFieldMultiDropdownExtended = z.infer<typeof CompanionInputFieldMultiDropdownExtendedSchema>
 
@@ -402,13 +447,15 @@ export const CompanionInputFieldNumberExtendedSchema = z.object({
 	/**
 	 * The minimum value to allow
 	 * Note: values may not conform to this
+	 * `undefined` means no lower limit.
 	 */
-	min: z.number(),
+	min: z.number().optional(),
 	/**
 	 * The maximum value to allow
 	 * Note: values may not conform to this
+	 * `undefined` means no upper limit.
 	 */
-	max: z.number(),
+	max: z.number().optional(),
 	/** The stepping of the arrows */
 	step: z.number().optional(),
 	/** Whether to show a slider for the input */
@@ -442,9 +489,28 @@ export const CompanionInputFieldCustomVariableExtendedSchema = z.object(
 )
 export type CompanionInputFieldCustomVariableExtended = z.infer<typeof CompanionInputFieldCustomVariableExtendedSchema>
 
-export const CompanionInputFieldBonjourDeviceExtendedSchema = z.object(
-	fieldShape('bonjour-device', NoValueSchema, false)
-)
+/** The value of a `bonjour-device` field with `valueFormat: 'service'`: the service when the user selected it */
+export const BonjourDeviceServiceValueSchema = z.object({
+	name: z.string(),
+	fqdn: z.string().nullable(),
+	hostname: z.string().nullable(),
+	type: z.string(),
+	protocol: z.enum(['tcp', 'udp']),
+	host: z.string(),
+	port: z.number(),
+	txt: z.record(z.string(), z.string()),
+})
+export type BonjourDeviceServiceValue = z.infer<typeof BonjourDeviceServiceValueSchema>
+
+export const CompanionInputFieldBonjourDeviceExtendedSchema = z.object({
+	...fieldShape('bonjour-device', NoValueSchema, false),
+	/** The format of the value: a `host:port` string, or a {@link BonjourDeviceServiceValue} */
+	valueFormat: z.enum(['address', 'service']),
+	/** 'service' only. Gives the identity of a service, to dedupe and match the value. Default: the fqdn */
+	identityExpression: z.string().optional(),
+	/** 'service' only. Gives the label of a choice. Default: `name (host:port)` */
+	labelExpression: z.string().optional(),
+})
 export type CompanionInputFieldBonjourDeviceExtended = z.infer<typeof CompanionInputFieldBonjourDeviceExtendedSchema>
 
 export const CompanionInputFieldSecretExtendedSchema = z.object({
@@ -472,10 +538,85 @@ export const ExtendedInputFieldSchemas = [
 ] as const
 export type ExtendedInputField = z.infer<(typeof ExtendedInputFieldSchemas)[number]>
 
+/** The input fields a module can give a local variable of a preset, for the user to edit it with */
+export const PresetLocalVariableInputFieldSchema = z
+	.discriminatedUnion('type', [
+		CompanionInputFieldTextInputExtendedSchema,
+		// Dynamic choices are only for connection config
+		CompanionInputFieldDropdownExtendedSchema.omit({ dynamicChoices: true }),
+		CompanionInputFieldMultiDropdownExtendedSchema.omit({ dynamicChoices: true }),
+		CompanionInputFieldNumberExtendedSchema,
+		CompanionInputFieldCheckboxExtendedSchema,
+		CompanionInputFieldColorExtendedSchema,
+	])
+	.meta({ id: 'PresetLocalVariableInputField' })
+export type PresetLocalVariableInputField = z.infer<typeof PresetLocalVariableInputFieldSchema>
+
+export const CompanionInputFieldButtonExtendedSchema = z.object({
+	...fieldShape('button', NoValueSchema, false),
+	/** Disable the button while the config panel has unsaved changes, as the press acts on the saved config */
+	disabledWhileDirty: z.boolean(),
+	/**
+	 * Whether the button can be pressed: 'unavailable' while the config panel session has no handler for it, 'running'
+	 * while a press is being handled, otherwise 'ready'
+	 */
+	pressState: z.enum(['unavailable', 'ready', 'running']),
+})
+export type CompanionInputFieldButtonExtended = z.infer<typeof CompanionInputFieldButtonExtendedSchema>
+
+const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/)
+
+/** The value of a `tls-trust` config field: which TLS certificates the connection accepts */
+export const TlsTrustValueSchema = z.discriminatedUnion('mode', [
+	/** Only certificates which pass normal verification */
+	z.object({ mode: z.literal('verify') }),
+	/** Also a certificate with this public key, whatever its hostname, expiry and issuer */
+	z.object({
+		mode: z.literal('pinned'),
+		/** The SHA-256 of the public key of the certificate (SPKI DER), as lowercase hex. This is what is enforced */
+		publicKey: Sha256HexSchema,
+		/** The SHA-256 of the whole certificate (DER), as lowercase hex. Shown, for the user to check */
+		fingerprint: Sha256HexSchema,
+		subject: z.string().optional(),
+		/** The `host:port` the certificate was first trusted at. Shown only: the public key is trusted at any address */
+		approvedFor: z.string().optional(),
+	}),
+	/** Any certificate. This is insecure */
+	z.object({ mode: z.literal('any') }),
+])
+export type TlsTrustValue = z.infer<typeof TlsTrustValueSchema>
+
+/** A certificate the module did not trust, which it reported for the user to approve */
+export const UntrustedCertificateSchema = z.object({
+	host: z.string(),
+	port: z.number(),
+	/** The SHA-256 of the public key of the certificate (SPKI DER), as lowercase hex */
+	publicKey: Sha256HexSchema,
+	/** The SHA-256 of the whole certificate (DER), as lowercase hex */
+	fingerprint: Sha256HexSchema,
+	reason: z.enum(['self-signed', 'expired', 'unknown-issuer', 'wrong-hostname', 'changed', 'other']),
+	/** The error code given by node, eg `DEPTH_ZERO_SELF_SIGNED_CERT` */
+	errorCode: z.string().optional(),
+	subject: z.string().optional(),
+	issuer: z.string().optional(),
+	/** When the certificate expires, as an ISO 8601 string */
+	validTo: z.string().optional(),
+})
+export type UntrustedCertificate = z.infer<typeof UntrustedCertificateSchema>
+
+export const CompanionInputFieldTlsTrustExtendedSchema = z.object({
+	...fieldShape('tls-trust', TlsTrustValueSchema, false),
+	/** The certificate the module last reported as not trusted, for the user to approve, or null when there is none */
+	untrustedCertificate: UntrustedCertificateSchema.nullable(),
+})
+export type CompanionInputFieldTlsTrustExtended = z.infer<typeof CompanionInputFieldTlsTrustExtendedSchema>
+
 /** The input fields only available for connection config */
 export const SomeCompanionConfigInputFieldSchemas = [
 	CompanionInputFieldBonjourDeviceExtendedSchema,
 	CompanionInputFieldSecretExtendedSchema,
+	CompanionInputFieldButtonExtendedSchema,
+	CompanionInputFieldTlsTrustExtendedSchema,
 ] as const
 export type SomeCompanionConfigInputField = z.infer<(typeof SomeCompanionConfigInputFieldSchemas)[number]>
 
@@ -492,11 +633,13 @@ const InternalInputFieldSimpleSchemas = [
 	InternalInputFieldConnectionCollectionSchema,
 	InternalInputFieldSurfaceSerialSchema,
 	InternalInputFieldOutboundSurfaceIdSchema,
+	InternalInputFieldSurfaceIntegrationIdSchema,
 	InternalInputFieldPageSchema,
 	InternalInputFieldHorizontalAlignmentSchema,
 	InternalInputFieldVerticalAlignmentSchema,
 	InternalInputFieldTextStylesSchema,
 	InternalInputFieldPngImageSchema,
+	InternalInputFieldKeyboardKeySchema,
 ] as const
 export type InternalInputField =
 	z.infer<(typeof InternalInputFieldSimpleSchemas)[number]> | InternalInputFieldTable | InternalInputFieldList
@@ -557,8 +700,8 @@ export const AuthorableInputFieldSchema = z
 			default: z.number(),
 		}),
 		CompanionInputFieldCheckboxExtendedSchema.omit({ ...NOT_AUTHORABLE_FIELD_PROPERTIES, displayToggle: true }),
-		CompanionInputFieldDropdownExtendedSchema.omit(NOT_AUTHORABLE_FIELD_PROPERTIES),
-		CompanionInputFieldMultiDropdownExtendedSchema.omit(NOT_AUTHORABLE_FIELD_PROPERTIES),
+		CompanionInputFieldDropdownExtendedSchema.omit({ ...NOT_AUTHORABLE_FIELD_PROPERTIES, dynamicChoices: true }),
+		CompanionInputFieldMultiDropdownExtendedSchema.omit({ ...NOT_AUTHORABLE_FIELD_PROPERTIES, dynamicChoices: true }),
 		// The value of a colour is always a CSS string, so it isn't stored (see toCompanionInputField)
 		CompanionInputFieldColorExtendedSchema.omit({ ...NOT_AUTHORABLE_FIELD_PROPERTIES, returnType: true }),
 		CompanionInputFieldExpressionExtendedSchema.omit(NOT_AUTHORABLE_FIELD_PROPERTIES),

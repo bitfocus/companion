@@ -18,6 +18,7 @@ import {
 	type ClientExportSelection,
 	type ClientExportTarget,
 } from '@companion-app/shared/Model/ImportExport.js'
+import { SurfaceConfigSchema, SurfaceGroupConfigStoredSchema } from '@companion-app/shared/Model/Surfaces.js'
 import type { ControlsController } from '../../lib/Controls/Controller.js'
 import type { ControlTrigger } from '../../lib/Controls/ControlTypes/Triggers/Trigger.js'
 import type { DataUserConfig } from '../../lib/Data/UserConfig.js'
@@ -97,6 +98,10 @@ describe('ExportController', () => {
 		controls.exportCustomActionCollections.mockReturnValue([])
 		controls.getAllCustomFeedbacks.mockReturnValue([])
 		controls.exportCustomFeedbackCollections.mockReturnValue([])
+		controls.getAllCustomElements.mockReturnValue([])
+		controls.exportCustomElementCollections.mockReturnValue([])
+		controls.getAllCustomPresets.mockReturnValue([])
+		controls.exportCustomPresetCollections.mockReturnValue([])
 
 		graphics.imageLibrary.exportImageLibraryData.mockReturnValue([])
 		graphics.imageLibrary.exportCollections.mockReturnValue([])
@@ -344,9 +349,9 @@ describe('ExportController', () => {
 				version: EXPORT_VERSION,
 				companionBuild: 'test-build-1',
 			})
-			expect(exp.triggers.trig1).toMatchObject({ type: 'trigger', options: { name: 'My Trigger' } })
-			expect(exp.instances).toEqual({})
-			expect(exp.triggerCollections).toEqual([])
+			expect(exp.triggers.items.trig1).toMatchObject({ type: 'trigger', options: { name: 'My Trigger' } })
+			expect(exp.connections).toEqual({ items: {}, collections: [] })
+			expect(exp.triggers.collections).toEqual([])
 		})
 
 		test('includeSecrets=true is forwarded to exportConnection', async () => {
@@ -383,7 +388,7 @@ describe('ExportController', () => {
 
 			const res = await download(ctx, TRIGGERS)
 			expect(ctx.instance.exportConnection).not.toHaveBeenCalled()
-			expect(decodeExport(res.body, 'json').instances).toEqual({})
+			expect(decodeExport(res.body, 'json').connections.items).toEqual({})
 		})
 	})
 
@@ -401,7 +406,7 @@ describe('ExportController', () => {
 			expect(res.status).toBe(200)
 			const exp = decodeExport(res.body, 'json')
 			expect(exp.type).toBe('trigger_list')
-			expect(exp.triggers.trig1).toBeDefined()
+			expect(exp.triggers.items.trig1).toBeDefined()
 			// Name is lowercased with all non-word chars stripped → "cooltrigger"
 			expect(res.headers['content-disposition']).toContain('trigger_cooltrigger.companionconfig')
 		})
@@ -421,7 +426,7 @@ describe('ExportController', () => {
 			ctx.controls.getTrigger.mockReturnValue(makeTrigger('trig1', 'Trig', 'collection-1'))
 
 			const res = await download(ctx, SINGLE)
-			expect(decodeExport(res.body, 'json').triggerCollections).toEqual([])
+			expect(decodeExport(res.body, 'json').triggers.collections).toEqual([])
 			// getTrigger path must not fetch trigger collections
 			expect(ctx.controls.exportTriggerCollections).not.toHaveBeenCalled()
 		})
@@ -506,6 +511,8 @@ describe('ExportController', () => {
 			expressionVariables: true,
 			customActions: true,
 			customFeedbacks: true,
+			customElements: true,
+			customPresets: true,
 			includeSecrets: true,
 			imageLibrary: true,
 			surfaces: { known: true, instances: true, remote: true },
@@ -520,7 +527,7 @@ describe('ExportController', () => {
 			expect(exp).toMatchObject({ type: 'full', version: EXPORT_VERSION })
 			expect(exp.pages).toBeDefined()
 			expect(exp.triggers).toBeDefined()
-			expect(exp.instances).toBeDefined()
+			expect(exp.connections).toBeDefined()
 		})
 
 		test('deselecting sections omits them from the export', async () => {
@@ -535,6 +542,8 @@ describe('ExportController', () => {
 					expressionVariables: false,
 					customActions: false,
 					customFeedbacks: false,
+					customElements: false,
+					customPresets: false,
 					includeSecrets: false,
 					imageLibrary: false,
 					surfaces: null,
@@ -544,11 +553,11 @@ describe('ExportController', () => {
 
 			expect(exp.pages).toBeUndefined()
 			expect(exp.triggers).toBeUndefined()
-			expect(exp.custom_variables).toBeUndefined()
+			expect(exp.customVariables).toBeUndefined()
 			expect(exp.surfaces).toBeUndefined()
 			expect(exp.imageLibrary).toBeUndefined()
 			// Connections deselected → only minimally-referenced connections are included
-			expect(exp.instances).toEqual({})
+			expect(exp.connections).toEqual({ items: {}, collections: [] })
 		})
 
 		test('the default filename gets custom_config appended', async () => {
@@ -587,6 +596,28 @@ describe('ExportController', () => {
 				expect(res.body[0]).toBe(0x1f)
 				expect(res.body[1]).toBe(0x8b)
 			}
+		})
+
+		test('gives the pages of each surface group by number too, without changing the stored config', async () => {
+			const { app, pageStore, surfaces } = createController()
+			const pageNumbers: Record<string, number> = { p1: 1, p2: 2 }
+			pageStore.getPageNumber.mockImplementation((id) => pageNumbers[id] ?? null)
+			const groupConfig = SurfaceGroupConfigStoredSchema.parse({
+				last_page_id: 'p2',
+				startup_page_id: 'p1',
+				allowed_page_ids: ['p1', 'gone'],
+			})
+			const surface = SurfaceConfigSchema.parse({ groupConfig: { ...groupConfig, last_page_id: 'gone' } })
+			surfaces.exportAll.mockReturnValue({ s1: surface })
+			surfaces.exportAllGroups.mockReturnValue({ g1: groupConfig })
+
+			const exp = decodeExport((await get(app, '/int/api/export/full?format=json')).body, 'json')
+
+			// A page that is gone is the first
+			expect(exp.surfaceGroups.g1).toEqual({ ...groupConfig, last_page: 2, startup_page: 1, allowed_pages: [1, 1] })
+			expect(exp.surfaces.s1.groupConfig).toMatchObject({ last_page: 1, startup_page: 1 })
+			expect(groupConfig).not.toHaveProperty('last_page')
+			expect(surface.groupConfig).not.toHaveProperty('last_page')
 		})
 
 		test('uses the default export filename with a full_config suffix', async () => {

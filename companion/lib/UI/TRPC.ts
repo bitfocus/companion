@@ -1,15 +1,23 @@
-import { EventEmitter, on } from 'node:events'
+import { on, type EventEmitter } from 'node:events'
 import os from 'node:os'
 import { setTimeout as setTimeoutPromise } from 'node:timers/promises'
-import { trpcMiddleware as sentryTrpcMiddleware } from '@sentry/node'
-import { initTRPC, TRPCError, type inferRouterInputs, type inferRouterOutputs } from '@trpc/server'
-import type * as trpcExpress from '@trpc/server/adapters/express'
+import { captureException, withIsolationScope } from '@sentry/node'
+import {
+	initTRPC,
+	TRPCError,
+	type inferRouterInputs,
+	type inferRouterOutputs,
+	type TRPC_ERROR_CODE_KEY,
+} from '@trpc/server'
 import type * as trpcWs from '@trpc/server/adapters/ws'
 import { nanoid } from 'nanoid'
 import proxyaddr from 'proxy-addr'
 import type { ExportFull, ExportPageModel } from '@companion-app/shared/Model/Export/Latest.js'
+import { assertNever } from '@companion-app/shared/Util.js'
+import { WEBUI_BUILD_DEV, WEBUI_BUILD_PARAM, WEBUI_OUTDATED_MESSAGE } from '@companion-app/shared/WebuiBuildCheck.js'
 import LogController from '../Log/Controller.js'
 import type { Registry } from '../Registry.js'
+import { UserError, type UserErrorKind } from '../Resources/UserError.js'
 import { isPackaged } from '../Resources/Util.js'
 
 export interface TrpcContext {
@@ -22,6 +30,9 @@ export interface TrpcContext {
 	 * Note: This is not guaranteed to be 100% accurate at all times.
 	 */
 	isLocalClient: () => boolean
+
+	/** Whether the client is a webui built for a different version of Companion, whose calls are rejected */
+	webuiOutdated: boolean
 
 	pendingImport?: {
 		object: ExportFull | ExportPageModel
@@ -61,14 +72,6 @@ export function makeIsTrustedProxyAddress(
 	}
 }
 
-// created for each request
-// The express side already resolves req.ip via express's "trust proxy" setting, so we can use it directly.
-export const createTrpcExpressContext = ({ req, res: _res }: trpcExpress.CreateExpressContextOptions): TrpcContext => ({
-	clientId: nanoid(),
-	clientIp: req.ip,
-	isLocalClient: makeIsLocalClient(req.ip),
-}) // no context
-
 /**
  * Build the websocket context creator.
  *
@@ -78,18 +81,40 @@ export const createTrpcExpressContext = ({ req, res: _res }: trpcExpress.CreateE
  * uses. When no trusted proxies are configured, X-Forwarded-For is ignored and the socket address is
  * used (so it can't be spoofed by untrusted clients).
  */
-export function createTrpcWsContextFactory(trustedProxies: string | undefined) {
+export function createTrpcWsContextFactory(trustedProxies: string | undefined, expectedWebuiBuild: string | null) {
 	const trustedParts = parseTrustedProxies(trustedProxies)
 	const trust = trustedParts.length > 0 ? proxyaddr.compile(trustedParts) : undefined
+	const logger = LogController.createLogger('UI/TRPC')
 
-	return ({ req, res: _res }: trpcWs.CreateWSSContextFnOptions): TrpcContext => {
+	return ({ req, res: _res, info }: trpcWs.CreateWSSContextFnOptions): TrpcContext => {
+		const clientId = nanoid()
 		const clientIp = trust ? proxyaddr(req, trust) : req.socket.remoteAddress
+
+		const webuiBuild = info.connectionParams?.[WEBUI_BUILD_PARAM] ?? null
+		const webuiOutdated = isWebuiOutdated(expectedWebuiBuild, webuiBuild)
+		if (webuiOutdated) {
+			logger.warn(
+				`Rejecting calls from ${clientIp ?? ''} - ${clientId}, its webui build ${webuiBuild ?? '(unknown)'} does not match`
+			)
+		}
+
 		return {
-			clientId: nanoid(),
+			clientId,
 			clientIp,
 			isLocalClient: makeIsLocalClient(clientIp),
+			webuiOutdated,
 		}
-	} // no context
+	}
+}
+
+/**
+ * Whether a client's webui build is for a different version of Companion.
+ * @param expectedWebuiBuild The build to accept, or null to accept any (when running from source)
+ * @param webuiBuild The build the client sent, or null if it sent none (a webui from before the check)
+ */
+export function isWebuiOutdated(expectedWebuiBuild: string | null, webuiBuild: string | null): boolean {
+	if (expectedWebuiBuild === null || webuiBuild === WEBUI_BUILD_DEV) return false
+	return webuiBuild !== expectedWebuiBuild
 }
 
 /**
@@ -127,10 +152,34 @@ export function computeIsLocalClient(clientIp: string | undefined): boolean {
 }
 
 /**
+ * Add `userError` to what the client receives for an error, as it can't check for a UserError itself
+ */
+export function formatTrpcError<TShape extends { data: object }>(
+	shape: TShape,
+	error: TRPCError
+): TShape & { data: { userError: boolean } } {
+	return {
+		...shape,
+		data: {
+			...shape.data,
+			userError: error.cause instanceof UserError,
+		},
+	}
+}
+
+/**
  * Initialization of tRPC backend
  * Should be done only once per backend!
  */
-const t = initTRPC.context<TrpcContext>().create()
+const t = initTRPC.context<TrpcContext>().create({
+	errorFormatter: ({ shape, error }) => formatTrpcError(shape, error),
+})
+
+// Ahead of the others, so the rejected calls of an outdated webui don't reach sentry
+const webuiOutdatedMiddleware = t.middleware(async ({ ctx, next }) => {
+	if (ctx.webuiOutdated) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: WEBUI_OUTDATED_MESSAGE })
+	return next()
+})
 
 const loggerMiddleware = t.middleware(async ({ ctx, next, path, type }) => {
 	const start = Date.now()
@@ -153,11 +202,14 @@ const loggerMiddleware = t.middleware(async ({ ctx, next, path, type }) => {
 	return result
 })
 
+/** Input which didn't match a procedure's schema, which is a bug in (or an old version of) the ui */
+class InvalidInputError extends Error {}
+
 const tidyZodMiddleware = t.middleware(async ({ next, path, type }) => {
 	const result = await next()
 
 	if (!result.ok && result.error instanceof TRPCError && result.error.code === 'BAD_REQUEST') {
-		throw new Error(`Invalid or malformed input provided for "${path}/${type}"`, {
+		throw new InvalidInputError(`Invalid or malformed input provided for "${path}/${type}"`, {
 			cause: result.error.cause,
 		})
 	}
@@ -165,11 +217,78 @@ const tidyZodMiddleware = t.middleware(async ({ next, path, type }) => {
 	return result
 })
 
-const sentryMiddleware = t.middleware(
-	sentryTrpcMiddleware({
-		attachRpcInput: true,
+function userErrorKindToTrpcCode(kind: UserErrorKind): TRPC_ERROR_CODE_KEY {
+	switch (kind) {
+		case 'bad_request':
+			return 'BAD_REQUEST'
+		case 'forbidden':
+			return 'FORBIDDEN'
+		case 'not_found':
+			return 'NOT_FOUND'
+		case 'conflict':
+			return 'CONFLICT'
+		case 'precondition_failed':
+			return 'PRECONDITION_FAILED'
+		case 'unavailable':
+			return 'SERVICE_UNAVAILABLE'
+		default:
+			assertNever(kind)
+			return 'INTERNAL_SERVER_ERROR'
+	}
+}
+
+/**
+ * tRPC reports anything thrown by a procedure as an INTERNAL_SERVER_ERROR. Give a UserError its own code, so the client
+ * can tell it apart from a bug
+ */
+/**
+ * Give a UserError its own code and message for the client.
+ * The middleware does this for procedures; a subscription's generator must throw this itself, as it runs after them
+ */
+export function userErrorToTrpcError(e: UserError): TRPCError {
+	return new TRPCError({ code: userErrorKindToTrpcCode(e.kind), message: e.message, cause: e })
+}
+
+const userErrorMiddleware = t.middleware(async ({ next }) => {
+	const result = await next()
+
+	if (!result.ok && result.error.cause instanceof UserError) {
+		throw userErrorToTrpcError(result.error.cause)
+	}
+
+	return result
+})
+
+/**
+ * Report failed procedures to Sentry, except for UserErrors which are an expected part of using Companion.
+ * Replaces the trpcMiddleware from @sentry/node, which reports every failure
+ */
+const sentryMiddleware = t.middleware(async ({ next, path, type, getRawInput }) => {
+	return withIsolationScope(async (scope) => {
+		const trpcContext = {
+			procedure_path: path,
+			procedure_type: type,
+			input: await getRawInput().catch(() => undefined),
+		}
+		// For any report made while the procedure runs, not only the one below
+		scope.setContext('trpc', trpcContext)
+
+		const result = await next()
+
+		if (!result.ok && !(result.error.cause instanceof UserError)) {
+			captureException(result.error, {
+				mechanism: { handled: false, type: 'auto.rpc.trpc.middleware' },
+				captureContext: {
+					contexts: { trpc: trpcContext },
+					// These are all thrown from the same place, so would otherwise be grouped as one issue
+					fingerprint: result.error.cause instanceof InvalidInputError ? ['trpc-invalid-input', path] : undefined,
+				},
+			})
+		}
+
+		return result
 	})
-)
+})
 
 /**
  * Export reusable router and procedure helpers
@@ -177,7 +296,15 @@ const sentryMiddleware = t.middleware(
  */
 export const router = t.router
 
-export const publicProcedure = t.procedure.use(sentryMiddleware).use(loggerMiddleware).use(tidyZodMiddleware)
+export const createCallerFactory = t.createCallerFactory
+
+export const publicProcedure = t.procedure
+	.use(webuiOutdatedMiddleware)
+	.use(sentryMiddleware)
+	.use(loggerMiddleware)
+	// Outside of tidyZodMiddleware, which would otherwise mistake a 'bad_request' UserError for invalid input
+	.use(userErrorMiddleware)
+	.use(tidyZodMiddleware)
 // export const protectedProcedure = t.procedure
 
 /**
@@ -191,6 +318,7 @@ export function createTrpcRouter(registry: Registry) {
 
 		bonjour: registry.services.bonjourDiscovery.createTrpcRouter(),
 		restApiKeys: registry.services.restApi.createTrpcRouter(),
+		satellites: registry.services.satelliteApi.createTrpcRouter(),
 
 		actionRecorder: registry.instance.actionRecorder.createTrpcRouter(),
 		surfaces: registry.surfaces.createTrpcRouter(),
@@ -211,6 +339,7 @@ export function createTrpcRouter(registry: Registry) {
 
 		preview: registry.preview.createTrpcRouter(),
 		imageLibrary: registry.graphics.imageLibrary.createTrpcRouter(),
+		renderStalls: registry.renderStalls.createTrpcRouter(),
 	})
 }
 
@@ -280,17 +409,42 @@ export interface EventTriggerSource {
  * Merge several EventEmitter event streams into a single async iterator that yields once whenever any
  * source fires (optionally filtered). Useful for subscriptions that must react to multiple unrelated
  * events without duplicating the wiring. The listeners are removed automatically when `signal` aborts.
+ *
+ * Triggers which arrive while the consumer is busy are collapsed into one, so a burst of events causes a single
+ * recompute rather than a queue of them. The iterator ends when `signal` aborts.
  */
-export function mergeEventTriggers(signal: AbortSignal, sources: EventTriggerSource[]): NodeJS.AsyncIterator<[]> {
-	const local = new EventEmitter<{ trigger: [] }>()
+export function mergeEventTriggers(signal: AbortSignal, sources: EventTriggerSource[]): AsyncGenerator<[]> {
+	let pending = false
+	let wake: (() => void) | null = null
+	const notify = () => {
+		const resolve = wake
+		wake = null
+		resolve?.()
+	}
+
 	for (const { ee, key, filter } of sources) {
 		const listener = (...args: any[]) => {
-			if (!filter || filter(...args)) local.emit('trigger')
+			if (filter && !filter(...args)) return
+			pending = true
+			notify()
 		}
 		ee.on(key, listener)
 		signal.addEventListener('abort', () => ee.off(key, listener), { once: true })
 	}
-	return toIterable(local, 'trigger', signal)
+	signal.addEventListener('abort', notify, { once: true })
+
+	return (async function* () {
+		while (!signal.aborted) {
+			if (!pending) {
+				await new Promise<void>((resolve) => {
+					wake = resolve
+				})
+				if (signal.aborted) return
+			}
+			pending = false
+			yield []
+		}
+	})()
 }
 
 export type RouterInput = inferRouterInputs<AppRouter>

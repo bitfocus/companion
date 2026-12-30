@@ -27,6 +27,7 @@ import {
 } from '../../Service/RestApi/typedRoute.js'
 import type { InstanceConfigStore } from '../ConfigStore.js'
 import type { InstanceController } from '../Controller.js'
+import { ConnectionConfigFieldFromInternalSchema, ConnectionConfigFieldSchema } from '../OptionFieldRestApi.js'
 import { ConnectionOperationError, ConnectionOperations } from './ConnectionOperations.js'
 import {
 	ConfigFieldsResponseExample,
@@ -47,15 +48,15 @@ export const ConnectionStatusSchema = z
 			.string()
 			.nullable()
 			.describe('Status category reported by the connection module.')
-			.meta({ example: 'ok' }),
-		level: z.string().nullable().describe('Severity level of the current connection status.').meta({ example: 'info' }),
+			.meta({ example: 'good' }),
+		level: z.string().nullable().describe('Severity level of the current connection status.').meta({ example: 'ok' }),
 		message: z
 			.string()
 			.nullable()
 			.describe('Human-readable status message from the connection module.')
 			.meta({ example: 'Connected' }),
 	})
-	.meta({ example: { category: 'ok', level: 'info', message: 'Connected' } })
+	.meta({ example: { category: 'good', level: 'ok', message: 'Connected' } })
 
 const VersionIdSchema = z.string().min(1, 'versionId cannot be empty')
 
@@ -209,93 +210,6 @@ export const ConnectionMoveBodySchema = z
 	})
 	.strict()
 
-/** Schema for a dropdown choice */
-const DropdownChoiceSchema = z.object({
-	id: z.union([z.string(), z.number()]).describe('Choice value sent in connection config.').meta({ example: 'auto' }),
-	label: z.string().describe('Display label for the choice.').meta({ example: 'Auto' }),
-})
-
-const ConfigFieldBaseResponseSchema = z
-	.object({
-		id: z.string().describe('Config field id used as the key in config or secrets objects.').meta({ example: 'host' }),
-		label: z.string().describe('Display label for the config field.').meta({ example: 'Host' }),
-		tooltip: z
-			.string()
-			.optional()
-			.describe('Short help text shown for the config field.')
-			.meta({ example: 'Target switcher IP' }),
-		description: z.string().optional().describe('Longer help text for the config field.'),
-	})
-	.catchall(z.unknown())
-
-/** Schema for a raw config field definition in API responses */
-export const ConfigFieldResponseSchema = z
-	.discriminatedUnion('type', [
-		ConfigFieldBaseResponseSchema.extend({
-			type: z.literal('bonjour-device').describe('Bonjour device selector field.'),
-		}),
-		ConfigFieldBaseResponseSchema.extend({
-			type: z.literal('secret-text').describe('Secret text field. Values for this field belong in secrets.'),
-			default: z.string().optional().describe('Default secret text value.'),
-			minLength: z.number().optional().describe('Minimum string length allowed.'),
-			regex: z.string().optional().describe('Regular expression that string values must match.'),
-		}),
-		ConfigFieldBaseResponseSchema.extend({
-			type: z.literal('static-text').describe('Read-only text shown alongside other config fields.'),
-			value: z.string().describe('Static text content to display.').meta({ example: 'Network settings' }),
-		}),
-		ConfigFieldBaseResponseSchema.extend({
-			type: z.literal('textinput').describe('Plain text input field.'),
-			default: z.string().optional().describe('Default text value.').meta({ example: '' }),
-			minLength: z.number().optional().describe('Minimum string length allowed.'),
-			regex: z.string().optional().describe('Regular expression that string values must match.'),
-			placeholder: z.string().optional().describe('Placeholder text shown for empty text fields.'),
-			multiline: z.boolean().optional().describe('Whether the text field supports multiple lines.'),
-		}),
-		ConfigFieldBaseResponseSchema.extend({
-			type: z.literal('checkbox').describe('Boolean checkbox field.'),
-			default: z.boolean().optional().describe('Default checked state.').meta({ example: false }),
-		}),
-		ConfigFieldBaseResponseSchema.extend({
-			type: z.literal('colorpicker').describe('Color picker field.'),
-			default: z.union([z.string(), z.number()]).optional().describe('Default color value.'),
-			enableAlpha: z.boolean().optional().describe('Whether color values include an alpha channel.'),
-			returnType: z.enum(['string', 'number']).optional().describe('Value type returned by the field.'),
-		}),
-		ConfigFieldBaseResponseSchema.extend({
-			type: z.literal('number').describe('Numeric input field.'),
-			default: z.number().optional().describe('Default numeric value.').meta({ example: 10 }),
-			min: z.number().optional().describe('Minimum numeric value allowed.'),
-			max: z.number().optional().describe('Maximum numeric value allowed.'),
-			step: z.number().optional().describe('Numeric step size.'),
-			range: z.boolean().optional().describe('Whether the field is shown as a range slider.'),
-		}),
-		ConfigFieldBaseResponseSchema.extend({
-			type: z.literal('dropdown').describe('Single-select dropdown field.'),
-			default: z
-				.union([z.string(), z.number()])
-				.optional()
-				.describe('Default selected choice id.')
-				.meta({ example: 'auto' }),
-			choices: z.array(DropdownChoiceSchema).describe('Allowed choices for the dropdown.'),
-			allowCustom: z.boolean().optional().describe('Whether custom values outside the choices list are allowed.'),
-			regex: z.string().optional().describe('Regular expression that custom string values must match.'),
-		}),
-		ConfigFieldBaseResponseSchema.extend({
-			type: z.literal('multidropdown').describe('Multi-select dropdown field.'),
-			default: z
-				.array(z.union([z.string(), z.number()]))
-				.optional()
-				.describe('Default selected choice ids.'),
-			choices: z.array(DropdownChoiceSchema).describe('Allowed choices for the dropdown.'),
-			minSelection: z.number().optional().describe('Minimum number of choices that must be selected.'),
-			maxSelection: z.number().optional().describe('Maximum number of choices that can be selected.'),
-			allowCustom: z.boolean().optional().describe('Whether custom values outside the choices list are allowed.'),
-			regex: z.string().optional().describe('Regular expression that custom string values must match.'),
-		}),
-	])
-	.meta({ id: 'ConnectionConfigField' })
-
 export type ConnectionResponse = z.infer<typeof ConnectionResponseSchema>
 export type ConnectionCreateBody = z.infer<typeof ConnectionCreateBodySchema>
 export type ConnectionCreateResponse = z.infer<typeof ConnectionCreateResponseSchema>
@@ -392,7 +306,7 @@ const connectionGetQuery = z.object({
 	}),
 })
 
-const connectionConfigFieldsResponseSchema = createSuccessSchema(z.array(ConfigFieldResponseSchema))
+const connectionConfigFieldsResponseSchema = createSuccessSchema(z.array(ConnectionConfigFieldSchema))
 
 const restartConnectionResponseSchema = createSuccessSchema(
 	z.object({
@@ -738,7 +652,7 @@ const connectionEndpointSpecs: RestEndpointSpec<ConnectionsRestContext>[] = [
 				schema: connectionConfigFieldsResponseSchema,
 			},
 			examples: {
-				response: successResponse(ConfigFieldsResponseExample as z.infer<typeof ConfigFieldResponseSchema>[]),
+				response: successResponse(ConfigFieldsResponseExample),
 			},
 			extraResponses: {
 				409: {
@@ -754,9 +668,8 @@ const connectionEndpointSpecs: RestEndpointSpec<ConnectionsRestContext>[] = [
 
 				try {
 					const fields = await connectionOperations.getConnectionConfigFields(connectionId)
-					const response = connectionConfigFieldsResponseSchema.parse(successResponse(fields))
 
-					return { body: response }
+					return { body: successResponse(z.array(ConnectionConfigFieldFromInternalSchema).parse(fields)) }
 				} catch (e) {
 					throw mapConnectionOperationError(e)
 				}

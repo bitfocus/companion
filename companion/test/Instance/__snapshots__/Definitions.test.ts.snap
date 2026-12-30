@@ -66,14 +66,20 @@ exports[`InstanceDefinitions > snapshot: full lifecycle > preset lifecycle: set 
   "steps": {
     "step1": {
       "action_sets": {
-        "down": [],
+        "down": {
+          "actions": [],
+          "controlEvents": true,
+          "type": "press",
+        },
         "rotate_left": undefined,
         "rotate_right": undefined,
-        "up": [],
+        "up": {
+          "actions": [],
+          "controlEvents": true,
+          "type": "release",
+        },
       },
-      "options": {
-        "runWhileHeld": [],
-      },
+      "options": {},
     },
   },
   "style": {
@@ -144,7 +150,7 @@ exports[`InstanceDefinitions > snapshot: full lifecycle > preset lifecycle: set 
 
 exports[`InstanceDefinitions > snapshot: full lifecycle > preset lifecycle: set → convert → preview → update label → forget 2`] = `
 {
-  "checksum": "ef2ce9404636113d5d75a2b391b342eced7b6a52",
+  "checksum": "9b06cc33b7267ba998f8025516d93422a68a61a1",
   "feedbacks": [],
   "localVariables": [],
   "options": {
@@ -157,14 +163,20 @@ exports[`InstanceDefinitions > snapshot: full lifecycle > preset lifecycle: set 
   "steps": {
     "step1": {
       "action_sets": {
-        "down": [],
+        "down": {
+          "actions": [],
+          "controlEvents": true,
+          "type": "press",
+        },
         "rotate_left": undefined,
         "rotate_right": undefined,
-        "up": [],
+        "up": {
+          "actions": [],
+          "controlEvents": true,
+          "type": "release",
+        },
       },
-      "options": {
-        "runWhileHeld": [],
-      },
+      "options": {},
     },
   },
   "style": {

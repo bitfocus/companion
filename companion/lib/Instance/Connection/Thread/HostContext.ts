@@ -1,4 +1,3 @@
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { EntityModelType, isValidFeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
 import type {
 	SharedUdpSocketMessageJoin,
@@ -12,9 +11,11 @@ import {
 	type CompanionPresetDefinitions,
 	type CompanionPresetSection,
 	type CompanionRecordedAction,
+	type CompanionUntrustedCertificate,
 	type CompanionVariableValue,
 	type Complete,
 	type HostActionDefinition,
+	type HostConfigPanelUpdate,
 	type HostFeedbackDefinition,
 	type HostFeedbackValue,
 	type HostVariableDefinition,
@@ -25,7 +26,7 @@ import {
 	type SomeCompanionFeedbackInputField,
 } from '@companion-module/host'
 import { randomIdGenerator } from '../../../Resources/IdGenerator.js'
-import type { CompositeElementDefinition } from '../../Definitions.js'
+import type { ActionDefinition, CompositeElementDefinition, FeedbackDefinition } from '../../Definitions.js'
 import type { EncodedOSCArgument, ModuleChildIpcWrapper, RecordActionMessage } from '../IpcTypesNew.js'
 import { VariableValueBatcher } from '../VariableValueBatcher.js'
 import { translateEntityInputFields } from './ConfigFields.js'
@@ -78,14 +79,14 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 	}
 	/** The actions available in the connection have changed */
 	setActionDefinitions(rawActions: HostActionDefinition[]): void {
-		const actions: Record<string, ClientEntityDefinition> = {}
+		const actions: Record<string, ActionDefinition> = {}
 
 		for (const rawAction of rawActions) {
 			actions[rawAction.id] = {
 				entityType: EntityModelType.Action,
 				label: rawAction.name,
 				sortKey: rawAction.sortName ? String(rawAction.sortName) : null,
-				description: rawAction.description,
+				description: rawAction.description ?? null,
 				options: translateEntityInputFields(rawAction.options || [], EntityModelType.Action),
 				optionsToMonitorForInvalidations: rawAction.optionsToMonitorForSubscribe || null,
 				hasLifecycleFunctions: !!rawAction.hasLifecycleFunctions,
@@ -97,27 +98,20 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 				actionOutputs: null,
 				warning: null,
 
-				showInvert: false,
 				showButtonPreview: false,
 				supportsChildGroups: [],
 
-				feedbackType: null,
-				feedbackStyle: undefined,
-				feedbackAffectedProperties: undefined,
-				feedbackDisableStyleOverrides: false,
-				feedbackStyleOverridesUnsupported: false,
-
 				hiddenFromPicker: false,
 				hiddenForControlTypes: undefined,
-				optionsSupportExpressions: true,
-			} satisfies Complete<ClientEntityDefinition>
+				legacyOptions: false,
+			} satisfies Complete<ActionDefinition>
 		}
 
 		this.#ipcWrapper.sendWithNoCb('setActionDefinitions', { actions })
 	}
 	/** The feedbacks available in the connection have changed */
 	setFeedbackDefinitions(rawFeedbacks: HostFeedbackDefinition[]): void {
-		const feedbacks: Record<string, ClientEntityDefinition> = {}
+		const feedbacks: Record<string, FeedbackDefinition> = {}
 		const affectedProperties = new Map<string, string[] | undefined>()
 
 		for (const rawFeedback of rawFeedbacks) {
@@ -129,22 +123,17 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 				entityType: EntityModelType.Feedback,
 				label: rawFeedback.name,
 				sortKey: rawFeedback.sortName ? String(rawFeedback.sortName) : null,
-				description: rawFeedback.description,
+				description: rawFeedback.description ?? null,
 				options: translateEntityInputFields(rawFeedback.options || [], EntityModelType.Feedback),
-				optionsToMonitorForInvalidations: null,
 				feedbackType: rawFeedback.type,
 				feedbackStyle: rawFeedback.defaultStyle,
 				feedbackAffectedProperties: rawFeedback.affectedProperties,
 				feedbackDisableStyleOverrides: false,
 				feedbackStyleOverridesUnsupported: false,
-				hasLifecycleFunctions: true, // Feedbacks always have lifecycle functions
 				hasLearn: !!rawFeedback.hasLearn,
 				learnTimeout: rawFeedback.learnTimeout,
 				showInvert: rawFeedback.showInvert ?? shouldShowInvertForFeedback(rawFeedback.options || []),
 
-				actionHasResult: undefined,
-				actionExecutionTimeout: undefined,
-				actionOutputs: null,
 				warning: null,
 
 				showButtonPreview: false,
@@ -152,8 +141,9 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 
 				hiddenFromPicker: false,
 				hiddenForControlTypes: undefined,
-				optionsSupportExpressions: true,
-			} satisfies Complete<ClientEntityDefinition>
+				legacyOptions: false,
+				invertDisableAutoExpression: false,
+			} satisfies Complete<FeedbackDefinition>
 		}
 
 		const affectedPropertiesChanged = !areAffectedPropertiesEqual(this.#feedbackAffectedProperties, affectedProperties)
@@ -209,6 +199,7 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 				sortKey: rawElement.sortName ? String(rawElement.sortName) : null,
 				description: rawElement.description,
 				options: translateEntityInputFields(rawElement.options || [], EntityModelType.Feedback),
+				optionsVariableLabel: 'options',
 				elements: ConvertLayerPresetElements(
 					this.#logger,
 					this.#connectionId,
@@ -219,6 +210,8 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 				).slice(
 					1 // Crop off the canvas element
 				),
+				// Only a custom element can have one
+				warning: null,
 			} satisfies Complete<CompositeElementDefinition>)
 		}
 
@@ -321,6 +314,21 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 	 */
 	setCustomVariable(controlId: string, customVariableId: string, value: CompanionVariableValue | undefined): void {
 		this.#ipcWrapper.sendWithNoCb('setCustomVariable', { controlId, customVariableId, value })
+	}
+
+	/** The connection could not trust the certificate of a tls-trust field, or null once it trusts it again */
+	reportUntrustedCertificate(fieldId: string, certificate: CompanionUntrustedCertificate | null): void {
+		this.#ipcWrapper.sendWithNoCb('reportUntrustedCertificate', { fieldId, certificate })
+	}
+
+	/** The connection has new content for the open config panels */
+	updateConfigPanel(update: HostConfigPanelUpdate): void {
+		this.#ipcWrapper.sendWithNoCb('updateConfigPanel', {
+			sessionId: update.sessionId,
+			choices: update.choices,
+			text: update.text,
+			buttons: update.buttons,
+		})
 	}
 
 	async sharedUdpSocketJoin(msg: SharedUdpSocketMessageJoin): Promise<string> {

@@ -31,6 +31,14 @@ export function isCustomConnectionId(connectionId: string | null | undefined): b
 }
 
 /**
+ * Check if the id (`connectionId:elementId`) of a composite element refers to a custom element, rather than one from a
+ * module
+ */
+export function isCustomElementId(compositeElementId: string): boolean {
+	return compositeElementId.startsWith(`${CUSTOM_CONNECTION_ID}:`)
+}
+
+/**
  * Check if a connection id refers to something provided by Companion itself (eg the internal module), rather than a user created connection
  */
 export function isVirtualConnectionId(connectionId: string | null | undefined): boolean {

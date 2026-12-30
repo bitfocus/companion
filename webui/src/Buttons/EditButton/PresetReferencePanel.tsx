@@ -7,6 +7,7 @@ import { ControlHotPressButtons } from './ControlHotPressButtons.js'
 import { ConvertToNormalButton } from './ConvertToNormalButton.js'
 import { EditButtonLayout } from './EditButtonLayout.js'
 import { PresetReferenceEditor } from './PresetReferenceEditor.js'
+import { ResetPresetReferenceButton } from './ResetPresetReferenceButton.js'
 
 interface PresetReferencePanelProps {
 	controlId: SomeControlId
@@ -25,7 +26,12 @@ export function PresetReferencePanel({ controlId, location, config }: PresetRefe
 			typeLabel="Preset reference"
 			liveStep={null}
 			testControls={<ControlHotPressButtons location={location} showRotaries={config.options.rotaryActions} />}
-			actions={<ConvertToNormalButton location={location} />}
+			actions={
+				<>
+					<ResetPresetReferenceButton location={location} />
+					<ConvertToNormalButton location={location} />
+				</>
+			}
 			notesState={notesState}
 			editorTabs={null}
 		>

@@ -8,6 +8,7 @@ export interface CloudControllerState {
 	error: null | string // the error message
 	cloudActive: boolean // is the cloud active
 	canActivate: boolean // can the cloud be activated
+	discontinued: boolean // the cloud service appears to have been shut down
 }
 
 export interface CloudRegionState {

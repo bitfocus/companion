@@ -16,6 +16,7 @@ const DEFAULT_FONTS = [
 	'Companion-symbols6',
 	'Companion-gurmukhi',
 	'Companion-tamil',
+	'Companion-thai',
 	'Companion-simplified-chinese',
 	'Companion-korean',
 	'Companion-emoji',

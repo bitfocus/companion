@@ -342,9 +342,6 @@ const SystemLogLine = memo(function SystemLogLine({ line }: { line: GroupedLogLi
 		<LogLine
 			line={line}
 			timeFormat="HH:mm:ss.SSS"
-			timeClassName=""
-			sourceClassName="log-source-cell text-2xs pt-0.5"
-			alwaysReserveSource={false}
 			actions={
 				<Button
 					variant="icon"

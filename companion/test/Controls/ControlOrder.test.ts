@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { CreateTriggerControlId } from '@companion-app/shared/ControlId.js'
-import { moveControlInCollection, type OrderedControl } from '../../lib/Controls/ControlOrder.js'
+import { moveControlInCollection, sortOrderAtEnd, type OrderedControl } from '../../lib/Controls/ControlOrder.js'
 
 function createControl(id: string, sortOrder: number, collectionId?: string) {
 	const control = {
@@ -56,5 +56,17 @@ describe('moveControlInCollection', () => {
 		moveControlInCollection(controls, controls[2], null, 2)
 
 		for (const control of controls) expect(control.optionsSetField).not.toHaveBeenCalled()
+	})
+})
+
+describe('sortOrderAtEnd', () => {
+	test('is after every control, whatever collection it is in', () => {
+		const controls = [createControl('a', 3), createControl('b', 7, 'col'), createControl('c', 1)]
+
+		expect(sortOrderAtEnd(controls)).toBe(8)
+	})
+
+	test('starts the list when there are no others', () => {
+		expect(sortOrderAtEnd([])).toBe(1)
 	})
 })

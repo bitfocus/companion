@@ -6,6 +6,7 @@ import { mockDeep } from 'vitest-mock-extended'
 import {
 	CreateBankControlId,
 	CreateCustomActionControlId,
+	CreateCustomElementControlId,
 	CreateCustomFeedbackControlId,
 	CreateExpressionVariableControlId,
 	CreateTriggerControlId,
@@ -91,6 +92,14 @@ function makeCustomFeedback(customFeedbackId: string, name: string) {
 	} as any
 }
 
+function makeCustomElement(customElementId: string, name: string) {
+	return {
+		controlId: CreateCustomElementControlId(customElementId),
+		toJSON: () => ({ type: 'custom-element', options: { name }, inputs: [], elements: [] }),
+		collectReferencedConnectionsAndVariables: () => {},
+	} as any
+}
+
 /**
  * Build an ExportController backed by a representative, fully-populated config: a page with a button,
  * a trigger, an expression variable, a connection, surfaces (known/remote/instances) and image
@@ -111,6 +120,12 @@ function createExportController() {
 		type: 'button-layered',
 		style: { layers: [{ type: 'text', text: 'Hello', size: 14 }] },
 		options: { relativeDelay: false },
+		steps: {
+			'0': {
+				options: { runWhileHeld: [1000], controlEventsDisabledSets: ['down', 1000] },
+				action_sets: { down: [], up: [], 1000: [] },
+			},
+		},
 	}
 
 	const pageOne = { id: 'page-1', name: 'Page One', controls: { 0: { 0: CreateBankControlId('control-1') } } } as any
@@ -132,6 +147,10 @@ function createExportController() {
 	controls.exportCustomActionCollections.mockReturnValue([])
 	controls.getAllCustomFeedbacks.mockReturnValue([makeCustomFeedback('cf-1', 'My Custom Feedback')])
 	controls.exportCustomFeedbackCollections.mockReturnValue([])
+	controls.getAllCustomElements.mockReturnValue([makeCustomElement('ce-1', 'My Custom Element')])
+	controls.exportCustomElementCollections.mockReturnValue([])
+	controls.getAllCustomPresets.mockReturnValue([])
+	controls.exportCustomPresetCollections.mockReturnValue([])
 
 	instance.exportAllConnections.mockReturnValue({
 		'conn-1': {
@@ -260,16 +279,18 @@ describe('export/import round-trip', () => {
 			expect(exp.version).toBe(EXPORT_VERSION)
 			expect(Object.keys(exp.pages)).toHaveLength(1)
 			expect(exp.pages[1].controls[0][0].type).toBe('button-layered')
-			expect(Object.keys(exp.triggers)).toContain('trig-1')
-			expect(Object.keys(exp.expressionVariables)).toContain('ev-1')
-			expect(Object.keys(exp.customActions)).toContain('ca-1')
-			expect(Object.keys(exp.customFeedbacks)).toContain('cf-1')
-			expect(exp.custom_variables.myvar).toBeDefined()
-			expect(exp.instances['conn-1'].label).toBe('my-connection')
+			expect(exp.pages[1].controls[0][0].steps['0'].options.controlEventsDisabledSets).toEqual(['down', 1000])
+			expect(Object.keys(exp.triggers.items)).toContain('trig-1')
+			expect(Object.keys(exp.expressionVariables.items)).toContain('ev-1')
+			expect(Object.keys(exp.customActions.items)).toContain('ca-1')
+			expect(Object.keys(exp.customFeedbacks.items)).toContain('cf-1')
+			expect(Object.keys(exp.customElements.items)).toContain('ce-1')
+			expect(exp.customVariables.items.myvar).toBeDefined()
+			expect(exp.connections.items['conn-1'].label).toBe('my-connection')
 			expect(exp.surfaces['surface-1']).toBeDefined()
-			expect(exp.surfacesRemote['remote-1']).toBeDefined()
-			expect(exp.surfaceInstances['si-1']).toBeDefined()
-			expect(exp.imageLibrary).toHaveLength(1)
+			expect(exp.remoteSurfaces['remote-1']).toBeDefined()
+			expect(exp.surfaceInstances.items['si-1']).toBeDefined()
+			expect(exp.imageLibrary.items).toHaveLength(1)
 		})
 	})
 

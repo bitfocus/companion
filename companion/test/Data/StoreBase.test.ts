@@ -194,6 +194,19 @@ describe('DataStoreTableView', () => {
 		})
 	})
 
+	test('does not log the value it writes', () => {
+		const { cache, view } = makeView()
+		try {
+			// The logger is protected; values can hold secrets such as passwords and private keys
+			const silly = vi.spyOn((view as any).logger, 'silly')
+			view.set('a', { secret: 'hunter2' })
+			expect(silly).toHaveBeenCalled()
+			expect(JSON.stringify(silly.mock.calls)).not.toContain('hunter2')
+		} finally {
+			cache.close()
+		}
+	})
+
 	describe('key validation', () => {
 		test.each([
 			['get', (v: DataStoreTableView<any>) => v.get('')],

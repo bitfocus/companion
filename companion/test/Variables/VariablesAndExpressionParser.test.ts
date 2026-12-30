@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { CreateBankControlId, CreateTriggerControlId } from '@companion-app/shared/ControlId.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import {
 	CompanionFieldVariablesSupport,
@@ -9,6 +8,7 @@ import {
 	type ExpressionableOptionsObject,
 } from '@companion-app/shared/Model/Options.js'
 import type { ControlEntityInstance } from '../../lib/Controls/Entities/EntityInstance.js'
+import type { ActionDefinition } from '../../lib/Instance/Definitions.js'
 import type { VariablesCache, VariableValueData, VisitEntityOptionValueOptions } from '../../lib/Variables/Util.js'
 import { InjectedVariablesForPage } from '../../lib/Variables/Values.js'
 import { VariablesAndExpressionParser } from '../../lib/Variables/VariablesAndExpressionParser.js'
@@ -45,27 +45,21 @@ const newParser = (
 		options
 	)
 
-function createDefinition(
-	partial: Pick<ClientEntityDefinition, 'options'> & Partial<ClientEntityDefinition>
-): ClientEntityDefinition {
+function createDefinition(partial: Pick<ActionDefinition, 'options'> & Partial<ActionDefinition>): ActionDefinition {
 	return {
 		entityType: EntityModelType.Action,
 		label: 'Test',
 		sortKey: null,
-		description: undefined,
+		description: null,
 		optionsToMonitorForInvalidations: null,
-		feedbackType: null,
-		feedbackStyle: undefined,
 		hasLifecycleFunctions: true,
 		hasLearn: false,
 		learnTimeout: undefined,
-		showInvert: false,
 		actionHasResult: false,
 		actionExecutionTimeout: undefined,
 		actionOutputs: null,
 		warning: null,
-		feedbackAffectedProperties: undefined,
-		optionsSupportExpressions: false,
+		legacyOptions: true,
 		showButtonPreview: false,
 		supportsChildGroups: [],
 		...partial,
@@ -302,7 +296,7 @@ describe('VariablesAndExpressionParser', () => {
 			const parser = createParser()
 			const entityDefinition = createDefinition({
 				options: [{ id: 'field1', type: 'number', label: 'Field 1', min: 0, max: 100, default: 0, clampValues: true }],
-				optionsSupportExpressions: true, // required so number fields go through validateInputValue
+				legacyOptions: false, // required so number fields go through validateInputValue
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: { isExpression: false, value: -10 }, // below min, should be clamped to 0
@@ -320,7 +314,7 @@ describe('VariablesAndExpressionParser', () => {
 			const parser = createParser()
 			const entityDefinition = createDefinition({
 				options: [{ id: 'field1', type: 'number', label: 'Field 1', min: 0, max: 100, default: 0, clampValues: true }],
-				optionsSupportExpressions: true, // required so number fields go through validateInputValue
+				legacyOptions: false, // required so number fields go through validateInputValue
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: { isExpression: false, value: 200 }, // above max, should be clamped to 100
@@ -341,7 +335,7 @@ describe('VariablesAndExpressionParser', () => {
 					{ id: 'text1', type: 'textinput', label: 'Text', useVariables: useVariablesMinimal },
 					{ id: 'num1', type: 'number', label: 'Number', min: 10, max: 50, default: 10, clampValues: true },
 				],
-				optionsSupportExpressions: true, // required so number fields go through validateInputValue
+				legacyOptions: false, // required so number fields go through validateInputValue
 			})
 			const options: ExpressionableOptionsObject = {
 				text1: { isExpression: false, value: '$(test:var1)' },
@@ -357,11 +351,11 @@ describe('VariablesAndExpressionParser', () => {
 			}
 		})
 
-		it('should not clamp number field when optionsSupportExpressions is false (passthrough path)', () => {
+		it('should not clamp number field when legacyOptions is true (passthrough path)', () => {
 			const parser = createParser()
 			const entityDefinition = createDefinition({
 				options: [{ id: 'field1', type: 'number', label: 'Field 1', min: 0, max: 100, default: 0, clampValues: true }],
-				// optionsSupportExpressions: false (default) - legacy path: number fields are passed through without validation
+				// legacyOptions: true (the default here) - legacy path: number fields are passed through without validation
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: { isExpression: false, value: 200 }, // above max, but clamping is intentionally skipped
@@ -371,7 +365,7 @@ describe('VariablesAndExpressionParser', () => {
 
 			expect(result.ok).toBe(true)
 			if (result.ok) {
-				// In the legacy (optionsSupportExpressions: false) path, number fields are treated as
+				// In the legacy (legacyOptions: true) path, number fields are treated as
 				// passthrough — validateInputValue is never called, so clampValues has no effect.
 				expect(result.parsedOptions.field1).toBe(200)
 			}
@@ -379,7 +373,7 @@ describe('VariablesAndExpressionParser', () => {
 	})
 
 	describe('parseEntityOptions with expressions', () => {
-		it('should parse expression fields when optionsSupportExpressions is true', () => {
+		it('should parse expression fields when legacyOptions is false', () => {
 			const parser = createParser()
 			const entityDefinition = createDefinition({
 				options: [
@@ -389,7 +383,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Field 1',
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: { isExpression: false, value: '1 + $(test:num)' },
@@ -420,7 +414,7 @@ describe('VariablesAndExpressionParser', () => {
 						useVariables: useVariablesMinimal,
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				exprField: { isExpression: false, value: '$(test:num) * 2' },
@@ -448,7 +442,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Field 1',
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: { isExpression: true, value: '100 / 4' },
@@ -472,7 +466,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Field 1',
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: { isExpression: true, value: 'concat($(test:var1), "-suffix")' },
@@ -497,7 +491,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Field 1',
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: { isExpression: true, value: '$(test:num) > 40' },
@@ -532,7 +526,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Bool Field',
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				mathField: { isExpression: true, value: '$(test:num) + 8' },
@@ -568,7 +562,7 @@ describe('VariablesAndExpressionParser', () => {
 					},
 				],
 				optionsToMonitorForInvalidations: ['monitoredExpr'],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				monitoredExpr: { isExpression: true, value: 'concat($(test:var1), " monitored")' },
@@ -600,7 +594,7 @@ describe('VariablesAndExpressionParser', () => {
 						allowInvalidValues: true,
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				// nope() is not a known function, so the expression throws at runtime - but only after
@@ -630,7 +624,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Good Field',
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				badField: { isExpression: true, value: '$(test:num) + nope()' },
@@ -667,7 +661,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Field 1',
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: { isExpression: true, value: 'undefined' },
@@ -691,7 +685,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Field 1',
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: { isExpression: true, value: 'concat($(unknown:var), " test")' },
@@ -728,7 +722,7 @@ describe('VariablesAndExpressionParser', () => {
 						useVariables: useVariablesMinimal,
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				exprField: { isExpression: true, value: '$(test:num) * 3' },
@@ -758,7 +752,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Field 1',
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: {
@@ -778,7 +772,7 @@ describe('VariablesAndExpressionParser', () => {
 			expect(result.referencedVariableIds.has('test:num')).toBe(true)
 		})
 
-		it('should not evaluate expression when optionsSupportExpressions is false', () => {
+		it('should not evaluate expression when legacyOptions is true', () => {
 			const parser = createParser()
 			const entityDefinition = createDefinition({
 				options: [
@@ -788,7 +782,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Field 1',
 					},
 				],
-				// optionsSupportExpressions: false (default) - module doesn't support expressions
+				// legacyOptions: true (the default here) - module doesn't support expressions
 			})
 			const options: ExpressionableOptionsObject = {
 				field1: { isExpression: true, value: '1 + 1' },
@@ -813,7 +807,7 @@ describe('VariablesAndExpressionParser', () => {
 						label: 'Field 1',
 					},
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const options: ExpressionableOptionsObject = {
 				// isExpression is false, but field definition supports expressions
@@ -1499,6 +1493,119 @@ describe('VariablesAndExpressionParser', () => {
 		})
 	})
 
+	describe('addComputedVariables', () => {
+		it('works out the expression, and reports what it reads', () => {
+			const parser = createParser()
+			parser.addComputedVariables({ 'inputs:next': '$(test:num) + 1' })
+
+			const expression = parser.executeExpression('$(inputs:next) * 2', undefined)
+			expect(expression).toMatchObject({ ok: true, value: 86 })
+			expect([...expression.variableIds].sort()).toEqual(['inputs:next', 'test:num'])
+
+			const text = parser.parseVariables('Next $(inputs:next)')
+			expect(text.text).toBe('Next 43')
+			expect([...text.variableIds].sort()).toEqual(['inputs:next', 'test:num'])
+		})
+
+		it('reports what it reads each time it is read', () => {
+			const parser = createParser()
+			parser.addComputedVariables({ 'inputs:next': '$(test:num) + 1' })
+
+			parser.executeExpression('$(inputs:next)', undefined)
+			expect([...parser.executeExpression('$(inputs:next)', undefined).variableIds]).toContain('test:num')
+		})
+
+		it('lets a given value take precedence', () => {
+			const parser = newParser(mockUserConfig, null as any, defaultVariables, new Map(), null, { 'inputs:next': 5 })
+			parser.addComputedVariables({ 'inputs:next': '$(test:num) + 1' })
+
+			expect(parser.executeExpression('$(inputs:next)', undefined)).toMatchObject({ ok: true, value: 5 })
+		})
+
+		it('can use another, and stops when they read each other', () => {
+			const parser = createParser()
+			parser.addComputedVariables({
+				'inputs:a': '$(inputs:b) + 1',
+				'inputs:b': '$(test:num)',
+				'inputs:c': '$(inputs:d)',
+				'inputs:d': '$(inputs:c)',
+			})
+
+			const result = parser.executeExpression('$(inputs:a)', undefined)
+			expect(result).toMatchObject({ ok: true, value: 43 })
+			expect(result.variableIds).toContain('test:num')
+
+			expect(parser.parseVariables('$(inputs:c)').text).toBe('$RE')
+		})
+
+		it('passes on a clock cycle', () => {
+			const parser = createParser()
+			parser.addComputedVariables({ 'inputs:wave': 'oscillate(1000)' })
+
+			expect(parser.executeExpression('$(inputs:wave)', undefined).clockCycleMs).toBe(1000)
+			expect(parser.parseVariables('Wave $(inputs:wave)').clockCycleMs).toBe(1000)
+			expect(
+				parser.parseEntityOption(exprVal('$(inputs:wave)'), { allowExpression: false, parseVariables: true })
+					.clockCycleMs
+			).toBe(1000)
+		})
+
+		it('is worked out with the values of its own parser in a child parser', () => {
+			const parser = newParser(mockUserConfig, null as any, {}, new Map(), null, { 'inputs:camera': 1 })
+			parser.addComputedVariables({ 'inputs:next': '$(inputs:camera) + 1' })
+			const child = parser.createChildParser({ 'inputs:camera': 10 })
+
+			expect(child.executeExpression('$(inputs:next)', undefined)).toMatchObject({ ok: true, value: 2 })
+		})
+
+		it('is not seen by a custom element child parser', () => {
+			const parser = createParser()
+			parser.addComputedVariables({ 'inputs:next': '$(test:num) + 1' })
+
+			expect(parser.createCustomElementChildParser({}).parseVariables('$(inputs:next)').text).toBe('$NA')
+		})
+	})
+
+	describe('createCustomElementChildParser', () => {
+		it('resolves the given option values and the global variables', () => {
+			const parser = newParser(mockUserConfig, null as any, defaultVariables, new Map(), null, null)
+			const child = parser.createCustomElementChildParser({ 'inputs:label': 'injected' })
+
+			expect(child.parseVariables('$(inputs:label)|$(test:var1)').text).toBe('injected|value1')
+		})
+
+		it('inherits thisValues from parent', () => {
+			const thisValues: VariablesCache = new Map([['this:page', 3]])
+			const parser = newParser(mockUserConfig, null as any, {}, thisValues, null, null)
+			const child = parser.createCustomElementChildParser({})
+
+			expect(child.parseVariables('$(this:page)').text).toBe('3')
+		})
+
+		it('does NOT inherit parent override values', () => {
+			const parser = newParser(mockUserConfig, null as any, {}, new Map(), null, {
+				'inputs:outer': 'parent-override',
+			})
+			const child = parser.createCustomElementChildParser({})
+
+			expect(child.parseVariables('$(inputs:outer)').text).toBe('$NA')
+		})
+
+		it('does NOT inherit local variables from parent', () => {
+			const mockEntity = {
+				localVariableName: 'local:myvar',
+				feedbackValue: 'local-value',
+				type: EntityModelType.Feedback,
+				connectionId: 'non-internal',
+				definitionId: 'some-def',
+			} as unknown as ControlEntityInstance
+			const parser = newParser(mockUserConfig, null as any, {}, new Map(), [mockEntity], null)
+			const child = parser.createCustomElementChildParser({})
+
+			expect(child.parseVariables('$(local:myvar)').text).toBe('$NA')
+		})
+	})
+
 	describe('createIsolatedChildParser', () => {
 		it('resolves the injected override values', () => {
 			const parser = newParser(mockUserConfig, null as any, {}, new Map(), null, null)
@@ -1550,25 +1657,21 @@ describe('VariablesAndExpressionParser', () => {
 	})
 
 	describe('deferParsing field passthrough', () => {
-		function makeDeferredDefinition(): ClientEntityDefinition {
+		function makeDeferredDefinition(): ActionDefinition {
 			return {
 				entityType: EntityModelType.Action,
 				label: 'Test',
 				sortKey: null,
-				description: undefined,
+				description: null,
 				optionsToMonitorForInvalidations: null,
-				feedbackType: null,
-				feedbackStyle: undefined,
 				hasLifecycleFunctions: true,
 				hasLearn: false,
 				learnTimeout: undefined,
-				showInvert: false,
 				actionHasResult: false,
 				actionExecutionTimeout: undefined,
 				actionOutputs: null,
 				warning: null,
-				feedbackAffectedProperties: undefined,
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				showButtonPreview: false,
 				supportsChildGroups: [],
 				options: [
@@ -1602,9 +1705,9 @@ describe('VariablesAndExpressionParser', () => {
 			if (result.ok) expect(result.parsedOptions.value).toBe('$(test:num) + 5')
 		})
 
-		it('ignores deferParsing on the legacy (optionsSupportExpressions: false) path', () => {
+		it('ignores deferParsing on the legacy (legacyOptions: true) path', () => {
 			const definition = createDefinition({
-				// optionsSupportExpressions: false (default) — legacy path only checks useVariables
+				// legacyOptions: true (the default here) — legacy path only checks useVariables
 				options: [
 					{
 						type: 'textinput',
@@ -1677,7 +1780,7 @@ describe('VariablesAndExpressionParser', () => {
 					{ id: 'plain', type: 'expression', label: 'Plain' },
 					{ id: 'osc', type: 'expression', label: 'Oscillating' },
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const result = parser.parseEntityOptions(
 				definition,
@@ -1698,7 +1801,7 @@ describe('VariablesAndExpressionParser', () => {
 					{ id: 'a', type: 'expression', label: 'A' },
 					{ id: 'b', type: 'textinput', label: 'B', useVariables: useVariablesMinimal },
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const result = parser.parseEntityOptions(
 				definition,
@@ -1720,7 +1823,7 @@ describe('VariablesAndExpressionParser', () => {
 					// Out of range with no clamping/allowInvalidValues -> validation error -> ok:false
 					{ id: 'num', type: 'number', label: 'Number', min: 0, max: 100, default: 0 },
 				],
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 			})
 			const result = parser.parseEntityOptions(
 				definition,
@@ -1755,7 +1858,7 @@ describe('VariablesAndExpressionParser', () => {
 	describe('parseEntityOptions with hidden fields', () => {
 		const createHideableDefinition = () =>
 			createDefinition({
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'mode',
@@ -1814,7 +1917,7 @@ describe('VariablesAndExpressionParser', () => {
 			}
 		})
 
-		it('does not apply visibility when optionsSupportExpressions is false', () => {
+		it('does not apply visibility when legacyOptions is true', () => {
 			const parser = createParser()
 			const entityDefinition = createDefinition({
 				// legacy path: fields pass through without validation and visibility is not evaluated
@@ -1859,7 +1962,7 @@ describe('VariablesAndExpressionParser', () => {
 	describe('parseEntityOptions with disabled fields', () => {
 		const createDisableableDefinition = () =>
 			createDefinition({
-				optionsSupportExpressions: true,
+				legacyOptions: false,
 				options: [
 					{
 						id: 'level',

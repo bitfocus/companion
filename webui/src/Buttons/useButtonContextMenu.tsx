@@ -129,10 +129,18 @@ export function useButtonContextMenu({
 				{
 					label: 'Swap here',
 					do: () => {
-						actions.transfer('swap', buildTransferPairs(clipboard.locations, location, 'top-left'), () => {
-							store.clearClipboard()
-							setTabResetToken(nanoid())
-						})
+						actions.transfer(
+							'swap',
+							buildTransferPairs(clipboard.locations, location, 'top-left'),
+							() => {
+								store.clearClipboard()
+								setTabResetToken(nanoid())
+							},
+							// Given back to try again, unless something has been cut or copied since
+							() => {
+								if (!store.clipboard) store.setClipboard(clipboard.locations, clipboard.mode)
+							}
+						)
 					},
 				},
 				{

@@ -30,7 +30,6 @@ import type {
 	ClientSurfaceInstancesUpdate,
 } from '@companion-app/shared/Model/SurfaceInstance.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
-import type { Complete } from '@companion-module/base'
 import type { IControlStore } from '../Controls/IControlStore.js'
 import type { RenderClock } from '../Controls/RenderClock.js'
 import type { DataCache } from '../Data/Cache.js'
@@ -38,6 +37,7 @@ import type { DataDatabase } from '../Data/Database.js'
 import type { LabeledValue, MetricsRegistry } from '../Data/Metrics.js'
 import LogController, { type Logger } from '../Log/Controller.js'
 import type { AppInfo } from '../Registry.js'
+import { UserError } from '../Resources/UserError.js'
 import type { ServiceOscSender } from '../Service/OscSender.js'
 import type { SurfaceController } from '../Surface/Controller.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
@@ -45,9 +45,12 @@ import type { VariablesController } from '../Variables/Controller.js'
 import { ActionRecorder } from './ActionRecorder.js'
 import { InstanceConfigStore, type AddInstanceProps } from './ConfigStore.js'
 import { ConnectionsCollections } from './Connection/Collections.js'
+import { ConnectionConfigFieldsCache } from './Connection/ConfigFieldsCache.js'
+import { ConnectionConfigPanelSessions } from './Connection/ConfigPanelSessions.js'
 import { InstanceSharedUdpManager } from './Connection/SharedUdpManager.js'
 import { createConnectionsTrpcRouter } from './Connection/TrpcRouter.js'
 import { InstanceDefinitions } from './Definitions.js'
+import { exportInstanceConfig, exportInstanceReference } from './ExportInstance.js'
 import { InstanceInstalledModulesManager } from './InstalledModulesManager.js'
 import { InstanceModules } from './Modules.js'
 import { ModuleStoreService } from './ModuleStore.js'
@@ -68,6 +71,8 @@ export interface InstanceControllerEvents {
 	connection_updated: [connectionId: string]
 	connection_deleted: [connectionId: string]
 	connection_collections_enabled: []
+	/** The content of the connection's config panel session has changed */
+	connection_config_panel_updated: [connectionId: string]
 
 	surface_instance_added: [instanceId?: string]
 	surface_instance_updated: [instanceId: string]
@@ -133,6 +138,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 	readonly sharedUdpManager: InstanceSharedUdpManager
 	readonly actionRecorder: ActionRecorder
 	readonly modulesStore: ModuleStoreService
+	readonly connectionConfigFieldsCache: ConnectionConfigFieldsCache
+	readonly connectionConfigPanelSessions: ConnectionConfigPanelSessions
 	readonly userModulesManager: InstanceInstalledModulesManager
 
 	readonly connectionApiRouter = express.Router()
@@ -219,6 +226,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		})
 
 		this.sharedUdpManager = new InstanceSharedUdpManager()
+		this.connectionConfigFieldsCache = new ConnectionConfigFieldsCache(cache)
 		this.definitions = new InstanceDefinitions(this.#configStore)
 		this.status = new InstanceStatus()
 		this.actionRecorder = new ActionRecorder(this, controlsStore)
@@ -269,6 +277,10 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 						counter.ipcBytesReceived += bytes
 					}
 				},
+				configFieldsCache: this.connectionConfigFieldsCache,
+				configPanelUpdated: (connectionId) => {
+					this.emit('connection_config_panel_updated', connectionId)
+				},
 			},
 			{
 				surfaceController: surfaces,
@@ -293,6 +305,7 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 			this.modules,
 			this.#configStore
 		)
+		this.connectionConfigPanelSessions = new ConnectionConfigPanelSessions(this.processManager)
 		this.modulesStore = new ModuleStoreService(appInfo, cache)
 		this.userModulesManager = new InstanceInstalledModulesManager(
 			appInfo,
@@ -718,11 +731,14 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		if (values.label !== null) {
 			const idUsingLabel = this.getIdForLabel(ModuleInstanceType.Connection, values.label)
 			if (idUsingLabel && idUsingLabel !== id) {
-				return { ok: false, message: 'duplicate label' }
+				return {
+					ok: false,
+					message: `The label "${values.label}" is already in use. Please use a unique label for this connection`,
+				}
 			}
 
 			if (!isLabelValid(values.label)) {
-				return { ok: false, message: 'invalid label' }
+				return { ok: false, message: `The label "${values.label}" is not valid` }
 			}
 		}
 
@@ -827,7 +843,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 
 		const label = this.#configStore.makeLabelUnique(ModuleInstanceType.Connection, labelBase)
 
-		if (this.getIdForLabel(ModuleInstanceType.Connection, label)) throw new Error(`Label "${label}" already in use`)
+		if (this.getIdForLabel(ModuleInstanceType.Connection, label))
+			throw new UserError('conflict', `Label "${label}" already in use`)
 
 		this.#logger.info('Adding connection ' + moduleId + ' ' + product)
 
@@ -1033,7 +1050,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 
 		const label = this.#configStore.makeLabelUnique(ModuleInstanceType.Surface, labelBase)
 
-		if (this.getIdForLabel(ModuleInstanceType.Surface, label)) throw new Error(`Label "${label}" already in use`)
+		if (this.getIdForLabel(ModuleInstanceType.Surface, label))
+			throw new UserError('conflict', `Label "${label}" already in use`)
 
 		this.#logger.info('Adding surface module ' + moduleId)
 
@@ -1067,6 +1085,8 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 				this.#configStore.commitChanges([id], false)
 
 				this.#queueUpdateInstanceState(id, false, true)
+
+				this.emit('surface_instance_updated', id)
 			} else {
 				if (state === true) {
 					this.#logger.warn(`Attempting to enable surface "${label}" that is already enabled`)
@@ -1075,6 +1095,13 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Whether a surface integration is enabled. An unknown integration is not
+	 */
+	isSurfaceInstanceEnabled(id: string): boolean {
+		return !!this.#configStore.getConfigOfTypeForId(id, ModuleInstanceType.Surface)?.enabled
 	}
 
 	async removeSurfaceInstance(instanceId: string): Promise<void> {
@@ -1123,11 +1150,14 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		if (data.label !== null) {
 			const idUsingLabel = this.getIdForLabel(ModuleInstanceType.Surface, data.label)
 			if (idUsingLabel && idUsingLabel !== instanceId) {
-				return { ok: false, message: 'duplicate label' }
+				return {
+					ok: false,
+					message: `The label "${data.label}" is already in use. Please use a unique label for this surface integration`,
+				}
 			}
 
 			if (!isLabelValid(data.label)) {
-				return { ok: false, message: 'invalid label' }
+				return { ok: false, message: `The label "${data.label}" is not valid` }
 			}
 		}
 
@@ -1347,33 +1377,16 @@ export class InstanceController extends EventEmitter<InstanceControllerEvents> {
 		const rawObj = this.#configStore.getConfigOfTypeForId(connectionId, ModuleInstanceType.Connection)
 		if (!rawObj) return undefined
 
-		const obj = minimal
-			? ({
-					moduleId: rawObj.moduleId,
-					label: rawObj.label,
-					lastUpgradeIndex: rawObj.lastUpgradeIndex,
-					moduleVersionId: rawObj.moduleVersionId ?? undefined,
-					updatePolicy: rawObj.updatePolicy,
-					sortOrder: rawObj.sortOrder,
-					collectionId: rawObj.collectionId,
-				} satisfies Complete<
-					Omit<ExportInstance, 'moduleInstanceType' | 'config' | 'secrets' | 'isFirstInit' | 'enabled'>
-				>)
-			: ({
-					...rawObj,
-					moduleId: rawObj.moduleId, // Rename for export
-					moduleVersionId: rawObj.moduleVersionId ?? undefined,
-					secrets: includeSecrets ? rawObj.secrets : undefined,
-				} satisfies ExportInstance)
+		const obj = minimal ? exportInstanceReference(rawObj) : exportInstanceConfig(rawObj, includeSecrets)
 
 		return clone ? structuredClone(obj) : obj
 	}
 
-	exportAllConnections(includeSecrets: boolean): Record<string, InstanceConfig> {
+	exportAllConnections(includeSecrets: boolean): Record<string, ExportInstance> {
 		return this.#configStore.exportAllConnections(includeSecrets)
 	}
 
-	exportAllSurfaceInstances(): Record<string, InstanceConfig> {
+	exportAllSurfaceInstances(): Record<string, ExportInstance> {
 		return this.#configStore.exportAllSurfaceInstances()
 	}
 

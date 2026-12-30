@@ -9,12 +9,17 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 /** An in-process stand-in for the tcp/websocket transports, capturing everything the server sends */
 class TestSocketWrapper extends SatelliteSocketWrapper {
-	readonly remoteAddress = '127.0.0.1'
+	socketAddress: string | undefined = '127.0.0.1'
+	readonly transport = 'tcp'
 	readonly lines: string[] = []
 	destroyed = false
 
 	protected write(data: string): void {
 		this.lines.push(data.trimEnd())
+	}
+
+	writeNoiseMessage(): void {
+		throw new Error('Not encrypted')
 	}
 
 	destroy(): void {

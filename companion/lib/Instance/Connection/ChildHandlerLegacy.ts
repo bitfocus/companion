@@ -1,8 +1,8 @@
 import type express from 'express'
 import semver from 'semver'
+import type { RespawnMonitor } from 'thread-tools'
 import { isSomeControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
 import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
 import {
 	EntityModelType,
 	isValidFeedbackEntitySubType,
@@ -19,9 +19,9 @@ import {
 	optionsObjectToExpressionOptions,
 	type ExpressionableOptionsObject,
 	type SomeCompanionInputField,
+	type UntrustedCertificate,
 } from '@companion-app/shared/Model/Options.js'
 import type { VariableDefinition } from '@companion-app/shared/Model/Variables.js'
-import type { RespawnMonitor } from '@companion-app/shared/Respawn.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import type { Complete } from '@companion-module/base'
@@ -67,6 +67,7 @@ import type { CompanionOptionValues as CompanionOptionValuesNew } from '@compani
 import type { ControlEntityInstance } from '../../Controls/Entities/EntityInstance.js'
 import type { IControlStore } from '../../Controls/IControlStore.js'
 import LogController, { stringifyLogValue, type Logger } from '../../Log/Controller.js'
+import type { ActionDefinition, FeedbackDefinition } from '../Definitions.js'
 import type { ChildProcessHandlerBase } from '../ProcessManager.js'
 import { ActionEntityManager } from './ActionEntityManager.js'
 import { doesModuleExpectLabelUpdates, doesModuleUseSeparateUpgradeMethod } from './ApiVersions.js'
@@ -76,6 +77,7 @@ import type {
 	RunActionExtras,
 } from './ChildHandlerApi.js'
 import { translateConnectionConfigFields, translateEntityInputFields } from './ConfigFieldsLegacy.js'
+import type { ConfigPanelOverlay } from './ConfigPanelOverlay.js'
 import type { EntityManagerAdapter, EntityManagerEntity, EntityManagerUpgradeEntity } from './EntityManagerBase.js'
 import { FeedbackEntityManager } from './FeedbackEntityManager.js'
 import { getFeedbackImageSizeForControl } from './FeedbackImageSize.js'
@@ -300,6 +302,21 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 		} else {
 			await this.#ipcWrapper.sendWithCb('updateConfig', config.config)
 		}
+	}
+
+	/** Config panel sessions are not supported by modules of this api */
+	readonly hasConfigPanelHandler = false
+	startConfigPanelSession(): void {}
+	stopConfigPanelSession(): void {}
+	async pressConfigPanelButton(_fieldId: string): Promise<void> {
+		throw new Error('Config panel buttons are not supported')
+	}
+	getConfigPanelOverlay(): ConfigPanelOverlay | null {
+		return null
+	}
+	/** tls-trust fields are not supported by modules of this api */
+	getUntrustedCertificates(): ReadonlyMap<string, UntrustedCertificate> {
+		return new Map()
 	}
 
 	/**
@@ -798,7 +815,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	 * Handle settings action definitions from the child process
 	 */
 	async #handleSetActionDefinitions(msg: SetActionDefinitionsMessage): Promise<void> {
-		const actions: Record<string, ClientEntityDefinition> = {}
+		const actions: Record<string, ActionDefinition> = {}
 
 		this.#sendToModuleLog('debug', `Updating action definitions (${(msg.actions || []).length} actions)`)
 
@@ -811,7 +828,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				entityType: EntityModelType.Action,
 				label: rawAction.name,
 				sortKey: null,
-				description: rawAction.description,
+				description: rawAction.description ?? null,
 				options: options,
 				optionsToMonitorForInvalidations: options
 					.map((o) => o.id)
@@ -825,19 +842,13 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				actionOutputs: null,
 				warning: null,
 
-				showInvert: false,
 				showButtonPreview: false,
 				supportsChildGroups: [],
 
-				feedbackType: null,
-				feedbackStyle: undefined,
-				feedbackAffectedProperties: undefined,
-				feedbackDisableStyleOverrides: false,
-				feedbackStyleOverridesUnsupported: false,
 				hiddenFromPicker: false,
 				hiddenForControlTypes: undefined,
-				optionsSupportExpressions: false, // Expressions not supported from 1.x modules
-			} satisfies Complete<ClientEntityDefinition>
+				legacyOptions: true, // Expressions not supported from 1.x modules
+			} satisfies Complete<ActionDefinition>
 		}
 
 		this.#deps.instanceDefinitions.setActionDefinitions(this.connectionId, actions)
@@ -851,7 +862,7 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 	 * Handle settings feedback definitions from the child process
 	 */
 	async #handleSetFeedbackDefinitions(msg: SetFeedbackDefinitionsMessage): Promise<void> {
-		const feedbacks: Record<string, ClientEntityDefinition> = {}
+		const feedbacks: Record<string, FeedbackDefinition> = {}
 
 		this.#sendToModuleLog('debug', `Updating feedback definitions (${(msg.feedbacks || []).length} feedbacks)`)
 
@@ -863,23 +874,18 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				entityType: EntityModelType.Feedback,
 				label: rawFeedback.name,
 				sortKey: null,
-				description: rawFeedback.description,
+				description: rawFeedback.description ?? null,
 				options: translateEntityInputFields(
 					rawFeedback.options || [],
 					EntityModelType.Feedback,
 					!!this.#feedbackManager
 				),
-				optionsToMonitorForInvalidations: null, // All should be monitored
 				feedbackType: rawFeedback.type,
 				feedbackStyle: rawFeedback.defaultStyle,
-				hasLifecycleFunctions: true, // Feedbacks always have lifecycle functions
 				hasLearn: !!rawFeedback.hasLearn,
 				learnTimeout: rawFeedback.learnTimeout,
 				showInvert: rawFeedback.showInvert ?? shouldShowInvertForFeedback(rawFeedback.options || []),
 
-				actionHasResult: undefined,
-				actionExecutionTimeout: undefined, // not supported from 1.x modules
-				actionOutputs: null,
 				warning: null,
 
 				feedbackAffectedProperties: undefined,
@@ -889,8 +895,9 @@ export class ConnectionChildHandlerLegacy implements ChildProcessHandlerBase, Co
 				supportsChildGroups: [],
 				hiddenFromPicker: false,
 				hiddenForControlTypes: undefined,
-				optionsSupportExpressions: false, // Expressions not supported from 1.x modules
-			} satisfies Complete<ClientEntityDefinition>
+				legacyOptions: true, // Expressions not supported from 1.x modules
+				invertDisableAutoExpression: true, // The module applies the invert itself
+			} satisfies Complete<FeedbackDefinition>
 		}
 
 		this.#deps.instanceDefinitions.setFeedbackDefinitions(this.connectionId, feedbacks)

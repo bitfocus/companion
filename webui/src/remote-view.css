@@ -1,4 +1,4 @@
-/* Standalone surface views use the application's dark theme tokens (forced by useForceDarkTheme), including status overlays.
+/* Standalone surface views use the application's dark mode tokens (forced by useForceDarkMode), including status overlays.
  * Keep aliases scoped to these roots so portals and directly rendered status screens resolve them too. */
 :where(.page-tablet, .page-emulator-base, .page-emulator, .page-emulator-list, .standalone-overlay) {
 	--remote-bg: var(--color-app-bg);

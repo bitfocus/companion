@@ -6,7 +6,12 @@ import {
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
 import type { EventInstance } from '@companion-app/shared/Model/EventModel.js'
-import { exprExpr, exprVal } from '@companion-app/shared/Model/Options.js'
+import {
+	CompanionFieldVariablesSupport,
+	exprExpr,
+	exprVal,
+	type AuthorableInputField,
+} from '@companion-app/shared/Model/Options.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
 import type { ControlEntityInstance } from '../../../lib/Controls/Entities/EntityInstance.js'
 import type { InternalController } from '../../../lib/Internal/Controller.js'
@@ -292,6 +297,45 @@ describe('VisitorReferencesBase – visitExpressionOrValue', () => {
 
 		expect(value).toEqual(exprVal(5))
 		expect(updater.hasChanges()).toBe(false)
+	})
+})
+
+// ─── visitInputFieldDefaults ────────────────────────────────────────────────
+
+describe('VisitorReferencesBase – visitInputFieldDefaults', () => {
+	function inputs(): AuthorableInputField[] {
+		return [
+			{ type: 'expression', id: 'expr', label: 'Expr', default: '$(old:a) * 2' },
+			{
+				type: 'textinput',
+				id: 'parsed',
+				label: 'Parsed',
+				default: 'Hi $(old:b)',
+				useVariables: CompanionFieldVariablesSupport.InternalParser,
+			},
+			{ type: 'textinput', id: 'plain', label: 'Plain', default: 'Hi $(old:c)' },
+		]
+	}
+
+	it('renames the variables in the defaults which are parsed, leaving plain text as it is', () => {
+		const { updater } = makeUpdater({ old: 'new' }, undefined)
+		const fields = inputs()
+
+		expect(updater.visitInputFieldDefaults(fields).hasChanges()).toBe(true)
+
+		expect(fields.map((field) => ('default' in field ? field.default : undefined))).toEqual([
+			'$(new:a) * 2',
+			'Hi $(new:b)',
+			'Hi $(old:c)',
+		])
+	})
+
+	it('collects the variables in the defaults which are parsed', () => {
+		const { collector } = makeCollector()
+
+		collector.visitInputFieldDefaults(inputs())
+
+		expect(collector['visitor'].variables).toEqual(new Set(['old:a', 'old:b']))
 	})
 })
 

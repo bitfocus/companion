@@ -1,6 +1,6 @@
 import type z from 'zod'
-import type { BankControlId } from '@companion-app/shared/ControlId.js'
-import type { ActionSetId } from '@companion-app/shared/Model/ActionModel.js'
+import type { BankControlId, CustomPresetControlId } from '@companion-app/shared/ControlId.js'
+import { isControlEventsActionSetId, type ActionSetId } from '@companion-app/shared/Model/ActionModel.js'
 import type {
 	ButtonOptionsBase,
 	ButtonStatus,
@@ -8,17 +8,20 @@ import type {
 	NormalButtonRuntimeProps,
 	PresetReferenceButtonModel,
 } from '@companion-app/shared/Model/ButtonModel.js'
+import type { CustomPresetModel } from '@companion-app/shared/Model/CustomPresetModel.js'
 import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import type { DrawStyleButtonStateProps } from '@companion-app/shared/Model/StyleModel.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { KeyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import { ControlActionRunner } from '../../ActionRunner.js'
+import type { ButtonPressEvents, ControlPressSource } from '../../ButtonPressEvents.js'
 import { ControlBase } from '../../ControlBase.js'
 import type { ControlDependencies } from '../../ControlDependencies.js'
 import type { ControlEntityListChangeProps } from '../../Entities/EntityListPoolBase.js'
 import {
 	EditableControlEntityListPoolButton,
 	type ButtonEntityPoolConstructor,
+	type ButtonInputVariables,
 	type SomeButtonEntityPool,
 } from '../../Entities/EntityListPoolButton.js'
 import type { ControlWithEntities, ControlWithOptions, ControlWithPushed } from '../../IControlFragments.js'
@@ -40,17 +43,20 @@ import type { LayeredButtonDrawer } from './LayeredButtonDrawer.js'
  * Individual Contributor License Agreement for Companion along with
  * this program.
  */
+/** The ids of the controls which are a button: those on the grid, and the custom presets which are built like one */
+export type ButtonControlId = BankControlId | CustomPresetControlId
+
 export abstract class ButtonControlRuntimeBase<
-	TJson extends LayeredButtonModel | PresetReferenceButtonModel,
+	TControlId extends ButtonControlId,
+	TJson extends LayeredButtonModel | PresetReferenceButtonModel | CustomPresetModel,
 	TOptions extends ButtonOptionsBase,
 	TPool extends SomeButtonEntityPool,
 >
-	extends ControlBase<BankControlId, TJson, NormalButtonRuntimeProps>
+	extends ControlBase<TControlId, TJson, NormalButtonRuntimeProps>
 	implements ControlWithEntities, ControlWithPushed
 {
 	readonly supportsEntities = true
 	readonly supportsPushed = true
-	readonly supportsBuildingBlockInputs = false
 
 	readonly optionsSchema: z.ZodType<TOptions>
 
@@ -87,7 +93,7 @@ export abstract class ButtonControlRuntimeBase<
 
 	constructor(
 		deps: ControlDependencies,
-		controlId: BankControlId,
+		controlId: TControlId,
 		debugNamespace: string,
 		isLayered: boolean,
 		EntityPoolClass: ButtonEntityPoolConstructor<TPool>,
@@ -114,8 +120,16 @@ export abstract class ButtonControlRuntimeBase<
 				customFeedbackInstances: deps.customFeedbackInstances,
 			},
 			this.sendRuntimePropsChange.bind(this),
-			isLayered
+			isLayered,
+			() => this.getInputVariables()
 		)
+	}
+
+	/**
+	 * The `$(inputs:*)` variables of the button. Only a custom preset has them, as its inputs
+	 */
+	protected getInputVariables(): ButtonInputVariables | null {
+		return null
 	}
 
 	/**
@@ -124,20 +138,25 @@ export abstract class ButtonControlRuntimeBase<
 	 */
 	protected abstract entityListReportChange(options: ControlEntityListChangeProps): void
 
-	override abortDelayedActions(skip_up: boolean, exceptSignal: AbortSignal | null, _linkHops: number): void {
-		if (skip_up) {
+	override abortDelayedActions(markReleased: boolean, exceptSignal: AbortSignal | null, _linkHops: number): void {
+		if (!exceptSignal) this.#finishPressEvents()
+		if (markReleased) {
 			this.setPushed(false)
 		}
 
 		this.actionRunner.abortAll(exceptSignal)
 	}
 
-	abortDelayedActionsSingle(skip_up: boolean, exceptSignal: AbortSignal): void {
-		if (skip_up) {
+	abortDelayedActionsSingle(markReleased: boolean, onlySignal: AbortSignal): void {
+		if (markReleased) {
 			this.setPushed(false)
 		}
 
-		this.actionRunner.abortSingle(exceptSignal)
+		this.actionRunner.abortSingle(onlySignal)
+	}
+
+	#finishPressEvents(): void {
+		for (const state of this.#surfaceHoldState.values()) state.pressEvents?.finish()
 	}
 
 	/**
@@ -208,6 +227,7 @@ export abstract class ButtonControlRuntimeBase<
 	 * Prepare this control for deletion
 	 */
 	destroy(): void {
+		this.#finishPressEvents()
 		this.actionRunner.abortAll(null)
 		this.abortRunningHoldTimers(undefined)
 
@@ -241,10 +261,12 @@ export abstract class ButtonControlRuntimeBase<
 	/**
 	 * Execute a press of this control
 	 * @param pressed Whether the control is pressed
-	 * @param surfaceId The surface that initiated this press
+	 * @param source The surface that initiated this press, or null when there is none
 	 * @param force Trigger actions even if already in the state
 	 */
-	pressControl(pressed: boolean, surfaceId: string | undefined, force: boolean): void {
+	pressControl(pressed: boolean, source: ControlPressSource | null, force: boolean): void {
+		const surfaceId = source?.surfaceId
+		const pressEvents = source?.pressEvents ?? null
 		const [thisStepId, nextStepId] = this.entities.validateCurrentStepIdAndGetNextProgression()
 
 		let pressedDuration = 0
@@ -253,12 +275,16 @@ export abstract class ButtonControlRuntimeBase<
 		if (surfaceId) {
 			// Calculate the press duration, or track when the press started
 			if (pressed) {
+				// A replaced press sends nothing more. This is not in abortRunningHoldTimers, as the release also calls that
+				// before running its group, and finishing there would drop the cue of a release-only group
+				this.#surfaceHoldState.get(surfaceId)?.pressEvents?.finish()
 				this.abortRunningHoldTimers(surfaceId)
 
 				holdState = {
 					pressed: Date.now(),
 					step: thisStepId,
 					timers: [],
+					pressEvents,
 				}
 				this.#surfaceHoldState.set(surfaceId, holdState)
 			} else {
@@ -309,7 +335,7 @@ export abstract class ButtonControlRuntimeBase<
 				}
 
 				const runActionSet = (setId: ActionSetId): void => {
-					const actions = step.sets.get(setId)
+					const actions = step.sets.get(setId)?.actions
 					if (!actions) return
 
 					this.logger.silly(`found ${actions.length} actions`)
@@ -323,11 +349,33 @@ export abstract class ButtonControlRuntimeBase<
 						.catch((e: unknown) => {
 							this.logger.error(`action execution failed: ${stringifyError(e)}`)
 						})
+
+					if (
+						pressEvents &&
+						pressedStep &&
+						isControlEventsActionSetId(setId) &&
+						this.entities.isActionSetControlEventsEnabled(pressedStep, setId) &&
+						actions.some((action) => action.type === EntityModelType.Action && !action.disabled)
+					) {
+						if (typeof setId !== 'number') {
+							pressEvents.request(setId)
+						} else if (pressed) {
+							// Release-selected duration feedback needs a timing decision before this draft ships.
+							pressEvents.request('held')
+						}
+					}
+				}
+
+				const isRunWhileHeld = (setId: ActionSetId): boolean => {
+					const properties = step.sets.get(setId)?.properties
+					return properties?.type === 'duration' && properties.runWhileHeld
 				}
 
 				if (pressed && holdState && holdState.timers.length === 0) {
 					// queue any 'runWhileHeld' timers
-					const times = [...step.options.runWhileHeld].sort()
+					const times = [...step.sets.keys()]
+						.filter((time): time is number => typeof time === 'number' && isRunWhileHeld(time))
+						.sort((a, b) => a - b)
 
 					for (const time of times) {
 						holdState.timers.push(
@@ -343,7 +391,7 @@ export abstract class ButtonControlRuntimeBase<
 				}
 
 				// Run the actions if it wasn't already run from being held
-				if (typeof actionSetId !== 'number' || !step.options.runWhileHeld.includes(actionSetId)) {
+				if (!isRunWhileHeld(actionSetId)) {
 					runActionSet(actionSetId)
 				}
 			}
@@ -422,8 +470,12 @@ export abstract class ButtonControlRuntimeBase<
  * (e.g. a preset reference) extend {@link ButtonControlRuntimeBase} directly so they cannot inherit this -
  * or any future control-level mutator added here.
  */
-export abstract class ButtonControlBase<TJson extends LayeredButtonModel, TOptions extends ButtonOptionsBase>
-	extends ButtonControlRuntimeBase<TJson, TOptions, EditableControlEntityListPoolButton>
+export abstract class ButtonControlBase<
+	TControlId extends ButtonControlId,
+	TJson extends LayeredButtonModel | CustomPresetModel,
+	TOptions extends ButtonOptionsBase,
+>
+	extends ButtonControlRuntimeBase<TControlId, TJson, TOptions, EditableControlEntityListPoolButton>
 	implements ControlWithOptions<TOptions>
 {
 	readonly supportsConvert = false
@@ -431,7 +483,7 @@ export abstract class ButtonControlBase<TJson extends LayeredButtonModel, TOptio
 
 	constructor(
 		deps: ControlDependencies,
-		controlId: BankControlId,
+		controlId: TControlId,
 		debugNamespace: string,
 		isLayered: boolean,
 		optionsSchema: z.ZodType<TOptions>
@@ -463,4 +515,5 @@ interface SurfaceHoldState {
 	pressed: number
 	step: string | null
 	timers: NodeJS.Timeout[]
+	pressEvents: ButtonPressEvents | null
 }

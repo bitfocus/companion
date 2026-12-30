@@ -1,4 +1,6 @@
 .collections-nesting-table {
+	/* Rows inside (StatusBadge, version cells) adapt to the list's own width, which a split panel can make narrow */
+	container: list-rows / inline-size;
 	border: 1px solid var(--color-border);
 	border-radius: 0.75rem;
 	overflow: hidden;

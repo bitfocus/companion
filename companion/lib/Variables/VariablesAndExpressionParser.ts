@@ -1,7 +1,7 @@
 import type { JsonValue, ReadonlyDeep } from 'type-fest'
 import { ParseControlId, type SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { ExecuteExpressionResult } from '@companion-app/shared/ExpressionResult.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
+import { EntityModelType } from '@companion-app/shared/Model/EntityModel.js'
 import {
 	getFieldDefaultForControl,
 	isFieldDisabledForControl,
@@ -19,11 +19,13 @@ import { VARIABLE_UNKNOWN_VALUE } from '@companion-app/shared/Variables.js'
 import type { CompanionOptionValues } from '@companion-module/base'
 import { isInternalLogicFeedback, type ControlEntityInstance } from '../Controls/Entities/EntityInstance.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
+import type { EntityDefinition } from '../Instance/Definitions.js'
 import {
 	computeHiddenEntityOptionFields,
 	executeExpression,
 	parseVariablesInString,
 	visitEntityOptionsForVariables,
+	type ComputedVariableValue,
 	type ParseVariablesResult,
 	type VariablesCache,
 	type VariableValueCache,
@@ -68,6 +70,8 @@ export class VariablesAndExpressionParser {
 	/** The `page:x` variables of the control's page (see {@link #bindPageVariables}). */
 	readonly #pageValues: VariablesCache = new Map()
 	readonly #overrideVariableValues: VariableValues
+	/** Variables worked out from an expression when read (see {@link addComputedVariables}) */
+	readonly #computedVariables = new Map<string, () => ComputedVariableValue>()
 
 	/** User configuration, used to read the configured timezone for date/time expression functions */
 	readonly #userconfig: DataUserConfig
@@ -78,14 +82,16 @@ export class VariablesAndExpressionParser {
 				this.#thisValues.has(id) ||
 				this.#localValues.has(id) ||
 				this.#pageValues.has(id) ||
-				this.#overrideVariableValues[id] !== undefined
+				this.#overrideVariableValues[id] !== undefined ||
+				this.#computedVariables.has(id)
 			)
 		},
-		get: (id: string): VariableValue | undefined => {
+		get: (id: string): VariableValue | (() => ComputedVariableValue) | undefined => {
 			if (this.#thisValues.has(id)) return this.#thisValues.get(id)
 			if (this.#localValues.has(id)) return this.#localValues.get(id)
 			if (this.#pageValues.has(id)) return this.#pageValues.get(id)
-			return this.#overrideVariableValues[id]
+			if (this.#overrideVariableValues[id] !== undefined) return this.#overrideVariableValues[id]
+			return this.#computedVariables.get(id)
 		},
 		set: (id: string, value: VariableValue | undefined): void => {
 			this.#localValues.set(id, value)
@@ -138,6 +144,67 @@ export class VariablesAndExpressionParser {
 		}
 
 		// Manual clone the pageValues
+		for (const [key, value] of this.#pageValues) {
+			childParser.#pageValues.set(key, value)
+		}
+
+		// Still worked out by this parser, so not with the values the child overrides
+		for (const [key, compute] of this.#computedVariables) {
+			childParser.#computedVariables.set(key, compute)
+		}
+
+		return childParser
+	}
+
+	/**
+	 * Add variables whose value is an expression, worked out when first read. The variables the expression reads are
+	 * reported as read by whatever read the variable, so it is re-evaluated when they change.
+	 * A value given for one of them when the parser was made takes precedence.
+	 * @param expressions The expression of each variable, by id
+	 */
+	addComputedVariables(expressions: Record<string, string>): void {
+		for (const [id, expression] of Object.entries(expressions)) {
+			let computed: ComputedVariableValue | undefined
+			let computing = false
+			this.#computedVariables.set(id, () => {
+				if (computed) return computed
+				// The expression reads itself, directly or through another
+				if (computing) return { value: '$RE', variableIds: new Set(), clockCycleMs: 0 }
+
+				computing = true
+				try {
+					const result = this.executeExpression(expression, undefined)
+					computed = {
+						value: result.ok ? result.value : undefined,
+						variableIds: result.variableIds,
+						clockCycleMs: result.clockCycleMs,
+					}
+					return computed
+				} finally {
+					computing = false
+				}
+			})
+		}
+	}
+
+	/**
+	 * Create a child parser for the elements of a custom element: they see the global variables and the `this:` and
+	 * `page:` variables of the control drawing them, as the entities of a custom action see those of its caller, but
+	 * only their own `inputs:*` values. Not the `local:` variables of the control, nor the values of any element they
+	 * are drawn inside.
+	 */
+	createCustomElementChildParser(optionValues: VariableValues): VariablesAndExpressionParser {
+		const childParser = new VariablesAndExpressionParser(
+			this.#userconfig,
+			this.#blinker,
+			this.#rawVariableValues,
+			this.#thisValues,
+			null,
+			optionValues,
+			null,
+			this.#options
+		)
+
 		for (const [key, value] of this.#pageValues) {
 			childParser.#pageValues.set(key, value)
 		}
@@ -232,7 +299,7 @@ export class VariablesAndExpressionParser {
 	 * @param controlId The control the entity belongs to, for fields which are disabled on some kinds of control
 	 */
 	parseEntityOptions(
-		entityDefinition: ClientEntityDefinition,
+		entityDefinition: EntityDefinition,
 		options: ExpressionableOptionsObject,
 		controlId: SomeControlId | null
 	):
@@ -259,6 +326,10 @@ export class VariablesAndExpressionParser {
 
 		const controlKind = controlId ? (ParseControlId(controlId)?.type ?? null) : null
 
+		// Only an action can limit which options' variables are tracked
+		const optionsToMonitor =
+			entityDefinition.entityType === EntityModelType.Action ? entityDefinition.optionsToMonitorForInvalidations : null
+
 		const parsedOptions = visitEntityOptionsForVariables(entityDefinition, options, (field, optionValue, fieldType) => {
 			// Fields disabled on this kind of control have no meaning here; use the default for the control
 			if (isFieldDisabledForControl(field, controlKind)) {
@@ -280,10 +351,7 @@ export class VariablesAndExpressionParser {
 			// Track the variables referenced in this field. This happens even when the expression failed,
 			// as it may have read variables before erroring - we want to re-evaluate (and recover) when
 			// they change. #4427
-			if (
-				!entityDefinition.optionsToMonitorForInvalidations ||
-				entityDefinition.optionsToMonitorForInvalidations.includes(field.id)
-			) {
+			if (!optionsToMonitor || optionsToMonitor.includes(field.id)) {
 				for (const variable of parsedValue.variableIds) {
 					referencedVariableIds.add(variable)
 				}
@@ -348,7 +416,12 @@ export class VariablesAndExpressionParser {
 				// Note - we don't need to care about the granularity given in `useVariables`,
 				const parseResult = this.parseVariables(stringifyVariableValue(rawValue.value) ?? '')
 
-				return { ok: true, value: parseResult.text, variableIds: parseResult.variableIds, clockCycleMs: 0 }
+				return {
+					ok: true,
+					value: parseResult.text,
+					variableIds: parseResult.variableIds,
+					clockCycleMs: parseResult.clockCycleMs,
+				}
 			} else {
 				// 'expression-or-variables' with isExpression=false - just use the value as-is
 				return { ok: true, value: rawValue.value, variableIds: new Set(), clockCycleMs: 0 }

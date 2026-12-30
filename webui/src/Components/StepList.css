@@ -1,0 +1,57 @@
+.step-list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.55rem;
+
+	& > li {
+		display: grid;
+		grid-template-columns: 1.1rem 1fr auto;
+		column-gap: 0.65rem;
+		align-items: baseline;
+	}
+
+	.step-list-icon {
+		display: flex;
+		justify-content: center;
+		align-self: center;
+		color: var(--color-action-primary);
+	}
+
+	.step-list-dot {
+		width: 0.35rem;
+		height: 0.35rem;
+		border-radius: 50%;
+		background: var(--color-border-strong);
+	}
+
+	.step-list-time {
+		color: var(--color-tone-neutral-text);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.step-list-detail {
+		grid-column: 2 / 4;
+		color: var(--color-tone-neutral-text);
+		font-size: 0.8rem;
+		overflow-wrap: anywhere;
+	}
+
+	.step-list-pending .step-list-label {
+		color: var(--color-tone-neutral-text);
+	}
+
+	.step-list-active .step-list-label,
+	.step-list-failed .step-list-label {
+		font-weight: 600;
+	}
+
+	.step-list-failed {
+		.step-list-icon,
+		.step-list-detail {
+			color: var(--color-action-danger-text);
+		}
+	}
+}

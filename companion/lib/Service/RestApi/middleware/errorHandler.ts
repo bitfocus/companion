@@ -1,9 +1,10 @@
 import type Express from 'express'
+import { UserError } from '../../../Resources/UserError.js'
 import { RestApiError } from '../errors.js'
 
 /**
  * Global error handler for the REST API.
- * Converts RestApiError instances to structured JSON responses.
+ * Converts RestApiError (and UserError) instances to structured JSON responses.
  */
 export function restApiErrorHandler(
 	err: Error,
@@ -14,6 +15,10 @@ export function restApiErrorHandler(
 	// body-parser rejects bodies over the route's limit before the handler runs
 	if (isBodyParserError(err) && err.type === 'entity.too.large') {
 		err = RestApiError.payloadTooLarge()
+	}
+
+	if (err instanceof UserError) {
+		err = RestApiError.fromUserError(err)
 	}
 
 	if (err instanceof RestApiError) {

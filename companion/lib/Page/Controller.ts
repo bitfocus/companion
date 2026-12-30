@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import type express from 'express'
 import z from 'zod'
 import { CreatePageControlId, type BankControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
@@ -12,9 +13,10 @@ import type { ControlCommonEvents } from '../Controls/ControlDependencies.js'
 import type { ControlsController } from '../Controls/Controller.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import type { GraphicsController } from '../Graphics/Controller.js'
-import LogController from '../Log/Controller.js'
+import LogController, { type Logger } from '../Log/Controller.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 import { default_nav_buttons_definitions } from './Defaults.js'
+import { createPagesRestApiRouter } from './PagesRestApi.js'
 import type { IPageStore, PageStore } from './Store.js'
 
 interface PageControllerEvents {
@@ -85,6 +87,16 @@ export class PageController extends EventEmitter<PageControllerEvents> {
 				this.createPageDefaultNavButtons(1)
 			})
 		}
+	}
+
+	createRestApiRouter(logger: Logger): express.Router {
+		return createPagesRestApiRouter({
+			logger,
+			pageController: this,
+			pageStore: this.#store,
+			controlsController: this.#controlsController,
+			userconfig: this.#userconfigController,
+		})
 	}
 
 	createTrpcRouter() {

@@ -53,6 +53,7 @@ export function QuickActionsToolbar({
 	return (
 		<Toolbar.Root orientation="vertical" size="sm" className="me-2">
 			<Toolbar.Button
+				onPreviewChange={null}
 				title="Center horizontally"
 				icon={faArrowsLeftRight}
 				onClick={onCenterHorizontal}
@@ -60,6 +61,7 @@ export function QuickActionsToolbar({
 				disabledReason={reason}
 			/>
 			<Toolbar.Button
+				onPreviewChange={null}
 				title="Center vertically"
 				icon={faArrowsUpDown}
 				onClick={onCenterVertical}
@@ -67,6 +69,7 @@ export function QuickActionsToolbar({
 				disabledReason={reason}
 			/>
 			<Toolbar.Button
+				onPreviewChange={null}
 				title="Fill (100% width and height)"
 				icon={faExpand}
 				onClick={onFill}
@@ -74,6 +77,7 @@ export function QuickActionsToolbar({
 				disabledReason={reason}
 			/>
 			<Toolbar.Button
+				onPreviewChange={null}
 				title={linked ? 'Unlink: resize width and height independently' : 'Link: scale width and height together'}
 				icon={faLink}
 				active={linked}
@@ -84,6 +88,7 @@ export function QuickActionsToolbar({
 			{/* A preference for the canvas as a whole rather than an action on the selection, so it stays
 			    usable no matter what (or whether anything) is selected */}
 			<Toolbar.Button
+				onPreviewChange={null}
 				title={snapEnabled ? 'Disable snapping' : 'Enable snapping'}
 				icon={faMagnet}
 				active={snapEnabled}
@@ -92,8 +97,20 @@ export function QuickActionsToolbar({
 			<Toolbar.Separator />
 			{/* Z-order applies to any top-level element, including ones with no editable bounds (eg lines),
 			    so it's gated on the can* flags alone */}
-			<Toolbar.Button title="Bring to front" icon={faLayerGroup} onClick={onBringToFront} disabled={!canBringToFront} />
-			<Toolbar.Button title="Send to back" icon={faObjectGroup} onClick={onSendToBack} disabled={!canSendToBack} />
+			<Toolbar.Button
+				onPreviewChange={null}
+				title="Bring to front"
+				icon={faLayerGroup}
+				onClick={onBringToFront}
+				disabled={!canBringToFront}
+			/>
+			<Toolbar.Button
+				onPreviewChange={null}
+				title="Send to back"
+				icon={faObjectGroup}
+				onClick={onSendToBack}
+				disabled={!canSendToBack}
+			/>
 		</Toolbar.Root>
 	)
 }

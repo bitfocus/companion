@@ -27,6 +27,7 @@ import type {
 	CompanionFeedbackButtonStyleResult,
 	CompanionOptionValues,
 } from '@companion-module/host'
+import type { ControlPressSource } from '../Controls/ButtonPressEvents.js'
 import type { ControlCommonEvents } from '../Controls/ControlDependencies.js'
 import type { IControlStore } from '../Controls/IControlStore.js'
 import type { GraphicsController } from '../Graphics/Controller.js'
@@ -43,6 +44,11 @@ import type {
 	InternalModuleFragmentEvents,
 } from './Types.js'
 import { ParseLocationString } from './Util.js'
+
+/** A press from an action carries the surface that ran it, but no control events */
+function pressSourceFromExtras(extras: RunActionExtras): ControlPressSource | null {
+	return extras.surfaceId ? { surfaceId: extras.surfaceId, pressEvents: null } : null
+}
 
 export class InternalControls extends EventEmitter<InternalModuleFragmentEvents> implements InternalModuleFragment {
 	readonly #graphicsController: GraphicsController
@@ -142,7 +148,7 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 		return {
 			button_pressrelease: {
 				label: 'Button: Trigger press and release',
-				description: undefined,
+				description: null,
 				showButtonPreview: true,
 				options: [
 					ControlLocationOption,
@@ -163,11 +169,10 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						description: 'How long to hold the button down before releasing it. 0 releases immediately',
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			button_press: {
 				label: 'Button: Trigger press',
-				description: undefined,
+				description: null,
 				showButtonPreview: true,
 				options: [
 					ControlLocationOption,
@@ -179,11 +184,10 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						disableAutoExpression: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			button_release: {
 				label: 'Button: Trigger release',
-				description: undefined,
+				description: null,
 				showButtonPreview: true,
 				options: [
 					ControlLocationOption,
@@ -195,7 +199,6 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						disableAutoExpression: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 
 			button_rotate: {
@@ -215,7 +218,6 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 							'1 rotates one step clockwise (right), -1 one step counter-clockwise (left). Larger magnitudes rotate by that many steps. Tip: switch to an expression and use $(this:delta) to forward the amount of a physical rotation.',
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 
 			button_text: {
@@ -232,7 +234,6 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						default: '',
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			textcolor: {
 				label: 'Button: Set text color (Deprecated)',
@@ -250,7 +251,6 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						returnType: 'number',
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			bgcolor: {
 				label: 'Button: Set background color (Deprecated)',
@@ -268,12 +268,11 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						returnType: 'number',
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 
 			panic_bank: {
 				label: 'Actions: Abort button runs',
-				description: undefined,
+				description: null,
 				showButtonPreview: true,
 				options: [
 					{
@@ -291,11 +290,10 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						disableAutoExpression: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			panic_page: {
 				label: 'Actions: Abort all button runs on a page',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'internal:page',
@@ -326,11 +324,10 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						disableAutoExpression: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			panic_trigger: {
 				label: 'Actions: Abort trigger runs',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'internal:trigger',
@@ -341,11 +338,10 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						disableAutoExpression: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			panic: {
 				label: 'Actions: Abort all button and trigger runs',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'checkbox',
@@ -356,12 +352,11 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						disableAutoExpression: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 
 			bank_current_step: {
 				label: 'Button: Set current step',
-				description: undefined,
+				description: null,
 				showButtonPreview: true,
 				options: [
 					ControlLocationOption,
@@ -374,11 +369,10 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						useVariables: CompanionFieldVariablesSupport.InternalParser,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			bank_current_step_delta: {
 				label: 'Button: Skip step',
-				description: undefined,
+				description: null,
 				showButtonPreview: true,
 				options: [
 					ControlLocationOption,
@@ -392,7 +386,6 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						max: Number.MAX_SAFE_INTEGER,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 		}
 	}
@@ -408,7 +401,6 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 				feedbackStyle: undefined,
 				showInvert: false,
 				options: [ControlLocationOption],
-				optionsSupportExpressions: true,
 			},
 			bank_pushed: {
 				feedbackType: FeedbackEntitySubType.Boolean,
@@ -430,7 +422,6 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						disableAutoExpression: true,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 			bank_current_step: {
 				feedbackType: FeedbackEntitySubType.Boolean,
@@ -454,7 +445,6 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						max: Number.MAX_SAFE_INTEGER,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 		}
 	}
@@ -605,8 +595,9 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 				const { theControlId } = this.#fetchLocationAndControlId(action.options, extras)
 				if (theControlId) {
 					const forcePress = !!action.options.force
+					const pressSource = pressSourceFromExtras(extras)
 
-					this.#controlsStore.pressControl(theControlId, true, extras.surfaceId, forcePress)
+					this.#controlsStore.pressControl(theControlId, true, pressSource, forcePress)
 
 					const duration = Number(action.options.duration)
 					if (Number.isFinite(duration) && duration > 0 && !extras.abortDelayed.aborted) {
@@ -614,26 +605,26 @@ export class InternalControls extends EventEmitter<InternalModuleFragmentEvents>
 						return setTimeout(duration, undefined, { signal: extras.abortDelayed })
 							.catch(() => undefined)
 							.then(() => {
-								this.#controlsStore.pressControl(theControlId, false, extras.surfaceId, forcePress)
+								this.#controlsStore.pressControl(theControlId, false, pressSource, forcePress)
 								return { result: undefined }
 							})
 					}
 
-					this.#controlsStore.pressControl(theControlId, false, extras.surfaceId, forcePress)
+					this.#controlsStore.pressControl(theControlId, false, pressSource, forcePress)
 				}
 				break
 			}
 			case 'button_press': {
 				const { theControlId } = this.#fetchLocationAndControlId(action.options, extras)
 				if (theControlId) {
-					this.#controlsStore.pressControl(theControlId, true, extras.surfaceId, !!action.options.force)
+					this.#controlsStore.pressControl(theControlId, true, pressSourceFromExtras(extras), !!action.options.force)
 				}
 				break
 			}
 			case 'button_release': {
 				const { theControlId } = this.#fetchLocationAndControlId(action.options, extras)
 				if (theControlId) {
-					this.#controlsStore.pressControl(theControlId, false, extras.surfaceId, !!action.options.force)
+					this.#controlsStore.pressControl(theControlId, false, pressSourceFromExtras(extras), !!action.options.force)
 				}
 				break
 			}

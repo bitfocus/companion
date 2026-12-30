@@ -3,9 +3,9 @@ import './text-field.css'
 import './input-validity.css'
 import classNames from 'classnames'
 import { observer } from 'mobx-react-lite'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DropdownChoice } from '@companion-app/shared/Model/Common.js'
-import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { useGlobalVariableDefinitions } from '~/Hooks/useGlobalVariableDefinitions.js'
 import type { DropdownChoiceInt } from './DropdownChoices.js'
 import { VariableSuggestionPopup } from './DropdownInputField/Popup.js'
 import { computeInputValidity, InputValidityIcon } from './InputValidity.js'
@@ -235,9 +235,8 @@ export const TextInputField = observer(function TextInputField({
 	localVariables,
 	...rest
 }: TextInputFieldProps) {
-	const { variablesStore } = useContext(RootAppStoreContext)
-
-	const baseVariableDefinitions = useVariables ? variablesStore.allVariableDefinitions.get() : EMPTY_VARIABLE_DEFS
+	const globalVariableDefinitions = useGlobalVariableDefinitions()
+	const baseVariableDefinitions = useVariables ? globalVariableDefinitions : EMPTY_VARIABLE_DEFS
 	const variableOptions = useMemo((): DropdownChoice[] | undefined => {
 		if (!useVariables) return undefined
 		const suggestions: DropdownChoice[] = []

@@ -27,7 +27,7 @@ describe('custom feedbacks', () => {
 			field: { type: 'number', id: 'min', label: 'Min', default: 0, min: 0, max: 100 },
 		})
 		app.addInternalFeedback(controlId, 'check_expression', {
-			expression: exprVal('$(custom:level) > $(options:min)'),
+			expression: exprVal('$(custom:level) > $(inputs:min)'),
 		})
 
 		const parsedId = ParseControlId(controlId)
@@ -419,7 +419,7 @@ describe('custom feedbacks', () => {
 			entityLocation: 'custom_action_actions',
 			entityId: conditionId,
 			key: 'min',
-			value: exprExpr('$(options:limit)'),
+			value: exprExpr('$(inputs:limit)'),
 		})
 		app.addCustomActionAction(
 			customActionId,

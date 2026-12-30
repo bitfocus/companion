@@ -2,12 +2,16 @@ import { describe, expect, test } from 'vitest'
 import {
 	CreateBankControlId,
 	CreateCustomActionControlId,
+	CreateCustomElementControlId,
 	CreateCustomFeedbackControlId,
+	CreateCustomPresetControlId,
 	CreateExpressionVariableControlId,
 	CreateTriggerControlId,
 } from '@companion-app/shared/ControlId.js'
 import { CustomActionsListStore } from '~/Stores/CustomActionsListStore.js'
+import { CustomElementsListStore } from '~/Stores/CustomElementsListStore.js'
 import { CustomFeedbacksListStore } from '~/Stores/CustomFeedbacksListStore.js'
+import { CustomPresetsListStore } from '~/Stores/CustomPresetsListStore.js'
 import { PagesStore } from '~/Stores/PagesStore.js'
 import { TriggersListStore } from '~/Stores/TriggersListStore.js'
 import { describeUseControl, type UseControlStores } from '../BuildingBlockUses.js'
@@ -35,16 +39,21 @@ function createStores(): UseControlStores {
 	const customFeedbacksList = new CustomFeedbacksListStore()
 	customFeedbacksList.customFeedbacks.set(CreateCustomFeedbackControlId('inner'), { name: 'Inner' } as any)
 
-	return { pages, triggersList, customActionsList, customFeedbacksList }
+	const customElementsList = new CustomElementsListStore()
+	customElementsList.customElements.set(CreateCustomElementControlId('badge'), { name: 'Badge' } as any)
+
+	const customPresetsList = new CustomPresetsListStore()
+	customPresetsList.customPresets.set(CreateCustomPresetControlId('preset'), { name: 'Preset' } as any)
+
+	return { pages, triggersList, customActionsList, customFeedbacksList, customElementsList, customPresetsList }
 }
 
 describe('describeUseControl', () => {
 	test('a button is described by where it is', () => {
-		// It can only be found by its page
 		expect(describeUseControl(placedButton, createStores())).toEqual({
 			kind: 'Button',
 			name: '2/1/4',
-			link: { type: 'buttons-page', pageNumber: 2 },
+			link: { type: 'button', controlId: placedButton, location: { pageNumber: 2, row: 1, column: 4 } },
 		})
 	})
 
@@ -71,7 +80,7 @@ describe('describeUseControl', () => {
 		expect(describeUseControl(placedButton, stores)).toEqual({
 			kind: 'Button',
 			name: '1/0/0',
-			link: { type: 'buttons-page', pageNumber: 1 },
+			link: { type: 'button', controlId: placedButton, location: { pageNumber: 1, row: 0, column: 0 } },
 		})
 	})
 
@@ -99,6 +108,22 @@ describe('describeUseControl', () => {
 			kind: 'Custom feedback',
 			name: 'Inner',
 			link: { type: 'custom-feedback', customFeedbackId: 'inner' },
+		})
+	})
+
+	test('a custom element is described by its name', () => {
+		expect(describeUseControl(CreateCustomElementControlId('badge'), createStores())).toEqual({
+			kind: 'Custom element',
+			name: 'Badge',
+			link: { type: 'custom-element', customElementId: 'badge' },
+		})
+	})
+
+	test('a custom preset is described by its name', () => {
+		expect(describeUseControl(CreateCustomPresetControlId('preset'), createStores())).toEqual({
+			kind: 'Custom preset',
+			name: 'Preset',
+			link: { type: 'custom-preset', customPresetId: 'preset' },
 		})
 	})
 

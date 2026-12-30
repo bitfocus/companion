@@ -226,6 +226,94 @@ describe('planGridTransfer', () => {
 			expect(plan.discardedControlIds).toEqual([])
 		})
 
+		it('rotates controls through overlapping swap pairs without duplicating or losing them', () => {
+			const locations = [at(0, 0), at(0, 1), at(0, 2)]
+			const plan = planGridTransfer(
+				'swap',
+				[
+					{ fromLocation: locations[0], toLocation: locations[1] },
+					{ fromLocation: locations[1], toLocation: locations[2] },
+				],
+				gridWith(...locations)
+			)
+
+			const placements = byLocation(plan.placements)
+			expect(placements['1/0/0']).toEqual({
+				location: locations[0],
+				kind: 'existing',
+				controlId: CreateBankControlId('1/0/2'),
+			})
+			expect(placements['1/0/1']).toEqual({
+				location: locations[1],
+				kind: 'existing',
+				controlId: CreateBankControlId('1/0/0'),
+			})
+			expect(placements['1/0/2']).toEqual({
+				location: locations[2],
+				kind: 'existing',
+				controlId: CreateBankControlId('1/0/1'),
+			})
+			expect(new Set(plan.placements.flatMap((p) => (p.kind === 'existing' ? [p.controlId] : []))).size).toBe(3)
+			expect(plan.discardedControlIds).toEqual([])
+		})
+
+		it('rotates an overlapping swap path ending in an empty cell', () => {
+			const locations = [at(0, 0), at(0, 1), at(0, 2)]
+			const plan = planGridTransfer(
+				'swap',
+				[
+					{ fromLocation: locations[0], toLocation: locations[1] },
+					{ fromLocation: locations[1], toLocation: locations[2] },
+				],
+				gridWith(locations[0], locations[1])
+			)
+
+			const placements = byLocation(plan.placements)
+			expect(placements['1/0/0']).toEqual({ location: locations[0], kind: 'empty' })
+			expect(placements['1/0/1']).toEqual({
+				location: locations[1],
+				kind: 'existing',
+				controlId: CreateBankControlId('1/0/0'),
+			})
+			expect(placements['1/0/2']).toEqual({
+				location: locations[2],
+				kind: 'existing',
+				controlId: CreateBankControlId('1/0/1'),
+			})
+			expect(plan.discardedControlIds).toEqual([])
+		})
+
+		it('preserves controls in a closed swap cycle', () => {
+			const locations = [at(0, 0), at(0, 1), at(0, 2)]
+			const plan = planGridTransfer(
+				'swap',
+				[
+					{ fromLocation: locations[0], toLocation: locations[1] },
+					{ fromLocation: locations[1], toLocation: locations[2] },
+					{ fromLocation: locations[2], toLocation: locations[0] },
+				],
+				gridWith(...locations)
+			)
+
+			const placements = byLocation(plan.placements)
+			expect(placements['1/0/0']).toEqual({
+				location: locations[0],
+				kind: 'existing',
+				controlId: CreateBankControlId('1/0/2'),
+			})
+			expect(placements['1/0/1']).toEqual({
+				location: locations[1],
+				kind: 'existing',
+				controlId: CreateBankControlId('1/0/0'),
+			})
+			expect(placements['1/0/2']).toEqual({
+				location: locations[2],
+				kind: 'existing',
+				controlId: CreateBankControlId('1/0/1'),
+			})
+			expect(plan.discardedControlIds).toEqual([])
+		})
+
 		it('rejects swapping the same button twice', () => {
 			expect(() =>
 				planGridTransfer(

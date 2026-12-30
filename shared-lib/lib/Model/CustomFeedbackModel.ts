@@ -65,7 +65,7 @@ export const CustomFeedbackModelSchema = z.object({
 	type: z.literal('custom-feedback'),
 	options: CustomFeedbackOptionsSchema.default(() => CustomFeedbackOptionsSchema.parse({})),
 
-	/** The inputs of the feedback, available to its feedbacks as `$(options:<id>)` */
+	/** The inputs of the feedback, available to its feedbacks as `$(inputs:<id>)` */
 	inputs: z.array(AuthorableInputFieldSchema).default(() => []),
 
 	/** The boolean feedbacks which must all be true for the custom feedback to be true */

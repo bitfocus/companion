@@ -18,6 +18,7 @@ import { WebSocketServer } from 'ws'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import LogController from '../Log/Controller.js'
 import type { AppInfo } from '../Registry.js'
+import { isPackaged } from '../Resources/Util.js'
 import { createTrpcWsContextFactory, makeIsTrustedProxyAddress, type AppRouter } from './TRPC.js'
 
 /**
@@ -198,7 +199,11 @@ export class UIHandler {
 		const handler = applyWSSHandler({
 			wss: this.#wss as any,
 			router: trpcRouter,
-			createContext: createTrpcWsContextFactory(this.#appInfo.options.trustedProxies),
+			// Only checked when packaged, as from source the webui is a vite dev server or a build of another commit
+			createContext: createTrpcWsContextFactory(
+				this.#appInfo.options.trustedProxies,
+				isPackaged() ? this.#appInfo.appBuild : null
+			),
 			// Enable heartbeat messages to keep connection open (disabled by default)
 			keepAlive: {
 				enabled: true,

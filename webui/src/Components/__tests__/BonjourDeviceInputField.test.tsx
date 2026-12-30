@@ -2,7 +2,8 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ClientBonjourService, DropdownChoiceId } from '@companion-app/shared/Model/Common.js'
+import type { ClientBonjourService } from '@companion-app/shared/Model/Common.js'
+import type { BonjourDeviceFieldOptions, BonjourDeviceValue } from '../BonjourDeviceChoices.js'
 import { BonjourDeviceInputField } from '../BonjourDeviceInputField.js'
 import { MenuPortalContext } from '../MenuPortalContext.js'
 
@@ -53,9 +54,27 @@ function makeService(
 	fqdn: string,
 	addresses: string[],
 	port: number,
-	subId = fqdn
+	extra: Partial<ClientBonjourService> = {}
 ): ClientBonjourService {
-	return { name, fqdn, addresses, port, subId }
+	return {
+		name,
+		fqdn,
+		addresses,
+		port,
+		subId: fqdn,
+		hostname: 'device.local',
+		type: 'test',
+		protocol: 'tcp',
+		queryIndex: 0,
+		txt: {},
+		...extra,
+	}
+}
+
+const ADDRESS_OPTIONS: BonjourDeviceFieldOptions = {
+	valueFormat: 'address',
+	identityExpression: undefined,
+	labelExpression: undefined,
 }
 
 function ControlledField({
@@ -63,23 +82,26 @@ function ControlledField({
 	onSetValue,
 	connectionId = 'conn1',
 	queryId = 'query1',
+	options,
 }: {
-	initialValue: string | null
-	onSetValue?: (v: DropdownChoiceId | null) => void
+	initialValue: BonjourDeviceValue
+	onSetValue?: (v: BonjourDeviceValue) => void
 	connectionId?: string
 	queryId?: string
+	options: BonjourDeviceFieldOptions
 }) {
-	const [value, setValue] = useState<string | null>(initialValue)
+	const [value, setValue] = useState<BonjourDeviceValue>(initialValue)
 	return (
 		<MenuPortalContext.Provider value={document.body}>
 			<BonjourDeviceInputField
 				id={undefined}
 				value={value}
 				setValue={(v) => {
-					setValue(v !== null ? String(v) : null)
+					setValue(v)
 					onSetValue?.(v)
 				}}
 				source={{ type: 'connection', connectionId, queryId }}
+				options={options}
 			/>
 		</MenuPortalContext.Provider>
 	)
@@ -90,16 +112,24 @@ function renderField({
 	onSetValue,
 	connectionId = 'conn1',
 	queryId = 'query1',
+	options = ADDRESS_OPTIONS,
 }: {
-	initialValue?: string | null
-	onSetValue?: (v: DropdownChoiceId | null) => void
+	initialValue?: BonjourDeviceValue
+	onSetValue?: (v: BonjourDeviceValue) => void
 	connectionId?: string
 	queryId?: string
+	options?: BonjourDeviceFieldOptions
 } = {}) {
 	const setValue = onSetValue ?? vi.fn()
 	const user = userEvent.setup()
 	const utils = render(
-		<ControlledField initialValue={initialValue} onSetValue={setValue} connectionId={connectionId} queryId={queryId} />
+		<ControlledField
+			initialValue={initialValue}
+			onSetValue={setValue}
+			connectionId={connectionId}
+			queryId={queryId}
+			options={options}
+		/>
 	)
 	const input = utils.getByRole('combobox')
 	return { ...utils, input, setValue, user }
@@ -309,6 +339,95 @@ describe('BonjourDeviceInputField', () => {
 			await user.click(within(listbox).getByText('Mixer (10.1.2.3:4567)'))
 
 			expect(onSetValue).not.toHaveBeenCalledWith(null)
+		})
+	})
+
+	// -------------------------------------------------------------------------
+	// valueFormat: 'service'
+	// -------------------------------------------------------------------------
+
+	describe("valueFormat 'service'", () => {
+		const SERVICE_OPTIONS: BonjourDeviceFieldOptions = { ...ADDRESS_OPTIONS, valueFormat: 'service' }
+
+		it('calls setValue with the service when a device is selected', async () => {
+			const svc = makeService('Mixer', 'Mixer._oca._udp.local', ['10.1.2.3', '10.1.2.4'], 4567, {
+				hostname: 'mixer.local',
+				type: 'oca',
+				protocol: 'udp',
+				txt: { model: 'X1' },
+			})
+			const onSetValue = vi.fn()
+			const { user, input } = renderField({ onSetValue, options: SERVICE_OPTIONS })
+
+			act(() => {
+				bonjourMock.emit({ type: 'up', service: svc })
+			})
+
+			const listbox = await openDropdown(user, input)
+			await user.click(within(listbox).getByText('Mixer (10.1.2.3:4567)'))
+
+			expect(onSetValue).toHaveBeenCalledWith({
+				name: 'Mixer',
+				fqdn: 'Mixer._oca._udp.local',
+				hostname: 'mixer.local',
+				type: 'oca',
+				protocol: 'udp',
+				host: '10.1.2.3',
+				port: 4567,
+				txt: { model: 'X1' },
+			})
+			expect(input).toHaveValue('Mixer (10.1.2.3:4567)')
+		})
+
+		it('shows the selected service once it is discovered at its address', () => {
+			const { input } = renderField({
+				initialValue: {
+					name: 'Mixer',
+					fqdn: 'Mixer._oca._udp.local',
+					hostname: 'mixer.local',
+					type: 'oca',
+					protocol: 'udp',
+					host: '10.1.2.3',
+					port: 4567,
+					txt: { firmware: '1' },
+				},
+				options: SERVICE_OPTIONS,
+			})
+			expect(input).toHaveValue('*Unavailable* (Mixer (10.1.2.3:4567))')
+
+			// A changed txt record doesn't matter
+			act(() => {
+				bonjourMock.emit({
+					type: 'up',
+					service: makeService('Mixer', 'Mixer._oca._udp.local', ['10.1.2.3'], 4567, { txt: { firmware: '2' } }),
+				})
+			})
+
+			expect(input).toHaveValue('Mixer (10.1.2.3:4567)')
+		})
+
+		it('keeps the service from the first query when a later query finds the same fqdn', async () => {
+			const { user, input } = renderField({ options: SERVICE_OPTIONS })
+
+			act(() => {
+				bonjourMock.emit({ type: 'up', service: makeService('Mixer', 'Mixer._oca._udp.local', ['10.1.2.3'], 4567) })
+				bonjourMock.emit({
+					type: 'up',
+					service: makeService('Mixer', 'Mixer._oca._udp.local', ['fe80::1'], 4567, { queryIndex: 1 }),
+				})
+			})
+
+			let listbox = await openDropdown(user, input)
+			expect(within(listbox).getByText('Mixer (10.1.2.3:4567)')).toBeInTheDocument()
+			expect(within(listbox).queryByText('Mixer (fe80::1:4567)')).not.toBeInTheDocument()
+
+			// A `down` is for the fqdn, from any query
+			act(() => {
+				bonjourMock.emit({ type: 'down', fqdn: 'Mixer._oca._udp.local' })
+			})
+			await user.keyboard('{Escape}')
+			listbox = await openDropdown(user, input)
+			expect(within(listbox).queryByText(/^Mixer/)).not.toBeInTheDocument()
 		})
 	})
 })

@@ -8,6 +8,7 @@ import { StaticAlert } from '~/Components/Alert'
 import { Button } from '~/Components/Button'
 import type { PageEmptyStateProps } from '~/Layout/PageEmptyState.js'
 import { PageHeader } from '~/Layout/PageHeader'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { SplitPanels } from '~/Layout/SplitPanels.js'
 import { MyErrorBoundary } from '~/Resources/Error'
 import { trpc } from '~/Resources/TRPC'
@@ -138,8 +139,7 @@ export const MainSurfacesPage = observer(function MainSurfacesPage(): React.JSX.
 					<div className="flex flex-col h-full min-h-0 gap-2.5 w-full">
 						{notices}
 
-						{/* Top Header Card: Actions & Rescan */}
-						<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg flex items-center justify-between gap-2 flex-wrap shrink-0">
+						<PageToolbar>
 							<div className="flex flex-wrap items-center gap-2">
 								<Button color="secondary" size="sm" onClick={refreshUSB}>
 									<FontAwesomeIcon icon={faSync} spin={rescanUsbMutation.isPending} className="me-1.5" />
@@ -152,7 +152,7 @@ export const MainSurfacesPage = observer(function MainSurfacesPage(): React.JSX.
 									<FontAwesomeIcon icon={faAdd} className="me-1.5" /> Add Group
 								</Button>
 							</div>
-						</div>
+						</PageToolbar>
 
 						{/* Surfaces Table Container */}
 						<div className="flex-1 min-h-0 scrollable-container list-card">

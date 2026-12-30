@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from 'react'
 import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { LayeredButtonModel, NormalButtonRuntimeProps } from '@companion-app/shared/Model/ButtonModel.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import type { CustomPresetModel } from '@companion-app/shared/Model/CustomPresetModel.js'
+import type { SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
 import { NonIdealState } from '~/Components/NonIdealState.js'
 import { ResizeHandle } from '~/Components/ResizeHandle.js'
 import { LayeredStyleElementsProvider } from '~/Controls/Components/LayeredStyleElementsContext.js'
@@ -19,21 +21,32 @@ import { ElementsList } from './ElementsList.js'
 import { PinnedPropertiesEditor } from './PinnedPropertiesEditor.js'
 import { LayeredButtonPreviewRenderer } from './Preview/LayeredButtonPreviewRenderer.js'
 import { LayeredStyleStore } from './StyleStore.js'
+import './LayeredButtonEditorStyle.css'
 
 export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 	config,
 	controlId,
 	runtimeProps,
 	location,
+	inputFields,
 	activeMainTab,
+	stepId,
+	setStepId,
 }: {
-	config: LayeredButtonModel
+	/** A button, or a custom preset which is built like one */
+	config: LayeredButtonModel | CustomPresetModel
 	controlId: SomeControlId
 	runtimeProps: NormalButtonRuntimeProps
-	location: ControlLocation
+	/** The location of the button, or null if it is not on the grid (eg a custom preset) */
+	location: ControlLocation | null
+	/** The inputs of a custom preset, which its fields can use as `$(inputs:<id>)`, or null for a button */
+	inputFields: SomeCompanionInputField[] | null
 	activeMainTab: string
+	/** The action step being edited, or null for the first */
+	stepId: string | null
+	setStepId: (stepId: string | null) => void
 }) {
-	const configRef = useRef<LayeredButtonModel>(config)
+	const configRef = useRef<LayeredButtonModel | CustomPresetModel>(config)
 	configRef.current = config // update the ref every render
 
 	const [styleStore] = useState(() => {
@@ -49,18 +62,35 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 		styleStore.updateOverridesData(config.feedbacks || [])
 	}, [styleStore, config.feedbacks])
 
-	const localVariablesStore = useLocalVariablesStore(controlId, config.localVariables, location.pageNumber, null)
+	// Each input of a custom preset is a local variable of a placed button, so a local variable can't have its id.
+	// Static text holds no value, so isn't one
+	const reservedLocalVariableNames = useMemo(
+		() =>
+			inputFields ? new Set(inputFields.flatMap((field) => (field.type === 'static-text' ? [] : [field.id]))) : null,
+		[inputFields]
+	)
+	const localVariablesStore = useLocalVariablesStore(
+		controlId,
+		config.localVariables,
+		location?.pageNumber ?? null,
+		inputFields,
+		reservedLocalVariableNames
+	)
+	// The entity editors take a missing location as undefined
+	const entitiesLocation = location ?? undefined
 
 	return (
 		<div className="grow flex flex-col min-h-0">
 			<MyErrorBoundary>
 				<ButtonEditorTabs
-					location={location}
+					location={entitiesLocation}
 					controlId={controlId}
 					steps={config.steps || {}}
 					runtimeProps={runtimeProps}
 					rotaryActions={config?.options?.rotaryActions}
 					activeMainTab={activeMainTab}
+					stepId={stepId}
+					setStepId={setStepId}
 					localVariablesStore={localVariablesStore}
 					disabledSetStep={config?.options?.stepProgression === 'expression'}
 				>
@@ -73,6 +103,7 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 										<LayeredButtonEditorStyle
 											controlId={controlId}
 											location={location}
+											bare={false}
 											styleStore={styleStore}
 											localVariablesStore={localVariablesStore}
 										/>
@@ -88,7 +119,7 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 										<LayeredStyleElementsProvider styleStore={styleStore}>
 											<FeedbackOverridesTab
 												controlId={controlId}
-												location={location}
+												location={entitiesLocation}
 												feedbacks={config.feedbacks}
 												localVariablesStore={localVariablesStore}
 											/>
@@ -105,7 +136,7 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 										<LocalVariablesEditor
 											description={null}
 											controlId={controlId}
-											location={location}
+											location={entitiesLocation}
 											variables={config.localVariables}
 											localVariablesStore={localVariablesStore}
 										/>
@@ -120,6 +151,7 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 									{/* Wrap the entity-category, for :first-child to work */}
 									<MyErrorBoundary>
 										<ControlOptionsEditor
+											controlType={config.type}
 											options={config.options}
 											configRef={configRef}
 											controlId={controlId}
@@ -140,14 +172,20 @@ export const LayeredButtonEditor = observer(function LayeredButtonEditor({
 
 interface LayeredButtonEditorStyleProps {
 	controlId: SomeControlId
-	location: ControlLocation
+	/** The location of the button, or null if the elements aren't those of a button */
+	location: ControlLocation | null
+	/** Draw the elements without the decoration of a button, as they are drawn inside another (eg a custom element) */
+	bare: boolean
 	styleStore: LayeredStyleStore
-	// previewImage: string | null
 	localVariablesStore: LocalVariablesStore
 }
-const LayeredButtonEditorStyle = observer(function LayeredButtonEditorStyle({
+/**
+ * The editor of a tree of elements: a preview of them, the list of them, and the properties of the selected one
+ */
+export const LayeredButtonEditorStyle = observer(function LayeredButtonEditorStyle({
 	controlId,
 	location,
+	bare,
 	styleStore,
 	localVariablesStore,
 }: LayeredButtonEditorStyleProps) {
@@ -167,7 +205,7 @@ const LayeredButtonEditorStyle = observer(function LayeredButtonEditorStyle({
 		<div ref={rootRef} className="button-layer-style-editor h-full" style={rootStyle}>
 			<div className="button-layer-top">
 				<div className="button-layer-preview">
-					<LayeredButtonPreviewRenderer controlId={controlId} location={location} styleStore={styleStore} />
+					<LayeredButtonPreviewRenderer controlId={controlId} location={location} bare={bare} styleStore={styleStore} />
 				</div>
 				<div className="button-layer-elementlist">
 					<ElementsList styleStore={styleStore} controlId={controlId} />
@@ -180,6 +218,7 @@ const LayeredButtonEditorStyle = observer(function LayeredButtonEditorStyle({
 						styleStore={styleStore}
 						localVariablesStore={localVariablesStore}
 						isPropertyOverridden={styleStore.isPropertyOverridden}
+						isLocatedInGrid={location !== null}
 					/>
 				) : elementProps ? (
 					<ElementPropertiesEditor
@@ -187,6 +226,8 @@ const LayeredButtonEditorStyle = observer(function LayeredButtonEditorStyle({
 						elementProps={elementProps}
 						localVariablesStore={localVariablesStore}
 						isPropertyOverridden={styleStore.isPropertyOverridden}
+						hasExternalUsage={!bare}
+						isLocatedInGrid={location !== null}
 					/>
 				) : (
 					<NonIdealState icon={faLayerGroup}>

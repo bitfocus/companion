@@ -5,17 +5,22 @@ import type { DataUserConfig } from '../../lib/Data/UserConfig.js'
 import type { LinkController } from '../../lib/Link/Controller.js'
 import type { AppInfo } from '../../lib/Registry.js'
 import { ServiceMdnsAdvertise } from '../../lib/Service/MdnsAdvertise.js'
+import type { SatelliteTrustStore } from '../../lib/Service/Satellite/SatelliteTrustStore.js'
 
 // The real Bonjour opens mdns sockets, so record what is published instead
 const hoisted = vi.hoisted(() => ({ instances: [] as any[] }))
 
 vi.mock('@julusian/bonjour-service', async () => {
 	const { vi } = await import('vitest')
+	const { EventEmitter } = await import('node:events')
 	class Bonjour {
-		publish = vi.fn()
+		publish = vi.fn(() => new EventEmitter())
 		unpublishAll = vi.fn()
 		destroy = vi.fn()
-		constructor() {
+		constructor(
+			_opts: unknown,
+			readonly errorCallback: (err: unknown) => void
+		) {
 			hoisted.instances.push(this)
 		}
 	}
@@ -31,15 +36,20 @@ function createService(config: Partial<UserConfigModel>) {
 		isTransportConnected: (transportId: string) =>
 			transportId === 'direct-server' && !!values.link_direct_enabled && listening,
 	})
+	const satelliteTrust = Object.assign(new EventEmitter(), {
+		serverKeyPair: { publicKey: Buffer.alloc(32, 1), secretKey: Buffer.alloc(32) },
+	})
 	const service = new ServiceMdnsAdvertise(
 		userconfig,
 		{ machineId: 'machine', appVersion: '5.2.0' } as AppInfo,
-		link as unknown as LinkController
+		link as unknown as LinkController,
+		satelliteTrust as unknown as SatelliteTrustStore
 	)
 
 	return {
 		service,
 		link,
+		satelliteTrust,
 		set(change: UserConfigKeyChange) {
 			Object.assign(values, { [change.key]: change.value })
 			service.updateUserConfig(change)
@@ -125,6 +135,23 @@ describe('ServiceMdnsAdvertise', () => {
 		)
 	})
 
+	it("announces Companion's satellite key with the satellite services, and again when it is regenerated", async () => {
+		vi.useFakeTimers()
+		const ctx = createService({})
+		for (const type of ['comp-sat-tcp', 'comp-sat-ws']) {
+			expect(ctx.published()).toContainEqual(
+				expect.objectContaining({ type, txt: expect.objectContaining({ publicKey: '01'.repeat(32) }) })
+			)
+		}
+
+		ctx.satelliteTrust.serverKeyPair = { publicKey: Buffer.alloc(32, 2), secretKey: Buffer.alloc(32) }
+		ctx.satelliteTrust.emit('serverKey')
+		await vi.advanceTimersByTimeAsync(100)
+		expect(ctx.published()).toContainEqual(
+			expect.objectContaining({ type: 'comp-sat-tcp', txt: expect.objectContaining({ publicKey: '02'.repeat(32) }) })
+		)
+	})
+
 	it('does not announce again when other Link info changes, eg the warning about a shared Link id', async () => {
 		vi.useFakeTimers()
 		createService({ link_direct_enabled: true, link_direct_port: 1234 }).link.emit('self')
@@ -143,5 +170,27 @@ describe('ServiceMdnsAdvertise', () => {
 		ctx.setListening(true)
 		await vi.advanceTimersByTimeAsync(100)
 		expect(ctx.published()).toContainEqual(expect.objectContaining({ type: 'comp-link-ws' }))
+	})
+
+	it('logs when a name is in use on the network, and is advertised under another', () => {
+		const ctx = createService({ link_direct_enabled: false })
+		const warn = vi.spyOn((ctx.service as any).logger, 'warn')
+
+		const bonjour = hoisted.instances.at(-1)
+		const satTcp = bonjour.publish.mock.calls.findIndex(([svc]: any[]) => svc.type === 'comp-sat-tcp')
+		bonjour.publish.mock.results[satTcp].value.emit('rename', 'Studio (2)')
+
+		expect(warn).toHaveBeenCalledWith(
+			'"Studio" is in use on the network, so comp-sat-tcp is advertised as "Studio (2)"'
+		)
+	})
+
+	it('logs mDNS errors rather than throwing them', () => {
+		const ctx = createService({})
+		const warn = vi.spyOn((ctx.service as any).logger, 'warn')
+
+		hoisted.instances.at(-1).errorCallback(new Error('send failed'))
+
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('send failed'))
 	})
 })

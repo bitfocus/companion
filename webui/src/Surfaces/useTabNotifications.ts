@@ -1,8 +1,10 @@
 import { useContext } from 'react'
 import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
+import { useSatelliteStatus } from '~/Hooks/useSatelliteStatus'
 import { useUdevRulesStatus } from '~/Hooks/useUdevRulesStatus'
 import { useMissingModuleVersions, type MissingModuleVersions } from '~/Instances/MissingVersionsWarning'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { countPendingSatellites } from './Satellites/SatelliteEntries.js'
 
 export interface TabNotifications {
 	count: number
@@ -20,12 +22,15 @@ export function useSurfacesNotifications(): TabNotifications {
 	const udevStatus = useUdevRulesStatus()
 	const udevNeedsApply = !!udevStatus?.supported && udevStatus.needsApply
 
+	const pendingSatellites = countPendingSatellites(useSatelliteStatus())
+
 	return {
-		count: updateCount + missingModulesCount(missing) + (udevNeedsApply ? 1 : 0),
+		count: updateCount + missingModulesCount(missing) + (udevNeedsApply ? 1 : 0) + pendingSatellites,
 		lines: [
 			updateCount > 0 ? `${updateCount} surfaces have firmware updates available` : null,
 			...missingModulesLines(missing),
 			udevNeedsApply ? `USB permissions need updating` : null,
+			pendingSatellites > 0 ? `${pendingSatellites} satellites are waiting for approval` : null,
 		].filter((line) => line !== null),
 	}
 }

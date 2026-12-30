@@ -31,7 +31,7 @@ import {
 	registerRestEndpoint,
 	type RestEndpointSpec,
 } from '../Service/RestApi/typedRoute.js'
-import { isStructuralStyleElementKey } from './ControlTypes/Button/LayeredButtonStyleEditor.js'
+import { isStructuralStyleElementKey } from './ControlTypes/Button/ElementTreeEditor.js'
 import type { EditableEntityListPool } from './Entities/EntityListPoolEditingMixin.js'
 import type { SomeControl } from './IControlFragments.js'
 
@@ -327,10 +327,10 @@ function buildStepsResponse(steps: NormalButtonSteps): ButtonResponse['steps'] {
 			return {
 				id: stepId,
 				actionSets: setIds.flatMap((setId) => {
-					const actions = step.action_sets[setId as ActionSetId]
-					// A rotary set that is turned off has no list
-					if (!actions) return []
-					return [{ id: setId, actions: actions.map(buildActionResponse) }]
+					const set = step.action_sets[setId as ActionSetId]
+					// A rotary set that is turned off is not there
+					if (!set) return []
+					return [{ id: setId, actions: set.actions.map(buildActionResponse) }]
 				}),
 			}
 		})
@@ -636,7 +636,7 @@ function getEditableActionSet(
 	if (!entities || !steps) throw RestApiError.conflict('Button actions can not be edited')
 
 	const setId = parseActionSetId(params.setId)
-	const actions = setId !== null ? steps[params.stepId]?.action_sets[setId] : undefined
+	const actions = setId !== null ? steps[params.stepId]?.action_sets[setId]?.actions : undefined
 	if (setId === null || !actions) throw RestApiError.notFound('Action set not found')
 
 	return { control, entities, listId: { stepId: params.stepId, setId }, actions }
@@ -718,11 +718,11 @@ const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 			return ({ params, body }) => {
 				const control = controls.get(params.controlId)
 				if (!control) throw RestApiError.notFound('Button not found')
-				if (!control.supportsLayeredStyle || !getEditableEntities(control)) {
+				if (!control.supportsLayeredStyle || !control.elementTree || !getEditableEntities(control)) {
 					throw RestApiError.conflict('Button style can not be edited')
 				}
 
-				const element = control.layeredStyleGetElementById(params.elementId)
+				const element = control.elementTree?.getElementById(params.elementId)
 				if (!element) throw RestApiError.notFound('Style element not found')
 
 				let compositeDefinition: CompositeElementDefinition | null = null
@@ -740,11 +740,11 @@ const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 				const errors = validateStyleElementValues(element, compositeDefinition, values)
 				if (Object.keys(errors).length > 0) throw RestApiError.unprocessable('Invalid element properties', errors)
 
-				if (!control.layeredStyleUpdateOptions(params.elementId, values)) {
+				if (!control.elementTree.updateOptions(params.elementId, values)) {
 					throw RestApiError.conflict('Button style can not be edited')
 				}
 
-				const updated = control.layeredStyleGetElementById(params.elementId)
+				const updated = control.elementTree?.getElementById(params.elementId)
 				if (!updated) throw RestApiError.notFound('Style element not found')
 				return { body: successResponse(buildStyleElementResponse(updated)) }
 			}

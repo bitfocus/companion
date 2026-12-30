@@ -14,7 +14,9 @@ import {
 	ParseControlId,
 	type BankControlId,
 	type CustomActionControlId,
+	type CustomElementControlId,
 	type CustomFeedbackControlId,
+	type CustomPresetControlId,
 	type ExpressionVariableControlId,
 	type ParsedControlIdType,
 	type SomeControlId,
@@ -24,8 +26,13 @@ import type { SomeButtonModel } from '@companion-app/shared/Model/ButtonModel.js
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { zodStoredControlId, type UIControlState, type UIControlUpdate } from '@companion-app/shared/Model/Controls.js'
 import type { CustomActionCollection, CustomActionModel } from '@companion-app/shared/Model/CustomActionModel.js'
+import {
+	MAX_CUSTOM_ELEMENT_DEPTH,
+	type CustomElementCollection,
+	type CustomElementModel,
+} from '@companion-app/shared/Model/CustomElementModel.js'
 import type { CustomFeedbackCollection, CustomFeedbackModel } from '@companion-app/shared/Model/CustomFeedbackModel.js'
-import type { ClientEntityDefinition } from '@companion-app/shared/Model/EntityDefinitionModel.js'
+import type { CustomPresetCollection, CustomPresetModel } from '@companion-app/shared/Model/CustomPresetModel.js'
 import type {
 	ExpressionVariableCollection,
 	ExpressionVariableModel,
@@ -36,7 +43,12 @@ import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import { createStableObjectHash } from '@companion-app/shared/Util/Hash.js'
 import type { DataDatabase } from '../Data/Database.js'
 import type { ImageResult } from '../Graphics/ImageResult.js'
-import type { CompositeElementIdString } from '../Instance/Definitions.js'
+import type {
+	ActionDefinition,
+	CompositeElementDefinition,
+	CompositeElementIdString,
+	FeedbackDefinition,
+} from '../Instance/Definitions.js'
 import LogController from '../Log/Controller.js'
 import type { ActiveLearningStore } from '../Resources/ActiveLearningStore.js'
 import { yieldToEventLoop } from '../Resources/Util.js'
@@ -49,6 +61,8 @@ import type {
 } from '../Variables/VariablesAndExpressionParser.js'
 import { createActionSetsTrpcRouter } from './ActionSetsTrpcRouter.js'
 import { createBuildingBlockInputsTrpcRouter } from './BuildingBlocks/BuildingBlockInputsTrpcRouter.js'
+import { analyseNestedCalls, type NestedCallAnalysis } from './BuildingBlocks/NestedCalls.js'
+import type { ControlPressSource } from './ButtonPressEvents.js'
 import type { ControlChangeEvents, ControlCommonEvents, ControlExternalDependencies } from './ControlDependencies.js'
 import type { ControlStore } from './ControlStore.js'
 import { createControlsTrpcRouter } from './ControlsTrpcRouter.js'
@@ -56,7 +70,9 @@ import { ControlButtonLayered } from './ControlTypes/Button/Layered.js'
 import type { ControlButtonPreset } from './ControlTypes/Button/Preset.js'
 import { ControlButtonPresetReference } from './ControlTypes/Button/PresetReference.js'
 import { ControlCustomAction } from './ControlTypes/CustomAction.js'
+import { ControlCustomElement } from './ControlTypes/CustomElement.js'
 import { ControlCustomFeedback } from './ControlTypes/CustomFeedback.js'
+import { ControlCustomPreset } from './ControlTypes/CustomPreset.js'
 import { ControlExpressionVariable } from './ControlTypes/ExpressionVariable.js'
 import { ControlPage } from './ControlTypes/Page.js'
 import { ControlButtonPageDown } from './ControlTypes/PageDown.js'
@@ -69,10 +85,15 @@ import {
 	pruneCustomActionOutputTargetsInCallers,
 	renameCustomActionOutputInCallers,
 } from './CustomActions/CustomActionCallers.js'
-import { analyseCustomCalls, type CustomActionCallAnalysis } from './CustomActions/CustomActionCalls.js'
+import { analyseCustomCalls } from './CustomActions/CustomActionCalls.js'
 import { createCustomActionTrpcRouter } from './CustomActionTrpcRouter.js'
+import { CustomElementCollections } from './CustomElementCollections.js'
+import { createCustomElementTrpcRouter } from './CustomElementTrpcRouter.js'
 import { CustomFeedbackCollections } from './CustomFeedbackCollections.js'
 import { createCustomFeedbackTrpcRouter } from './CustomFeedbackTrpcRouter.js'
+import { CustomPresetCollections } from './CustomPresetCollections.js'
+import { buildCustomPresetDefinitions, type CustomPresetSource } from './CustomPresets/CustomPresetDefinitions.js'
+import { createCustomPresetTrpcRouter } from './CustomPresetTrpcRouter.js'
 import type { ControlEntityInstance } from './Entities/EntityInstance.js'
 import type { NewFeedbackValue } from './Entities/Types.js'
 import { createEntitiesTrpcRouter } from './EntitiesTrpcRouter.js'
@@ -142,6 +163,16 @@ export class ControlsController {
 	 * The custom feedback collections
 	 */
 	readonly #customFeedbackCollections: CustomFeedbackCollections
+
+	/**
+	 * The custom element collections
+	 */
+	readonly #customElementCollections: CustomElementCollections
+
+	/**
+	 * The custom preset collections
+	 */
+	readonly #customPresetCollections: CustomPresetCollections
 
 	readonly #controlChangeEvents = new EventEmitter<ControlChangeEvents>()
 
@@ -216,6 +247,121 @@ export class ControlsController {
 			this.#publishCustomActionDefinitions()
 			this.#deps.customFeedbackInstances.onCustomFeedbackChanged(controlId)
 		})
+
+		this.#customElementCollections = new CustomElementCollections(db, (validCollectionIds) =>
+			this.#cleanUnknownCustomElementCollectionIds(validCollectionIds)
+		)
+
+		this.#controlEvents.on('customElementDefinitionChanged', () => this.#publishCustomElementDefinitions())
+
+		this.#customPresetCollections = new CustomPresetCollections(
+			db,
+			(validCollectionIds) => this.#cleanUnknownCustomPresetCollectionIds(validCollectionIds),
+			() => this.#publishCustomPresetDefinitions()
+		)
+
+		this.#controlEvents.on('customPresetDefinitionChanged', () => this.#publishCustomPresetDefinitions())
+	}
+
+	#cleanUnknownCustomElementCollectionIds(validCollectionIds: ReadonlySet<string>): void {
+		for (const control of this.#store.controls.values()) {
+			if (control instanceof ControlCustomElement) {
+				control.checkCollectionIdIsValid(validCollectionIds)
+			}
+		}
+	}
+
+	/**
+	 * Publish each custom element as a composite element, so that it can be used by other controls
+	 */
+	#publishCustomElementDefinitions = debounceFn(
+		(): void => {
+			const customElements = new Map<string, ControlCustomElement>()
+			for (const control of this.#store.controls.values()) {
+				const parsedId = ParseControlId(control.controlId)
+				if (control instanceof ControlCustomElement && parsedId?.type === 'custom-element') {
+					customElements.set(parsedId.customElementId, control)
+				}
+			}
+
+			const analysis = analyseNestedCalls(
+				new Map([...customElements].map(([id, control]) => [id, control.getUsedCustomElementIds()])),
+				MAX_CUSTOM_ELEMENT_DEPTH
+			)
+
+			const definitions: Record<string, CompositeElementDefinition> = {}
+			for (const [id, control] of customElements) {
+				const useAnalysis = analysis.get(id)
+				if (useAnalysis) control.setUseAnalysis(useAnalysis, describeElementUseProblem(customElements, useAnalysis))
+
+				definitions[id] = control.toCompositeElementDefinition(id)
+			}
+
+			this.#deps.instance.definitions.setCustomElementDefinitions(definitions)
+		},
+		{
+			before: false,
+			after: true,
+			wait: 10,
+			maxWait: 50,
+		}
+	)
+
+	#cleanUnknownCustomPresetCollectionIds(validCollectionIds: ReadonlySet<string>): void {
+		for (const control of this.#store.controls.values()) {
+			if (control instanceof ControlCustomPreset) {
+				control.checkCollectionIdIsValid(validCollectionIds)
+			}
+		}
+	}
+
+	/**
+	 * Publish each custom preset as a preset, so that it can be placed like the presets of a connection
+	 */
+	#publishCustomPresetDefinitions = debounceFn(
+		(): void => {
+			this.#doPublishCustomPresetDefinitions()
+		},
+		{
+			before: false,
+			after: true,
+			wait: 50,
+			maxWait: 200,
+		}
+	)
+
+	/**
+	 * Publish the custom presets now, rather than once their changes have settled, for when one must be placed straight
+	 * after it is made
+	 */
+	publishCustomPresetDefinitionsNow(): void {
+		this.#publishCustomPresetDefinitions.cancel()
+		this.#doPublishCustomPresetDefinitions()
+	}
+
+	#doPublishCustomPresetDefinitions(): void {
+		const customPresets: CustomPresetSource[] = []
+		for (const control of this.#store.controls.values()) {
+			const parsedId = ParseControlId(control.controlId)
+			if (!(control instanceof ControlCustomPreset) || parsedId?.type !== 'custom-preset') continue
+
+			const button = control.toPresetButton()
+			customPresets.push({
+				id: parsedId.customPresetId,
+				name: control.options.name,
+				description: control.options.description,
+				sortOrder: control.options.sortOrder,
+				collectionId: control.options.collectionId,
+				model: button.model,
+				localVariableInputs: button.localVariableInputs,
+			})
+		}
+
+		const { presets, sections } = buildCustomPresetDefinitions(
+			customPresets,
+			this.#customPresetCollections.collectionData
+		)
+		this.#deps.instance.definitions.setCustomPresetDefinitions(presets, sections)
 	}
 
 	#cleanUnknownCustomFeedbackCollectionIds(validCollectionIds: ReadonlySet<string>): void {
@@ -233,7 +379,7 @@ export class ControlsController {
 		(): void => {
 			const { customFeedbacks, analysis } = this.#analyseCustomCalls()
 
-			const definitions: Record<string, ClientEntityDefinition> = {}
+			const definitions: Record<string, FeedbackDefinition> = {}
 			for (const [id, control] of customFeedbacks) {
 				const callAnalysis = analysis.customFeedbacks.get(id)
 				if (callAnalysis) control.setCallAnalysis(callAnalysis, describeUseProblem(customFeedbacks, callAnalysis))
@@ -294,7 +440,7 @@ export class ControlsController {
 		(): void => {
 			const { customActions, analysis } = this.#analyseCustomCalls()
 
-			const definitions: Record<string, ClientEntityDefinition> = {}
+			const definitions: Record<string, ActionDefinition> = {}
 			for (const [id, control] of customActions) {
 				const callAnalysis = analysis.customActions.get(id)
 				if (callAnalysis) control.setCallAnalysis(callAnalysis, describeCallProblem(customActions, callAnalysis))
@@ -354,8 +500,13 @@ export class ControlsController {
 		return this.#store.getAllControls()
 	}
 
-	pressControl(controlId: SomeControlId, pressed: boolean, surfaceId: string | undefined, force?: boolean): boolean {
-		return this.#store.pressControl(controlId, pressed, surfaceId, force)
+	pressControl(
+		controlId: SomeControlId,
+		pressed: boolean,
+		source: ControlPressSource | null,
+		force?: boolean
+	): boolean {
+		return this.#store.pressControl(controlId, pressed, source, force)
 	}
 
 	rotateControl(controlId: SomeControlId, delta: number, surfaceId: string | undefined): boolean {
@@ -414,6 +565,23 @@ export class ControlsController {
 				this.#deps.customFeedbackInstances
 			),
 			buildingBlockInputs: createBuildingBlockInputsTrpcRouter(this.#store),
+			customElements: createCustomElementTrpcRouter(
+				this.#controlChangeEvents,
+				this.#controlEvents,
+				this.#customElementCollections,
+				this.#store,
+				this.#factory
+			),
+			customPresets: createCustomPresetTrpcRouter(
+				this.#controlChangeEvents,
+				this.#controlEvents,
+				this.#customPresetCollections,
+				this.#store,
+				this.#factory,
+				this.#deps.pageStore,
+				this.#deps.instance.definitions,
+				this
+			),
 			expressionVariables: createExpressionVariableTrpcRouter(
 				this.#controlChangeEvents,
 				this.#expressionVariableCollections,
@@ -552,6 +720,32 @@ export class ControlsController {
 			}
 		}
 		return customFeedbacks
+	}
+
+	/**
+	 * Get all of the custom element controls
+	 */
+	getAllCustomElements(): ControlCustomElement[] {
+		const customElements: ControlCustomElement[] = []
+		for (const control of this.#store.controls.values()) {
+			if (control instanceof ControlCustomElement) {
+				customElements.push(control)
+			}
+		}
+		return customElements
+	}
+
+	/**
+	 * Get all of the custom preset controls
+	 */
+	getAllCustomPresets(): ControlCustomPreset[] {
+		const customPresets: ControlCustomPreset[] = []
+		for (const control of this.#store.controls.values()) {
+			if (control instanceof ControlCustomPreset) {
+				customPresets.push(control)
+			}
+		}
+		return customPresets
 	}
 
 	/**
@@ -707,6 +901,40 @@ export class ControlsController {
 	}
 
 	/**
+	 * Import a custom element
+	 */
+	importCustomElement(controlId: CustomElementControlId, definition: CustomElementModel): boolean {
+		if (this.#store.controls.has(controlId)) throw new Error(`Custom element ${controlId} already exists`)
+
+		const newControl = this.#factory.createClassForControl(controlId, 'custom-element', definition, true)
+		if (newControl) {
+			this.#store.controls.set(controlId, newControl)
+			newControl.start(true)
+
+			return true
+		}
+
+		return false
+	}
+
+	/**
+	 * Import a custom preset
+	 */
+	importCustomPreset(controlId: CustomPresetControlId, definition: CustomPresetModel): boolean {
+		if (this.#store.controls.has(controlId)) throw new Error(`Custom preset ${controlId} already exists`)
+
+		const newControl = this.#factory.createClassForControl(controlId, 'custom-preset', definition, true)
+		if (newControl) {
+			this.#store.controls.set(controlId, newControl)
+			newControl.start(true)
+
+			return true
+		}
+
+		return false
+	}
+
+	/**
 	 * Initialise the controls
 	 */
 	init(): void {
@@ -735,8 +963,14 @@ export class ControlsController {
 
 		this.#cleanUnknownCustomFeedbackCollectionIds(this.#customFeedbackCollections.collectAllCollectionIds())
 
+		this.#cleanUnknownCustomElementCollectionIds(this.#customElementCollections.collectAllCollectionIds())
+
+		this.#cleanUnknownCustomPresetCollectionIds(this.#customPresetCollections.collectAllCollectionIds())
+
 		this.#publishCustomActionDefinitions()
 		this.#publishCustomFeedbackDefinitions()
+		this.#publishCustomElementDefinitions()
+		this.#publishCustomPresetDefinitions()
 
 		// Initialize expression variable names map
 		this.#expressionVariableNamesMap.rebuildMap()
@@ -895,6 +1129,22 @@ export class ControlsController {
 		this.#customFeedbackCollections.replaceCollections(collections)
 	}
 
+	exportCustomElementCollections(): CustomElementCollection[] {
+		return this.#customElementCollections.collectionData
+	}
+
+	replaceCustomElementCollections(collections: CustomElementCollection[]): void {
+		this.#customElementCollections.replaceCollections(collections)
+	}
+
+	exportCustomPresetCollections(): CustomPresetCollection[] {
+		return this.#customPresetCollections.collectionData
+	}
+
+	replaceCustomPresetCollections(collections: CustomPresetCollection[]): void {
+		this.#customPresetCollections.replaceCollections(collections)
+	}
+
 	/**
 	 * Create a control
 	 * Danger: This will not delete an existing control from the specified location
@@ -1050,7 +1300,7 @@ export class ControlsController {
  */
 function describeCallProblem(
 	customActions: ReadonlyMap<string, ControlCustomAction>,
-	analysis: CustomActionCallAnalysis
+	analysis: NestedCallAnalysis
 ): string | null {
 	if (analysis.loop) {
 		const through = analysis.loop
@@ -1072,7 +1322,7 @@ function describeCallProblem(
  */
 function describeUseProblem(
 	customFeedbacks: ReadonlyMap<string, ControlCustomFeedback>,
-	analysis: CustomActionCallAnalysis
+	analysis: NestedCallAnalysis
 ): string | null {
 	if (analysis.loop) {
 		const through = analysis.loop
@@ -1085,6 +1335,29 @@ function describeUseProblem(
 	}
 	if (analysis.tooDeep) {
 		return `Its uses of other custom feedbacks are nested more than ${MAX_CUSTOM_ACTION_DEPTH} deep. The deepest are always false.`
+	}
+	return null
+}
+
+/**
+ * Describe why some of the uses of a custom element can never be drawn, for the user
+ */
+function describeElementUseProblem(
+	customElements: ReadonlyMap<string, ControlCustomElement>,
+	analysis: NestedCallAnalysis
+): string | null {
+	// A loop is only drawn as ∞ if it comes back round before it is nested too deep
+	if (analysis.loop && analysis.loop.length - 1 <= MAX_CUSTOM_ELEMENT_DEPTH) {
+		const through = analysis.loop
+			.slice(1, -1)
+			.map((id) => `"${customElements.get(id)?.options.name || id}"`)
+			.join(', then ')
+		return through
+			? `It uses itself through ${through}. That use is drawn as ∞.`
+			: 'It uses itself. That use is drawn as ∞.'
+	}
+	if (analysis.tooDeep) {
+		return `Its uses of other custom elements are nested more than ${MAX_CUSTOM_ELEMENT_DEPTH} deep. The deepest are drawn as a placeholder.`
 	}
 	return null
 }

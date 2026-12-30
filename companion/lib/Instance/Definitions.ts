@@ -1,17 +1,26 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import isEqual from 'fast-deep-equal'
 import { nanoid } from 'nanoid'
 import type { JsonValue } from 'type-fest'
-import { isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
+import {
+	CUSTOM_CONNECTION_ID,
+	isCustomConnectionId,
+	isInternalConnectionId,
+} from '@companion-app/shared/ConnectionId.js'
 import type { ControlIdKind } from '@companion-app/shared/ControlId.js'
 import { diffObject, diffObjects } from '@companion-app/shared/Diff.js'
+import { createEmptyActionSets, type SomeActionSetModel } from '@companion-app/shared/Model/ActionModel.js'
 import type {
 	LayeredButtonModel,
 	PresetButtonModel,
 	PresetReferenceButtonModel,
 } from '@companion-app/shared/Model/ButtonModel.js'
 import type {
+	ClientActionDefinition,
 	ClientEntityDefinition,
+	ClientEntityDefinitionBase,
+	ClientFeedbackDefinition,
 	CompositeElementDefinitionUpdate,
 	EntityDefinitionUpdate,
 	UICompositeElementDefinition,
@@ -45,7 +54,7 @@ import { ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleMod
 import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import { createStableObjectHash } from '@companion-app/shared/Util/Hash.js'
-import type { Complete } from '@companion-module/base'
+import type { CompanionButtonStyleProps, Complete } from '@companion-module/base'
 import LogController from '../Log/Controller.js'
 import {
 	ConvertBooleanFeedbackStyleToOverrides,
@@ -62,13 +71,70 @@ import {
 } from '../Variables/Util.js'
 import type { InstanceConfigStore } from './ConfigStore.js'
 
+/**
+ * What the definitions of actions and feedbacks have in common, that only the backend needs
+ */
+interface EntityDefinitionBase {
+	learnTimeout: number | undefined
+	/**
+	 * When true, the options are handled as a 1.x module expects: only `useVariables` text is parsed, and
+	 * everything else is passed through without being validated. Defaults to false
+	 */
+	legacyOptions?: boolean
+}
+
+/**
+ * The definition of an action, with what only the backend needs on top of what the ui is sent
+ */
+export interface ActionDefinition extends ClientActionDefinition, EntityDefinitionBase {
+	/**
+	 * The options whose variables invalidate the action, to tell the module about it again
+	 * If null, all options are monitored
+	 */
+	optionsToMonitorForInvalidations: string[] | null
+	/**
+	 * Whether the module is told about the action when it is added, changed or removed
+	 */
+	hasLifecycleFunctions: boolean
+	/**
+	 * How long (in ms) its callback may run before it is cancelled. The host clamps this to a maximum.
+	 * Defaults to 5000ms when not set.
+	 */
+	actionExecutionTimeout: number | undefined
+}
+
+/**
+ * The definition of a feedback, with what only the backend needs on top of what the ui is sent
+ */
+export interface FeedbackDefinition extends ClientFeedbackDefinition, EntityDefinitionBase {
+	feedbackStyle: Partial<CompanionButtonStyleProps> | undefined
+	/**
+	 * When an advanced feedback, the properties that should have overrides assigned
+	 */
+	feedbackAffectedProperties: string[] | undefined
+}
+
+export type EntityDefinition = ActionDefinition | FeedbackDefinition
+
+/**
+ * The definition of each kind of entity
+ */
+export interface EntityDefinitionOfType {
+	[EntityModelType.Action]: ActionDefinition
+	[EntityModelType.Feedback]: FeedbackDefinition
+}
+
 export interface CompositeElementDefinition {
 	id: string
 	name: string
 	sortKey: string | null
 	description: string | undefined
 	options: SomeCompanionInputField[]
+	/** The label its elements read the values of its options with: `options` for a module, `inputs` for a custom element */
+	optionsVariableLabel: 'options' | 'inputs'
 	elements: SomeButtonGraphicsElement[]
+	/** Why some of the uses of it can't be drawn (eg a custom element which uses itself), for the user. Null when they all can */
+	warning: string | null
 }
 
 type InstanceDefinitionsEvents = {
@@ -80,8 +146,8 @@ export type CompositeElementIdString = `${string}:${string}`
 
 type DefinitionsEvents = {
 	presets: [update: UIPresetDefinitionUpdate]
-	actions: [update: EntityDefinitionUpdate]
-	feedbacks: [update: EntityDefinitionUpdate]
+	actions: [update: EntityDefinitionUpdate<ClientActionDefinition>]
+	feedbacks: [update: EntityDefinitionUpdate<ClientFeedbackDefinition>]
 	compositeElements: [update: CompositeElementDefinitionUpdate]
 }
 
@@ -106,13 +172,22 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 	readonly #configStore: InstanceConfigStore
 
 	/**
-	 * The action definitions
+	 * The action and feedback definitions, by connection
 	 */
-	#actionDefinitions: Record<string, Record<string, ClientEntityDefinition>> = {}
+	readonly #entityDefinitions: {
+		[TType in EntityModelType]: Record<string, Record<string, EntityDefinitionOfType[TType]>>
+	} = {
+		[EntityModelType.Action]: {},
+		[EntityModelType.Feedback]: {},
+	}
 	/**
-	 * The feedback definitions
+	 * The action definitions, as viewed by the ui
 	 */
-	#feedbackDefinitions: Record<string, Record<string, ClientEntityDefinition>> = {}
+	#uiActionDefinitions: Record<string, Record<string, ClientActionDefinition>> = {}
+	/**
+	 * The feedback definitions, as viewed by the ui
+	 */
+	#uiFeedbackDefinitions: Record<string, Record<string, ClientFeedbackDefinition>> = {}
 	/**
 	 * The preset definitions, to convert into real controls
 	 */
@@ -157,7 +232,10 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 			actions: publicProcedure.subscription(async function* ({ signal }) {
 				const changes = toIterable(self.#events, 'actions', signal)
 
-				yield { type: 'init', definitions: self.#actionDefinitions } satisfies EntityDefinitionUpdate
+				yield {
+					type: 'init',
+					definitions: self.#uiActionDefinitions,
+				} satisfies EntityDefinitionUpdate<ClientActionDefinition>
 
 				for await (const [update] of changes) {
 					yield update
@@ -167,7 +245,10 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 			feedbacks: publicProcedure.subscription(async function* ({ signal }) {
 				const changes = toIterable(self.#events, 'feedbacks', signal)
 
-				yield { type: 'init', definitions: self.#feedbackDefinitions } satisfies EntityDefinitionUpdate
+				yield {
+					type: 'init',
+					definitions: self.#uiFeedbackDefinitions,
+				} satisfies EntityDefinitionUpdate<ClientFeedbackDefinition>
 
 				for await (const [update] of changes) {
 					yield update
@@ -234,7 +315,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 			}
 		}
 
-		switch (entityType) {
+		switch (definition.entityType) {
 			case EntityModelType.Action:
 				return {
 					...entity,
@@ -271,7 +352,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 			}
 
 			default:
-				assertNever(entityType)
+				assertNever(definition)
 				return null
 		}
 	}
@@ -301,8 +382,8 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 	 */
 	getDefinitionCounts(connectionId: string): { actions: number; feedbacks: number; presets: number } {
 		return {
-			actions: Object.keys(this.#actionDefinitions[connectionId] ?? {}).length,
-			feedbacks: Object.keys(this.#feedbackDefinitions[connectionId] ?? {}).length,
+			actions: Object.keys(this.#entityDefinitions[EntityModelType.Action][connectionId] ?? {}).length,
+			feedbacks: Object.keys(this.#entityDefinitions[EntityModelType.Feedback][connectionId] ?? {}).length,
 			presets: this.#presetDefinitions[connectionId]?.size ?? 0,
 		}
 	}
@@ -322,7 +403,8 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 
 		this.emit('updatePresets', connectionId)
 
-		delete this.#actionDefinitions[connectionId]
+		delete this.#entityDefinitions[EntityModelType.Action][connectionId]
+		delete this.#uiActionDefinitions[connectionId]
 		if (this.#events.listenerCount('actions') > 0) {
 			this.#events.emit('actions', {
 				type: 'forget-connection',
@@ -330,7 +412,8 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 			})
 		}
 
-		delete this.#feedbackDefinitions[connectionId]
+		delete this.#entityDefinitions[EntityModelType.Feedback][connectionId]
+		delete this.#uiFeedbackDefinitions[connectionId]
 		if (this.#events.listenerCount('feedbacks') > 0) {
 			this.#events.emit('feedbacks', {
 				type: 'forget-connection',
@@ -357,22 +440,23 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 	}
 
 	/**
-	 * Get an entity definition
+	 * Get the entity definitions of the kind asked for of every connection, keyed by connection id then definition id
 	 */
-	getEntityDefinition(
-		entityType: EntityModelType,
+	getAllEntityDefinitions<TType extends EntityModelType>(
+		entityType: TType
+	): Readonly<Record<string, Readonly<Record<string, EntityDefinitionOfType[TType]>> | undefined>> {
+		return this.#entityDefinitions[entityType]
+	}
+
+	/**
+	 * Get an entity definition, of the kind asked for
+	 */
+	getEntityDefinition<TType extends EntityModelType>(
+		entityType: TType,
 		connectionId: string,
 		definitionId: string
-	): ClientEntityDefinition | undefined {
-		switch (entityType) {
-			case EntityModelType.Action:
-				return this.#actionDefinitions[connectionId]?.[definitionId]
-			case EntityModelType.Feedback:
-				return this.#feedbackDefinitions[connectionId]?.[definitionId]
-			default:
-				assertNever(entityType)
-				return undefined
-		}
+	): EntityDefinitionOfType[TType] | undefined {
+		return this.#entityDefinitions[entityType][connectionId]?.[definitionId]
 	}
 
 	/**
@@ -405,12 +489,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 		for (const [stepId, step] of Object.entries(definition.model.steps)) {
 			result.steps[stepId] = {
 				options: step.options,
-				action_sets: {
-					down: [],
-					up: [],
-					rotate_left: undefined,
-					rotate_right: undefined,
-				},
+				action_sets: createEmptyActionSets(),
 			}
 		}
 
@@ -456,8 +535,8 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 		const definition = this.#presetDefinitions[connectionId]?.get(presetId)
 		if (!definition || definition.type !== 'button') return null
 
-		const config = this.#configStore.getConfigOfTypeForId(connectionId, ModuleInstanceType.Connection)
-		if (!config) return null
+		const moduleId = this.#getPresetModuleId(connectionId)
+		if (!moduleId) return null
 
 		const localVariables = structuredClone(definition.model.localVariables)
 		// Store the overrides that were actually applied, not the raw input.
@@ -474,12 +553,23 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 			localVariables,
 			presetRef: {
 				connectionId,
-				moduleId: config.moduleId,
+				moduleId,
 				presetId,
 				variableValues: appliedVariableValues,
 			},
+			localVariableInputs: definition.localVariableInputs,
 			checksum: this.#getPresetChecksum(definition),
 		}
+	}
+
+	/**
+	 * The id of the module which provides the presets of a connection. The custom presets are provided by Companion
+	 * itself, so are given the id of their connection, as there is no other connection a reference could switch to
+	 */
+	#getPresetModuleId(connectionId: string): string | null {
+		if (isCustomConnectionId(connectionId)) return connectionId
+
+		return this.#configStore.getConfigOfTypeForId(connectionId, ModuleInstanceType.Connection)?.moduleId ?? null
 	}
 
 	/**
@@ -496,6 +586,10 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 				createStableObjectHash({
 					model: definition.model,
 					presetExtraFeedbacks: definition.presetExtraFeedbacks,
+					// Only when set, so the checksum of a preset without any is unchanged
+					...(Object.keys(definition.localVariableInputs).length > 0
+						? { localVariableInputs: definition.localVariableInputs }
+						: {}),
 				})
 			)
 			.digest('hex'))
@@ -504,58 +598,38 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 	/**
 	 * Set the action definitions for a connection
 	 */
-	setActionDefinitions(connectionId: string, actionDefinitions: Record<string, ClientEntityDefinition>): void {
-		const lastActionDefinitions = this.#actionDefinitions[connectionId]
-		this.#actionDefinitions[connectionId] = actionDefinitions
+	setActionDefinitions(connectionId: string, actionDefinitions: Record<string, ActionDefinition>): void {
+		this.#entityDefinitions[EntityModelType.Action][connectionId] = actionDefinitions
+
+		const lastUiDefinitions = this.#uiActionDefinitions[connectionId]
+		const uiDefinitions: Record<string, ClientActionDefinition> = {}
+		for (const [id, definition] of Object.entries(actionDefinitions)) {
+			uiDefinitions[id] = toClientActionDefinition(definition)
+		}
+		this.#uiActionDefinitions[connectionId] = uiDefinitions
 
 		if (this.#events.listenerCount('actions') > 0) {
-			if (!lastActionDefinitions) {
-				this.#events.emit('actions', {
-					type: 'add-connection',
-					connectionId,
-
-					entities: actionDefinitions,
-				})
-			} else {
-				const diff = diffObjects(lastActionDefinitions, actionDefinitions || {})
-				if (diff) {
-					this.#events.emit('actions', {
-						type: 'update-connection',
-						connectionId,
-
-						...diff,
-					})
-				}
-			}
+			const update = createEntityDefinitionsUpdate(connectionId, lastUiDefinitions, uiDefinitions)
+			if (update) this.#events.emit('actions', update)
 		}
 	}
 
 	/**
 	 * Set the feedback definitions for a connection
 	 */
-	setFeedbackDefinitions(connectionId: string, feedbackDefinitions: Record<string, ClientEntityDefinition>): void {
-		const lastFeedbackDefinitions = this.#feedbackDefinitions[connectionId]
-		this.#feedbackDefinitions[connectionId] = feedbackDefinitions
+	setFeedbackDefinitions(connectionId: string, feedbackDefinitions: Record<string, FeedbackDefinition>): void {
+		this.#entityDefinitions[EntityModelType.Feedback][connectionId] = feedbackDefinitions
+
+		const lastUiDefinitions = this.#uiFeedbackDefinitions[connectionId]
+		const uiDefinitions: Record<string, ClientFeedbackDefinition> = {}
+		for (const [id, definition] of Object.entries(feedbackDefinitions)) {
+			uiDefinitions[id] = toClientFeedbackDefinition(definition)
+		}
+		this.#uiFeedbackDefinitions[connectionId] = uiDefinitions
 
 		if (this.#events.listenerCount('feedbacks') > 0) {
-			if (!lastFeedbackDefinitions) {
-				this.#events.emit('feedbacks', {
-					type: 'add-connection',
-					connectionId,
-
-					entities: feedbackDefinitions,
-				})
-			} else {
-				const diff = diffObjects(lastFeedbackDefinitions, feedbackDefinitions || {})
-				if (diff) {
-					this.#events.emit('feedbacks', {
-						type: 'update-connection',
-						connectionId,
-
-						...diff,
-					})
-				}
-			}
+			const update = createEntityDefinitionsUpdate(connectionId, lastUiDefinitions, uiDefinitions)
+			if (update) this.#events.emit('feedbacks', update)
 		}
 	}
 
@@ -581,6 +655,17 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 	}
 
 	/**
+	 * Set the custom presets, which are offered as the presets of {@link CUSTOM_CONNECTION_ID}. They are built
+	 * in Companion, so the variables they use are already as they should be
+	 */
+	setCustomPresetDefinitions(
+		newPresets: ReadonlyMap<string, PresetDefinition>,
+		uiDefinitions: Record<string, UIPresetSection>
+	): void {
+		this.#storePresetDefinitions(CUSTOM_CONNECTION_ID, newPresets, uiDefinitions, true)
+	}
+
+	/**
 	 * Whether a connection's module supports placing its presets as live references (linked presets).
 	 * Older modules (pre 2.0 api) only support being placed as a one-off copy.
 	 */
@@ -601,6 +686,14 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 	}
 
 	/**
+	 * Set the composite element definitions of the custom elements. Their variables are left as they are, as they
+	 * belong to no connection
+	 */
+	setCustomElementDefinitions(definitions: Record<string, CompositeElementDefinition>): void {
+		this.#storeCompositeElements(CUSTOM_CONNECTION_ID, definitions)
+	}
+
+	/**
 	 * Simplify composite element definitions for UI by removing the element property
 	 */
 	#simplifyCompositeElementsForUi(
@@ -614,6 +707,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 				sortKey: definition.sortKey,
 				description: definition.description,
 				options: definition.options.map((opt) => ({ ...opt, id: `opt:${opt.id}` })),
+				warning: definition.warning,
 			} satisfies Complete<UICompositeElementDefinition>
 		}
 
@@ -638,10 +732,11 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 		}
 		if (this.#compositeElementDefinitions[connectionId] !== undefined) {
 			this.#logger.silly('Updating composite elements for connection ' + labelTo)
+			// A copy, as the stored definitions are compared with the new ones to find which changed
 			this.#updateVariablePrefixesAndStoreCompositeElements(
 				connectionId,
 				labelTo,
-				this.#compositeElementDefinitions[connectionId]
+				structuredClone(this.#compositeElementDefinitions[connectionId])
 			)
 		}
 	}
@@ -662,7 +757,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 		const allowedSet = new Set<string>(['local', 'this'])
 
 		const replaceVariablesInEntityOptions = (
-			definition: ClientEntityDefinition,
+			definition: EntityDefinition,
 			options: ExpressionableOptionsObject
 		): ExpressionableOptionsObject =>
 			visitEntityOptionsForVariables<ExpressionOrValue<JsonValue | undefined> | undefined>(
@@ -747,10 +842,11 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 
 			for (const step of Object.values(preset.model.steps)) {
 				if (!step.action_sets || typeof step.action_sets !== 'object') continue
-				for (const set of Object.values(step.action_sets)) {
-					if (!set || !Array.isArray(set)) continue
+				const sets: Record<string, SomeActionSetModel | undefined> = step.action_sets
+				for (const set of Object.values(sets)) {
+					if (!set || !Array.isArray(set.actions)) continue
 
-					for (const action of set) {
+					for (const action of set.actions) {
 						fixupEntity(action)
 					}
 				}
@@ -768,7 +864,19 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 			)
 		}
 
-		this.#presetDefinitions[connectionId] = structuredClone(presets)
+		this.#storePresetDefinitions(connectionId, structuredClone(presets), uiDefinitions, supportsReferences)
+	}
+
+	/**
+	 * Store the presets of a connection, and tell everything which uses them
+	 */
+	#storePresetDefinitions(
+		connectionId: string,
+		presets: ReadonlyMap<string, PresetDefinition>,
+		uiDefinitions: Record<string, UIPresetSection>,
+		supportsReferences: boolean
+	): void {
+		this.#presetDefinitions[connectionId] = presets
 		const lastPresetDefinitions = this.#uiPresetDefinitions[connectionId]
 		const newUiDefinitions: UIPresetSections = {
 			supportsReferences,
@@ -814,15 +922,25 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 			replaceAllVariablesInElements(compositeElement.elements, label, replaceSet)
 		}
 
+		this.#storeCompositeElements(connectionId, compositeElements)
+	}
+
+	/**
+	 * Store the composite element definitions of a connection, and report those which have changed
+	 */
+	#storeCompositeElements(connectionId: string, compositeElements: Record<string, CompositeElementDefinition>): void {
 		const lastCompositeElementDefinitions = this.#compositeElementDefinitions[connectionId]
 		this.#compositeElementDefinitions[connectionId] = structuredClone(compositeElements)
 
-		// Report the changes
-		// Future: This could be better if it performed some diffing and only reported changed element ids
-		const changedElementIds = new Set<CompositeElementIdString>([
-			...Object.keys(compositeElements).map((id) => `${connectionId}:${id}` as const),
-			...Object.keys(lastCompositeElementDefinitions ?? {}).map((id) => `${connectionId}:${id}` as const),
-		])
+		// Report the elements which have been added, removed or changed
+		const changedElementIds = new Set<CompositeElementIdString>()
+		for (const id of new Set([
+			...Object.keys(compositeElements),
+			...Object.keys(lastCompositeElementDefinitions ?? {}),
+		])) {
+			if (!isEqual(compositeElements[id], lastCompositeElementDefinitions?.[id]))
+				changedElementIds.add(`${connectionId}:${id}`)
+		}
 		if (changedElementIds.size > 0) this.emit('updateCompositeElements', changedElementIds)
 
 		if (this.#events.listenerCount('compositeElements') > 0) {
@@ -842,6 +960,57 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 			}
 		}
 	}
+}
+
+/**
+ * The update to send the ui for the definitions of a connection, or null when nothing it is sent has changed
+ */
+function createEntityDefinitionsUpdate<TDefinition extends ClientEntityDefinition>(
+	connectionId: string,
+	lastDefinitions: Record<string, TDefinition> | undefined,
+	definitions: Record<string, TDefinition>
+): EntityDefinitionUpdate<TDefinition> | null {
+	if (!lastDefinitions) return { type: 'add-connection', connectionId, entities: definitions }
+
+	const diff = diffObjects(lastDefinitions, definitions)
+	if (!diff) return null
+	return { type: 'update-connection', connectionId, ...diff }
+}
+
+function toClientEntityDefinitionBase(definition: EntityDefinition): Complete<ClientEntityDefinitionBase> {
+	return {
+		label: definition.label,
+		sortKey: definition.sortKey,
+		description: definition.description,
+		options: definition.options,
+		hiddenFromPicker: definition.hiddenFromPicker,
+		hiddenForControlTypes: definition.hiddenForControlTypes,
+		hasLearn: definition.hasLearn,
+		warning: definition.warning,
+		showButtonPreview: definition.showButtonPreview,
+		supportsChildGroups: definition.supportsChildGroups,
+	} satisfies Complete<ClientEntityDefinitionBase>
+}
+
+function toClientActionDefinition(definition: ActionDefinition): ClientActionDefinition {
+	return {
+		...toClientEntityDefinitionBase(definition),
+		entityType: definition.entityType,
+		actionHasResult: definition.actionHasResult,
+		actionOutputs: definition.actionOutputs,
+	} satisfies Complete<ClientActionDefinition>
+}
+
+function toClientFeedbackDefinition(definition: FeedbackDefinition): ClientFeedbackDefinition {
+	return {
+		...toClientEntityDefinitionBase(definition),
+		entityType: definition.entityType,
+		feedbackType: definition.feedbackType,
+		feedbackDisableStyleOverrides: definition.feedbackDisableStyleOverrides,
+		feedbackStyleOverridesUnsupported: definition.feedbackStyleOverridesUnsupported,
+		showInvert: definition.showInvert,
+		invertDisableAutoExpression: definition.invertDisableAutoExpression,
+	} satisfies Complete<ClientFeedbackDefinition>
 }
 
 function replaceAllVariablesInElements(

@@ -1,4 +1,3 @@
-import { initTRPC } from '@trpc/server'
 import { afterEach, describe, expect, test, vi, type Mock } from 'vitest'
 import type { CollectionBase } from '@companion-app/shared/Model/Collections.js'
 import { ModuleInstanceType } from '@companion-app/shared/Model/Instance.js'
@@ -12,7 +11,7 @@ import { ConnectionsCollections } from '../../lib/Instance/Connection/Collection
 import { SurfaceInstanceCollections } from '../../lib/Instance/Surface/Collections.js'
 import type { CollectionsBaseController } from '../../lib/Resources/CollectionsBase.js'
 import { OutboundSurfaceCollections } from '../../lib/Surface/OutboundCollections.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { CustomVariableCollections } from '../../lib/Variables/CustomVariableCollections.js'
 import { createMockTrpcContext } from '../Util.js'
 
@@ -20,7 +19,6 @@ import { createMockTrpcContext } from '../Util.js'
 // what each implementation decides for itself: its table, the metadata of a new collection, and what it calls
 // back into its owner.
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 interface Owner {
@@ -49,7 +47,7 @@ interface ImplementationCase {
 }
 
 function withCaller(collections: CollectionsBaseController<any> & { createTrpcRouter(): any }): CollectionsUnderTest {
-	return { collections, caller: t.createCallerFactory(collections.createTrpcRouter())(testCtx) }
+	return { collections, caller: createCallerFactory(collections.createTrpcRouter())(testCtx) }
 }
 
 function configStoreFor(owner: Owner): InstanceConfigStore {

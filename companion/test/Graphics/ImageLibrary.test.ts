@@ -1,5 +1,4 @@
 import crypto from 'node:crypto'
-import { initTRPC } from '@trpc/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { ImageLibraryExportData, ImageLibraryInfo } from '@companion-app/shared/Model/ImageLibraryModel.js'
 import type { VariableDefinition } from '@companion-app/shared/Model/Variables.js'
@@ -7,13 +6,12 @@ import { DataDatabase } from '../../lib/Data/Database.js'
 import { BROKEN_ROWS_TABLE } from '../../lib/Data/Tables/ParsedTableViewBase.js'
 import type { GraphicsController } from '../../lib/Graphics/Controller.js'
 import { ImageLibrary } from '../../lib/Graphics/ImageLibrary.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import type { VariablesController } from '../../lib/Variables/Controller.js'
 import type { VariableValueEntry } from '../../lib/Variables/Values.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 const TABLE = 'image_library'
@@ -65,7 +63,7 @@ function createLibrary(rows: Record<string, unknown> = {}, collectionRows: Recor
 		graphics as unknown as GraphicsController,
 		variables as unknown as VariablesController
 	)
-	const caller = t.createCallerFactory(library.createTrpcRouter())(testCtx)
+	const caller = createCallerFactory(library.createTrpcRouter())(testCtx)
 
 	/** The current value of each image variable, from everything set so far */
 	const variableValues = () => {

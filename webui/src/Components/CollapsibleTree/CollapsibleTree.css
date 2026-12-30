@@ -9,6 +9,8 @@
 	/* Filling a page's list card: the card is the frame, and the tree reads like the other list pages. */
 	.list-card > & {
 		border: 0;
+		/* Clip to the card's corners, not this tree's rounder ones, or the first and last rows' highlight bulges */
+		border-radius: inherit;
 		box-shadow: none;
 		font-size: inherit;
 

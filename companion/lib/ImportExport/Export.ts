@@ -27,6 +27,7 @@ import {
 	type ExportInstances,
 	type ExportPageContent,
 	type ExportPageModel,
+	type ExportSurfaceGroupConfig,
 	type ExportTriggerContent,
 	type ExportTriggersList,
 	type SomeExport,
@@ -247,11 +248,9 @@ export class ExportController {
 			companionBuild: this.#appInfo.appBuild,
 			notes,
 			page: pageExport,
-			instances: connectionsExport,
-			connectionCollections: filteredConnectionCollections,
+			connections: { items: connectionsExport, collections: filteredConnectionCollections },
 			oldPageNumber: pageNumber,
-			imageLibrary: referencedImages,
-			imageLibraryCollections: filteredImageLibraryCollections,
+			imageLibrary: { items: referencedImages, collections: filteredImageLibraryCollections },
 		}
 	}
 
@@ -441,12 +440,9 @@ export class ExportController {
 			version: EXPORT_VERSION,
 			companionBuild: this.#appInfo.appBuild,
 			notes: options.notes,
-			triggers: triggersExport,
-			triggerCollections: triggerCollections,
-			instances: connectionsExport,
-			connectionCollections: filteredConnectionCollections,
-			imageLibrary: referencedImages,
-			imageLibraryCollections: filteredImageLibraryCollections,
+			triggers: { items: triggersExport, collections: triggerCollections },
+			connections: { items: connectionsExport, collections: filteredConnectionCollections },
+			imageLibrary: { items: referencedImages, collections: filteredImageLibraryCollections },
 		}
 
 		return result
@@ -621,25 +617,27 @@ export class ExportController {
 					this.#logger.warn(`Control ${control.controlId} is not a valid trigger control!`)
 				}
 			}
-			exp.triggers = triggersExport
-
-			exp.triggerCollections = this.#controlsController.exportTriggerCollections()
+			exp.triggers = { items: triggersExport, collections: this.#controlsController.exportTriggerCollections() }
 		}
 
 		if (!config || config.customVariables) {
-			exp.custom_variables = this.#variablesController.custom.getDefinitions()
-			exp.customVariablesCollections = this.#variablesController.custom.exportCollections()
+			exp.customVariables = {
+				items: this.#variablesController.custom.getDefinitions(),
+				collections: this.#variablesController.custom.exportCollections(),
+			}
 		}
 
 		if (!config || config.expressionVariables) {
-			exp.expressionVariables = {}
-			exp.expressionVariablesCollections = this.#controlsController.exportExpressionVariableCollections()
+			exp.expressionVariables = {
+				items: {},
+				collections: this.#controlsController.exportExpressionVariableCollections(),
+			}
 
 			const expressionVariableControls = this.#controlsController.getAllExpressionVariables()
 			for (const control of expressionVariableControls) {
 				const parsedId = ParseControlId(control.controlId)
 				if (parsedId?.type === 'expression-variable') {
-					exp.expressionVariables[parsedId.variableId] = control.toJSON()
+					exp.expressionVariables.items[parsedId.variableId] = control.toJSON()
 
 					control.collectReferencedConnectionsAndVariables(
 						referencedConnectionIds,
@@ -653,13 +651,12 @@ export class ExportController {
 		}
 
 		if (!config || config.customActions) {
-			exp.customActions = {}
-			exp.customActionCollections = this.#controlsController.exportCustomActionCollections()
+			exp.customActions = { items: {}, collections: this.#controlsController.exportCustomActionCollections() }
 
 			for (const control of this.#controlsController.getAllCustomActions()) {
 				const parsedId = ParseControlId(control.controlId)
 				if (parsedId?.type === 'custom-action') {
-					exp.customActions[parsedId.customActionId] = control.toJSON()
+					exp.customActions.items[parsedId.customActionId] = control.toJSON()
 
 					control.collectReferencedConnectionsAndVariables(
 						referencedConnectionIds,
@@ -673,13 +670,12 @@ export class ExportController {
 		}
 
 		if (!config || config.customFeedbacks) {
-			exp.customFeedbacks = {}
-			exp.customFeedbackCollections = this.#controlsController.exportCustomFeedbackCollections()
+			exp.customFeedbacks = { items: {}, collections: this.#controlsController.exportCustomFeedbackCollections() }
 
 			for (const control of this.#controlsController.getAllCustomFeedbacks()) {
 				const parsedId = ParseControlId(control.controlId)
 				if (parsedId?.type === 'custom-feedback') {
-					exp.customFeedbacks[parsedId.customFeedbackId] = control.toJSON()
+					exp.customFeedbacks.items[parsedId.customFeedbackId] = control.toJSON()
 
 					control.collectReferencedConnectionsAndVariables(
 						referencedConnectionIds,
@@ -692,60 +688,107 @@ export class ExportController {
 			}
 		}
 
-		if (!config || config.connections) {
-			exp.instances = this.#instancesController.exportAllConnections(!config || config.includeSecrets)
-			exp.connectionCollections = this.#instancesController.connectionCollections.collectionData
-		} else {
-			exp.instances = this.#generateReferencedConnectionConfigs(referencedConnectionIds, referencedConnectionLabels, {
-				minimalExport: true,
-				includeSecrets: false,
-			})
+		if (!config || config.customElements) {
+			exp.customElements = { items: {}, collections: this.#controlsController.exportCustomElementCollections() }
 
-			const referencedConnectionCollectionIds = this.#collectReferencedCollectionIds(Object.values(exp.instances))
-			exp.connectionCollections = this.#filterReferencedCollections(
-				this.#instancesController.connectionCollections.collectionData,
-				referencedConnectionCollectionIds
+			for (const control of this.#controlsController.getAllCustomElements()) {
+				const parsedId = ParseControlId(control.controlId)
+				if (parsedId?.type === 'custom-element') {
+					exp.customElements.items[parsedId.customElementId] = control.toJSON()
+
+					control.collectReferencedConnectionsAndVariables(
+						referencedConnectionIds,
+						referencedConnectionLabels,
+						referencedVariables
+					)
+				} else {
+					this.#logger.warn(`Control ${control.controlId} is not a valid custom element control!`)
+				}
+			}
+		}
+
+		if (!config || config.customPresets) {
+			exp.customPresets = { items: {}, collections: this.#controlsController.exportCustomPresetCollections() }
+
+			for (const control of this.#controlsController.getAllCustomPresets()) {
+				const parsedId = ParseControlId(control.controlId)
+				if (parsedId?.type === 'custom-preset') {
+					exp.customPresets.items[parsedId.customPresetId] = control.toJSON()
+
+					control.collectReferencedConnectionsAndVariables(
+						referencedConnectionIds,
+						referencedConnectionLabels,
+						referencedVariables
+					)
+				} else {
+					this.#logger.warn(`Control ${control.controlId} is not a valid custom preset control!`)
+				}
+			}
+		}
+
+		if (!config || config.connections) {
+			exp.connections = {
+				items: this.#instancesController.exportAllConnections(!config || config.includeSecrets),
+				collections: this.#instancesController.connectionCollections.collectionData,
+			}
+		} else {
+			const connections = this.#generateReferencedConnectionConfigs(
+				referencedConnectionIds,
+				referencedConnectionLabels,
+				{
+					minimalExport: true,
+					includeSecrets: false,
+				}
 			)
+
+			const referencedConnectionCollectionIds = this.#collectReferencedCollectionIds(Object.values(connections))
+			exp.connections = {
+				items: connections,
+				collections: this.#filterReferencedCollections(
+					this.#instancesController.connectionCollections.collectionData,
+					referencedConnectionCollectionIds
+				),
+			}
 		}
 
 		if (!config || config.surfaces?.known) {
 			const surfaces = this.#surfacesController.exportAll()
 			const surfaceGroups = this.#surfacesController.exportAllGroups()
 			const findPage = (id: string) => this.#pagesStore.getPageNumber(id)
-			// Convert internal page refs to page numbers.
-			// Note that `page`, which is a holdover from previous times, is already recorded as a number...
-			const setExportPageId = (groupConfig: SurfaceGroupConfigStored) => {
-				if (!groupConfig) return // Shouldn't happen but does
+			// The pages are exported by number too, which the import matches to its pages
+			const withPageNumbers = (groupConfig: SurfaceGroupConfigStored): ExportSurfaceGroupConfig => ({
+				...groupConfig,
+				last_page: findPage(groupConfig.last_page_id) ?? 1,
+				startup_page: findPage(groupConfig.startup_page_id) ?? 1,
+				allowed_pages: groupConfig.allowed_page_ids?.map((id) => findPage(id) ?? 1),
+			})
 
-				groupConfig.last_page = findPage(groupConfig.last_page_id) ?? 1
-				groupConfig.startup_page = findPage(groupConfig.startup_page_id) ?? 1
-				if (groupConfig.allowed_page_ids !== undefined) {
-					groupConfig.allowed_pages = groupConfig.allowed_page_ids.map((id) => findPage(id) ?? 1)
-				}
-			}
-
-			for (const surface of Object.values(surfaces)) {
-				setExportPageId(surface.groupConfig)
-			}
-			for (const groupConfig of Object.values(surfaceGroups)) {
-				setExportPageId(groupConfig)
-			}
-
-			exp.surfaces = surfaces
-			exp.surfaceGroups = surfaceGroups
+			exp.surfaces = Object.fromEntries(
+				Object.entries(surfaces).map(([id, surface]) => [
+					id,
+					{ ...surface, groupConfig: withPageNumbers(surface.groupConfig) },
+				])
+			)
+			exp.surfaceGroups = Object.fromEntries(
+				Object.entries(surfaceGroups).map(([id, groupConfig]) => [id, withPageNumbers(groupConfig)])
+			)
 		}
 		if (!config || config.surfaces?.remote) {
-			exp.surfacesRemote = this.#surfacesController.exportAllRemote()
+			exp.remoteSurfaces = this.#surfacesController.exportAllRemote()
 		}
 		if (!config || config.surfaces?.instances) {
-			exp.surfaceInstances = this.#instancesController.exportAllSurfaceInstances()
-			exp.surfaceInstanceCollections = this.#instancesController.surfaceInstanceCollections.collectionData
+			exp.surfaceInstances = {
+				items: this.#instancesController.exportAllSurfaceInstances(),
+				collections: this.#instancesController.surfaceInstanceCollections.collectionData,
+			}
 		}
 
 		// Handle image library export
 		if (!config || config.imageLibrary) {
-			exp.imageLibrary = this.#graphicsController.imageLibrary.exportImageLibraryData()
-			exp.imageLibraryCollections = this.#graphicsController.imageLibrary.exportCollections()
+			exp.imageLibrary = {
+				items: this.#graphicsController.imageLibrary.exportImageLibraryData(),
+				collections: this.#graphicsController.imageLibrary.exportCollections(),
+			}
 		}
 
 		return exp

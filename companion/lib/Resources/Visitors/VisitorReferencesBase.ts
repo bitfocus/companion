@@ -2,8 +2,9 @@ import type { JsonValue } from 'type-fest'
 import { isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
 import type { SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import type { EventInstance } from '@companion-app/shared/Model/EventModel.js'
-import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
+import type { AuthorableInputField, ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import type { ControlEntityInstance } from '../../Controls/Entities/EntityInstance.js'
 import type { InternalController } from '../../Internal/Controller.js'
 import type { InternalVisitor } from '../../Internal/Types.js'
@@ -82,6 +83,35 @@ export class VisitorReferencesBase<T extends InternalVisitor> {
 	visitExpressionOrValue(value: ExpressionOrValue<JsonValue | undefined>, visitPlainValue = false): this {
 		if (value.isExpression || (visitPlainValue && typeof value.value === 'string')) {
 			this.visitor.visitString(value, 'value')
+		}
+
+		return this
+	}
+
+	/**
+	 * Visit the defaults of the inputs of a building block which are parsed for variables. A plain text default is left
+	 * as it is, as it is never parsed
+	 */
+	visitInputFieldDefaults(fields: ReadonlyArray<AuthorableInputField>): this {
+		for (const field of fields) {
+			switch (field.type) {
+				case 'textinput':
+					if (field.useVariables) this.visitor.visitString(field, 'default')
+					break
+				case 'expression':
+					this.visitor.visitString(field, 'default')
+					break
+				case 'number':
+				case 'checkbox':
+				case 'dropdown':
+				case 'multidropdown':
+				case 'colorpicker':
+				case 'static-text':
+					break
+				default:
+					assertNever(field)
+					break
+			}
 		}
 
 		return this

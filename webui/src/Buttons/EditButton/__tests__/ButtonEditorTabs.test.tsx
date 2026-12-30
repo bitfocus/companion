@@ -31,8 +31,13 @@ function editorProps(name?: string): EditorProps {
 		location: { pageNumber: 1, row: 0, column: 0 },
 		steps: {
 			0: {
-				options: { name, runWhileHeld: [] },
-				action_sets: { down: [], up: [], rotate_left: [], rotate_right: [] },
+				options: { name },
+				action_sets: {
+					down: { type: 'press', controlEvents: true, actions: [] },
+					up: { type: 'release', controlEvents: true, actions: [] },
+					rotate_left: { type: 'rotate', actions: [] },
+					rotate_right: { type: 'rotate', actions: [] },
+				},
 			},
 		},
 		disabledSetStep: false,
@@ -40,6 +45,8 @@ function editorProps(name?: string): EditorProps {
 		rotaryActions: false,
 		localVariablesStore: {} as EditorProps['localVariablesStore'],
 		activeMainTab: 'actions',
+		stepId: null,
+		setStepId: vi.fn(),
 	}
 }
 
@@ -102,8 +109,13 @@ describe('the live step in the editor header', () => {
 			names.map((name, i) => [
 				String(i),
 				{
-					options: { name, runWhileHeld: [] },
-					action_sets: { down: [], up: [], rotate_left: [], rotate_right: [] },
+					options: { name },
+					action_sets: {
+						down: { type: 'press', controlEvents: true, actions: [] },
+						up: { type: 'release', controlEvents: true, actions: [] },
+						rotate_left: { type: 'rotate', actions: [] },
+						rotate_right: { type: 'rotate', actions: [] },
+					},
 				},
 			])
 		)
@@ -118,18 +130,65 @@ describe('the live step in the editor header', () => {
 	it('says which step of how many the button is on', () => {
 		render(<LiveStepLabel steps={makeSteps(undefined, undefined, undefined)} currentStepId="1" />)
 
-		expect(screen.getByText('Step 2 of 3')).toBeInTheDocument()
+		expect(screen.getByText('Step 2/3')).toBeInTheDocument()
+		expect(screen.getByTitle('Live step: step 2 of 3')).toBeInTheDocument()
 	})
 
 	it('uses the name of a named step', () => {
 		render(<LiveStepLabel steps={makeSteps('Off', 'On')} currentStepId="1" />)
 
-		expect(screen.getByText('On · step 2 of 2')).toBeInTheDocument()
+		expect(screen.getByText('On · 2/2')).toBeInTheDocument()
+		expect(screen.getByTitle('Live step: On, step 2 of 2')).toBeInTheDocument()
 	})
 
 	it('says nothing when the live step is not one it knows of yet', () => {
 		const { container } = render(<LiveStepLabel steps={makeSteps(undefined, undefined)} currentStepId="9" />)
 
 		expect(container).toBeEmptyDOMElement()
+	})
+})
+
+describe('which step is edited', () => {
+	function twoStepProps(stepId: string | null): EditorProps {
+		const props = editorProps()
+		return {
+			...props,
+			steps: { ...props.steps, 1: { ...props.steps[0], options: { name: 'Second' } } },
+			stepId,
+		}
+	}
+
+	const stepButton = (name: string) => screen.getByRole('button', { name })
+
+	it('is the first step when none is named', () => {
+		render(<ButtonEditorTabs {...twoStepProps(null)} />)
+
+		expect(stepButton('Step 1')).toHaveAttribute('aria-pressed', 'true')
+	})
+
+	it('is the step named', () => {
+		render(<ButtonEditorTabs {...twoStepProps('1')} />)
+
+		expect(stepButton('Second (2)')).toHaveAttribute('aria-pressed', 'true')
+	})
+
+	it('is named when chosen, with the first named as none so a link to a button opens on it', async () => {
+		const user = userEvent.setup()
+		const props = twoStepProps('1')
+		render(<ButtonEditorTabs {...props} />)
+
+		await user.click(stepButton('Step 1'))
+		expect(props.setStepId).toHaveBeenLastCalledWith(null)
+
+		await user.click(stepButton('Second (2)'))
+		expect(props.setStepId).toHaveBeenLastCalledWith('1')
+	})
+
+	it('goes back to the first when the step named has gone, and says so', () => {
+		const props = twoStepProps('7')
+		render(<ButtonEditorTabs {...props} />)
+
+		expect(stepButton('Step 1')).toHaveAttribute('aria-pressed', 'true')
+		expect(props.setStepId).toHaveBeenCalledWith(null)
 	})
 })

@@ -1,0 +1,33 @@
+.setup-satellite-progress {
+	.setup-satellite-progress-heading {
+		text-align: center;
+		padding: 0.5rem 0 1.1rem;
+		margin-bottom: 1rem;
+		border-bottom: 1px solid var(--color-border-subtle);
+
+		& > h3 {
+			font-size: 1.1rem;
+			font-weight: 600;
+			margin: 0.75rem 0 0.25rem;
+		}
+
+		& > p {
+			margin: 0;
+			color: var(--color-tone-neutral-text);
+		}
+
+		& > svg {
+			font-size: 2.5rem;
+			color: var(--color-action-primary);
+		}
+	}
+
+	.setup-satellite-progress-spinner {
+		--spinner2-size: 2.5rem;
+		color: var(--color-action-primary);
+	}
+
+	& .setup-satellite-progress-heading > .setup-satellite-progress-failed {
+		color: var(--color-action-danger-text);
+	}
+}

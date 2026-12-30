@@ -2,7 +2,6 @@ import EventEmitter from 'node:events'
 import { Bonjour, type Browser, type DiscoveredService } from '@julusian/bonjour-service'
 import isEqual from 'fast-deep-equal'
 import systeminformation from 'systeminformation'
-import z from 'zod'
 import type { DropdownChoice } from '@companion-app/shared/Model/Common.js'
 import type {
 	ClientDiscoveredSurfaceInfo,
@@ -10,8 +9,11 @@ import type {
 	CompanionExternalAddresses,
 	SurfacesDiscoveryUpdate,
 } from '@companion-app/shared/Model/Surfaces.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DiscoveredRemoteSurfaceInfo } from '@companion-surface/host'
 import LogController from '../Log/Controller.js'
+import { DISABLE_MDNS } from '../Resources/Constants.js'
+import { formatSatelliteKeyFingerprintSync } from '../Service/Satellite/SatelliteTrustStore.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 
 const SATELLITE_MDNS_SERVICE_TYPE = 'comp-sat-app'
@@ -27,6 +29,13 @@ export function getSatelliteServices(
 ): DiscoveredService[] {
 	const names = new Set(services.map((service) => service.name))
 	return [...services, ...legacyServices.filter((service) => !names.has(service.name))]
+}
+
+/** The fingerprint of the key a satellite announces in its TXT `publicKey`, or null if it has no valid one */
+export function getSatelliteServiceFingerprint(service: DiscoveredService): string | null {
+	const publicKey: unknown = service.txt?.publicKey
+	if (typeof publicKey !== 'string' || !/^[0-9a-f]{64}$/i.test(publicKey)) return null
+	return formatSatelliteKeyFingerprintSync(Buffer.from(publicKey, 'hex'))
 }
 
 /**
@@ -46,7 +55,9 @@ export function getSatelliteServices(
  */
 export class ServiceSurfaceDiscovery {
 	readonly #logger = LogController.createLogger('Surface/Discovery')
-	readonly #bonjour = new Bonjour()
+	readonly #bonjour = DISABLE_MDNS
+		? undefined
+		: new Bonjour({}, (err: unknown) => this.#logger.warn(`mDNS error: ${stringifyError(err)}`))
 
 	#satelliteBrowser: Browser | undefined
 	/** Browses the pre-5.2 type, which is longer than RFC 6763 allows. TODO: remove in 6.0 */
@@ -61,9 +72,12 @@ export class ServiceSurfaceDiscovery {
 	#knownSurfaces = new Map<string, Map<string, DiscoveredRemoteSurfaceInfo>>()
 
 	constructor() {
+		const bonjour = this.#bonjour
+		if (!bonjour) return
+
 		try {
-			this.#satelliteBrowser = this.#watchSatelliteType(SATELLITE_MDNS_SERVICE_TYPE)
-			this.#legacySatelliteBrowser = this.#watchSatelliteType(LEGACY_SATELLITE_MDNS_SERVICE_TYPE)
+			this.#satelliteBrowser = this.#watchSatelliteType(bonjour, SATELLITE_MDNS_SERVICE_TYPE)
+			this.#legacySatelliteBrowser = this.#watchSatelliteType(bonjour, LEGACY_SATELLITE_MDNS_SERVICE_TYPE)
 
 			this.#satelliteExpireInterval = setInterval(() => {
 				this.#satelliteBrowser?.expire()
@@ -75,7 +89,7 @@ export class ServiceSurfaceDiscovery {
 	}
 
 	quit(): void {
-		this.#bonjour.destroy()
+		this.#bonjour?.destroy()
 
 		if (this.#satelliteExpireInterval) clearInterval(this.#satelliteExpireInterval)
 	}
@@ -127,8 +141,8 @@ export class ServiceSurfaceDiscovery {
 		}
 	}
 
-	#watchSatelliteType(type: string): Browser {
-		const browser = this.#bonjour.find({ type, protocol: 'tcp' })
+	#watchSatelliteType(bonjour: Bonjour, type: string): Browser {
+		const browser = bonjour.find({ type, protocol: 'tcp' })
 		browser.on('up', (service) => {
 			this.#logger.debug(
 				`Found companion satellite device ${service.name} at ${service.addresses?.[0]}:${service.port}`
@@ -175,6 +189,8 @@ export class ServiceSurfaceDiscovery {
 			port: service.port,
 
 			apiEnabled: service.txt?.restEnabled === 'true',
+			apiAuth: service.txt?.apiAuth === '1',
+			fingerprint: getSatelliteServiceFingerprint(service),
 		}
 	}
 
@@ -198,55 +214,6 @@ export class ServiceSurfaceDiscovery {
 			externalAddresses: publicProcedure.query(async () => {
 				return this.#getExternalAddresses()
 			}),
-
-			/**
-			 * Returns a failure reason, or null if successful.
-			 */
-			setupSatellite: publicProcedure
-				.input(
-					z.object({
-						satelliteInfo: z.object({
-							// Snippet of ClientDiscoveredSurfaceInfoSatellite
-							name: z.string().min(1, 'Satellite name is required'),
-							addresses: z.array(z.string().min(1, 'Satellite address is required')),
-							port: z
-								.number()
-								.int()
-								.min(1, 'Port must be a positive integer')
-								.max(65535, 'Port must be less than 65536'),
-						}),
-						companionAddress: z.string().min(1, 'Companion address is required'),
-					})
-				)
-				.mutation(async ({ input }) => {
-					// if (info.surfaceType !== 'satellite') return 'invalid surface type'
-
-					// construct the remote url
-					const url = new URL('http://localhost:9999/api/config')
-					url.hostname = input.satelliteInfo.addresses[0] // TODO - choose correct address
-					url.port = input.satelliteInfo.port.toString()
-
-					this.#logger.info(
-						`Setting up satellite ${input.satelliteInfo.name} at ${url.toString()} to ${input.companionAddress}:${16622}`
-					)
-
-					try {
-						await fetch(url, {
-							method: 'POST',
-							headers: {
-								'Content-Type': 'application/json',
-							},
-							body: JSON.stringify({
-								host: input.companionAddress,
-								port: 16622, // TODO - dynamic
-							}),
-						})
-
-						return null
-					} catch (_e) {
-						return 'request failed'
-					}
-				}),
 
 			watchForSurfaces: publicProcedure.subscription<AsyncIterable<SurfacesDiscoveryUpdate>>(async function* (opts) {
 				// Start the changes listener

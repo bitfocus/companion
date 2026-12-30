@@ -8,6 +8,7 @@ import type {
 	UIControlUpdateDestroy,
 } from '@companion-app/shared/Model/Controls.js'
 import LogController, { type Logger } from '../Log/Controller.js'
+import type { ControlPressSource } from './ButtonPressEvents.js'
 import type { ControlDependencies } from './ControlDependencies.js'
 import type { IButtonDrawer } from './IButtonDrawer.js'
 
@@ -44,7 +45,8 @@ export abstract class ControlBase<
 	TJson extends SomeControlJson,
 	TRuntime extends SomeControlRuntimeProps,
 > {
-	abstract readonly type: string
+	/** A preset is not a stored control, so its type is not one of the models' */
+	abstract readonly type: SomeControlModel['type'] | 'preset:button'
 
 	protected readonly logger: Logger
 	protected readonly deps: ControlDependencies
@@ -198,10 +200,10 @@ export abstract class ControlBase<
 	/**
 	 * Execute a press of a control
 	 * @param pressed Whether the control is pressed
-	 * @param surfaceId The surface that initiated this press
+	 * @param source The surface that initiated this press, or null when there is none
 	 * @param force Trigger actions even if already in the state
 	 */
-	abstract pressControl(pressed: boolean, surfaceId: string | undefined, force?: boolean): void
+	abstract pressControl(pressed: boolean, source: ControlPressSource | null, force?: boolean): void
 
 	/**
 	 * Execute a rotate of this control. Controls that don't support rotation (the default) do nothing and report
@@ -220,7 +222,7 @@ export abstract class ControlBase<
 	 * @param exceptSignal A run to leave running
 	 * @param linkHops How many installations the abort has come through over Link, so that a loop of remote buttons ends
 	 */
-	abortDelayedActions(_skip_up: boolean, _exceptSignal: AbortSignal | null, _linkHops: number): void {
+	abortDelayedActions(_markReleased: boolean, _exceptSignal: AbortSignal | null, _linkHops: number): void {
 		// Nothing to do
 	}
 

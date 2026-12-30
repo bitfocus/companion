@@ -48,6 +48,10 @@ export function translateConnectionConfigFields(fields: SomeEncodedCompanionConf
 						type: 'bonjour-device',
 						width: o.width,
 						default: undefined,
+						// Not available to 1.x modules
+						valueFormat: 'address',
+						identityExpression: undefined,
+						labelExpression: undefined,
 					} satisfies Complete<CompanionInputFieldBonjourDeviceExtended>
 				case 'secret-text':
 					return {
@@ -62,7 +66,11 @@ export function translateConnectionConfigFields(fields: SomeEncodedCompanionConf
 				case 'static-text':
 					return translateStaticTextField(o, o.width)
 				case 'textinput':
-					return translateTextInputField(o, o.width, false)
+					return {
+						...translateTextInputField(o, o.width, false),
+						// Some modules use a number, but a textinput holds a string
+						default: o.default === undefined ? undefined : String(o.default),
+					}
 				case 'checkbox':
 					return translateCheckboxField(o, o.width)
 				case 'colorpicker':
@@ -209,13 +217,15 @@ function translateNumberField(
 		...translateCommonFields(field),
 		type: 'number',
 		default: field.default,
-		min: field.min,
-		max: field.max,
+		// Infinity / -Infinity cannot survive JSON serialisation to the UI, so normalise them to "no limit"
+		// and flag them with the show*Infinity properties instead (fixes #1702).
+		min: field.min === -Infinity ? undefined : field.min,
+		max: field.max === Infinity ? undefined : field.max,
 		step: field.step,
 		width: width,
 		range: field.range,
-		showMinAsNegativeInfinity: field.showMinAsNegativeInfinity,
-		showMaxAsPositiveInfinity: field.showMaxAsPositiveInfinity,
+		showMinAsNegativeInfinity: field.showMinAsNegativeInfinity || field.min === -Infinity,
+		showMaxAsPositiveInfinity: field.showMaxAsPositiveInfinity || field.max === Infinity,
 		clampValues: false,
 		asInteger: false,
 		allowNull: false,
@@ -233,6 +243,7 @@ function translateDropdownField(
 		choices: field.choices,
 		allowCustom: field.allowCustom,
 		regex: field.regex,
+		dynamicChoices: undefined, // Not supported from old modules
 	}
 }
 function translateMultiDropdownField(
@@ -250,6 +261,7 @@ function translateMultiDropdownField(
 		minSelection: field.minSelection,
 		maxSelection: field.maxSelection,
 		sortSelection: undefined, // Not supported from old modules
+		dynamicChoices: undefined, // Not supported from old modules
 	}
 }
 function translateCustomVariableField(
@@ -283,7 +295,7 @@ function translateCommonFields(
 > {
 	return {
 		id: field.id,
-		label: field.label,
+		label: field.label ?? '', // Some modules omit this, typically on static-text fields
 		tooltip: field.tooltip,
 		description: field.description,
 		expressionDescription: undefined, // Expressions not supported from 1.x modules

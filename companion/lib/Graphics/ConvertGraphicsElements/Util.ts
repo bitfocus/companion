@@ -1,8 +1,13 @@
 import { createHash } from 'node:crypto'
+import type { JsonValue } from 'type-fest'
+import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
 import type {
+	ButtonGraphicsCompositeElement,
 	ButtonGraphicsDrawBase,
 	SomeButtonGraphicsDrawElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
+import type { CompositeElementOptionKey } from '@companion-app/shared/Model/StyleModel.js'
+import type { CompositeElementDefinition } from '../../Instance/Definitions.js'
 
 /**
  * Compute a SHA256 hash of an object for cache key purposes.
@@ -65,4 +70,32 @@ export function collectContentHashes(elements: SomeButtonGraphicsDrawElement[]):
 	}
 
 	return hashes
+}
+
+/** The value a new use of a composite element stores for one of its options */
+export function getCompositeOptionDefaultValue(
+	option: CompositeElementDefinition['options'][number]
+): ExpressionOrValue<JsonValue | undefined> {
+	return { value: 'default' in option ? option.default : undefined, isExpression: false }
+}
+
+/**
+ * Give a use of a composite element the default of each option it has no value for, such as one added to the
+ * composite element after the use was, so that it is drawn as a new use storing the defaults would be
+ */
+export function withCompositeOptionDefaults(
+	element: ButtonGraphicsCompositeElement,
+	options: CompositeElementDefinition['options']
+): ButtonGraphicsCompositeElement {
+	let result: ButtonGraphicsCompositeElement | null = null
+
+	for (const option of options) {
+		const optionKey: CompositeElementOptionKey = `opt:${option.id}`
+		if (element[optionKey] !== undefined) continue
+
+		result ??= { ...element }
+		result[optionKey] = getCompositeOptionDefaultValue(option)
+	}
+
+	return result ?? element
 }

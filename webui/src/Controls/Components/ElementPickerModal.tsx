@@ -1,4 +1,6 @@
-import React, { useCallback, useState } from 'react'
+import './ElementPickerModal.css'
+import type React from 'react'
+import { useCallback, useState } from 'react'
 import { elementSchemas } from '@companion-app/shared/Graphics/ElementPropertiesSchemas.js'
 import type { FeedbackEntityStyleOverride } from '@companion-app/shared/Model/EntityModel.js'
 import { Button } from '~/Components/Button.js'

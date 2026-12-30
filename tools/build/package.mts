@@ -1,4 +1,6 @@
 #!/usr/bin/env zx
+import { spawn } from 'child_process'
+import { createRequire } from 'module'
 import path from 'path'
 import electronBuilder from 'electron-builder'
 import { $, argv, fs, glob, usePowerShell } from 'zx'
@@ -13,6 +15,22 @@ $.verbose = true
 
 if (process.platform === 'win32') {
 	usePowerShell() // to enable powershell
+}
+
+/** Sign a Windows binary with the script provided by the bitfocus/actions setup-windows-codesign step */
+async function signWindowsFile(script: string, file: string): Promise<void> {
+	await new Promise<void>((resolve, reject) => {
+		const child = spawn(
+			'pwsh',
+			['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, file, '-Description', 'Bitfocus Companion'],
+			{ stdio: 'inherit', timeout: 10 * 60 * 1000 }
+		)
+		child.on('error', reject)
+		child.on('exit', (code, signal) => {
+			if (code === 0) resolve()
+			else reject(new Error(`Signing ${file} failed: ${code ?? signal}`))
+		})
+	})
 }
 
 // Determine some environment info
@@ -57,34 +75,40 @@ $.cwd = 'dist'
 await $`yarn install --no-immutable`
 $.cwd = undefined
 
-// Prune out any prebuilds from other platforms
+// Prune out any native binaries for other platforms and architectures. They can never be loaded, and would otherwise
+// be signed (which fails for non-Windows files) and shipped
 if (platformInfo.runtimePlatform === 'win') {
-	// Electron-builder fails trying to sign `.node` files from other platforms
-	async function pruneContentsOfDir(dirname: string) {
-		const contents = await fs.readdir(dirname)
-		for (const subdir of contents) {
-			// TODO - test if it is a node file, or contains one?
-			// TODO - cross-platform matching?
-			if (
-				subdir.includes('android') ||
-				subdir.includes('linux') ||
-				subdir.includes('darwin') ||
-				subdir.includes('ia32')
-			) {
-				await fs.remove(path.join(dirname, subdir))
-			}
+	// IMAGE_FILE_MACHINE_* values from the PE header
+	const machineType = platformInfo.runtimeArch === 'arm64' ? 0xaa64 : 0x8664
+
+	/** The machine type of a Windows (PE) binary, or null if it is not one */
+	async function readPeMachineType(file: string): Promise<number | null> {
+		const handle = await fs.promises.open(file, 'r')
+		try {
+			const dosHeader = Buffer.alloc(64)
+			const { bytesRead } = await handle.read(dosHeader, 0, 64, 0)
+			if (bytesRead < 64 || dosHeader.toString('latin1', 0, 2) !== 'MZ') return null
+
+			const peHeader = Buffer.alloc(6)
+			const { bytesRead: peBytesRead } = await handle.read(peHeader, 0, 6, dosHeader.readUInt32LE(0x3c))
+			if (peBytesRead < 6 || peHeader.toString('latin1', 0, 4) !== 'PE\0\0') return null
+
+			return peHeader.readUInt16LE(4)
+		} finally {
+			await handle.close()
 		}
 	}
 
-	let prebuildDirs = await glob('dist/**/prebuilds', { onlyDirectories: true, expandDirectories: false })
-	// Note: "dist/node_modules/@napi-rs" will usually have only the relevant prebuild folder (canvas-osname)
-	// so this only does anything when `os:` in 'dist/.yarnrc.yml' is a list (see dist.mts)
-	prebuildDirs.push('dist/node_modules/@napi-rs')
-	console.log(`Cleaning ${prebuildDirs.length} prebuild directories`)
-	for (const dirname of prebuildDirs) {
-		console.log(`pruning prebuilds from: ${dirname}`)
-		await pruneContentsOfDir(dirname)
+	// .so and .dylib (including versioned names, eg libfoo.so.1) are never Windows binaries, so are always removed
+	const nativeFiles = await glob(['dist/**/*.{node,dll,so,dylib}', 'dist/**/*.so.*'], { onlyFiles: true, dot: true })
+	let removed = 0
+	for (const file of nativeFiles) {
+		if ((await readPeMachineType(file)) !== machineType) {
+			await fs.remove(file)
+			removed++
+		}
 	}
+	console.log(`Removed ${removed} of ${nativeFiles.length} native binaries not for ${platformInfo.runtimeArch} windows`)
 }
 
 // Cleanup some other 'junk'
@@ -141,6 +165,44 @@ if (process.env.ELECTRON !== '0') {
 		await fs.writeFile(launcherPkgJsonPath, JSON.stringify(launcherPkgJson))
 	}
 
+	// TODO: look into publishing a pre-signed NSIS bundle once (customNsisBinary/customNsisResources with url+checksum),
+	// instead of signing ~26 plugin files on every build. Signing every build is cheap but adds ~26 timestamp requests.
+	const codesignScript = process.env.BF_CODESIGN_SCRIPT
+	if (platformInfo.runtimePlatform === 'win' && codesignScript) {
+		// The installer unpacks the NSIS plugins (eg UAC.dll) to %TEMP% and loads them; Smart App Control blocks them
+		// unless they are signed. Sign copies of the bundles electron-builder resolves, and point it at those.
+		// Load app-builder-lib from electron-builder, so it is always the copy electron-builder uses
+		const requireFromBuilder = createRequire(createRequire(import.meta.url).resolve('electron-builder'))
+		const { getMakeNsisPath, getNsisPluginsPath } = requireFromBuilder(
+			'app-builder-lib/out/toolsets/windows.js'
+		) as typeof import('app-builder-lib/out/toolsets/windows.js')
+		const nsisDir = (await getMakeNsisPath(undefined)).env?.NSISDIR
+		if (!nsisDir) throw new Error('Unable to resolve the NSIS bundle')
+		const nsisResourcesDir = path.dirname(await getNsisPluginsPath(undefined))
+
+		const signedRoot = path.resolve('electron-output/.nsis-signed')
+		const signedNsisDir = path.join(signedRoot, 'nsis')
+		const signedResourcesDir = path.join(signedRoot, 'nsis-resources')
+		await fs.remove(signedRoot)
+		await fs.copy(nsisDir, signedNsisDir)
+		await fs.copy(nsisResourcesDir, signedResourcesDir)
+
+		// Installers are built as unicode, so only the x86-unicode plugins are used
+		const pluginFiles = await glob(['nsis/Plugins/x86-unicode/*.dll', 'nsis-resources/plugins/x86-unicode/*.dll'], {
+			cwd: signedRoot,
+			absolute: true,
+			onlyFiles: true,
+		})
+		if (pluginFiles.length === 0) throw new Error('No NSIS plugins found to sign')
+		for (const file of pluginFiles) {
+			console.log(`Signing NSIS plugin ${file}`)
+			await signWindowsFile(codesignScript, file)
+		}
+
+		process.env.ELECTRON_BUILDER_NSIS_DIR = signedNsisDir
+		process.env.ELECTRON_BUILDER_NSIS_RESOURCES_DIR = signedResourcesDir
+	}
+
 	try {
 		const options: electronBuilder.Configuration = {
 			productName: 'Companion',
@@ -178,43 +240,16 @@ if (process.env.ELECTRON !== '0') {
 			win: {
 				target: 'nsis',
 				verifyUpdateCodeSignature: false, // Enabling this would need publishedName to be set, not sure if that is possible
+				// electron-builder signs only .exe by default; unsigned native code is blocked by Smart App Control
+				signExts: ['.node', '.dll'],
 				signtoolOptions: {
 					signingHashAlgorithms: ['sha256'],
 
-					sign: async function sign(config, packager) {
-						// The bitfocus/actions setup-windows-codesign step provides the signing script.
-						// Without it this is an unsigned build.
-						const script = process.env.BF_CODESIGN_SCRIPT
-						if (!script) {
-							return
-						}
+					sign: async function sign(config) {
+						// Without the signing script this is an unsigned build
+						if (!codesignScript) return
 
-						if (!packager) throw new Error('Packager is required')
-
-						const targetPath = config.path
-						// Do not sign elevate file, because that prompts virus warning?
-						if (targetPath.endsWith('elevate.exe')) {
-							return
-						}
-
-						const vm = await packager.vm.value
-						await vm.exec(
-							'pwsh',
-							[
-								'-NoProfile',
-								'-ExecutionPolicy',
-								'Bypass',
-								'-File',
-								script,
-								targetPath,
-								'-Description',
-								'Bitfocus Companion',
-							],
-							{
-								timeout: 10 * 60 * 1000,
-								env: process.env,
-							}
-						)
+						await signWindowsFile(codesignScript, config.path)
 					},
 				},
 			},
@@ -229,6 +264,8 @@ if (process.env.ELECTRON !== '0') {
 				oneClick: false,
 				selectPerMachineByDefault: true,
 				allowElevation: true,
+				// elevate.exe is only for electron-updater, which we don't use; the installer elevates with the UAC plugin
+				packElevateHelper: false,
 				allowToChangeInstallationDirectory: true,
 				installerIcon: 'icon.ico',
 				installerSidebar: 'compinst.bmp',
@@ -249,7 +286,7 @@ if (process.env.ELECTRON !== '0') {
 					},
 				],
 			},
-			files: ['**/*', 'assets/*'],
+			files: ['**/*', 'assets/*', '!tsconfig.json', '!*.tsbuildinfo'],
 			extraResources: [
 				{
 					from: '../dist',

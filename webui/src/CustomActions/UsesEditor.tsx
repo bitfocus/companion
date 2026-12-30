@@ -20,7 +20,7 @@ import { LoadingRetryOrError } from '~/Resources/Loading.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
 import '~/Controls/BuildingBlockUses.css'
-import { formatElapsed } from './formatElapsed.js'
+import { formatElapsed } from '~/util/formatElapsed.js'
 
 interface CustomActionUsesEditorProps {
 	controlId: CustomActionControlId
@@ -134,7 +134,7 @@ function UseRow({ customActionId, use }: { customActionId: CustomActionControlId
 
 	return (
 		<li className="building-block-use">
-			<BuildingBlockUseName controlId={use.controlId} />
+			<BuildingBlockUseName controlId={use.controlId} buttonTab="actions" />
 			<RunsStatus runs={use.runs} useControlId={use.controlId} disabled={use.disabled} />
 			<Button
 				size="sm"

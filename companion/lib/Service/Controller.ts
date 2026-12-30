@@ -19,6 +19,7 @@ import type { ServiceOscSender } from './OscSender.js'
 import { RestApiService } from './RestApi/RestApiService.js'
 import { ServiceRosstalk } from './Rosstalk.js'
 import { ServiceSatelliteApi } from './Satellite/SatelliteApi.js'
+import { SatelliteTrustStore } from './Satellite/SatelliteTrustStore.js'
 import { ServiceSatelliteTcp } from './SatelliteTcp.js'
 import { ServiceSatelliteWebsocket } from './SatelliteWebsocket.js'
 import type { ServiceApi } from './ServiceApi.js'
@@ -79,11 +80,12 @@ export class ServiceController {
 		this.emberplus = new ServiceEmberPlus(serviceApi, userconfig, pageStore)
 		this.artnet = new ServiceArtnet(serviceApi, userconfig)
 		this.rosstalk = new ServiceRosstalk(serviceApi, userconfig)
-		this.satelliteApi = new ServiceSatelliteApi(serviceApi, surfaceController, userconfig)
+		const satelliteTrust = new SatelliteTrustStore(registry.db)
+		this.satelliteApi = new ServiceSatelliteApi(serviceApi, surfaceController, userconfig, satelliteTrust)
 		this.satelliteTcp = new ServiceSatelliteTcp(this.satelliteApi, userconfig)
 		this.satelliteWebsocket = new ServiceSatelliteWebsocket(this.satelliteApi, userconfig)
 		this.bonjourDiscovery = new ServiceBonjourDiscovery(userconfig, instanceController, registry.link)
-		this.mdnsAdvertise = new ServiceMdnsAdvertise(userconfig, appInfo, registry.link)
+		this.mdnsAdvertise = new ServiceMdnsAdvertise(userconfig, appInfo, registry.link, satelliteTrust)
 	}
 
 	/**

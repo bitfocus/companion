@@ -1,7 +1,9 @@
 import {
 	SATELLITE_BITMAP_FORMATS,
+	SATELLITE_CONTROL_EVENTS,
 	SATELLITE_VARIABLE_ENCODINGS,
 	type SatelliteBitmapFormat,
+	type SatelliteControlEvent,
 	type SatelliteVariableEncoding,
 } from './constants.js'
 
@@ -91,6 +93,33 @@ export function parseSatelliteVariableEncoding(value: string | true | undefined)
 		return value as SatelliteVariableEncoding
 	}
 	return null
+}
+
+/**
+ * Validate the EVENT of a CONTROL-EVENT.
+ * @returns the event, or null if it is not one the protocol defines. Clients must ignore those, so that newer
+ * versions can add more
+ */
+export function parseSatelliteControlEvent(value: string | true | undefined): SatelliteControlEvent | null {
+	if (typeof value === 'string' && SATELLITE_CONTROL_EVENTS.includes(value as SatelliteControlEvent)) {
+		return value as SatelliteControlEvent
+	}
+	return null
+}
+
+/**
+ * Validate the comma-separated CONTROL_EVENTS of an ADD-DEVICE.
+ * Absent means none. Unknown events are dropped, so that a client can ask for events a newer version defines.
+ */
+export function parseSatelliteControlEvents(value: string | true | undefined): SatelliteControlEvent[] {
+	if (typeof value !== 'string') return []
+
+	const events = new Set<SatelliteControlEvent>()
+	for (const name of value.split(',')) {
+		const event = parseSatelliteControlEvent(name)
+		if (event) events.add(event)
+	}
+	return Array.from(events)
 }
 
 /**
@@ -217,6 +246,19 @@ export function formatSatelliteMessage(
 	deviceId: string | null,
 	args: SatelliteMessageArgs
 ): string {
+	return formatSatelliteLine(messageName, status, deviceId, args) + '\n'
+}
+
+/**
+ * Format a Satellite API message without its terminating newline, as the handshake prologue needs it.
+ * See `formatSatelliteMessage`.
+ */
+export function formatSatelliteLine(
+	messageName: string,
+	status: 'OK' | 'ERROR' | null,
+	deviceId: string | null,
+	args: SatelliteMessageArgs
+): string {
 	const chunks: string[] = [messageName]
 	if (status) chunks.push(status)
 	if (deviceId) chunks.push(`DEVICEID=${quoteValue(deviceId)}`)
@@ -236,7 +278,6 @@ export function formatSatelliteMessage(
 		chunks.push(`${key}=${valueStr}`)
 	}
 
-	chunks.push('\n')
 	return chunks.join(' ')
 }
 
@@ -262,12 +303,19 @@ export interface SatelliteLineBufferResult {
 	overflow: boolean
 }
 
+/** The parts of the WHATWG TextDecoder used here, which node and browsers both provide */
+interface StreamingTextDecoder {
+	decode(input?: Uint8Array, options?: { stream?: boolean }): string
+}
+declare const TextDecoder: new (label: 'utf-8') => StreamingTextDecoder
+
 /**
  * Accumulates data received from a socket and splits it into lines (messages).
  */
 export class SatelliteLineBuffer {
 	readonly #maxLineLength: number
 	#buffer = ''
+	#decoder: StreamingTextDecoder | null = null
 
 	/**
 	 * @param maxLineLength - the maximum length of a line, eg `MAX_LINE_LENGTH`
@@ -277,10 +325,16 @@ export class SatelliteLineBuffer {
 	}
 
 	/**
-	 * Add received data
+	 * Add received data. Bytes are decoded as UTF-8, and may end in the middle of a character, which is completed by
+	 * the next bytes pushed
 	 */
-	push(data: string): SatelliteLineBufferResult {
-		this.#buffer += data
+	push(data: string | Uint8Array): SatelliteLineBufferResult {
+		if (typeof data === 'string') {
+			this.#buffer += data
+		} else {
+			this.#decoder ??= new TextDecoder('utf-8')
+			this.#buffer += this.#decoder.decode(data, { stream: true })
+		}
 
 		const lines: string[] = []
 		let offset = 0
@@ -310,5 +364,6 @@ export class SatelliteLineBuffer {
 	 */
 	clear(): void {
 		this.#buffer = ''
+		this.#decoder = null
 	}
 }

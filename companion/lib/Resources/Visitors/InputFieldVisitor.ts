@@ -42,14 +42,18 @@ export function visitInputFieldReferences(
 			case 'custom-variable':
 			case 'bonjour-device':
 			case 'secret-text':
+			case 'button':
+			case 'tls-trust':
 			case 'internal:connection_collection':
 			case 'internal:custom_variable':
 			case 'internal:date':
 			case 'internal:horizontal-alignment':
 			case 'internal:image-file':
+			case 'internal:keyboard-key':
 			case 'internal:list':
 			case 'internal:page':
 			case 'internal:surface_serial':
+			case 'internal:surface_integration_id':
 			case 'internal:table':
 			case 'internal:text-styles':
 			case 'internal:time':

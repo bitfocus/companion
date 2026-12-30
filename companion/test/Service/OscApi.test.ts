@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { mock, mockDeep } from 'vitest-mock-extended'
+import type { OscMetaArgument } from '@companion-app/osc'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
-import type { OSCMetaArgument } from '@companion-module/host'
 import type { DataUserConfig } from '../../lib/Data/UserConfig.js'
 import { rgb } from '../../lib/Resources/Util.js'
 import { ServiceOscApi } from '../../lib/Service/OscApi.js'
@@ -135,8 +135,14 @@ describe('OscApi', () => {
 				const { router, serviceApi } = createService()
 				const mockFn = serviceApi.setCustomVariableValue
 
-				// A blob, a 64-bit integer and a timetag, as osc.js decodes them
-				for (const value of [new Uint8Array([1, 2]), { high: 0, low: 5, unsigned: false }, { raw: [1, 2] }]) {
+				// A blob, a 64-bit integer, a time tag, a colour and nil, as @companion-app/osc decodes them
+				for (const value of [
+					new Uint8Array([1, 2]),
+					5n,
+					{ raw: [1, 2], native: 0 },
+					{ r: 1, g: 2, b: 3, a: 1 },
+					null,
+				]) {
 					await router.processMessage('/custom-variable/my-var-name/value', { args: [{ value }] as any })
 				}
 
@@ -771,6 +777,18 @@ describe('OscApi', () => {
 				expect(mockControl.setStyleFields).toHaveBeenCalledTimes(1)
 				expect(mockControl.setStyleFields).toHaveBeenCalledWith({ text: 'def' })
 			})
+
+			test('ignores a value that is not text', async () => {
+				const { router, serviceApi } = createService()
+				serviceApi.getControlIdAt.mockReturnValue(CreateBankControlId('abc'))
+
+				const mockControl = mock<ServiceApiControl>({ setStyleFields: vi.fn() }, mockOptions)
+				serviceApi.getControl.mockReturnValue(mockControl)
+
+				await router.processMessage('/location/1/2/3/style/text', { args: [{ type: 'b', value: new Uint8Array([1]) }] })
+
+				expect(mockControl.setStyleFields).not.toHaveBeenCalled()
+			})
 		})
 
 		describe('set style: color', () => {
@@ -789,7 +807,7 @@ describe('OscApi', () => {
 				})
 			})
 
-			async function runColor(args: OSCMetaArgument[], expected: number | false) {
+			async function runColor(args: OscMetaArgument[], expected: number | false) {
 				expect(expected).toBeTypeOf('number') // just to satisfy TS that expected is the right type for the mock call
 
 				const { router, serviceApi } = createService()
@@ -838,6 +856,10 @@ describe('OscApi', () => {
 			test('ok css', async () => {
 				await runColor([{ type: 's', value: 'rgb(1,4,5)' }], rgb(1, 4, 5))
 			})
+
+			test('ok osc colour', async () => {
+				await runColor([{ type: 'r', value: { r: 10, g: 20, b: 30, a: 1 } }], rgb(10, 20, 30))
+			})
 		})
 
 		describe('set style: bgcolor', () => {
@@ -856,7 +878,7 @@ describe('OscApi', () => {
 				})
 			})
 
-			async function runColor(args: OSCMetaArgument[], expected: number | false) {
+			async function runColor(args: OscMetaArgument[], expected: number | false) {
 				expect(expected).toBeTypeOf('number') // just to satisfy TS that expected is the right type for the mock call
 
 				const { router, serviceApi } = createService()
@@ -904,6 +926,10 @@ describe('OscApi', () => {
 
 			test('ok css', async () => {
 				await runColor([{ type: 's', value: 'rgb(1,4,5)' }], rgb(1, 4, 5))
+			})
+
+			test('ok osc colour', async () => {
+				await runColor([{ type: 'r', value: { r: 10, g: 20, b: 30, a: 1 } }], rgb(10, 20, 30))
 			})
 		})
 	})

@@ -19,6 +19,7 @@ import {
 	type VariableDefinition,
 	type VariableValues,
 } from '@companion-app/shared/Model/Variables.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { CompanionOptionValues } from '@companion-module/host'
 import type { IControlStore } from '../Controls/IControlStore.js'
 import type { RunActionExtras } from '../Instance/Connection/ChildHandlerApi.js'
@@ -62,6 +63,16 @@ const CHOICES_SURFACE_GROUP_OR_SURFACE: SomeCompanionInputField = {
 	default: 'self',
 	includeSelf: true,
 	listMode: 'groups-and-surfaces',
+}
+
+// A disabled surface can't run its own actions, so 'self' is not offered
+const CHOICES_SURFACE_ID_NOT_SELF: SomeCompanionInputField = {
+	type: 'internal:surface_serial',
+	label: 'Surface',
+	id: 'surfaceId',
+	default: '',
+	includeSelf: false,
+	listMode: 'surfaces',
 }
 
 const CHOICES_OUTBOUND_SURFACE_ID: SomeCompanionInputField = {
@@ -143,6 +154,10 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 		this.#surfaceController.on('surface-in-group', () => debounceUpdateVariables())
 		this.#surfaceController.on('surface_name', () => debounceUpdateVariables())
 		this.#surfaceController.on('group_name', () => debounceUpdateVariables())
+
+		this.#surfaceController.on('surface-enabled', () => {
+			this.emit('checkFeedbacks', 'surface_enabled')
+		})
 
 		this.#surfaceController.outbound.events.on('clientInfo', () => {
 			this.emit('checkFeedbacks', 'outbound_surface_enabled')
@@ -254,7 +269,7 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 				surfaceCount++
 
 				const surfaceId = surface.id.replaceAll(':', '_') // TODO - more chars
-				values[`surface_${surfaceId}_name`] = surface.name || surface.id
+				values[`surface_${surfaceId}_name`] = surface.name || surface.defaultName || surface.id
 				values[`surface_${surfaceId}_locked`] = surface.locked
 				values[`surface_${surfaceId}_brightness`] = surface.brightness ?? 100
 				values[`surface_${surfaceId}_location`] = surface.location ?? 'Local'
@@ -296,7 +311,7 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 		return {
 			set_brightness: {
 				label: 'Surface: Set to brightness',
-				description: undefined,
+				description: null,
 				options: [
 					CHOICES_SURFACE_GROUP_OR_SURFACE,
 
@@ -312,13 +327,11 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						clampValues: true,
 					},
 				],
-
-				optionsSupportExpressions: true,
 			},
 
 			adjust_brightness: {
 				label: 'Surface: Adjust brightness',
-				description: undefined,
+				description: null,
 				options: [
 					CHOICES_SURFACE_GROUP_OR_SURFACE,
 
@@ -332,20 +345,16 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						step: 1,
 					},
 				],
-
-				optionsSupportExpressions: true,
 			},
 
 			set_page: {
 				label: 'Surface: Set to page',
-				description: undefined,
+				description: null,
 				options: [CHOICES_SURFACE_GROUP, CHOICES_PAGE],
-
-				optionsSupportExpressions: true,
 			},
 			set_page_byindex: {
 				label: 'Surface: Set by index to page',
-				description: undefined,
+				description: null,
 				options: [
 					{
 						type: 'number',
@@ -360,61 +369,45 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 
 					CHOICES_PAGE,
 				],
-
-				optionsSupportExpressions: true,
 			},
 
 			inc_page: {
 				label: 'Surface: Increment page number',
-				description: undefined,
+				description: null,
 				options: [CHOICES_SURFACE_GROUP],
-
-				optionsSupportExpressions: true,
 			},
 			dec_page: {
 				label: 'Surface: Decrement page number',
-				description: undefined,
+				description: null,
 				options: [CHOICES_SURFACE_GROUP],
-
-				optionsSupportExpressions: true,
 			},
 
 			lockout_device: {
 				label: 'Surface: Lockout specified surface immediately.',
 				description: 'This requires the `PIN Lockout` setting to be enabled and configured',
 				options: [CHOICES_SURFACE_GROUP],
-
-				optionsSupportExpressions: true,
 			},
 			unlockout_device: {
 				label: 'Surface: Unlock specified surface immediately.',
 				description: 'This requires the `PIN Lockout` setting to be enabled and configured',
 				options: [CHOICES_SURFACE_GROUP],
-
-				optionsSupportExpressions: true,
 			},
 
 			lockout_all: {
 				label: 'Surface: Lockout all immediately.',
 				description: 'This requires the `PIN Lockout` setting to be enabled and configured',
 				options: [],
-
-				optionsSupportExpressions: true,
 			},
 			unlockout_all: {
 				label: 'Surface: Unlock all immediately.',
 				description: 'This requires the `PIN Lockout` setting to be enabled and configured',
 				options: [],
-
-				optionsSupportExpressions: true,
 			},
 
 			rescan: {
 				label: 'Surface: Rescan USB for devices',
-				description: undefined,
+				description: null,
 				options: [],
-
-				optionsSupportExpressions: true,
 			},
 
 			surface_set_position: {
@@ -442,8 +435,6 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						step: 1,
 					},
 				],
-
-				optionsSupportExpressions: true,
 			},
 
 			surface_adjust_position: {
@@ -471,13 +462,31 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						step: 1,
 					},
 				],
+			},
 
-				optionsSupportExpressions: true,
+			surface_set_enabled: {
+				label: 'Surface: Enable/Disable',
+				description: null,
+				options: [
+					CHOICES_SURFACE_ID_NOT_SELF,
+					{
+						type: 'dropdown',
+						label: 'Enable',
+						id: 'setType',
+						default: 'toggle',
+						choices: [
+							{ id: 'enable', label: 'Enable' },
+							{ id: 'disable', label: 'Disable' },
+							{ id: 'toggle', label: 'Toggle' },
+						],
+						disableAutoExpression: true,
+					},
+				],
 			},
 
 			outbound_surface_set_enabled: {
 				label: 'Remote surface: Enable/Disable',
-				description: undefined,
+				description: null,
 				options: [
 					CHOICES_OUTBOUND_SURFACE_ID,
 					{
@@ -493,8 +502,6 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						disableAutoExpression: true,
 					},
 				],
-
-				optionsSupportExpressions: true,
 			},
 		}
 	}
@@ -660,6 +667,21 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 				this.#surfaceController.adjustDevicePosition(surfaceId, xAdjustment, yAdjustment, true)
 				break
 			}
+			case 'surface_set_enabled': {
+				const surfaceId = stringifyVariableValue(action.options.surfaceId)?.trim()
+				if (!surfaceId) break
+
+				const setType = stringifyVariableValue(action.options.setType)
+				const newEnabled =
+					setType === 'toggle' ? !this.#surfaceController.isSurfaceEnabled(surfaceId) : setType !== 'disable'
+
+				try {
+					this.#surfaceController.setSurfaceEnabled(surfaceId, newEnabled)
+				} catch (e) {
+					this.#logger.warn(`Failed to set surface enabled: ${stringifyError(e)}`)
+				}
+				break
+			}
 			case 'outbound_surface_set_enabled': {
 				const surfaceId = stringifyVariableValue(action.options.surfaceId)?.trim()
 				if (!surfaceId) break
@@ -724,7 +746,6 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						default: 0,
 					},
 				],
-				optionsSupportExpressions: true,
 			},
 
 			surface_connected: {
@@ -746,7 +767,18 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 						listMode: 'surfaces',
 					},
 				],
-				optionsSupportExpressions: true,
+			},
+
+			surface_enabled: {
+				feedbackType: FeedbackEntitySubType.Boolean,
+				label: 'Surface: When enabled',
+				description: 'Change style when a surface is enabled',
+				feedbackStyle: {
+					color: 0xffffff,
+					bgcolor: 0x00aa00,
+				},
+				showInvert: true,
+				options: [CHOICES_SURFACE_ID_NOT_SELF],
 			},
 
 			outbound_surface_enabled: {
@@ -759,7 +791,6 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 				},
 				showInvert: true,
 				options: [CHOICES_OUTBOUND_SURFACE_ID],
-				optionsSupportExpressions: true,
 			},
 		}
 	}
@@ -780,6 +811,12 @@ export class InternalSurface extends EventEmitter<InternalModuleFragmentEvents> 
 			if (!surfaceId) return false
 
 			return this.#surfaceController.isSurfaceConnected(surfaceId, true)
+		}
+		if (feedback.definitionId == 'surface_enabled') {
+			const surfaceId = stringifyVariableValue(feedback.options.surfaceId)?.trim()
+			if (!surfaceId) return false
+
+			return this.#surfaceController.isSurfaceEnabled(surfaceId)
 		}
 		if (feedback.definitionId == 'outbound_surface_enabled') {
 			const surfaceId = stringifyVariableValue(feedback.options.surfaceId)?.trim()

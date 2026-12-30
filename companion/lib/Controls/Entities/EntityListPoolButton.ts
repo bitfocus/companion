@@ -3,9 +3,15 @@ import { validateActionSetId } from '@companion-app/shared/ControlId.js'
 import { StepExpressionBlockedVariables } from '@companion-app/shared/ControlLocation.js'
 import {
 	ActionStepOptionsSchema,
+	createEmptyActionSet,
+	createEmptyActionSets,
+	setActionSet,
 	type ActionSetId,
 	type ActionSetsModel,
 	type ActionStepOptions,
+	type ControlEventsActionSetId,
+	type SomeActionSetModel,
+	type SomeActionSetProperties,
 } from '@companion-app/shared/Model/ActionModel.js'
 import type { ButtonModelBase, ButtonOptionsBase, NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import {
@@ -48,8 +54,18 @@ interface CurrentStepFromId {
 	id: string
 }
 
+export interface ControlEntityListActionSet {
+	readonly list: ControlEntityList
+	properties: SomeActionSetProperties
+}
+
+export interface ControlEntityListActionSetActions {
+	readonly actions: ControlEntityInstance[]
+	readonly properties: Readonly<SomeActionSetProperties>
+}
+
 export interface ControlEntityListActionStep {
-	readonly sets: Map<ActionSetId, ControlEntityList>
+	readonly sets: Map<ActionSetId, ControlEntityListActionSet>
 	options: ActionStepOptions
 }
 
@@ -95,8 +111,36 @@ export abstract class ButtonEntityListPoolBase
 		}
 	}
 
-	constructor(props: ControlEntityListPoolProps, sendRuntimePropsChange: () => void, isLayeredButton: boolean) {
+	/** The `$(inputs:*)` variables of the button, which only a custom preset has (its inputs) */
+	readonly #getInputVariables: () => ButtonInputVariables | null
+
+	/** The `$(inputs:*)` variables of the button, which only a custom preset has (its inputs) */
+	getInputVariables(): ButtonInputVariables | null {
+		return this.#getInputVariables()
+	}
+
+	/** Whether the button has an input with an id, which a local variable can't then be named */
+	protected isInputId(id: string): boolean {
+		const inputVariables = this.#getInputVariables()
+		return (
+			!!inputVariables &&
+			(Object.hasOwn(inputVariables.values, `inputs:${id}`) ||
+				Object.hasOwn(inputVariables.expressions, `inputs:${id}`))
+		)
+	}
+
+	/**
+	 * @param getInputVariables The `$(inputs:*)` variables of the button, which only a custom preset has
+	 */
+	constructor(
+		props: ControlEntityListPoolProps,
+		sendRuntimePropsChange: () => void,
+		isLayeredButton: boolean,
+		getInputVariables: () => ButtonInputVariables | null
+	) {
 		super(props, isLayeredButton, [])
+
+		this.#getInputVariables = getInputVariables
 
 		this.#pageStore = props.pageStore
 		this.#getPageVariableEntities = props.getPageVariableEntities
@@ -124,7 +168,7 @@ export abstract class ButtonEntityListPoolBase
 		// Inform modules of the cleanup of the actions being replaced, as EntityList.loadStorage does for the other lists
 		for (const step of this.steps.values()) {
 			for (const set of step.sets.values()) {
-				set.cleanup()
+				set.list.cleanup()
 			}
 		}
 		this.steps.clear()
@@ -166,13 +210,17 @@ export abstract class ButtonEntityListPoolBase
 	): VariablesAndExpressionParser {
 		const location = this.#pageStore.getLocationOfControlId(this.controlId)
 
-		return this.variableValues.createVariablesAndExpressionParser(
+		const inputVariables = this.#getInputVariables()
+
+		const parser = this.variableValues.createVariablesAndExpressionParser(
 			location,
 			this.getLocalVariableEntities(),
-			overrideVariableValues,
+			inputVariables ? { ...inputVariables.values, ...overrideVariableValues } : overrideVariableValues,
 			location ? this.#getPageVariableEntities(location.pageNumber) : null,
 			options
 		)
+		if (inputVariables) parser.addComputedVariables(inputVariables.expressions)
+		return parser
 	}
 
 	asNormalButtonSteps(): NormalButtonSteps {
@@ -188,14 +236,12 @@ export abstract class ButtonEntityListPoolBase
 	}
 
 	protected stepAsActionSetsModel(step: ControlEntityListActionStep): ActionSetsModel {
-		const actionSets: ActionSetsModel = {
-			down: [],
-			up: [],
-			rotate_left: undefined,
-			rotate_right: undefined,
-		}
+		const actionSets = createEmptyActionSets()
 		for (const [setId, set] of step.sets) {
-			actionSets[setId] = set.getDirectEntities().map((ent) => ent.asEntityModel(true))
+			setActionSet(actionSets, setId, {
+				...set.properties,
+				actions: set.list.getDirectEntities().map((ent) => ent.asEntityModel(true)),
+			})
 		}
 
 		return actionSets
@@ -206,7 +252,7 @@ export abstract class ButtonEntityListPoolBase
 		if (listId === 'local-variables') return this.#localVariables
 
 		if (typeof listId === 'object' && 'setId' in listId && 'stepId' in listId) {
-			return this.steps.get(listId.stepId)?.sets.get(listId.setId)
+			return this.steps.get(listId.stepId)?.sets.get(listId.setId)?.list
 		}
 
 		return undefined
@@ -220,7 +266,7 @@ export abstract class ButtonEntityListPoolBase
 		const entityLists: ControlEntityList[] = [this.#feedbacks, this.#localVariables]
 
 		for (const step of this.steps.values()) {
-			entityLists.push(...step.sets.values())
+			for (const set of step.sets.values()) entityLists.push(set.list)
 		}
 
 		return entityLists
@@ -283,7 +329,7 @@ export abstract class ButtonEntityListPoolBase
 
 			// Get the definition, to know how to handle it
 			const entityDefinition = feedback.getEntityDefinition()
-			if (!entityDefinition) return
+			if (entityDefinition?.entityType !== EntityModelType.Feedback) return
 
 			switch (entityDefinition.feedbackType) {
 				case FeedbackEntitySubType.Boolean:
@@ -332,7 +378,6 @@ export abstract class ButtonEntityListPoolBase
 					break
 				}
 				case FeedbackEntitySubType.StyleOverride:
-				case null:
 					// Not a real feedback
 					break
 				default:
@@ -362,19 +407,21 @@ export abstract class ButtonEntityListPoolBase
 		for (const step of this.steps.values()) {
 			if (ensureCreated) {
 				// ensure they exist
-				if (!step.sets.has('rotate_left')) step.sets.set('rotate_left', this.createActionEntityList([], false))
-				if (!step.sets.has('rotate_right')) step.sets.set('rotate_right', this.createActionEntityList([], false))
+				if (!step.sets.has('rotate_left'))
+					step.sets.set('rotate_left', this.createActionSet('rotate_left', null, false))
+				if (!step.sets.has('rotate_right'))
+					step.sets.set('rotate_right', this.createActionSet('rotate_right', null, false))
 			} else {
 				// remove the sets
 				const rotateLeftSet = step.sets.get('rotate_left')
 				const rotateRightSet = step.sets.get('rotate_right')
 
 				if (rotateLeftSet) {
-					rotateLeftSet.cleanup()
+					rotateLeftSet.list.cleanup()
 					step.sets.delete('rotate_left')
 				}
 				if (rotateRightSet) {
-					rotateRightSet.cleanup()
+					rotateRightSet.list.cleanup()
 					step.sets.delete('rotate_right')
 				}
 			}
@@ -383,10 +430,23 @@ export abstract class ButtonEntityListPoolBase
 		if (!skipCommit) this.reportChange({ redraw: true })
 	}
 
-	protected createActionEntityList(entities: SomeEntityModel[], isCloned: boolean): ControlEntityList {
+	/**
+	 * An action set, of the type which belongs at the id. Only the actions are kept of a stored set of another type
+	 * @param isCloned - give the actions fresh ids, as for an import or a duplicated step
+	 */
+	protected createActionSet(
+		setId: ActionSetId,
+		existing: SomeActionSetModel | undefined | null,
+		isCloned: boolean
+	): ControlEntityListActionSet {
+		const empty = createEmptyActionSet(setId)
+		const { actions, ...properties } =
+			existing?.type === empty.type ? existing : { ...empty, actions: existing?.actions ?? [] }
+
 		const list = this.createEntityList({ type: EntityModelType.Action })
-		list.loadStorage(entities, isCloned)
-		return list
+		list.loadStorage(actions, isCloned)
+
+		return { list, properties }
 	}
 
 	/**
@@ -397,24 +457,22 @@ export abstract class ButtonEntityListPoolBase
 		existingOptions: ActionStepOptions | null,
 		isCloned: boolean
 	): ControlEntityListActionStep {
-		const options = existingOptions || ActionStepOptionsSchema.parse({})
+		const options = ActionStepOptionsSchema.parse(existingOptions ?? {})
+		const actionSets: Partial<ActionSetsModel> = existingActions ?? {}
 
-		const downList = this.createActionEntityList(existingActions?.down || [], isCloned)
-		const upList = this.createActionEntityList(existingActions?.up || [], isCloned)
-
-		const sets = new Map<ActionSetId, ControlEntityList>()
-		sets.set('down', downList)
-		sets.set('up', upList)
+		const sets = new Map<ActionSetId, ControlEntityListActionSet>()
+		sets.set('down', this.createActionSet('down', actionSets.down, isCloned))
+		sets.set('up', this.createActionSet('up', actionSets.up, isCloned))
 
 		if (this.#hasRotaryActions) {
-			sets.set('rotate_left', this.createActionEntityList(existingActions?.rotate_left || [], isCloned))
-			sets.set('rotate_right', this.createActionEntityList(existingActions?.rotate_right || [], isCloned))
+			sets.set('rotate_left', this.createActionSet('rotate_left', actionSets.rotate_left, isCloned))
+			sets.set('rotate_right', this.createActionSet('rotate_right', actionSets.rotate_right, isCloned))
 		}
 
-		for (const setId in existingActions || {}) {
+		for (const setId in actionSets) {
 			const setIdNumber = validateActionSetId(setId as ActionSetId)
 			if (typeof setIdNumber === 'number') {
-				sets.set(setIdNumber, this.createActionEntityList(existingActions?.[setIdNumber] || [], isCloned))
+				sets.set(setIdNumber, this.createActionSet(setIdNumber, actionSets[setIdNumber], isCloned))
 			}
 		}
 
@@ -422,6 +480,11 @@ export abstract class ButtonEntityListPoolBase
 			sets: sets,
 			options: options,
 		}
+	}
+
+	isActionSetControlEventsEnabled(stepId: string, setId: ControlEventsActionSetId): boolean {
+		const properties = this.steps.get(stepId)?.sets.get(setId)?.properties
+		return !!properties && 'controlEvents' in properties && properties.controlEvents
 	}
 
 	/**
@@ -441,7 +504,7 @@ export abstract class ButtonEntityListPoolBase
 	override updateStoreResultValues(newValues: ReadonlyMap<string, NewSpecialExpressionValue<'storeResult'>>): void {
 		for (const step of this.steps.values()) {
 			for (const set of step.sets.values()) {
-				set.updateStoreResultValues(newValues)
+				set.list.updateStoreResultValues(newValues)
 			}
 		}
 	}
@@ -657,21 +720,21 @@ export abstract class ButtonEntityListPoolBase
 		const set = step.sets.get(setId)
 		if (!set) return []
 
-		return set.getDirectEntities()
+		return set.list.getDirectEntities()
 	}
 
 	getStepActions(stepId: string):
 		| {
-				sets: Map<ActionSetId, ControlEntityInstance[]>
+				sets: Map<ActionSetId, ControlEntityListActionSetActions>
 				options: Readonly<ActionStepOptions>
 		  }
 		| undefined {
 		const step = this.steps.get(stepId)
 		if (!step) return undefined
 
-		const sets: Map<ActionSetId, ControlEntityInstance[]> = new Map()
+		const sets = new Map<ActionSetId, ControlEntityListActionSetActions>()
 		for (const [setId, set] of step.sets) {
-			sets.set(setId, set.getDirectEntities())
+			sets.set(setId, { actions: set.list.getDirectEntities(), properties: set.properties })
 		}
 
 		return {
@@ -688,7 +751,7 @@ export abstract class ButtonEntityListPoolBase
 	updateFeedbackValues(connectionId: string, newValues: ReadonlyMap<string, NewFeedbackValue>): void {
 		for (const step of this.steps.values()) {
 			for (const set of step.sets.values()) {
-				set.updateFeedbackValues(connectionId, newValues)
+				set.list.updateFeedbackValues(connectionId, newValues)
 			}
 		}
 
@@ -707,7 +770,7 @@ export abstract class ButtonEntityListPoolBase
 	override updateIsInvertedValues(newValues: ReadonlyMap<string, NewSpecialExpressionValue<'isInverted'>>): void {
 		for (const step of this.steps.values()) {
 			for (const set of step.sets.values()) {
-				set.updateIsInvertedValues(newValues)
+				set.list.updateIsInvertedValues(newValues)
 			}
 		}
 
@@ -755,7 +818,14 @@ export class ControlEntityListPoolButton extends ButtonEntityListPoolBase implem
  * and step/action-set-edit mutators (added by the editing mixins, which also set `isEditable = true`). Normal
  * layered buttons construct this.
  */
-export class EditableControlEntityListPoolButton extends WithStepEditing(WithEntityEditing(ButtonEntityListPoolBase)) {}
+export class EditableControlEntityListPoolButton extends WithStepEditing(WithEntityEditing(ButtonEntityListPoolBase)) {
+	entitySetVariableName(listId: SomeSocketEntityLocation, id: string, name: string): boolean {
+		// An input becomes a local variable of the same name on each button placed from a custom preset
+		if (this.isInputId(name)) return false
+
+		return super.entitySetVariableName(listId, id, name)
+	}
+}
 
 /**
  * A button's entity pool: read-only or editable. Buttons hold this union so the button runtime can use the
@@ -771,8 +841,16 @@ export type SomeButtonEntityPool = ControlEntityListPoolButton | EditableControl
 export type ButtonEntityPoolConstructor<TPool extends SomeButtonEntityPool> = new (
 	props: ControlEntityListPoolProps,
 	sendRuntimePropsChange: () => void,
-	isLayeredButton: boolean
+	isLayeredButton: boolean,
+	getInputVariables: () => ButtonInputVariables | null
 ) => TPool
+
+/** The `$(inputs:*)` variables of a button, by id, which only a custom preset has (its inputs) */
+export interface ButtonInputVariables {
+	readonly values: VariableValues
+	/** Those of the expression inputs, worked out when they are read */
+	readonly expressions: Record<string, string>
+}
 
 /** An advanced feedback's value is the style the module gave, which can only be checked to be an object */
 function isFeedbackStyle(value: FeedbackValue): value is CompanionFeedbackButtonStyleResult {

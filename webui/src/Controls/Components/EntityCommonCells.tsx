@@ -78,11 +78,7 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 		[entityDefinition?.options, controlKind]
 	)
 
-	const optionVisibility = useOptionsVisibility(
-		visibleOptions,
-		!!entityDefinition?.optionsSupportExpressions,
-		entity?.options
-	)
+	const optionVisibility = useOptionsVisibility(visibleOptions, entity?.options)
 
 	const setInverted = useCallback(
 		(_k: string, inverted: ExpressionOrValue<JsonValue | undefined>) => {
@@ -110,6 +106,8 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 									Variable name
 									<InlineHelpIcon className="ms-1">
 										The name to give this value as a {localVariablePrefix} variable
+										{localVariablesStore?.hasReservedNames &&
+											". It can't have the id of an input, as each input is a local variable of a placed button"}
 									</InlineHelpIcon>
 									<CopyButton
 										size="sm"
@@ -125,7 +123,7 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 										id={variableNameId}
 										value={entity.variableName ?? ''}
 										setValue={service.setVariableName}
-										checkValid={(str) => str === '' || isLabelValid(str)}
+										checkValid={(str) => str === '' || (isLabelValid(str) && !localVariablesStore?.isNameReserved(str))}
 										disabled={readonly}
 									/>
 								</Grid.Col>
@@ -161,7 +159,6 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 								<OptionsInputField
 									isLocatedInGrid={!!location}
 									entityType={entity.type}
-									allowInternalFields={isVirtualConnectionId(entity.connectionId)}
 									controlId={controlId}
 									option={FeedbackInvertOption}
 									value={'isInverted' in entity ? entity.isInverted : undefined}
@@ -169,7 +166,7 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 									visibility={true}
 									readonly={readonly}
 									localVariablesStore={localVariablesStore}
-									fieldSupportsExpression={entityDefinition.optionsSupportExpressions}
+									fieldSupportsExpression={!entityDefinition.invertDisableAutoExpression}
 								/>
 							</MyErrorBoundary>
 						)}
@@ -192,7 +189,6 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 								key={i}
 								isLocatedInGrid={!!location}
 								entityType={entity.type}
-								allowInternalFields={isVirtualConnectionId(entity.connectionId)}
 								controlId={controlId}
 								option={opt}
 								value={(entity.options || {})[opt.id]}
@@ -200,7 +196,7 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 								visibility={optionVisibility.get(opt.id) ?? true}
 								readonly={readonly}
 								localVariablesStore={localVariablesStore}
-								fieldSupportsExpression={!!entityDefinition?.optionsSupportExpressions && !opt.disableAutoExpression}
+								fieldSupportsExpression={!opt.disableAutoExpression}
 								allRawOptions={entity.options || {}}
 							/>
 						</MyErrorBoundary>
@@ -223,9 +219,10 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 						)}
 
 					{entity.type === EntityModelType.Action &&
+						entityDefinition?.entityType === EntityModelType.Action &&
 						!!service.setRawOutputTarget &&
 						!!controlId &&
-						entityDefinition?.actionOutputs?.map((output) => (
+						entityDefinition.actionOutputs?.map((output) => (
 							<StoreResultFields
 								key={output.id}
 								label={`Store ${output.label || output.id}`}
@@ -254,7 +251,7 @@ export const EntityCommonCells = observer(function EntityCommonCells({
 						)}
 
 					{!!entity &&
-						!!entityDefinition &&
+						entityDefinition?.entityType === EntityModelType.Feedback &&
 						entity.type === EntityModelType.Feedback &&
 						feedbackListType === FeedbackEntitySubType.StyleOverride &&
 						!entityDefinition.feedbackDisableStyleOverrides &&

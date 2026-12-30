@@ -23,7 +23,7 @@ import './main.js'
 const devModulesPath = process.env.COMPANION_DEV_MODULES_PATH
 if (devModulesPath) {
 	const IGNORED_DIR_NAMES = new Set(['node_modules', '.git', '.yarn', '.cache', '.turbo', 'coverage', '.nyc_output'])
-	const WATCHED_FILE_EXTENSIONS = ['.mjs', '.js', '.cjs', '.json']
+	const WATCHED_FILE_EXTENSIONS = ['.mjs', '.js', '.cjs', '.ts', '.mts', '.cts', '.json'] // Some modules rely on the type stripping of node
 
 	const isIgnoredPath = (filePath: string, stats: { isFile(): boolean } | undefined): boolean => {
 		if (filePath.split(/[\\/]/).some((segment) => IGNORED_DIR_NAMES.has(segment))) return true
@@ -35,6 +35,7 @@ if (devModulesPath) {
 	}
 
 	const cachedDebounces = new Map<string, () => void>()
+	const pendingChangedFiles = new Map<string, Set<string>>()
 
 	chokidar
 		.watch('.', {
@@ -45,10 +46,20 @@ if (devModulesPath) {
 		.on('all', (_event, filename) => {
 			const moduleDirName = filename.split(path.sep)[0]
 
+			let changedFiles = pendingChangedFiles.get(moduleDirName)
+			if (!changedFiles) {
+				changedFiles = new Set()
+				pendingChangedFiles.set(moduleDirName, changedFiles)
+			}
+			changedFiles.add(path.join(devModulesPath, filename))
+
 			let fn = cachedDebounces.get(moduleDirName)
 			if (!fn) {
 				fn = debounceFn(
 					() => {
+						const changedFiles = Array.from(pendingChangedFiles.get(moduleDirName) ?? [])
+						pendingChangedFiles.delete(moduleDirName)
+
 						console.log('Sending reload for module:', moduleDirName)
 						// Deliver in-process: the Registry's `process.on('message')` handler picks this up.
 						// Emitting `message` fires those listeners even though there is no IPC channel here.
@@ -56,6 +67,7 @@ if (devModulesPath) {
 						;(process as NodeJS.EventEmitter).emit('message', {
 							messageType: 'reload-extra-module',
 							fullpath: path.join(devModulesPath, moduleDirName),
+							changedFiles,
 						})
 					},
 					{ after: true, before: false, wait: 1000 }

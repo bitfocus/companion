@@ -1,4 +1,4 @@
-import OSC, { type OscReceivedMessage } from 'osc'
+import { OscUdpPort, type OscMessage } from '@companion-app/osc'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { ServiceBase } from './Base.js'
 
@@ -18,7 +18,7 @@ import { ServiceBase } from './Base.js'
  * this program.
  */
 export abstract class ServiceOscBase extends ServiceBase {
-	protected server: OSC.UDPPort | undefined = undefined
+	protected server: OscUdpPort | undefined = undefined
 
 	/**
 	 * Start the service if it is not already running
@@ -30,18 +30,21 @@ export abstract class ServiceOscBase extends ServiceBase {
 
 		if (this.server === undefined) {
 			try {
-				this.server = new OSC.UDPPort({
+				const server = new OscUdpPort({
 					localAddress: '0.0.0.0',
 					localPort: this.port,
 					broadcast: true,
-					metadata: true,
 				})
+				this.server = server
 
-				this.server.on('error', this.handleSocketError.bind(this))
+				// Socket errors, such as a failure to bind. Failed sends are reported to the sender instead
+				server.on('error', this.handleSocketError.bind(this))
+				server.on('decodeError', (e, info) => {
+					this.logger.warn(`Bad packet from ${info?.address}:${info?.port}: ${stringifyError(e)}`)
+				})
+				server.on('message', (message) => this.processIncoming(message))
 
-				this.server.open()
-
-				this.server.on('message', this.processIncoming.bind(this))
+				server.open()
 				this.currentState = true
 
 				if (this.port == 0) {
@@ -66,5 +69,5 @@ export abstract class ServiceOscBase extends ServiceBase {
 	 * Process an incoming message from a client
 	 * @param message - the incoming message part
 	 */
-	protected abstract processIncoming(message: OscReceivedMessage): void
+	protected abstract processIncoming(message: OscMessage): void
 }

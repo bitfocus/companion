@@ -450,6 +450,21 @@ describe('GraphicsLayeredButtonRenderer', () => {
 			await expect(img.canvasImage).toMatchImageSnapshot()
 		})
 
+		test('text outline does not spike at acute corners', async () => {
+			const img = Image.create(288, 232, 1, null)
+			await GraphicsLayeredButtonRenderer.draw(
+				img,
+				makeStyle({
+					...drawOpts,
+					elements: [makeTextElement({ text: 'M', outlineColor: 0xff0000, fontsize: 200, fontsizeAllowShrink: false })],
+				}),
+				new Set(),
+				null,
+				DEFAULT_PADDING
+			)
+			await expect(img.canvasImage).toMatchImageSnapshot()
+		})
+
 		test('text element with translucent color', async () => {
 			const img = Image.create(72, 58, 1, null)
 			await GraphicsLayeredButtonRenderer.draw(
@@ -1532,6 +1547,7 @@ describe('GraphicsLayeredButtonRenderer', () => {
 				trackStyle: 'transparent',
 				trackAmount: 70,
 				...overrides,
+				markerValue: overrides.markerValue ?? null,
 			}
 		}
 
@@ -1814,7 +1830,16 @@ describe('GraphicsLayeredButtonRenderer', () => {
 
 		test('marker - line at value, rounded caps with roundedEnds', async () => {
 			await expect(
-				await drawGauge(makeGaugeElement({ value: 50, markerEnabled: true, markerColor: 0xffffff }))
+				await drawGauge(makeGaugeElement({ value: 50, markerEnabled: true, markerValue: null, markerColor: 0xffffff }))
+			).toMatchImageSnapshot()
+		})
+
+		test.each([
+			['before', 75, 25],
+			['after', 25, 75],
+		])('marker - independent value %s the gauge value', async (_label, value, markerValue) => {
+			await expect(
+				await drawGauge(makeGaugeElement({ value, markerValue, markerEnabled: true, markerColor: 0xffffff }))
 			).toMatchImageSnapshot()
 		})
 

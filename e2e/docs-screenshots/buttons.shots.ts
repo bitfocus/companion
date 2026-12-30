@@ -32,8 +32,8 @@ test('grid toolbar', async ({ page }) => {
 		await gotoApp(page, '/buttons')
 		const toolbar = page.locator('.button-grid-toolbar')
 		await toolbar.getByRole('button', { name: 'Copy', exact: true }).click()
-		await expect(toolbar.getByRole('status')).not.toHaveText('Select tool')
-		await shoot(page, toolbar, `${IMAGES}/grid-toolbar`)
+		await expect(toolbar.getByRole('status')).toHaveText('Press the button you want to copy')
+		await shoot(page, await unionClip(page, [toolbar.getByRole('toolbar')]), `${IMAGES}/grid-toolbar`)
 	})
 })
 

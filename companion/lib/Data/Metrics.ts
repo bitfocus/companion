@@ -10,8 +10,8 @@
  */
 
 import { timingSafeEqual } from 'node:crypto'
+import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from '@prometheus-io/client'
 import Express from 'express'
-import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from 'prom-client'
 import type { ControlsController } from '../Controls/Controller.js'
 import type { InstanceController } from '../Instance/Controller.js'
 import LogController from '../Log/Controller.js'
@@ -33,7 +33,7 @@ export interface LabeledValue {
 /**
  * The registration surface that subsystems use to define their own metrics inline, next to the data
  * they measure. Implemented by DataMetrics. Depending on this interface (rather than the concrete
- * class) keeps subsystems decoupled from prom-client and the HTTP endpoint.
+ * class) keeps subsystems decoupled from the prometheus client and the HTTP endpoint.
  */
 export interface MetricsRegistry {
 	/**
@@ -83,7 +83,7 @@ export interface MetricsRegistry {
  * Unlike DataUsageStatistics (which pushes an anonymised snapshot home once an hour), this is a
  * pull-based local endpoint: metrics read live values at scrape time via `collect()` callbacks, so
  * there are no background timers. Process memory (rss/heap/external/arrayBuffers), GC and event-loop
- * lag come from prom-client's default collectors - passively, without forcing GC.
+ * lag come from the prometheus client's default collectors - passively, without forcing GC.
  */
 export class DataMetrics implements MetricsRegistry {
 	readonly #logger = LogController.createLogger('Data/Metrics')

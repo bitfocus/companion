@@ -1,6 +1,7 @@
 import { faFileUpload } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import React, { useCallback, useEffect, useState } from 'react'
+import type React from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useUploadImageFiles } from './useUploadImageFiles'
 
 export function ImageLibraryDropzone(): React.ReactElement | null {

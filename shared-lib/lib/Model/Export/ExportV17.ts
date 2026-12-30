@@ -1,5 +1,14 @@
 import z from 'zod'
-import { SomeButtonModelSchema } from '../ButtonModel.js'
+import { ControlEventsActionSetIdSchema } from '../ActionModel.js'
+import {
+	ButtonReferenceButtonModelSchema,
+	LayeredButtonModelSchema,
+	LinkButtonModelSchema,
+	PageDownButtonModelSchema,
+	PageNumberButtonModelSchema,
+	PageUpButtonModelSchema,
+	PresetReferenceButtonModelSchema,
+} from '../ButtonModel.js'
 import { EmptyCollectionSchema, EnabledCollectionSchema } from '../Collections.js'
 import { CustomActionModelSchema } from '../CustomActionModel.js'
 import { CustomFeedbackModelSchema } from '../CustomFeedbackModel.js'
@@ -12,7 +21,7 @@ import { JsonObjectSchema } from '../Options.js'
 import {
 	OutboundSurfaceInfoSchema,
 	SurfaceConfigSchema,
-	SurfaceGroupConfigStoredSchema,
+	SurfaceGroupConfigSchema,
 	SurfacePanelConfigSchema,
 } from '../Surfaces.js'
 import { TriggerModelSchema } from '../TriggerModel.js'
@@ -26,56 +35,123 @@ import { withoutDefaults } from './WithoutDefaults.js'
 
 export const EXPORT_V17 = 17
 
+/**
+ * A step of a button, with its actions checked by the given schema. Frozen, as v18 moves the properties of its sets into
+ * the sets. The db upgrade also reads the steps it stores with this, leaving their actions for the control store to check
+ */
+// eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
+export function createV17ButtonStepSchema<TAction extends z.ZodType>(action: TAction) {
+	const actionsSchema = z.array(action)
+
+	return z.object({
+		action_sets: z
+			.object({
+				down: actionsSchema.default(() => []),
+				up: actionsSchema.default(() => []),
+				rotate_left: actionsSchema.optional().transform((set) => set),
+				rotate_right: actionsSchema.optional().transform((set) => set),
+			})
+			.catchall(actionsSchema.optional())
+			.default(() => ({ down: [], up: [], rotate_left: undefined, rotate_right: undefined })),
+		options: z
+			.object({
+				// A malformed property is dropped, rather than losing the step
+				runWhileHeld: z
+					.array(z.number())
+					.default(() => [])
+					.catch(() => []),
+				// Action sets whose control events are turned off
+				controlEventsDisabledSets: z
+					.array(ControlEventsActionSetIdSchema)
+					.default(() => [])
+					.catch(() => []),
+				name: z.string().optional().catch(undefined),
+			})
+			.default(() => ({ runWhileHeld: [], controlEventsDisabledSets: [] })),
+	})
+}
+export type V17ButtonStep<TAction> = z.output<ReturnType<typeof createV17ButtonStepSchema<z.ZodType<TAction>>>>
+
+export const ExportV17ButtonStepSchema = createV17ButtonStepSchema(SomeEntityModelSchema).meta({
+	id: 'ExportV17ButtonStep',
+})
+
+const ExportV17ButtonStepsSchema = z
+	.record(z.string(), ExportV17ButtonStepSchema)
+	.default(() => ({ '0': ExportV17ButtonStepSchema.parse({}) }))
+
 /** A control on a page */
-const ExportV17ControlSchema = SomeButtonModelSchema
+const ExportV17ControlSchema = z.discriminatedUnion('type', [
+	PageNumberButtonModelSchema,
+	PageUpButtonModelSchema,
+	PageDownButtonModelSchema,
+	LayeredButtonModelSchema.extend({ steps: ExportV17ButtonStepsSchema }),
+	// Without the fields added since v17 was sealed
+	PresetReferenceButtonModelSchema.omit({ localVariableInputs: true }).extend({ steps: ExportV17ButtonStepsSchema }),
+	ButtonReferenceButtonModelSchema,
+	LinkButtonModelSchema,
+])
 /** A trigger */
-const ExportV17TriggerContentSchema = TriggerModelSchema
+export const ExportV17TriggerContentSchema = TriggerModelSchema.meta({ id: 'ExportV17Trigger' })
 /**
  * A connection or surface instance. A page or trigger export has only the minimal fields, without the config, which
  * the import tells apart by whether `config` is present, so the full fields have no defaults
  */
-export const ExportV17InstanceSchema = z.object({
-	moduleId: z.string(),
-	label: z.string(),
-	/** -1 runs every upgrade script */
-	lastUpgradeIndex: z.number().default(-1),
-	moduleVersionId: z.string().nullable().optional(),
-	updatePolicy: z.enum(InstanceVersionUpdatePolicy).default(InstanceVersionUpdatePolicy.Stable),
-	sortOrder: z.number().optional(),
-	collectionId: z.string().optional(),
+export const ExportV17InstanceSchema = z
+	.object({
+		moduleId: z.string(),
+		label: z.string(),
+		/** -1 runs every upgrade script */
+		lastUpgradeIndex: z.number().default(-1),
+		moduleVersionId: z.string().nullable().optional(),
+		updatePolicy: z.enum(InstanceVersionUpdatePolicy).default(InstanceVersionUpdatePolicy.Stable),
+		sortOrder: z.number().optional(),
+		collectionId: z.string().optional(),
 
-	// Only in a full export
-	moduleInstanceType: z.enum(ModuleInstanceType).optional(),
-	/** Null, like a missing one, means the module's default */
-	config: JsonObjectSchema.nullable().optional(),
-	secrets: JsonObjectSchema.nullable().optional(),
-	isFirstInit: z.boolean().optional(),
-	enabled: z.boolean().optional(),
-})
-const ExportV17InstancesSchema = z.record(z.string(), ExportV17InstanceSchema)
-const ExportV17EnabledCollectionsSchema = z.array(EnabledCollectionSchema)
-const ExportV17EmptyCollectionsSchema = z.array(EmptyCollectionSchema)
+		// Only in a full export
+		moduleInstanceType: z.enum(ModuleInstanceType).optional(),
+		/** Null, like a missing one, means the module's default */
+		config: JsonObjectSchema.nullable().optional(),
+		secrets: JsonObjectSchema.nullable().optional(),
+		isFirstInit: z.boolean().optional(),
+		enabled: z.boolean().optional(),
+	})
+	.meta({ id: 'ExportV17Instance' })
+export const ExportV17InstancesSchema = z.record(z.string(), ExportV17InstanceSchema)
+export const ExportV17EnabledCollectionsSchema = z.array(EnabledCollectionSchema)
+export const ExportV17EmptyCollectionsSchema = z.array(EmptyCollectionSchema)
 /** An image of the library */
-const ExportV17ImageSchema = z.object({
-	info: ImageLibraryInfoSchema,
-	/** A base64 data url */
-	originalImage: z.string(),
-	/** A base64 data url */
-	previewImage: z.string(),
-})
-const ExportV17ImageLibrarySchema = z.array(ExportV17ImageSchema)
+const ExportV17ImageSchema = z
+	.object({
+		info: ImageLibraryInfoSchema,
+		/** A base64 data url */
+		originalImage: z.string(),
+		/** A base64 data url */
+		previewImage: z.string(),
+	})
+	.meta({ id: 'ExportV17Image' })
+export const ExportV17ImageLibrarySchema = z.array(ExportV17ImageSchema)
 
-/** The config of a surface group. The import applies it field by field, over any existing group */
-const ExportV17SurfaceGroupConfigSchema = withoutDefaults(SurfaceGroupConfigStoredSchema)
+/**
+ * The config of a surface group. The import applies it field by field, over any existing group. Its pages are by
+ * number as well as by id, so that they can be matched to the pages of the import
+ */
+export const ExportV17SurfaceGroupConfigSchema = withoutDefaults(SurfaceGroupConfigSchema)
+	.extend({
+		last_page: z.number().optional(),
+		startup_page: z.number().optional(),
+		allowed_pages: z.array(z.number()).optional(),
+	})
+	.meta({ id: 'ExportV17SurfaceGroupConfig' })
 
 /** A surface. Its group config is only used when it is in its own automatic group */
-const ExportV17SurfaceSchema = withoutDefaults(SurfaceConfigSchema.out).extend({
+export const ExportV17SurfaceSchema = withoutDefaults(SurfaceConfigSchema.out).extend({
 	config: withoutDefaults(SurfacePanelConfigSchema).catchall(z.any()).optional(),
 	groupConfig: ExportV17SurfaceGroupConfigSchema.optional(),
 })
 
 /** A remote surface */
-const ExportV17RemoteSurfaceSchema = OutboundSurfaceInfoSchema
+export const ExportV17RemoteSurfaceSchema = OutboundSurfaceInfoSchema
 
 const ExportV17GridSizeSchema = z.object({
 	minColumn: z.number(),
@@ -84,16 +160,18 @@ const ExportV17GridSizeSchema = z.object({
 	maxRow: z.number(),
 })
 
-export const ExportV17PageContentSchema = z.object({
-	id: z.string().optional(),
-	name: z.string().default(''),
-	/** The controls of the page, by row then column */
-	controls: z.record(z.number(), z.record(z.number(), ExportV17ControlSchema)).default(() => ({})),
-	/** The page's local variables, the entities of its `page:<id>` control */
-	pageVariables: z.array(SomeEntityModelSchema).optional(),
-	/** Older exports don't have one, so the smallest grid that fits the controls is used */
-	gridSize: ExportV17GridSizeSchema.optional(),
-})
+export const ExportV17PageContentSchema = z
+	.object({
+		id: z.string().optional(),
+		name: z.string().default(''),
+		/** The controls of the page, by row then column */
+		controls: z.record(z.number(), z.record(z.number(), ExportV17ControlSchema)).default(() => ({})),
+		/** The page's local variables, the entities of its `page:<id>` control */
+		pageVariables: z.array(SomeEntityModelSchema).optional(),
+		/** Older exports don't have one, so the smallest grid that fits the controls is used */
+		gridSize: ExportV17GridSizeSchema.optional(),
+	})
+	.meta({ id: 'ExportV17PageContent' })
 
 const exportV17Base = {
 	version: z.literal(EXPORT_V17),

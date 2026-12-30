@@ -13,6 +13,7 @@ import { observer } from 'mobx-react-lite'
 import { useCallback, useContext } from 'react'
 import type { ClientInstanceConfigBase } from '@companion-app/shared/Model/Instance.js'
 import type { InstanceStatusEntry } from '@companion-app/shared/Model/InstanceStatus.js'
+import { ModuleName } from '~/Components/ModuleName.js'
 import { Popover } from '~/Components/Popover'
 import { SwitchInputField } from '~/Components/SwitchInputField'
 import { windowLinkOpen } from '~/Helpers/Window'
@@ -106,7 +107,11 @@ export const InstancesListTableRow = observer(function InstancesListTableRow<TMe
 			>
 				<b className="truncate text-sm font-semibold text-body-strong">{instance.label}</b>
 				<div className="flex items-center gap-1.5 text-xs text-muted/80 font-normal truncate">
-					<span className="truncate">{moduleDisplayName}</span>
+					{moduleInfo ? (
+						<ModuleName info={moduleInfo.display} leadProduct={null} showManufacturer />
+					) : (
+						<span className="truncate">{instance.moduleId}</span>
+					)}
 					{deprecation && <ModuleDeprecationBadge deprecation={deprecation} className="shrink-0" />}
 				</div>
 			</div>
@@ -114,7 +119,7 @@ export const InstancesListTableRow = observer(function InstancesListTableRow<TMe
 			<div
 				onClick={doEdit}
 				className={classNames(
-					'hidden lg:flex shrink-0 items-center justify-end gap-1 text-2xs text-muted/70 font-mono tabular-nums whitespace-nowrap table-cell-version',
+					'shrink-0 items-center justify-end gap-1 text-2xs text-muted/70 font-mono tabular-nums whitespace-nowrap table-cell-version',
 					{ 'opacity-60': !showAsEnabled }
 				)}
 			>

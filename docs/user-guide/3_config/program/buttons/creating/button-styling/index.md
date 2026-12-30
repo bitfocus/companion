@@ -76,6 +76,9 @@ provides in its **Properties** section, but not the individual shapes inside it.
 provides a composite element is disabled or removed, the element is drawn as a "Missing Element" placeholder
 until the connection is back.
 
+You can build composite elements of your own, as [custom elements](../../../building-blocks/custom-elements.md). They
+appear in the same menu, under **Custom**.
+
 :::note[More to come]
 This set of built-in elements is just the starting point. We intend to add more building blocks over
 time as common needs are identified, so expect this list to grow in future releases. If there's an

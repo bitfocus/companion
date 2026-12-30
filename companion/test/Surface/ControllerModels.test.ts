@@ -1,4 +1,3 @@
-import { initTRPC } from '@trpc/server'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { mockDeep } from 'vitest-mock-extended'
 import type { SurfaceModelsUpdate, SurfaceSchemaLayoutDefinition } from '@companion-app/shared/Model/Surfaces.js'
@@ -7,12 +6,11 @@ import { DataStoreBase } from '../../lib/Data/StoreBase.js'
 import type { IpcSurfaceModel } from '../../lib/Instance/Surface/IpcTypes.js'
 import { SurfaceController } from '../../lib/Surface/Controller.js'
 import type { SurfaceHandlerDependencies } from '../../lib/Surface/Types.js'
-import type { TrpcContext } from '../../lib/UI/TRPC.js'
+import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { mockGetKey } from '../utils/MockUserConfig.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
 
-const t = initTRPC.context<TrpcContext>().create()
 const testCtx: TrpcContext = createMockTrpcContext()
 
 class TestDatabase extends DataStoreBase<any> {
@@ -143,7 +141,7 @@ describe('surface models', () => {
 	})
 
 	test('pushes the models out to a subscriber as add/remove ops rather than the whole list', async () => {
-		const caller = t.createCallerFactory(controller.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
 		const sub = new SubscriptionTester((await caller.watchSurfaceModels()) as AsyncIterable<SurfaceModelsUpdate[]>, {
 			timeoutMs: 2000,
 		})
@@ -173,7 +171,7 @@ describe('surface models', () => {
 	})
 
 	test('only sends the models which changed, not every plugin, when one instance updates', async () => {
-		const caller = t.createCallerFactory(controller.createTrpcRouter())(testCtx)
+		const caller = createCallerFactory(controller.createTrpcRouter())(testCtx)
 		const sub = new SubscriptionTester((await caller.watchSurfaceModels()) as AsyncIterable<SurfaceModelsUpdate[]>, {
 			timeoutMs: 2000,
 		})

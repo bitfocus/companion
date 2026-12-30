@@ -39,7 +39,7 @@ export function ConvertToNormalButton({ location }: ConvertToNormalButtonProps):
 				title="Convert to Normal Button"
 			>
 				<FontAwesomeIcon icon={faPencil} />
-				Edit
+				<span className="edit-button-toolbar-action-label">Edit</span>
 			</Button>
 		</>
 	)

@@ -10,6 +10,7 @@
  */
 
 import { EventEmitter } from 'node:events'
+import * as Sentry from '@sentry/node'
 import type express from 'express'
 import { nanoid } from 'nanoid'
 import workerPool from 'workerpool'
@@ -56,6 +57,7 @@ import type { PageController } from '../Page/Controller.js'
 import { zodLocation } from '../Preview/Graphics.js'
 import type { AppInfo } from '../Registry.js'
 import { MultipartUploader } from '../Resources/MultipartUploader.js'
+import { UserError } from '../Resources/UserError.js'
 import { resolveThreadEntrypoint, yieldToEventLoop } from '../Resources/Util.js'
 import type { SurfaceController } from '../Surface/Controller.js'
 import { publicProcedure, router, toIterable, type TrpcContext } from '../UI/TRPC.js'
@@ -122,7 +124,7 @@ export class ImportExportController {
 		return this.#poolExec('parseImportData', [arrayBuffer, gz], [arrayBuffer])
 	}
 
-	readonly #multipartUploader = new MultipartUploader<[string | null, ClientImportObject | null], null>(
+	readonly #multipartUploader = new MultipartUploader<ClientImportObject, null>(
 		'ImportExport/Controller',
 		MAX_IMPORT_FILE_SIZE,
 		async (_name, data, _userData, _updateProgress, sessionCtx) => {
@@ -134,9 +136,7 @@ export class ImportExportController {
 			const result = await parseImportBuffer(data, this.#parseYamlInWorker)
 			this.#logger.info(`Import: Parsing complete in ${(performance.now() - parseStartTime).toFixed(1)}ms`)
 
-			if (result.error) {
-				return [result.error, null]
-			}
+			if (result.error) throw new UserError('bad_request', result.error)
 
 			return this.#buildClientImportObject(result.data, sessionCtx)
 		},
@@ -147,17 +147,21 @@ export class ImportExportController {
 	 * Upgrade a freshly-parsed import object, store it on the session as the pending import, and build
 	 * the minimal summary object sent back to the client.
 	 */
-	#buildClientImportObject(rawObject: unknown, sessionCtx: TrpcContext): [string | null, ClientImportObject | null] {
+	#buildClientImportObject(rawObject: unknown, sessionCtx: TrpcContext): ClientImportObject {
 		let importObject: SomeExport
 		try {
 			importObject = upgradeImport(rawObject, this.#userConfigController.getAll())
 		} catch (e) {
-			return [stringifyError(e), null]
+			if (e instanceof UserError) throw e
+
+			// The file is shown as invalid, but it may be an upgrade or schema bug, so report it
+			Sentry.captureException(e)
+			throw new UserError('bad_request', `Unable to load this file: ${stringifyError(e)}`)
 		}
 
 		// fix any db instances missing the upgradeIndex property
-		if (importObject.instances) {
-			for (const connectionConfig of Object.values(importObject.instances)) {
+		if (importObject.connections) {
+			for (const connectionConfig of Object.values(importObject.connections.items)) {
 				if (connectionConfig) {
 					connectionConfig.lastUpgradeIndex = connectionConfig.lastUpgradeIndex ?? -1
 				}
@@ -171,9 +175,7 @@ export class ImportExportController {
 				companionBuild: importObject.companionBuild,
 				notes: importObject.notes,
 				triggers: importObject.triggers,
-				triggerCollections: importObject.triggerCollections,
-				instances: importObject.instances,
-				connectionCollections: importObject.connectionCollections,
+				connections: importObject.connections,
 			} satisfies ExportFull
 		}
 
@@ -183,8 +185,8 @@ export class ImportExportController {
 			timeout: null, // TODO
 		}
 
-		const importContainsKey = (key: keyof (ExportFull & ExportPageContent)): boolean =>
-			key in importObject && Object.keys(importObject[key as keyof typeof importObject] || {}).length > 0
+		const hasEntries = (entries: object | undefined): boolean => !!entries && Object.keys(entries).length > 0
+		const full = importObject.type === 'full' ? importObject : undefined
 
 		// Build a minimal object to send back to the client
 		const clientObject: ClientImportObject = {
@@ -192,18 +194,20 @@ export class ImportExportController {
 			notes: typeof importObject.notes === 'string' && importObject.notes.trim() ? importObject.notes : null,
 			connections: {},
 			buttons: 'pages' in importObject,
-			customVariables: importContainsKey('custom_variables'),
-			expressionVariables: importContainsKey('expressionVariables'),
-			customActions: importContainsKey('customActions'),
-			customFeedbacks: importContainsKey('customFeedbacks'),
-			surfacesKnown: importContainsKey('surfaces') || importContainsKey('surfaceGroups'),
-			surfacesInstances: importContainsKey('surfaceInstances'),
-			surfacesRemote: importContainsKey('surfacesRemote'),
+			customVariables: hasEntries(full?.customVariables?.items),
+			expressionVariables: hasEntries(full?.expressionVariables?.items),
+			customActions: hasEntries(full?.customActions?.items),
+			customFeedbacks: hasEntries(full?.customFeedbacks?.items),
+			customElements: hasEntries(full?.customElements?.items),
+			customPresets: hasEntries(full?.customPresets?.items),
+			surfacesKnown: hasEntries(full?.surfaces) || hasEntries(full?.surfaceGroups),
+			surfacesInstances: hasEntries(full?.surfaceInstances?.items),
+			surfacesRemote: hasEntries(full?.remoteSurfaces),
 			triggers: null,
-			imageLibrary: importContainsKey('imageLibrary'),
+			imageLibrary: hasEntries(importObject.imageLibrary?.items),
 		}
 
-		for (const [connectionId, connectionConfig] of Object.entries(importObject.instances || {})) {
+		for (const [connectionId, connectionConfig] of Object.entries(importObject.connections?.items ?? {})) {
 			if (!connectionConfig || isVirtualConnectionId(connectionId) || connectionId === 'bitfocus-companion') continue
 
 			clientObject.connections[connectionId] = {
@@ -232,10 +236,10 @@ export class ImportExportController {
 			}
 
 			// Simplify triggers
-			if (importObject.triggers && Object.keys(importObject.triggers).length > 0) {
+			if (hasEntries(importObject.triggers?.items)) {
 				clientObject.triggers = {}
 
-				for (const [id, trigger] of Object.entries(importObject.triggers)) {
+				for (const [id, trigger] of Object.entries(importObject.triggers?.items ?? {})) {
 					clientObject.triggers[id] = {
 						name: trigger.options.name,
 					}
@@ -244,7 +248,7 @@ export class ImportExportController {
 		}
 
 		// rest is done from browser
-		return [null, clientObject]
+		return clientObject
 	}
 
 	/**
@@ -320,7 +324,8 @@ export class ImportExportController {
 	 * Returns the runId, which the triggering mutation hands to the client so it can track this run.
 	 */
 	#beginTask(newTaskType: ImportExportTaskType): string {
-		if (this.#currentImportTask?.status === 'running') throw new Error('Another operation is in progress')
+		if (this.#currentImportTask?.status === 'running')
+			throw new UserError('conflict', 'Another operation is in progress')
 
 		const runId = nanoid()
 		this.#currentImportTask = { type: newTaskType, runId, status: 'running' }
@@ -501,7 +506,7 @@ export class ImportExportController {
 				.mutation(async ({ input, ctx }) => {
 					return this.#checkOrRunImportTask('import', async () => {
 						const data = ctx.pendingImport?.object
-						if (!data) throw new Error('No in-progress import object')
+						if (!data) throw new UserError('precondition_failed', 'No in-progress import object')
 
 						let topage = input.targetPage
 						let frompage = input.sourcePage
@@ -513,7 +518,7 @@ export class ImportExportController {
 							this.#pagesController.insertPages(topage, ['Importing Page'])
 						} else {
 							const oldPageInfo = this.#pagesController.store.getPageInfo(topage, false)
-							if (!oldPageInfo) throw new Error('Invalid target page')
+							if (!oldPageInfo) throw new UserError('bad_request', 'Invalid target page')
 						}
 
 						let pageInfo: ExportPageContent
@@ -532,10 +537,10 @@ export class ImportExportController {
 							throw new Error('Cannot import page ')
 						}
 
-						if (!pageInfo) throw new Error(`No matching page to import`)
+						if (!pageInfo) throw new UserError('bad_request', `No matching page to import`)
 
 						return this.#importController.importSinglePage(
-							data.instances,
+							data.connections?.items,
 							input.connectionIdRemapping,
 							pageInfo,
 							topage
@@ -554,14 +559,14 @@ export class ImportExportController {
 				.mutation(async ({ input, ctx }) => {
 					return this.#checkOrRunImportTask('import', async () => {
 						const data = ctx.pendingImport?.object
-						if (!data) throw new Error('No in-progress import object')
+						if (!data) throw new UserError('precondition_failed', 'No in-progress import object')
 
-						if (data.type === 'page' || !data.triggers) throw new Error('No triggers in import')
+						if (data.type === 'page' || !data.triggers) throw new UserError('bad_request', 'No triggers in import')
 
 						return this.#importController.importTriggers(
-							data.instances,
+							data.connections?.items,
 							input.connectionIdRemapping,
-							data.triggers,
+							data.triggers.items,
 							input.selectedTriggerIds,
 							input.replaceExisting
 						)
@@ -579,9 +584,9 @@ export class ImportExportController {
 						`Performing full import: ${isPartialReset ? 'Partial Reset' : 'Full Reset'} Config: ${JSON.stringify(config)}`
 					)
 					const data = ctx.pendingImport?.object
-					if (!data) throw new Error('No in-progress import object')
+					if (!data) throw new UserError('precondition_failed', 'No in-progress import object')
 
-					if (data.type !== 'full') throw new Error('Invalid import object')
+					if (data.type !== 'full') throw new UserError('bad_request', 'Invalid import object')
 
 					// A full import is potentially long-running, so run it as a deferred task rather than
 					// holding this RPC open for its whole duration. The client awaits completion via the
@@ -679,6 +684,16 @@ export class ImportExportController {
 		if (shouldReset(config.customFeedbacks)) {
 			this.#controlsController.replaceCustomFeedbackCollections([])
 			await this.#controlsController.deleteAllControlsOfType('custom-feedback')
+		}
+
+		if (shouldReset(config.customElements)) {
+			this.#controlsController.replaceCustomElementCollections([])
+			await this.#controlsController.deleteAllControlsOfType('custom-element')
+		}
+
+		if (shouldReset(config.customPresets)) {
+			this.#controlsController.replaceCustomPresetCollections([])
+			await this.#controlsController.deleteAllControlsOfType('custom-preset')
 		}
 
 		if (shouldReset(config.userconfig)) {

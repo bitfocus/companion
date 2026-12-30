@@ -35,7 +35,10 @@ interface InputFieldDefinitionRowProps {
 	field: AuthorableInputField
 	index: number
 	dragId: string
-	allIds: ReadonlySet<string>
+	/** The ids of all the fields, including this one */
+	fieldIds: ReadonlySet<string>
+	/** Ids which something else has, so that a field which holds a value can't have them */
+	takenIds: ReadonlySet<string>
 	service: InputFieldDefinitionsService
 	/** Remove the field, after asking for confirmation */
 	removeField: (field: AuthorableInputField) => void
@@ -51,7 +54,8 @@ export const InputFieldDefinitionRow = observer(function InputFieldDefinitionRow
 	field,
 	index,
 	dragId,
-	allIds,
+	fieldIds,
+	takenIds,
 	service,
 	removeField,
 	panelCollapseHelper,
@@ -70,11 +74,14 @@ export const InputFieldDefinitionRow = observer(function InputFieldDefinitionRow
 		disabled: readonly,
 	})
 
+	// Kept apart from the taken ids, so that a field whose id is also taken still shows it as invalid
+	const holdsValue = !!spec?.hasDefault
 	const otherIds = useMemo(() => {
-		const ids = new Set(allIds)
+		const ids = new Set(fieldIds)
 		ids.delete(field.id)
+		if (holdsValue) for (const id of takenIds) ids.add(id)
 		return ids
-	}, [allIds, field.id])
+	}, [fieldIds, takenIds, holdsValue, field.id])
 
 	const update = useCallback(
 		(newField: AuthorableInputField) => service.updateField(field.id, newField),
@@ -135,7 +142,9 @@ export const InputFieldDefinitionRow = observer(function InputFieldDefinitionRow
 				}
 			>
 				<EditorRow.Badge>{spec?.label ?? field.type}</EditorRow.Badge>
-				<EditorRow.Title isCollapsed={isCollapsed}>{field.label || field.id}</EditorRow.Title>
+				<EditorRow.Title parent={null} isCollapsed={isCollapsed}>
+					{field.label || field.id}
+				</EditorRow.Title>
 			</EditorRow.Header>
 
 			{!isCollapsed && (
@@ -144,7 +153,7 @@ export const InputFieldDefinitionRow = observer(function InputFieldDefinitionRow
 						{/* The id follows the label, so how to use it is shown with the label */}
 						<DefinitionTextField
 							label="Label"
-							description={`Use as $(options:${field.id})`}
+							description={`Use as $(inputs:${field.id})`}
 							value={field.label}
 							setValue={setLabel}
 							checkValid={null}
@@ -163,7 +172,6 @@ export const InputFieldDefinitionRow = observer(function InputFieldDefinitionRow
 
 						{defaultField && (
 							<OptionsInputField
-								allowInternalFields={true}
 								isLocatedInGrid={false}
 								entityType={null}
 								option={defaultField}
@@ -259,7 +267,6 @@ interface PlainOptionsInputFieldProps {
 function PlainOptionsInputField({ option, value, setValue, readonly }: PlainOptionsInputFieldProps): React.JSX.Element {
 	return (
 		<OptionsInputField
-			allowInternalFields={true}
 			isLocatedInGrid={false}
 			entityType={null}
 			option={option}

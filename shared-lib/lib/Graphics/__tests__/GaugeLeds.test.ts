@@ -36,6 +36,7 @@ function makeGauge(overrides: Partial<ButtonGraphicsGaugeDrawElement> = {}): But
 		// Single green stop → the whole track is green; fill vs track distinguished by brightness.
 		stops: [{ value: 0, color: GREEN, gradient: false }],
 		markerEnabled: false,
+		markerValue: 0,
 		markerColor: 0xffffff,
 		markerWidth: 15,
 		trackStyle: 'transparent',

@@ -246,10 +246,10 @@ describe('EntityListPool - action sets', () => {
 		pool.actionSetAdd('0') // 1000
 
 		expect(pool.actionSetRunWhileHeld('0', 1000, true)).toBe(true)
-		expect(pool.getStepActions('0')?.options.runWhileHeld).toContain(1000)
+		expect(pool.getStepActions('0')?.sets.get(1000)?.properties).toMatchObject({ runWhileHeld: true })
 
 		expect(pool.actionSetRunWhileHeld('0', 1000, false)).toBe(true)
-		expect(pool.getStepActions('0')?.options.runWhileHeld).not.toContain(1000)
+		expect(pool.getStepActions('0')?.sets.get(1000)?.properties).toMatchObject({ runWhileHeld: false })
 	})
 })
 

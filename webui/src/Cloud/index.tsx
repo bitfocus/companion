@@ -27,6 +27,18 @@ import { CloudUserPass } from './UserPass.js'
 export function CloudPage(): React.JSX.Element {
 	const cloudState = useCloudState()
 
+	if (cloudState?.discontinued) {
+		return (
+			<div className="page-shell">
+				<PageHeader icon={faCloud} title="Companion Cloud" />
+
+				<div className="page-scroll max-w-4xl pb-8">
+					<CloudDiscontinued />
+				</div>
+			</div>
+		)
+	}
+
 	return (
 		<div className="page-shell">
 			<PageHeader icon={faCloud} title="Companion Cloud" />
@@ -69,6 +81,27 @@ export function CloudPage(): React.JSX.Element {
 				)}
 			</div>
 		</div>
+	)
+}
+
+function CloudDiscontinued() {
+	return (
+		<StaticAlert color="warning">
+			<p>
+				<b>The Companion Cloud service is no longer available.</b>
+			</p>
+			<p>
+				Bitfocus Cloud no longer offers any regions for Companion to connect to, so Companion Cloud can no longer be
+				used.
+			</p>
+			<p className="mb-0">
+				To link installations, use{' '}
+				<Link to="/link" className="text-primary hover:underline font-medium">
+					Companion Link
+				</Link>{' '}
+				instead.
+			</p>
+		</StaticAlert>
 	)
 }
 
@@ -216,11 +249,18 @@ function RegionsList({ regionIds, cloudActive, canActivate }: RegionsListProps) 
 					</Note>
 				)}
 
-				<div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-					{regionIds.map((regionId) => (
-						<CloudRegionPanel key={regionId} hideDisabled={cloudActive} regionId={regionId} />
-					))}
-				</div>
+				{regionIds.length === 0 ? (
+					<Note tone="warning" icon={faTriangleExclamation} actions={null}>
+						The list of cloud regions could not be loaded. Check that Companion has an internet connection, and restart
+						Companion to try again.
+					</Note>
+				) : (
+					<div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+						{regionIds.map((regionId) => (
+							<CloudRegionPanel key={regionId} hideDisabled={cloudActive} regionId={regionId} />
+						))}
+					</div>
+				)}
 			</div>
 		</div>
 	)

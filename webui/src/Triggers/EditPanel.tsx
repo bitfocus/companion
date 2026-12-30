@@ -1,6 +1,7 @@
 import { faPencil } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import React, { useCallback, useState } from 'react'
+import type React from 'react'
+import { useCallback, useState } from 'react'
 import type { TriggerControlId } from '@companion-app/shared/ControlId.js'
 import type { TriggerModel } from '@companion-app/shared/Model/TriggerModel.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
@@ -67,7 +68,7 @@ function TriggerPanelContent({ config, controlId }: TriggerPanelContentProps): R
 		[setOption]
 	)
 
-	const localVariablesStore = useLocalVariablesStore(controlId, config.localVariables, null, null)
+	const localVariablesStore = useLocalVariablesStore(controlId, config.localVariables, null, null, null)
 
 	return (
 		<div className="flex-1 min-h-0 flex flex-col overflow-hidden">

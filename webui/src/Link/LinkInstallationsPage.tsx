@@ -2,6 +2,7 @@ import { faLink } from '@fortawesome/free-solid-svg-icons'
 import { Outlet, useMatchRoute } from '@tanstack/react-router'
 import { observer } from 'mobx-react-lite'
 import { PageHeader } from '~/Layout/PageHeader.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { SplitPanels } from '~/Layout/SplitPanels.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import { LinkNav } from './LinkNav.js'
@@ -29,14 +30,16 @@ export const LinkInstallationsPage = observer(function LinkInstallationsPage(): 
 				<SplitPanels.Primary>
 					<MyErrorBoundary>
 						<div className="flex flex-col h-full min-h-0 gap-2">
-							<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg shrink-0">
-								<h2 className="text-sm font-semibold mb-1">Companion Link</h2>
-								<p className="text-xs text-muted mb-0">
-									Link this installation with other Companion installations, so that buttons here can show and press
-									buttons over there. The installations found on the transports are listed here, with what is shared
-									with each.
-								</p>
-							</div>
+							<PageToolbar>
+								<div>
+									<h2 className="text-sm font-semibold mb-1">Companion Link</h2>
+									<p className="text-xs text-muted mb-0">
+										Link this installation with other Companion installations, so that buttons here can show and press
+										buttons over there. The installations found on the transports are listed here, with what is shared
+										with each.
+									</p>
+								</div>
+							</PageToolbar>
 
 							<AttentionSections />
 

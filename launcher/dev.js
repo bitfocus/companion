@@ -11,4 +11,4 @@ reloader?.default(import.meta)
 await startDevThreadBuild()
 process.env.COMPANION_DEV_THREAD_DIR = devThreadOutDir
 
-await import('./main.js')
+await import('./main.ts')

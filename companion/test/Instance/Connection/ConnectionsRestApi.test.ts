@@ -9,9 +9,12 @@ import {
 	type InstanceConfig,
 } from '../../../../shared-lib/lib/Model/Instance.js'
 import type { InstanceConfigStore } from '../../../lib/Instance/ConfigStore.js'
+import { translateConnectionConfigFields as translateLegacyConnectionConfigFields } from '../../../lib/Instance/Connection/ConfigFieldsLegacy.js'
 import { ConnectionCreateBodySchema } from '../../../lib/Instance/Connection/ConnectionsRestApi.js'
+import { translateConnectionConfigFields } from '../../../lib/Instance/Connection/Thread/ConfigFields.js'
 import type { InstanceController } from '../../../lib/Instance/Controller.js'
 import { createInstanceRestApiRouter } from '../../../lib/Instance/RestApi.js'
+import { UserError } from '../../../lib/Resources/UserError.js'
 import { REST_API_BASE_PATH } from '../../../lib/Service/RestApi/constants.js'
 import { createRestApiRouter } from '../../../lib/Service/RestApi/RestApiRouter.js'
 import type { RestApiTokenStore } from '../../../lib/Service/RestApi/RestApiTokenStore.js'
@@ -952,12 +955,12 @@ describe('REST API v1 — Connections', () => {
 			expect(instanceController.modulesStore.fetchModuleVersionInfo).not.toHaveBeenCalled()
 		})
 
-		test('returns 400 when addConnectionWithLabel throws', async () => {
+		test('returns 400 when addConnectionWithLabel refuses', async () => {
 			const { app, instanceController, validToken } = createService()
 
 			instanceController.modules.hasModule.mockReturnValue(true)
 			instanceController.addConnectionWithLabel.mockImplementation(() => {
-				throw new Error('Label already in use')
+				throw new UserError('conflict', 'Label already in use')
 			})
 
 			const res = await supertest(app)
@@ -970,6 +973,26 @@ describe('REST API v1 — Connections', () => {
 
 			expect(res.status).toBe(400)
 			expect(res.body.error.message).toBe('Label already in use')
+		})
+
+		test('returns 500 when addConnectionWithLabel fails unexpectedly', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.modules.hasModule.mockReturnValue(true)
+			instanceController.addConnectionWithLabel.mockImplementation(() => {
+				throw new Error('Cannot read properties of undefined')
+			})
+
+			const res = await supertest(app)
+				.post('/api/v2/connections/v1')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send({
+					moduleId: 'obs-websocket',
+					label: 'test',
+				})
+
+			expect(res.status).toBe(500)
+			expect(res.body.error.code).toBe('INTERNAL_ERROR')
 		})
 	})
 
@@ -1312,6 +1335,35 @@ describe('REST API v1 — Connections', () => {
 			expect(res.body.error.details['config.password']).toContain('secret')
 		})
 
+		test('rejects a value for a button, which has none', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValueOnce(createConnectionConfigs())
+
+			const mockInstance = {
+				requestConfigFields: async () => [
+					{ id: 'host', type: 'textinput' as const, label: 'Host', default: '' },
+					{
+						id: 'rescan',
+						type: 'button' as const,
+						label: 'Rescan',
+						disabledWhileDirty: false,
+						pressState: 'unavailable' as const,
+					},
+				],
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.patch('/api/v2/connections/v1/conn-1')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send({ config: { host: 'localhost', rescan: true } })
+
+			expect(res.status).toBe(400)
+			expect(res.body.error.details['config.rescan']).toContain('button')
+			expect(instanceController.setConnectionLabelAndConfig).not.toHaveBeenCalled()
+		})
+
 		test('rejects secrets field that should be in config', async () => {
 			const { app, instanceController, validToken } = createService()
 
@@ -1510,50 +1562,273 @@ describe('REST API v1 — Connections', () => {
 				.send()
 
 			expect(res.status).toBe(200)
-			expect(res.body.data).toHaveLength(5)
+			expect(res.body.data).toEqual([
+				{
+					id: 'host',
+					type: 'text',
+					label: 'Host',
+					description: null,
+					tooltip: null,
+					visibleWhen: null,
+					default: 'localhost',
+					multiline: false,
+					placeholder: 'IP or hostname',
+					minLength: null,
+					pattern: null,
+				},
+				{
+					id: 'port',
+					type: 'number',
+					label: 'Port',
+					description: null,
+					tooltip: null,
+					visibleWhen: null,
+					default: 4455,
+					min: 1,
+					max: 65535,
+					step: 1,
+					integer: false,
+					clampToRange: false,
+					allowAuto: false,
+				},
+				{
+					id: 'protocol',
+					type: 'select',
+					label: 'Protocol',
+					description: null,
+					tooltip: null,
+					visibleWhen: null,
+					default: 'ws',
+					choices: [
+						{ value: 'ws', label: 'WebSocket', disabled: false },
+						{ value: 'wss', label: 'WebSocket Secure', disabled: false },
+					],
+					dynamicChoices: false,
+					allowCustomValues: false,
+					customValuePattern: null,
+				},
+				{
+					id: 'password',
+					type: 'secret',
+					label: 'Password',
+					description: null,
+					tooltip: null,
+					visibleWhen: null,
+					default: '',
+					minLength: null,
+					pattern: null,
+				},
+				{
+					id: 'info',
+					type: 'staticText',
+					label: 'Info',
+					description: null,
+					tooltip: null,
+					visibleWhen: null,
+					text: 'Some info text',
+				},
+			])
+		})
 
-			expect(res.body.data[0]).toEqual({
-				id: 'host',
-				type: 'textinput',
-				label: 'Host',
-				default: 'localhost',
-				placeholder: 'IP or hostname',
-				isVisible: true,
-			})
+		test.each([
+			['legacy', translateLegacyConnectionConfigFields],
+			['current', translateConnectionConfigFields],
+		])('sanitises loosely typed fields from %s modules', async (_name, translate) => {
+			const { app, instanceController, validToken } = createService()
 
-			expect(res.body.data[1]).toEqual({
-				id: 'port',
-				type: 'number',
-				label: 'Port',
-				default: 4455,
-				min: 1,
-				max: 65535,
-				step: 1,
-			})
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
 
-			expect(res.body.data[2]).toEqual({
-				id: 'protocol',
-				type: 'dropdown',
-				label: 'Protocol',
-				default: 'ws',
-				choices: [
-					{ id: 'ws', label: 'WebSocket' },
-					{ id: 'wss', label: 'WebSocket Secure' },
+			// Shapes seen in generic-http and generic-tcp-udp
+			const rawFields: any[] = [
+				{ id: 'warning', type: 'static-text', value: 'Use at your own risk' },
+				{ id: 'port', type: 'textinput', label: 'Target Port', default: 7000 },
+				{
+					id: 'rejectUnauthorized',
+					type: 'dropdown',
+					label: 'Unauthorized Certificates',
+					default: true,
+					choices: [
+						{ id: true, label: 'Reject' },
+						{ id: false, label: 'Accept' },
+					],
+				},
+			]
+			const mockInstance = {
+				requestConfigFields: async () => translate(rawFields),
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject([
+				{ id: 'warning', type: 'staticText', label: '', text: 'Use at your own risk' },
+				{ id: 'port', type: 'text', label: 'Target Port', default: '7000' },
+				{
+					id: 'rejectUnauthorized',
+					type: 'select',
+					label: 'Unauthorized Certificates',
+					// Stored as-is in the config, so must be reported as-is
+					default: true,
+					choices: [
+						{ value: true, label: 'Reject' },
+						{ value: false, label: 'Accept' },
+					],
+				},
+			])
+		})
+
+		test('leaves out the defaults a legacy module did not give, rather than failing', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const rawFields: any[] = [
+				{ id: 'port', type: 'number', label: 'Port', min: 1, max: 65535 },
+				{ id: 'tally', type: 'checkbox', label: 'Tally' },
+				{ id: 'colour', type: 'colorpicker', label: 'Colour' },
+				{ id: 'mode', type: 'dropdown', label: 'Mode', choices: [{ id: 'a', label: 'A' }] },
+				{ id: 'inputs', type: 'multidropdown', label: 'Inputs', choices: [{ id: 1, label: 'One' }] },
+			]
+			const mockInstance = {
+				requestConfigFields: async () => translateLegacyConnectionConfigFields(rawFields),
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data.map((f: any) => f.type)).toEqual(['number', 'boolean', 'color', 'select', 'multiSelect'])
+			for (const field of res.body.data) expect(field).not.toHaveProperty('default')
+		})
+
+		test('reports a dynamic dropdown of a current module as waiting, without its declared choices', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const mockInstance = {
+				requestConfigFields: async () =>
+					translateConnectionConfigFields([
+						{
+							id: 'device',
+							type: 'dropdown',
+							label: 'Device',
+							width: 6,
+							default: '',
+							choices: [{ id: 'ignored', label: 'Ignored' }],
+							dynamicChoices: true,
+						},
+					]),
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject([
+				{ id: 'device', type: 'select', choices: [], dynamicChoices: true, allowCustomValues: true },
+			])
+		})
+
+		test('reports a button of a current module, without the state of the config panel session', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const mockInstance = {
+				requestConfigFields: async () =>
+					translateConnectionConfigFields([
+						{
+							id: 'refresh',
+							type: 'button',
+							label: 'Refresh',
+							tooltip: 'Read from the device',
+							disabledWhileDirty: true,
+						},
+						{ id: 'rescan', type: 'button', label: 'Rescan' },
+					]),
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject([
+				{ id: 'refresh', type: 'button', label: 'Refresh', tooltip: 'Read from the device', disabledWhileDirty: true },
+				{ id: 'rescan', type: 'button', label: 'Rescan', disabledWhileDirty: false },
+			])
+			for (const field of res.body.data) expect(field).not.toHaveProperty('pressState')
+		})
+
+		test('reports a tls-trust field, without an untrusted certificate', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const [field] = translateConnectionConfigFields([{ id: 'tlsTrust', type: 'tls-trust', label: 'TLS certificate' }])
+			const mockInstance = {
+				// Even if a field were given with a certificate, it is left out
+				requestConfigFields: async () => [
+					{
+						...field,
+						untrustedCertificate: {
+							host: '10.0.0.1',
+							port: 443,
+							publicKey: 'a'.repeat(64),
+							fingerprint: 'b'.repeat(64),
+							reason: 'self-signed',
+						},
+					},
 				],
-			})
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
 
-			expect(res.body.data[3]).toEqual({
-				id: 'password',
-				type: 'secret-text',
-				label: 'Password',
-			})
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
 
-			expect(res.body.data[4]).toEqual({
-				id: 'info',
-				type: 'static-text',
-				label: 'Info',
-				value: 'Some info text',
-			})
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject([
+				{ id: 'tlsTrust', type: 'tlsTrust', label: 'TLS certificate', default: { mode: 'verify' } },
+			])
+			expect(res.body.data[0]).not.toHaveProperty('untrustedCertificate')
+		})
+
+		test('returns a null number default', async () => {
+			const { app, instanceController, validToken } = createService()
+
+			instanceController.getConnectionClientJson.mockReturnValue(createConnectionConfigs())
+
+			const mockInstance = {
+				requestConfigFields: async () => [
+					{ id: 'fps', type: 'number', label: 'FPS', default: null, min: 1, max: 60, allowNull: true },
+				],
+			}
+			instanceController.processManager.getConnectionChild.mockReturnValue(mockInstance as any)
+
+			const res = await supertest(app)
+				.get('/api/v2/connections/v1/conn-1/config-fields')
+				.set('Authorization', `Bearer ${validToken}`)
+				.send()
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject([
+				{ id: 'fps', type: 'number', label: 'FPS', default: null, min: 1, max: 60, allowAuto: true },
+			])
 		})
 
 		test('returns 409 when connection is not running', async () => {

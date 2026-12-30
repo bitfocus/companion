@@ -13,12 +13,12 @@ Very few modules currently support the Action Recorder. Whether your connection 
 
 ## Using the Action Recorder
 
-1. Open a button for editing and navigate to the **Actions** tab.
-2. Click **Start recording** in the Action Recorder section.
-3. Perform the operations on your device that you want to capture (for example, switch a source on an ATEM).
-4. The corresponding actions will appear in the recorder list as Companion detects them.
-5. Click **Stop recording** when done.
-6. Review the recorded actions and click **Save** to apply them to the button, or **Discard** to cancel.
+1. Open **Action Recorder** from the sidebar.
+2. In the toolbar, choose the **Connections** to record from. Only connections whose module supports action recording are listed.
+3. Click **Record**, then perform the operations on your device that you want to capture (for example, switch a source on an ATEM).
+4. The corresponding actions appear under **Recorded actions** as Companion detects them.
+5. Click **Pause** when done. While paused, you can edit, reorder or remove the recorded actions, or **Clear** them all.
+6. Click **Save to…** to add the actions to a button or trigger, or **Discard** to throw the session away.
 
 ## Notes
 

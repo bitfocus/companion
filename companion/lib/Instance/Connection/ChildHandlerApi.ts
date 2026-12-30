@@ -3,7 +3,11 @@ import type { SomeControlId } from '@companion-app/shared/ControlId.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { ActionEntityModel, SomeEntityModel } from '@companion-app/shared/Model/EntityModel.js'
 import type { InstanceConfig } from '@companion-app/shared/Model/Instance.js'
-import type { ExpressionableOptionsObject, SomeCompanionInputField } from '@companion-app/shared/Model/Options.js'
+import type {
+	ExpressionableOptionsObject,
+	SomeCompanionInputField,
+	UntrustedCertificate,
+} from '@companion-app/shared/Model/Options.js'
 import type { JsonValue } from '@companion-module/host'
 import type { CustomActionRunFrame } from '../../Controls/CustomActionRunFrame.js'
 import type { ControlEntityInstance } from '../../Controls/Entities/EntityInstance.js'
@@ -16,6 +20,8 @@ import type { ActionRecorder } from '../ActionRecorder.js'
 import type { InstanceDefinitions } from '../Definitions.js'
 import type { ChildProcessHandlerBase } from '../ProcessManager.js'
 import type { InstanceStatus } from '../Status.js'
+import type { ConnectionConfigFieldsCache } from './ConfigFieldsCache.js'
+import type { ConfigPanelOverlay } from './ConfigPanelOverlay.js'
 import type { InstanceSharedUdpManager } from './SharedUdpManager.js'
 
 export interface ConnectionChildHandlerDependencies {
@@ -50,6 +56,10 @@ export interface ConnectionChildHandlerDependencies {
 	readonly trackVariableValuesReceived: (connectionId: string, count: number) => void
 	/** Record an IPC message (and its serialized payload byte size) exchanged with the module child (for metrics) */
 	readonly trackIpcMessage: (instanceId: string, direction: 'sent' | 'received', bytes: number) => void
+	/** The static config fields of each module version */
+	readonly configFieldsCache: ConnectionConfigFieldsCache
+	/** What the connection's config panels show has changed: the content of its session, or its untrusted certificates */
+	readonly configPanelUpdated: (connectionId: string) => void
 }
 
 export interface ConnectionChildHandlerApi extends ChildProcessHandlerBase {
@@ -68,6 +78,22 @@ export interface ConnectionChildHandlerApi extends ChildProcessHandlerBase {
 	 * Fetch the config fields from the instance to show in the ui
 	 */
 	requestConfigFields(): Promise<SomeCompanionInputField[]>
+
+	/** Whether the module runs a config panel session while a config panel is open */
+	readonly hasConfigPanelHandler: boolean
+	/** Start the config panel session, if the module supports it and it is not already running. Safe to call repeatedly */
+	startConfigPanelSession(): void
+	/** Stop the config panel session, if it is running */
+	stopConfigPanelSession(): void
+	/** The content of the running config panel session, or null when there is none */
+	getConfigPanelOverlay(): ConfigPanelOverlay | null
+	/**
+	 * Press a button of the config panel. Resolves once the module has handled the press
+	 * @throws if the button can't be pressed now, or the module failed to handle the press
+	 */
+	pressConfigPanelButton(fieldId: string): Promise<void>
+	/** The certificates the module reported as not trusted, by the id of their tls-trust field */
+	getUntrustedCertificates(): ReadonlyMap<string, UntrustedCertificate>
 
 	/**
 	 * Send all feedback instances to the child process
@@ -128,7 +154,7 @@ export interface RunActionExtras {
 	rotationDelta: number | null
 	/**
 	 * The run of a custom action that this execution is part of, or `null` when it is not inside a custom action.
-	 * Exposes the inputs of the custom action as `$(options:x)`, and holds its local variables for the run.
+	 * Exposes the inputs of the custom action as `$(inputs:x)`, and holds its local variables for the run.
 	 */
 	frame: CustomActionRunFrame | null
 }

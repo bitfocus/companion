@@ -34,7 +34,8 @@ Next to the page selector you'll find:
 
 ## Selecting and arranging buttons
 
-The toolbar above the grid chooses what clicking on the grid does. Hover over a tool to see its name.
+The toolbar above the grid chooses what clicking on the grid does. The hint beside the tools (under them, on a
+narrow screen) names and describes the active tool, or the one you hover over.
 
 ![Grid toolbar](images/grid-toolbar.png 'Grid toolbar')
 
@@ -50,8 +51,8 @@ The first group of tools changes how you select buttons:
   surface.
 
 The second group of tools rearranges buttons. Pick a tool, click the button you want to use (unless you
-already have buttons selected), then click where it should go. The text at the end of the toolbar tells you
-what it is waiting for.
+already have buttons selected), then click where it should go. The hint in the toolbar tells you what it
+is waiting for, and which keyboard shortcuts apply.
 
 - **Copy** — copy a button somewhere else. This can be on another page.
 - **Move** — move a button somewhere else.
@@ -59,8 +60,8 @@ what it is waiting for.
 - **Delete** — clear a button.
 
 These tools stay active after each use, so you can copy the same button several times in a row. Click the
-tool again, or press **Escape**, to go back to **Select**. The **✕** at the end of the toolbar cancels whatever
-the grid is in the middle of, and clears the selection.
+tool again, or press **Escape**, to go back to **Select**. The **Esc** button at the end of the toolbar does the
+same as the key: it cancels whatever the grid is in the middle of, then clears the selection.
 
 When you have several buttons selected, you can drag the whole selection to a new place. If any of them would
 land on buttons which already exist, Companion asks before overwriting them.

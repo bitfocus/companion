@@ -19,6 +19,7 @@ import { SwitchInputField } from '~/Components/SwitchInputField.js'
 import { useTableVisibilityHelper } from '~/Components/TableVisibility.js'
 import { PanelCollapseHelperProvider } from '~/Helpers/CollapseHelper.js'
 import { MissingVersionsWarning } from '~/Instances/MissingVersionsWarning.js'
+import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { useComputed } from '~/Resources/util.js'
@@ -101,7 +102,7 @@ export const SurfaceInstancesList = observer(function SurfaceInstancesList({
 
 				<GenericConfirmModal ref={confirmModalRef} />
 
-				<div className="bg-surface-muted/50 border border-border/70 p-3 rounded-lg flex items-center justify-between gap-2 flex-wrap">
+				<PageToolbar>
 					<div className="flex flex-wrap items-center gap-2">
 						<Button color="primary" size="sm" onClick={() => void navigate({ to: '/surfaces/integrations/add' })}>
 							<FontAwesomeIcon icon={faPlug} className="me-1" />
@@ -109,7 +110,7 @@ export const SurfaceInstancesList = observer(function SurfaceInstancesList({
 						</Button>
 						<CreateCollectionButton />
 					</div>
-				</div>
+				</PageToolbar>
 			</div>
 
 			<div className="connections-list-table-container scrollable-content mt-2 list-card">

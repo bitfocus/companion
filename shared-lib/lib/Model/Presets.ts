@@ -1,6 +1,7 @@
 import type { ObjectPatch } from '../Diff.js'
 import type { LayeredButtonModel } from './ButtonModel.js'
 import type { SomeEntityModel } from './EntityModel.js'
+import type { PresetLocalVariableInputField } from './Options.js'
 import type { VariableValue, VariableValues } from './Variables.js'
 
 export interface PresetDefinition {
@@ -10,6 +11,8 @@ export interface PresetDefinition {
 	model: LayeredButtonModel
 	presetExtraFeedbacks: SomeEntityModel[]
 	keywords: string[] | undefined
+	/** The input fields of the local variables the user can edit on a linked preset, keyed by variable name */
+	localVariableInputs: Record<string, PresetLocalVariableInputField>
 
 	/**
 	 * Lazily-computed, content-based checksum of this preset (memoised on first access). Reference and preview

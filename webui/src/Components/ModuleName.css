@@ -1,0 +1,33 @@
+.module-name {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 4px;
+	min-width: 0;
+	max-width: 100%;
+
+	.module-name-title,
+	.module-name-product {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	/* When space runs out the product gives way long before the manufacturer does */
+	.module-name-product {
+		flex-shrink: 100;
+	}
+
+	.module-name-title + .module-name-product::before {
+		content: '·';
+		margin-inline-end: 4px;
+		color: var(--color-muted);
+	}
+
+	.module-name-more {
+		flex-shrink: 0;
+		font-weight: 400;
+		font-variant-numeric: tabular-nums;
+		color: var(--color-muted);
+	}
+}
