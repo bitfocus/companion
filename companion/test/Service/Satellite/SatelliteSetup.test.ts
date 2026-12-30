@@ -498,6 +498,22 @@ describe('setupSatellite', () => {
 			})
 		})
 
+		it('asks for a username and password when its session ends while waiting for it to connect', async () => {
+			const satellite = createAuthSatellite()
+			satellite.onConfig = () => {
+				for (const token of satellite.tokens.values()) token.loggedOut = true
+			}
+
+			const result = run(createHost().host, input, admin)
+			await vi.advanceTimersByTimeAsync(2000)
+
+			await expect(result).resolves.toEqual({
+				ok: false,
+				credentialsNeeded: true,
+				message: 'This Satellite needs a username and password',
+			})
+		})
+
 		it('asks for a username and password when its api refuses the request without one', async () => {
 			const satellite = createAuthSatellite()
 			// eg it announced no auth, or turned it on since being checked

@@ -442,6 +442,8 @@ async function runSetup(
 			lastStatus = await api.status()
 		} catch (e) {
 			if (signal.aborted) throw e
+			// Logged out or refused, eg its session was ended. Retrying won't help
+			if (e instanceof SatelliteHttpError && (e.status === 401 || e.status === 403)) throw e
 			logger.debug(`Could not read the satellite status: ${stringifyError(e)}`)
 			continue
 		}
