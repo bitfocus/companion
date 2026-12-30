@@ -1,3 +1,4 @@
+import { useForm } from '@tanstack/react-form'
 import { skipToken, useQuery } from '@tanstack/react-query'
 import { useSubscription } from '@trpc/tanstack-react-query'
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
@@ -23,12 +24,8 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 	const [show, setShow] = useState(false)
 	const [data, setData] = useState<ClientDiscoveredSurfaceInfoSatellite | null>(null)
 
-	const [selectedAddress, setSelectedAddress] = useState<string | null>(null)
-
 	// Kept once asked for, so the fields stay when it goes back to the form
 	const [credentialsAsked, setCredentialsAsked] = useState(false)
-	const [username, setUsername] = useState('')
-	const [password, setPassword] = useState('')
 	const [formError, setFormError] = useState<string | null>(null)
 
 	// While set, setup runs. Clearing it cancels setup
@@ -60,12 +57,10 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 	)
 	const result = progress?.result ?? null
 
-	const doAction = useCallback(
-		(e: React.FormEvent) => {
-			e.preventDefault()
-			e.stopPropagation()
-
-			if (!data || !selectedAddress) return
+	const form = useForm({
+		defaultValues: { companionAddress: '', username: '', password: '' },
+		onSubmit: ({ value }) => {
+			if (!data || !value.companionAddress) return
 
 			setFormError(null)
 			setProgress(null)
@@ -73,11 +68,21 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 				satelliteAddresses: data.addresses,
 				satellitePort: data.port,
 				announcedFingerprint: data.fingerprint,
-				companionAddress: selectedAddress,
-				credentials: credentialsAsked ? { username, password } : null,
+				companionAddress: value.companionAddress,
+				credentials: credentialsAsked ? { username: value.username, password: value.password } : null,
 			})
 		},
-		[data, selectedAddress, credentialsAsked, username, password]
+	})
+
+	const doSubmit = useCallback(
+		(e: React.FormEvent) => {
+			e.preventDefault()
+			e.stopPropagation()
+			form.handleSubmit().catch((err) => {
+				console.error('Satellite setup failed to start', err)
+			})
+		},
+		[form]
 	)
 
 	const backToForm = useCallback(() => {
@@ -98,8 +103,9 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 		})
 	)
 	useEffect(() => {
-		setSelectedAddress((address) => (address || externalAddressesQuery.data?.addresses[0]?.id?.toString()) ?? null)
-	}, [externalAddressesQuery.data])
+		const firstAddress = externalAddressesQuery.data?.addresses[0]?.id?.toString()
+		if (firstAddress && !form.getFieldValue('companionAddress')) form.setFieldValue('companionAddress', firstAddress)
+	}, [externalAddressesQuery.data, form])
 	const refetchExternalAddresses = externalAddressesQuery.refetch
 
 	useImperativeHandle(
@@ -110,8 +116,7 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 				setProgress(null)
 				setFormError(null)
 				setCredentialsAsked(surfaceInfo.apiAuth)
-				setUsername('')
-				setPassword('')
+				form.reset()
 				setData(surfaceInfo)
 				setShow(true)
 				refetchExternalAddresses().catch((e) => {
@@ -119,7 +124,7 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 				})
 			},
 		}),
-		[refetchExternalAddresses]
+		[refetchExternalAddresses, form]
 	)
 
 	const onOpenChange = useCallback((open: boolean) => {
@@ -146,85 +151,112 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 						<Modal.Header closeButton>
 							<Modal.Title>Setup Companion Satellite</Modal.Title>
 						</Modal.Header>
-						<Modal.Body>
-							{showingProgress ? (
-								<SetupSatelliteProgressView name={data?.name ?? 'The Satellite'} progress={progress} />
-							) : (
-								<Form onSubmit={doAction}>
-									<p>This will configure the selected Companion Satellite installation to connect to Companion</p>
+						<Form onSubmit={doSubmit}>
+							<Modal.Body>
+								{showingProgress ? (
+									<SetupSatelliteProgressView name={data?.name ?? 'The Satellite'} progress={progress} />
+								) : (
+									<>
+										<p>This will configure the selected Companion Satellite installation to connect to Companion</p>
 
-									{!externalAddressesQuery.data ? (
-										// TODO - show error?
-										<LoadingBar />
-									) : (
-										<>
-											<FormLabel htmlFor={companionAddressFieldId}>Companion Address</FormLabel>
-											<DropdownInputField
-												htmlName={companionAddressFieldId}
-												choices={externalAddressesQuery.data?.addresses}
-												value={selectedAddress ?? ''}
-												setValue={(selected) => setSelectedAddress(selected?.toString() ?? '')}
-												allowCustom={true}
-											/>
-											<p>Select the address of Companion that satellite should connect to</p>
-										</>
-									)}
+										{!externalAddressesQuery.data ? (
+											// TODO - show error?
+											<LoadingBar />
+										) : (
+											<>
+												<FormLabel htmlFor={companionAddressFieldId}>Companion Address</FormLabel>
+												<form.Field
+													name="companionAddress"
+													children={(field) => (
+														<DropdownInputField
+															htmlName={companionAddressFieldId}
+															choices={externalAddressesQuery.data?.addresses}
+															value={field.state.value}
+															setValue={(selected) => field.handleChange(selected?.toString() ?? '')}
+															allowCustom={true}
+														/>
+													)}
+												/>
+												<p>Select the address of Companion that satellite should connect to</p>
+											</>
+										)}
 
-									{credentialsAsked && (
-										<>
-											<p className="mt-3 mb-2">Log in to the Satellite with an admin account, to change its settings</p>
-											<FormLabel htmlFor={usernameFieldId}>Username</FormLabel>
-											<TextInputFieldSimple
-												id={usernameFieldId}
-												value={username}
-												setValue={setUsername}
-												immediateValue
-											/>
-											<FormLabel htmlFor={passwordFieldId}>Password</FormLabel>
-											<SecretTextInputField
-												id={passwordFieldId}
-												value={password}
-												setValue={setPassword}
-												immediateValue
-											/>
-											<p className="text-muted">These are only used for this setup, and are not stored</p>
-										</>
-									)}
+										{credentialsAsked && (
+											<>
+												<p className="mt-3 mb-2">
+													Log in to the Satellite with an admin account, to change its settings
+												</p>
+												<FormLabel htmlFor={usernameFieldId}>Username</FormLabel>
+												<form.Field
+													name="username"
+													children={(field) => (
+														<TextInputFieldSimple
+															id={usernameFieldId}
+															value={field.state.value}
+															setValue={field.handleChange}
+															onBlur={field.handleBlur}
+															immediateValue
+														/>
+													)}
+												/>
+												<FormLabel htmlFor={passwordFieldId}>Password</FormLabel>
+												<form.Field
+													name="password"
+													children={(field) => (
+														<SecretTextInputField
+															id={passwordFieldId}
+															value={field.state.value}
+															setValue={field.handleChange}
+															immediateValue
+														/>
+													)}
+												/>
+												<p className="text-muted">These are only used for this setup, and are not stored</p>
+											</>
+										)}
 
-									{formError && <StaticAlert color="danger">{formError}</StaticAlert>}
-								</Form>
-							)}
-						</Modal.Body>
-						<Modal.Footer>
-							{!showingProgress ? (
-								<>
-									<Modal.Close>Cancel</Modal.Close>
-									<Button
-										ref={buttonRef}
-										color="primary"
-										onClick={doAction}
-										disabled={
-											!externalAddressesQuery.data || !selectedAddress || (credentialsAsked && (!username || !password))
-										}
-									>
-										Setup
+										{formError && <StaticAlert color="danger">{formError}</StaticAlert>}
+									</>
+								)}
+							</Modal.Body>
+							<Modal.Footer>
+								{!showingProgress ? (
+									<>
+										<Modal.Close>Cancel</Modal.Close>
+										<form.Subscribe
+											selector={(state) => state.values}
+											children={(values) => (
+												<Button
+													ref={buttonRef}
+													color="primary"
+													type="submit"
+													disabled={
+														!externalAddressesQuery.data ||
+														!values.companionAddress ||
+														(credentialsAsked && (!values.username || !values.password))
+													}
+												>
+													Setup
+												</Button>
+											)}
+										/>
+									</>
+								) : !result ? (
+									<Button type="button" color="secondary" onClick={backToForm}>
+										Cancel
 									</Button>
-								</>
-							) : !result ? (
-								<Button color="secondary" onClick={backToForm}>
-									Cancel
-								</Button>
-							) : result.ok ? (
-								<Modal.Close color="primary">Done</Modal.Close>
-							) : (
-								<>
-									<Modal.Close>Close</Modal.Close>
-									<Button color="primary" onClick={backToForm}>
-										Back
-									</Button>
-								</>
-							)}
-						</Modal.Footer>
+								) : result.ok ? (
+									<Modal.Close color="primary">Done</Modal.Close>
+								) : (
+									<>
+										<Modal.Close>Close</Modal.Close>
+										<Button type="button" color="primary" onClick={backToForm}>
+											Back
+										</Button>
+									</>
+								)}
+							</Modal.Footer>
+						</Form>
 					</Modal.Popup>
 				</Modal.Viewport>
 			</Modal.Portal>
