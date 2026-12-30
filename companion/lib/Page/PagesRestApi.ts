@@ -47,7 +47,7 @@ export const PageGridSchema = z
 		minColumn: z.number().describe('First column of the grid.').meta({ example: GridExample.minColumn }),
 		maxColumn: z.number().describe('Last column of the grid.').meta({ example: GridExample.maxColumn }),
 	})
-	.describe('Bounds of the button grid. It is the same for every page.')
+	.describe('Bounds of the button grid.')
 	.meta({ id: 'PageGrid', example: GridExample })
 
 const PageControlExample = { row: 0, column: 1, controlId: 'bank:4kZ3cS6pXyIb2xUuDqQvH', type: 'button-layered' }
