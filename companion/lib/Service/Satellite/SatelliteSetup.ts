@@ -257,6 +257,36 @@ class SetupSteps {
  * One that supports encryption is approved, and has Companion's key pinned so that it can only connect encrypted.
  * Each change to its steps is passed to `onProgress`, ending with one carrying the result.
  */
+/** The address the satellite's api is used through, and its url */
+function satelliteApiUrl(satelliteAddresses: string[], satellitePort: number): { address: string; baseUrl: URL } {
+	// An unscoped link-local IPv6 address can't be reached, so IPv4 is preferred
+	const address = satelliteAddresses.find((a) => isIPv4(a)) ?? satelliteAddresses[0]
+	const baseUrl = new URL('http://localhost/api/')
+	// Setting hostname to an IPv6 address without brackets is silently ignored
+	baseUrl.hostname = isIPv6(address) ? `[${address}]` : address
+	baseUrl.port = satellitePort.toString()
+	return { address, baseUrl }
+}
+
+/**
+ * Whether the satellite's api needs logging in, so that setup can ask for credentials up front.
+ * Null when it can't be reached, or doesn't answer as expected
+ */
+export async function satelliteApiAuthEnabled(
+	logger: Logger,
+	satelliteAddresses: string[],
+	satellitePort: number,
+	signal: AbortSignal
+): Promise<boolean | null> {
+	const { baseUrl } = satelliteApiUrl(satelliteAddresses, satellitePort)
+	try {
+		return await new SatelliteAppApi(baseUrl, signal).authEnabled()
+	} catch (e) {
+		logger.debug(`Could not check whether the satellite at ${baseUrl.host} needs logging in: ${stringifyError(e)}`)
+		return null
+	}
+}
+
 export async function setupSatellite(
 	logger: Logger,
 	host: SatelliteSetupHost,
@@ -265,12 +295,7 @@ export async function setupSatellite(
 	signal: AbortSignal,
 	onProgress: (progress: SatelliteSetupProgress) => void
 ): Promise<SatelliteSetupResult> {
-	// An unscoped link-local IPv6 address can't be reached, so IPv4 is preferred
-	const satelliteAddress = input.satelliteAddresses.find((address) => isIPv4(address)) ?? input.satelliteAddresses[0]
-	const baseUrl = new URL('http://localhost/api/')
-	// Setting hostname to an IPv6 address without brackets is silently ignored
-	baseUrl.hostname = isIPv6(satelliteAddress) ? `[${satelliteAddress}]` : satelliteAddress
-	baseUrl.port = input.satellitePort.toString()
+	const { address: satelliteAddress, baseUrl } = satelliteApiUrl(input.satelliteAddresses, input.satellitePort)
 	const api = new SatelliteAppApi(baseUrl, signal)
 	const companionAddress = `${input.companionAddress}:${SATELLITE_TCP_PORT}`
 	const steps = new SetupSteps(satelliteAddress, companionAddress, onProgress)

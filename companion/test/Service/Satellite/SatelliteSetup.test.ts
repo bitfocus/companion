@@ -3,6 +3,7 @@ import type { SatelliteSetupProgress, SatelliteSetupResult } from '@companion-ap
 import LogController from '../../../lib/Log/Controller.js'
 import {
 	SATELLITE_SETUP_CONNECT_TIMEOUT_MS,
+	satelliteApiAuthEnabled,
 	setupSatellite,
 	type SatelliteSetupCredentials,
 	type SatelliteSetupHost,
@@ -681,5 +682,41 @@ describe('setupSatellite', () => {
 			credentialsNeeded: false,
 			message: 'The Satellite refused the request: Invalid pinnedServerFingerprint',
 		})
+	})
+})
+
+describe('satelliteApiAuthEnabled', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals()
+	})
+
+	const check = async () =>
+		satelliteApiAuthEnabled(
+			LogController.createLogger('Test'),
+			input.satelliteAddresses,
+			input.satellitePort,
+			new AbortController().signal
+		)
+
+	it('is true for a satellite whose api needs logging in', async () => {
+		const satellite = createSatellite(undefined)
+		satellite.auth = { admin: { password: 'secret', role: 'admin' } }
+
+		await expect(check()).resolves.toBe(true)
+	})
+
+	it('is false for a satellite with no accounts, or from before its api could need logging in', async () => {
+		const satellite = createSatellite(undefined)
+		await expect(check()).resolves.toBe(false)
+
+		satellite.auth = 'legacy'
+		await expect(check()).resolves.toBe(false)
+	})
+
+	it('is null for a satellite which cannot be reached', async () => {
+		const satellite = createSatellite(undefined)
+		satellite.reachable = false
+
+		await expect(check()).resolves.toBeNull()
 	})
 })

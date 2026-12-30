@@ -57,6 +57,14 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 	)
 	const result = progress?.result ?? null
 
+	// Satellites don't announce that their api needs logging in, so it is asked when the dialog opens
+	const authQuery = useQuery(
+		trpc.satellites.setupAuthEnabled.queryOptions(
+			show && data && !data.apiAuth ? { satelliteAddresses: data.addresses, satellitePort: data.port } : skipToken
+		)
+	)
+	const showCredentials = credentialsAsked || authQuery.data === true
+
 	const form = useForm({
 		defaultValues: { companionAddress: '', username: '', password: '' },
 		onSubmit: ({ value }) => {
@@ -69,7 +77,7 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 				satellitePort: data.port,
 				announcedFingerprint: data.fingerprint,
 				companionAddress: value.companionAddress,
-				credentials: credentialsAsked ? { username: value.username, password: value.password } : null,
+				credentials: showCredentials ? { username: value.username, password: value.password } : null,
 			})
 		},
 	})
@@ -187,7 +195,7 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 											</>
 										)}
 
-										{credentialsAsked && (
+										{showCredentials && (
 											<>
 												<p className="mt-3 mb-2">
 													Log in to the Satellite with an admin account, to change its settings
@@ -238,8 +246,9 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 													type="submit"
 													disabled={
 														!externalAddressesQuery.data ||
+														authQuery.isLoading ||
 														!values.companionAddress ||
-														(credentialsAsked && (!values.username || !values.password))
+														(showCredentials && (!values.username || !values.password))
 													}
 												>
 													Setup

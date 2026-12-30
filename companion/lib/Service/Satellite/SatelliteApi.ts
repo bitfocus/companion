@@ -67,7 +67,7 @@ import { SatelliteBitmapCache } from './SatelliteBitmapCache.js'
 import { translateSatelliteConfigFields } from './SatelliteConfigFields.js'
 import { SatelliteNoiseSession } from './SatelliteNoiseSession.js'
 import { sendBitmapEvictions, sendSatelliteStyleMessage } from './SatelliteRenderUtil.js'
-import { setupSatellite, type SatelliteSetupHost } from './SatelliteSetup.js'
+import { satelliteApiAuthEnabled, setupSatellite, type SatelliteSetupHost } from './SatelliteSetup.js'
 import {
 	formatSatelliteKeyFingerprintSync,
 	satelliteAddressClientId,
@@ -1436,6 +1436,23 @@ export class ServiceSatelliteApi {
 				.mutation(({ input }) => self.forgetClient(input.clientId)),
 
 			regenerateServerKey: publicProcedure.mutation(() => self.regenerateServerKey()),
+
+			/** Whether a discovered satellite app's api needs logging in. Null when it can't be reached */
+			setupAuthEnabled: publicProcedure
+				.input(
+					z.object({
+						satelliteAddresses: z.array(z.string().min(1)).min(1, 'Satellite address is required'),
+						satellitePort: z.number().int().min(1).max(65535),
+					})
+				)
+				.query(async ({ input, signal }) =>
+					satelliteApiAuthEnabled(
+						self.#setupLogger,
+						input.satelliteAddresses,
+						input.satellitePort,
+						signal ?? new AbortController().signal
+					)
+				),
 
 			/**
 			 * Point a discovered satellite app at this Companion, and wait for it to connect, sending its progress.
