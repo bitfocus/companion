@@ -15,6 +15,14 @@ import {
 	updateConfig,
 	type ConfigDataUpdate,
 } from '@companion-app/shared/OpenApi/Satellite/index.js'
+import {
+	zEncryptionError,
+	zEncryptionStatus,
+	zErrorResponse,
+	zGetAuthStatusResponse,
+	zLoginResponse,
+	zStatusResponse,
+} from '@companion-app/shared/OpenApi/Satellite/zod.gen.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import type { Logger } from '../../Log/Controller.js'
@@ -27,37 +35,26 @@ const POLL_INTERVAL_MS = 1000
 /** How long to wait for the satellite to connect, once configured */
 export const SATELLITE_SETUP_CONNECT_TIMEOUT_MS = 15000
 
-/** The parts of the satellite app's `GET /api/status` used here. `encryption` is missing before Satellite API 1.18.0 */
-const SatelliteAppStatusSchema = z.object({
-	connected: z.boolean(),
-	encryption: z
-		.object({
-			clientPublicKey: z.string().regex(/^[0-9a-f]{64}$/i),
+/**
+ * The parts of the satellite app's `GET /api/status` used here, from its spec. `encryption` is missing before
+ * Satellite API 1.18.0, and a newer satellite may report states and error codes not known here
+ */
+const SatelliteAppStatusSchema = zStatusResponse.pick({ connected: true }).extend({
+	encryption: zEncryptionStatus
+		.pick({ serverFingerprint: true, approved: true })
+		.extend({
+			// Becomes the client id approved here, so must be a key
+			clientPublicKey: zEncryptionStatus.shape.clientPublicKey.regex(/^[0-9a-f]{64}$/i),
 			state: z.string(),
-			serverFingerprint: z.string().nullable(),
-			approved: z.boolean().nullable(),
-			error: z
-				.object({
-					code: z.string(),
-					message: z.string(),
-					expectedFingerprint: z.string().optional(),
-					receivedFingerprint: z.string().optional(),
-				})
-				.nullable(),
+			error: zEncryptionError.extend({ code: z.string() }).nullable(),
 		})
 		.optional(),
 })
 type SatelliteAppStatus = z.infer<typeof SatelliteAppStatusSchema>
 type SatelliteAppEncryptionError = NonNullable<NonNullable<SatelliteAppStatus['encryption']>['error']>
 
-const KNOWN_ERROR_CODES = [
-	'server-key-mismatch',
-	'no-common-protocol',
-	'encryption-unavailable',
-	'handshake-failed',
-	'rejected',
-] as const
-type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number]
+const KnownErrorCodeSchema = zEncryptionError.shape.code
+type KnownErrorCode = z.infer<typeof KnownErrorCodeSchema>
 
 export interface SatelliteSetupInput {
 	/** The port of the satellite app's http api */
@@ -89,14 +86,10 @@ export interface SatelliteSetupCredentials {
 /** Long enough to configure the satellite and watch it connect. Logged out at the end anyway */
 const TOKEN_TTL_SECONDS = 300
 
-const AuthStatusSchema = z.object({ authEnabled: z.boolean() })
-const LoginResponseSchema = z.object({
-	token: z.string().min(1),
-	account: z.object({ username: z.string(), role: z.enum(['admin', 'readonly']) }),
-})
-type SatelliteAccountRole = z.infer<typeof LoginResponseSchema>['account']['role']
+type SatelliteAccountRole = z.infer<typeof zLoginResponse>['account']['role']
 
-const ErrorBodySchema = z.object({ message: z.string() })
+/** Only the message is used, and an older satellite or a proxy may not send the rest */
+const ErrorBodySchema = zErrorResponse.pick({ message: true })
 
 class SatelliteHttpError extends Error {
 	constructor(
@@ -142,7 +135,7 @@ class SatelliteAppApi {
 	async authEnabled(): Promise<boolean> {
 		try {
 			const res = await getAuthStatus({ client: this.#client, signal: this.#requestSignal(true) })
-			return AuthStatusSchema.parse(unwrap(res)).authEnabled
+			return zGetAuthStatusResponse.parse(unwrap(res)).authEnabled
 		} catch (e) {
 			if (e instanceof SatelliteHttpError && e.status === 404) return false
 			throw e
@@ -156,7 +149,7 @@ class SatelliteAppApi {
 			body: { username: credentials.username, password: credentials.password, ttlSeconds: TOKEN_TTL_SECONDS },
 			signal: this.#requestSignal(true),
 		})
-		const response = LoginResponseSchema.parse(unwrap(res))
+		const response = zLoginResponse.parse(unwrap(res))
 		this.#token = response.token
 		return response.account.role
 	}
@@ -560,5 +553,5 @@ function describeEncryptionError(error: SatelliteAppEncryptionError): string {
 }
 
 function isKnownErrorCode(code: string): code is KnownErrorCode {
-	return (KNOWN_ERROR_CODES as readonly string[]).includes(code)
+	return KnownErrorCodeSchema.safeParse(code).success
 }

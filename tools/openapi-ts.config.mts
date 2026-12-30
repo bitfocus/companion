@@ -2,12 +2,24 @@ import { defineConfig, type OpenApiOperationObject, type UserConfig } from '@hey
 
 /** The specs are committed in `shared-lib/openapi/`; refresh them with `yarn openapi:update-specs` */
 export const specs = [
-	{ name: 'ModuleStore', url: 'https://developer-staging.bitfocus.io/openapi.yaml', file: 'ModuleStore.yaml' },
-	{ name: 'CompanionUpdates', url: 'https://updates.companion.free/docs/json', file: 'CompanionUpdates.json' },
+	{
+		name: 'ModuleStore',
+		url: 'https://developer-staging.bitfocus.io/openapi.yaml',
+		file: 'ModuleStore.yaml',
+		zod: false,
+	},
+	{
+		name: 'CompanionUpdates',
+		url: 'https://updates.companion.free/docs/json',
+		file: 'CompanionUpdates.json',
+		zod: false,
+	},
 	{
 		name: 'Satellite',
 		url: 'https://raw.githubusercontent.com/bitfocus/companion-satellite/main/openapi.yaml',
 		file: 'Satellite.yaml',
+		// Each satellite app may be older or newer than the spec, so its responses are checked with these
+		zod: true,
 	},
 ] as const
 
@@ -47,6 +59,7 @@ export default defineConfig(
 			'@hey-api/typescript',
 			// Each API is on its own server, so require each call to be given its client rather than using a default one
 			{ name: '@hey-api/sdk', client: false },
+			...(spec.zod ? ['zod' as const] : []),
 		],
 	}))
 )
