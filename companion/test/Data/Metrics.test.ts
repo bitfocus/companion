@@ -291,7 +291,7 @@ describe('DataMetrics', () => {
 
 	test('a source that decreases while its series is still present breaks the scrape', async () => {
 		// This is the failure the persisted total avoids: if restartsTotal were reset to 0 when a still-live
-		// instance's child is recreated, the bridge would try to increment by a negative delta. prom-client
+		// instance's child is recreated, the bridge would try to increment by a negative delta. The client
 		// rejects that, and because one collector throwing fails the whole registry, the entire endpoint 500s.
 		const { app, metrics } = createService({ enabled: true, token: 'secret-token' })
 
