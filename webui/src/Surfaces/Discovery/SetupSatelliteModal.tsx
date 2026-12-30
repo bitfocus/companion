@@ -102,10 +102,13 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 			enabled: show,
 		})
 	)
+	// Also run on opening, as a refetch returning the same addresses doesn't change the data
 	useEffect(() => {
 		const firstAddress = externalAddressesQuery.data?.addresses[0]?.id?.toString()
-		if (firstAddress && !form.getFieldValue('companionAddress')) form.setFieldValue('companionAddress', firstAddress)
-	}, [externalAddressesQuery.data, form])
+		if (show && firstAddress && !form.getFieldValue('companionAddress')) {
+			form.setFieldValue('companionAddress', firstAddress)
+		}
+	}, [externalAddressesQuery.data, show, form])
 	const refetchExternalAddresses = externalAddressesQuery.refetch
 
 	useImperativeHandle(
@@ -116,7 +119,10 @@ export const SetupSatelliteModal = forwardRef<SetupSatelliteModalRef>(function S
 				setProgress(null)
 				setFormError(null)
 				setCredentialsAsked(surfaceInfo.apiAuth)
+				// The address chosen last time is kept
+				const companionAddress = form.getFieldValue('companionAddress')
 				form.reset()
+				form.setFieldValue('companionAddress', companionAddress)
 				setData(surfaceInfo)
 				setShow(true)
 				refetchExternalAddresses().catch((e) => {
