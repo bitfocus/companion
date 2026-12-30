@@ -14,6 +14,7 @@ import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DiscoveredRemoteSurfaceInfo } from '@companion-surface/host'
 import LogController from '../Log/Controller.js'
 import { DISABLE_MDNS } from '../Resources/Constants.js'
+import { formatSatelliteKeyFingerprintSync } from '../Service/Satellite/SatelliteTrustStore.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
 
 const SATELLITE_MDNS_SERVICE_TYPE = 'comp-sat-app'
@@ -29,6 +30,13 @@ export function getSatelliteServices(
 ): DiscoveredService[] {
 	const names = new Set(services.map((service) => service.name))
 	return [...services, ...legacyServices.filter((service) => !names.has(service.name))]
+}
+
+/** The fingerprint of the key a satellite announces in its TXT `publicKey`, or null if it has no valid one */
+export function getSatelliteServiceFingerprint(service: DiscoveredService): string | null {
+	const publicKey: unknown = service.txt?.publicKey
+	if (typeof publicKey !== 'string' || !/^[0-9a-f]{64}$/i.test(publicKey)) return null
+	return formatSatelliteKeyFingerprintSync(Buffer.from(publicKey, 'hex'))
 }
 
 /**
@@ -182,6 +190,7 @@ export class ServiceSurfaceDiscovery {
 			port: service.port,
 
 			apiEnabled: service.txt?.restEnabled === 'true',
+			fingerprint: getSatelliteServiceFingerprint(service),
 		}
 	}
 

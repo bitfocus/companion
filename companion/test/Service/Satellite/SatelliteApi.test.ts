@@ -265,6 +265,83 @@ describe('ServiceSatelliteApi', () => {
 		})
 	})
 
+	describe('CLIENT-INFO', () => {
+		test('is shown in the status, and each one replaces the last', () => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+
+			processMessage('CLIENT-INFO NAME=" Studio desk " APP_NAME="Companion Satellite" APP_VERSION="1.12.0"\n')
+			expect(socket.lastMessage).toBe('CLIENT-INFO OK\n')
+			expect(api.getStatus().connections[0].clientInfo).toEqual({
+				name: 'Studio desk',
+				appName: 'Companion Satellite',
+				appVersion: '1.12.0',
+			})
+
+			processMessage('CLIENT-INFO NAME=""\n')
+			expect(api.getStatus().connections[0].clientInfo).toEqual({ name: null, appName: null, appVersion: null })
+		})
+
+		test.each([
+			['NAME\n', 'Missing value for NAME'],
+			[`APP_NAME="${'x'.repeat(101)}"\n`, 'APP_NAME is longer than 100 characters'],
+			['APP_VERSION="v1.2"\n', 'APP_VERSION must be a semantic version, or dev'],
+		])('rejects %s, keeping what was sent before', (args, message) => {
+			const { api, logger } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+			processMessage('CLIENT-INFO NAME="Studio desk"\n')
+
+			processMessage(`CLIENT-INFO ${args}`)
+
+			expect(socket.lastMessage).toBe(`CLIENT-INFO ERROR MESSAGE="${message}"\n`)
+			expect(api.getStatus().connections[0].clientInfo.name).toBe('Studio desk')
+		})
+	})
+
+	describe('status', () => {
+		test('lists a plaintext connection once it sends something other than ENCRYPT-START', () => {
+			const { api, logger } = createService()
+			const { processMessage } = createSocketAndInit(api, logger)
+			expect(api.getStatus().connections).toEqual([])
+
+			processMessage('PING\n')
+
+			expect(api.getStatus().connections).toMatchObject([{ encryption: 'plaintext' }])
+		})
+
+		test('lists a plaintext connection which sends nothing after 2 seconds', () => {
+			vi.useFakeTimers()
+			try {
+				const { api, logger } = createService()
+				createSocketAndInit(api, logger)
+
+				vi.advanceTimersByTime(1999)
+				expect(api.getStatus().connections).toEqual([])
+				vi.advanceTimersByTime(1)
+				expect(api.getStatus().connections).toMatchObject([{ encryption: 'plaintext' }])
+			} finally {
+				vi.useRealTimers()
+			}
+		})
+
+		test('lists the surfaces by device id, as a serial need not be unique', () => {
+			const { api, logger, surfaceController } = createService()
+			const { socket, processMessage } = createSocketAndInit(api, logger)
+			for (const deviceId of ['a', 'b']) {
+				const device = mockDeep<SurfaceIPSatellite>(mockOptions)
+				Object.defineProperty(device, 'info', { value: { surfaceId: deviceId } })
+				surfaceController.addSatelliteDevice.mockReturnValueOnce(device)
+				processMessage(`ADD-DEVICE DEVICEID="${deviceId}" SERIAL="panel" SERIAL_IS_UNIQUE=0 PRODUCT_NAME="Panel"\n`)
+			}
+
+			expect(socket.lastMessage).toBe('ADD-DEVICE OK DEVICEID="b"\n')
+			expect(api.getStatus().connections[0].surfaces).toEqual([
+				{ deviceId: 'a', serial: 'panel', productName: 'Panel' },
+				{ deviceId: 'b', serial: 'panel', productName: 'Panel' },
+			])
+		})
+	})
+
 	describe('ADD-DEVICE', () => {
 		test('error when missing DEVICEID', () => {
 			const { api, logger } = createService()

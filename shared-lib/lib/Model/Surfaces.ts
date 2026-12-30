@@ -367,6 +367,8 @@ export interface ClientDiscoveredSurfaceInfoSatellite {
 	port: number
 
 	apiEnabled: boolean
+	/** The fingerprint of the key it announced, to match it to its connection. Null when it announced none */
+	fingerprint: string | null
 }
 
 export interface ClientDiscoveredSurfaceInfoPlugin {

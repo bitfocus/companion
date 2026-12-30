@@ -5,6 +5,7 @@ import { toJS } from 'mobx'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useRef } from 'react'
 import { ParseExpression, ResolveExpression } from '@companion-app/shared/Expressions.js'
+import type { SatelliteConnectionInfo } from '@companion-app/shared/Model/Satellite.js'
 import type {
 	ClientDiscoveredSurfaceInfoPlugin,
 	ClientDiscoveredSurfaceInfoSatellite,
@@ -13,6 +14,7 @@ import { Button } from '~/Components/Button'
 import { NonIdealState } from '~/Components/NonIdealState.js'
 import { Table } from '~/Components/Table.js'
 import { useMutationErrorHandler } from '~/Hooks/useMutationErrorHandler'
+import { useSatelliteStatus } from '~/Hooks/useSatelliteStatus.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { assertNever, useComputed } from '~/Resources/util.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
@@ -24,6 +26,7 @@ export const SurfaceDiscoveryTable = observer(function SurfaceDiscoveryTable() {
 	const navigate = useNavigate()
 
 	const { discoveredSurfaces } = useSurfaceDiscoveryContext()
+	const satelliteConnections = useSatelliteStatus()?.connections ?? []
 
 	const setupSatelliteRef = useRef<SetupSatelliteModalRef>(null)
 
@@ -63,7 +66,14 @@ export const SurfaceDiscoveryTable = observer(function SurfaceDiscoveryTable() {
 					{Object.entries(discoveredSurfaces).map(([id, svc]) => {
 						switch (svc?.surfaceType) {
 							case 'satellite':
-								return <SatelliteRow key={id} surfaceInfo={svc} showSetupSatellite={showSetupSatellite} />
+								return (
+									<SatelliteRow
+										key={id}
+										surfaceInfo={svc}
+										connections={satelliteConnections}
+										showSetupSatellite={showSetupSatellite}
+									/>
+								)
 							case 'plugin':
 								return <PluginSurfaceRow key={id} surfaceInfo={svc} addConnection={addConnection} />
 							case undefined:
@@ -88,10 +98,18 @@ export const SurfaceDiscoveryTable = observer(function SurfaceDiscoveryTable() {
 
 interface SatelliteRowProps {
 	surfaceInfo: ClientDiscoveredSurfaceInfoSatellite
+	connections: SatelliteConnectionInfo[]
 	showSetupSatellite: (surfaceInfo: ClientDiscoveredSurfaceInfoSatellite) => void
 }
 
-function SatelliteRow({ surfaceInfo, showSetupSatellite }: SatelliteRowProps) {
+function SatelliteRow({ surfaceInfo, connections, showSetupSatellite }: SatelliteRowProps) {
+	const navigate = useNavigate()
+
+	// Matched by the key it announced, so only a client which encrypts can be matched
+	const connection = surfaceInfo.fingerprint
+		? connections.find((c) => c.fingerprint === surfaceInfo.fingerprint)
+		: undefined
+
 	const addressesSet = new Set(
 		surfaceInfo.addresses.filter((address) => {
 			// Skip ipv6 link-local
@@ -132,9 +150,22 @@ function SatelliteRow({ surfaceInfo, showSetupSatellite }: SatelliteRowProps) {
 				})}
 			</td>
 			<td>
-				<Button color="primary" size="sm" onClick={() => showSetupSatellite(surfaceInfo)} title="Setup Satellite">
-					<FontAwesomeIcon icon={faPlus} className="me-1.5" /> Setup
-				</Button>
+				{connection ? (
+					<Button
+						size="sm"
+						variant="outline"
+						title="Show this connection"
+						onClick={() =>
+							void navigate({ to: '/surfaces/satellites/$satelliteId', params: { satelliteId: connection.id } })
+						}
+					>
+						<FontAwesomeIcon icon={faCheck} className="me-1.5" /> Connected
+					</Button>
+				) : (
+					<Button color="primary" size="sm" onClick={() => showSetupSatellite(surfaceInfo)} title="Setup Satellite">
+						<FontAwesomeIcon icon={faPlus} className="me-1.5" /> Setup
+					</Button>
+				)}
 			</td>
 		</tr>
 	)

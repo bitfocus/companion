@@ -17,6 +17,7 @@ import {
 	faNetworkWired,
 	faPlug,
 	faPuzzlePiece,
+	faSatelliteDish,
 	faServer,
 	faShapes,
 	faSquareRootVariable,
@@ -134,6 +135,7 @@ export const SURFACES_SECTION: NavSection = {
 			icon: faGlobe,
 			alsoMatches: ['/surfaces/discover'],
 		},
+		{ id: 'satellites', label: 'Satellites', path: '/surfaces/satellites', icon: faSatelliteDish },
 	],
 }
 

@@ -206,6 +206,33 @@ describe('satellite encryption', () => {
 			expect(client.receive()).toEqual([`PONG ${'x'.repeat(5000)}`])
 		})
 
+		test('is only listed in the status once encrypted', () => {
+			vi.useFakeTimers()
+			const { api, logger } = createService()
+			const client = new TestClient(api, logger)
+
+			client.connection.processMessage(`ENCRYPT-START PROTOCOL="${PROTOCOL}"\n`)
+			vi.advanceTimersByTime(3000)
+			expect(api.getStatus().connections).toEqual([])
+
+			const other = new TestClient(api, logger)
+			other.encrypt()
+			expect(api.getStatus().connections).toMatchObject([{ encryption: 'encrypted' }])
+		})
+
+		test('tells the ui when a connection already listed finishes its handshake', () => {
+			const { api, logger } = createService()
+			const client = new TestClient(api, logger)
+			client.connection.processMessage('PING\n')
+			expect(api.getStatus().connections).toMatchObject([{ encryption: 'plaintext' }])
+
+			const seen: string[] = []
+			api.events.on('status', () => seen.push(api.getStatus().connections[0].encryption))
+			client.encrypt()
+
+			expect(seen.at(-1)).toBe('encrypted')
+		})
+
 		test('discards anything sent after ENCRYPT-START in the same data', () => {
 			const { api, logger } = createService()
 			const client = new TestClient(api, logger)

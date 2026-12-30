@@ -22,7 +22,9 @@ If Companion is running behind a firewall or in Docker, make sure TCP port `1662
 
 A satellite client which supports it encrypts its connection, so nobody else on the network can see or change what it
 sends. The client shows Companion's fingerprint when it first connects, and remembers it, so it can tell if something
-else pretends to be Companion later.
+else pretends to be Companion later. Companion's fingerprint is shown on the
+[Satellites](../3_config/connect/surfaces.md#satellites) tab of the Surfaces page and in
+[Settings](../3_config/system/settings.md#satellite).
 
 Clients which don't encrypt their connection are still allowed, unless **Require encryption** is turned on in
 [Settings](../3_config/system/settings.md#satellite).

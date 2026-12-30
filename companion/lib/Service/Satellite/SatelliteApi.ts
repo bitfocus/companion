@@ -1,3 +1,4 @@
+import EventEmitter from 'node:events'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import {
@@ -8,6 +9,8 @@ import {
 	formatSatelliteMessage,
 	isFalsey,
 	isTruthy,
+	isValidSatelliteAppVersion,
+	MAX_CLIENT_INFO_LENGTH,
 	MAX_KEYS_PER_ROW,
 	MAX_KEYS_TOTAL,
 	MAX_LINE_LENGTH,
@@ -36,6 +39,11 @@ import {
 	type SatelliteSurfaceLayout,
 } from '@companion-app/satellite-protocol'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
+import type {
+	SatelliteClientInfo,
+	SatelliteConnectionInfo,
+	SatelliteStatus,
+} from '@companion-app/shared/Model/Satellite.js'
 import type { GridSize, SurfaceSchemaLayoutDefinition } from '@companion-app/shared/Model/Surfaces.js'
 import type { UserConfigKeyChange } from '@companion-app/shared/Model/UserConfigModel.js'
 import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
@@ -49,6 +57,7 @@ import { ImageWriteQueue } from '../../Resources/ImageWriteQueue.js'
 import type { SurfaceController } from '../../Surface/Controller.js'
 import type { SatelliteTransferableValue, SurfaceIPSatellite } from '../../Surface/IP/Satellite.js'
 import { sanitizePluginConfigFields } from '../../Surface/PluginConfigFields.js'
+import { publicProcedure, router, throttleIterator, toIterable } from '../../UI/TRPC.js'
 import type { ServiceApi } from '../ServiceApi.js'
 import { SatelliteBitmapCache } from './SatelliteBitmapCache.js'
 import { translateSatelliteConfigFields } from './SatelliteConfigFields.js'
@@ -123,6 +132,11 @@ export interface SatelliteInitSocketResult {
 	cleanupDevices: () => number
 }
 
+export interface ServiceSatelliteApiEvents {
+	/** Something in the status shown to the user has changed */
+	status: []
+}
+
 /** In plaintext, these are all that is accepted when encryption is required */
 const PLAINTEXT_COMMANDS_WHEN_REQUIRED = new Set(['PING', 'PONG', 'QUIT', 'ENCRYPT-START'])
 
@@ -149,6 +163,8 @@ export class ServiceSatelliteApi {
 	readonly #userconfig: DataUserConfig
 	readonly #trust: SatelliteTrustStore
 
+	readonly events = new EventEmitter<ServiceSatelliteApiEvents>()
+
 	/**
 	 * The remote devices
 	 */
@@ -169,6 +185,9 @@ export class ServiceSatelliteApi {
 		this.#surfaceController = surfaceController
 		this.#userconfig = userconfig
 		this.#trust = trust
+
+		this.events.setMaxListeners(0)
+		trust.on('serverKey', () => this.events.emit('status'))
 	}
 
 	/**
@@ -352,9 +371,12 @@ export class ServiceSatelliteApi {
 			id: id,
 			socket: socket,
 			device: device,
+			serial,
+			productName: `${params.PRODUCT_NAME}`,
 		})
 
 		socket.sendMessage(messageName, 'OK', id, {})
+		this.events.emit('status')
 	}
 
 	/**
@@ -400,6 +422,9 @@ export class ServiceSatelliteApi {
 			socket.destroy()
 			return
 		}
+		// Anything but ENCRYPT-START in plaintext means it is staying in plaintext
+		if (encryption.state === 'plaintext' && command !== 'ENCRYPT-START') this.#markListed(socketState)
+
 		switch (command) {
 			case 'ENCRYPT-START':
 				this.#encryptStart(socketLogger, socket, socketState, line, params)
@@ -449,6 +474,9 @@ export class ServiceSatelliteApi {
 			case 'BITMAP-COST':
 				this.#bitmapCost(socket, params)
 				break
+			case 'CLIENT-INFO':
+				this.#clientInfo(socket, socketState, params)
+				break
 			case 'PING':
 				// The ping's payload, if any, is echoed back as the rest of the line
 				socket.sendMessage(body ? `PONG ${body}` : 'PONG', null, null, {})
@@ -481,6 +509,10 @@ export class ServiceSatelliteApi {
 
 		const socketState: SatelliteSocketState = {
 			clientId,
+			connectedAt: Date.now(),
+			clientInfo: { name: null, appName: null, appVersion: null },
+			listed: false,
+			listTimer: null,
 			subscriptions: new Map(),
 			writeQueue: new ImageWriteQueue(socketLogger, async (subId: string, image: ImageResult) => {
 				const sub = socketState.subscriptions.get(subId)
@@ -500,6 +532,7 @@ export class ServiceSatelliteApi {
 		// sending it doesn't leave an orphaned entry in the map (the caller wires up cleanup around
 		// the value returned below).
 		this.#socketStates.set(socket, socketState)
+		socketState.listTimer = setTimeout(() => this.#markListed(socketState), LIST_PLAINTEXT_AFTER_MS)
 
 		const lineBuffer = new SatelliteLineBuffer(MAX_LINE_LENGTH)
 		const processLines = (data: string | Uint8Array) => {
@@ -580,8 +613,10 @@ export class ServiceSatelliteApi {
 				if (socketState) {
 					for (const sub of socketState.subscriptions.values()) sub.releaseDisplayed?.()
 					if (socketState.encryption.state === 'handshake') clearTimeout(socketState.encryption.timeout)
+					if (socketState.listTimer) clearTimeout(socketState.listTimer)
 				}
 				this.#socketStates.delete(socket)
+				this.events.emit('status')
 				return count
 			},
 		}
@@ -669,6 +704,7 @@ export class ServiceSatelliteApi {
 		}, SATELLITE_HANDSHAKE_TIMEOUT_MS)
 
 		socketState.encryption = { state: 'handshake', session, timeout }
+		this.events.emit('status')
 	}
 
 	#completeHandshake(
@@ -689,6 +725,23 @@ export class ServiceSatelliteApi {
 		// Sent again inside the session, as only these copies are protected from tampering
 		socket.sendLine(`${this.#formatBegin()}\n`)
 		socket.sendLine(`${this.#formatCaps({ APPROVED: true })}\n`)
+
+		// It may already be listed, if it sent something before ENCRYPT-START
+		if (socketState.listed) this.events.emit('status')
+		else this.#markListed(socketState)
+	}
+
+	/**
+	 * Show a connection to the user, once it is encrypted or staying in plaintext. Until then it may be about to start
+	 * encrypting, which would change how it is shown, so it would flicker
+	 */
+	#markListed(socketState: SatelliteSocketState): void {
+		if (socketState.listed || socketState.encryption.state === 'handshake') return
+
+		socketState.listed = true
+		if (socketState.listTimer) clearTimeout(socketState.listTimer)
+		socketState.listTimer = null
+		this.events.emit('status')
 	}
 
 	/**
@@ -922,6 +975,46 @@ export class ServiceSatelliteApi {
 		socket.sendMessage(messageName, 'OK', id, {})
 	}
 
+	/** The client describes itself, for the user. Each one sent replaces the last */
+	#clientInfo(socket: SatelliteSocketWrapper, socketState: SatelliteSocketState, params: ParsedParams): void {
+		const messageName = 'CLIENT-INFO'
+		const fields = [
+			['name', 'NAME'],
+			['appName', 'APP_NAME'],
+			['appVersion', 'APP_VERSION'],
+		] as const
+
+		const clientInfo: SatelliteClientInfo = { name: null, appName: null, appVersion: null }
+		for (const [field, key] of fields) {
+			const value = params[key]
+			if (value === undefined) continue
+			if (value === true) return this.#formatAndSendError(socket, messageName, undefined, `Missing value for ${key}`)
+
+			const text = value.trim()
+			if (text.length > MAX_CLIENT_INFO_LENGTH) {
+				return this.#formatAndSendError(
+					socket,
+					messageName,
+					undefined,
+					`${key} is longer than ${MAX_CLIENT_INFO_LENGTH} characters`
+				)
+			}
+			if (key === 'APP_VERSION' && text && !isValidSatelliteAppVersion(text)) {
+				return this.#formatAndSendError(
+					socket,
+					messageName,
+					undefined,
+					'APP_VERSION must be a semantic version, or dev'
+				)
+			}
+			clientInfo[field] = text || null
+		}
+
+		socketState.clientInfo = clientInfo
+		socket.sendMessage(messageName, 'OK', null, {})
+		this.events.emit('status')
+	}
+
 	#changePage(socket: SatelliteSocketWrapper, params: ParsedParams): void {
 		const messageName = 'CHANGE-PAGE'
 		const device = this.#parseDeviceFromMessageAndReportError(socket, messageName, params)
@@ -949,6 +1042,7 @@ export class ServiceSatelliteApi {
 		this.#surfaceController.removeDevice(device.device.info.surfaceId, { physicallyGone: true })
 		this.#devices.delete(id)
 		socket.sendMessage(messageName, 'OK', id, {})
+		this.events.emit('status')
 	}
 
 	#addSub(
@@ -1216,6 +1310,46 @@ export class ServiceSatelliteApi {
 		}
 	}
 
+	createTrpcRouter() {
+		const self = this
+
+		return router({
+			watchStatus: publicProcedure.subscription(async function* ({ signal }) {
+				const changes = throttleIterator(toIterable(self.events, 'status', signal), 200)
+				yield self.getStatus()
+				for await (const _change of changes) yield self.getStatus()
+			}),
+
+			regenerateServerKey: publicProcedure.mutation(() => self.regenerateServerKey()),
+		})
+	}
+
+	/** What the user is shown about satellite clients */
+	getStatus(): SatelliteStatus {
+		const connections: SatelliteConnectionInfo[] = []
+		for (const [socket, socketState] of this.#socketStates) {
+			if (!socketState.listed) continue
+			const encryption = socketState.encryption
+			connections.push({
+				id: socketState.clientId,
+				transport: socket.transport,
+				remoteAddress: socket.remoteAddress ?? null,
+				connectedAt: socketState.connectedAt,
+				encryption: encryption.state,
+				fingerprint: encryption.state === 'encrypted' ? encryption.fingerprint : null,
+				surfaces: [...this.#devices.values()]
+					.filter((device) => device.socket === socket)
+					.map((device) => ({ deviceId: device.id, serial: device.serial, productName: device.productName })),
+				clientInfo: socketState.clientInfo,
+			})
+		}
+
+		return {
+			serverFingerprint: this.#trust.serverFingerprint,
+			connections,
+		}
+	}
+
 	/** Replace Companion's key pair. Every encrypted session is closed, so that its client sees the new key */
 	regenerateServerKey(): void {
 		this.#trust.regenerateServerKey()
@@ -1247,6 +1381,8 @@ interface SatelliteDevice {
 	id: string
 	socket: SatelliteSocketWrapper
 	device: SurfaceIPSatellite
+	serial: string
+	productName: string
 }
 
 interface SatelliteSubscription {
@@ -1264,8 +1400,16 @@ interface SatelliteSubscription {
  */
 const MAX_ROTATION_STEPS = 100
 
+/** How long a plaintext connection which sends nothing waits to be listed, giving it time to start encrypting */
+const LIST_PLAINTEXT_AFTER_MS = 2000
+
 interface SatelliteSocketState {
 	clientId: string
+	connectedAt: number
+	clientInfo: SatelliteClientInfo
+	/** Shown to the user, once it is clear whether it will encrypt. See #markListed */
+	listed: boolean
+	listTimer: NodeJS.Timeout | null
 	subscriptions: Map<string, SatelliteSubscription>
 	writeQueue: ImageWriteQueue<string, [ImageResult]>
 	encryption: SatelliteSocketEncryption
