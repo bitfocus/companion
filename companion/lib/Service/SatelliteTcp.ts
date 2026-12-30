@@ -1,5 +1,9 @@
 import net, { type Socket } from 'node:net'
-import { StringDecoder } from 'node:string_decoder'
+import {
+	encodeSatelliteTcpFrameHeader,
+	NOISE_MAX_MESSAGE_SIZE,
+	SatelliteTcpFrameReader,
+} from '@companion-app/satellite-protocol'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import LogController from '../Log/Controller.js'
@@ -78,13 +82,27 @@ export class ServiceSatelliteTcp extends ServiceBase {
 			})
 
 			try {
-				const api = this.#api.initSocket(socketLogger, new SatelliteTcpSocket(socket))
+				const wrapper = new SatelliteTcpSocket(socket)
+				const api = this.#api.initSocket(socketLogger, wrapper)
 				cleanupDevices = api.cleanupDevices
 
-				// Use a StringDecoder rather than data.toString() so multi-byte UTF-8 characters
-				// split across TCP packet boundaries are decoded correctly.
-				const decoder = new StringDecoder('utf8')
-				socket.on('data', (data) => api.processMessage(decoder.write(data)))
+				// Plaintext is passed on as bytes, which the line buffer decodes, so multi-byte UTF-8 characters split
+				// across TCP packets are decoded correctly. Once encrypted, the data is length-prefixed Noise messages
+				const frames = new SatelliteTcpFrameReader(NOISE_MAX_MESSAGE_SIZE)
+				socket.on('data', (data) => {
+					if (!wrapper.usesNoiseFraming) {
+						api.processMessage(data)
+						return
+					}
+
+					// No encoding is set on the socket, so it always gives Buffers
+					const { messages, invalid } = frames.push(typeof data === 'string' ? Buffer.from(data) : data)
+					for (const message of messages) api.processNoiseMessage(message)
+					if (invalid) {
+						socketLogger.info('Closing connection: invalid Noise frame')
+						socket.destroy()
+					}
+				})
 			} catch (e) {
 				socketLogger.error(`Failed to initialise satellite connection: ${stringifyError(e)}`)
 				socket.destroy()
@@ -121,6 +139,7 @@ export class ServiceSatelliteTcp extends ServiceBase {
 
 class SatelliteTcpSocket extends SatelliteSocketWrapper {
 	readonly #socket: Socket
+	readonly transport = 'tcp'
 
 	get remoteAddress() {
 		return this.#socket.remoteAddress
@@ -132,11 +151,23 @@ class SatelliteTcpSocket extends SatelliteSocketWrapper {
 		this.#socket = socket
 	}
 
+	get destroyed(): boolean {
+		return this.#socket.destroyed
+	}
+
 	destroy(): void {
 		this.#socket.destroy()
 	}
 
 	protected override write(data: string): void {
 		this.#socket.write(data)
+	}
+
+	override writeNoiseMessage(message: Uint8Array): void {
+		// Corked so the header and message go out in one write, without copying them into one buffer
+		this.#socket.cork()
+		this.#socket.write(encodeSatelliteTcpFrameHeader(message.length))
+		this.#socket.write(message)
+		this.#socket.uncork()
 	}
 }

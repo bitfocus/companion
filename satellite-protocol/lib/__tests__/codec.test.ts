@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import {
 	decodeSatelliteVariableValue,
 	encodeSatelliteVariableValue,
+	formatSatelliteLine,
 	formatSatelliteMessage,
 	isFalsey,
 	isTruthy,
@@ -304,11 +305,16 @@ describe('parseStringParamWithBooleanFallback', () => {
 
 describe('formatSatelliteMessage', () => {
 	test('omits an empty device id, but quotes an empty value', () => {
-		expect(formatSatelliteMessage('X', null, '', { V: '' })).toBe('X V="" \n')
+		expect(formatSatelliteMessage('X', null, '', { V: '' })).toBe('X V=""\n')
 	})
 
 	test.each([Number.NaN, Number.POSITIVE_INFINITY])('rejects the number %s', (value) => {
 		expect(() => formatSatelliteMessage('X', null, null, { V: value })).toThrow()
+	})
+
+	test('formatSatelliteLine is the same message without the newline', () => {
+		expect(formatSatelliteLine('X', 'OK', 'dev', { A: 1, B: true })).toBe('X OK DEVICEID="dev" A=1 B=1')
+		expect(formatSatelliteMessage('X', 'OK', 'dev', { A: 1, B: true })).toBe('X OK DEVICEID="dev" A=1 B=1\n')
 	})
 })
 
@@ -449,6 +455,13 @@ describe('SatelliteLineBuffer', () => {
 		const buffer = new SatelliteLineBuffer(5)
 		expect(buffer.push('OK\n123456\nNEXT\n')).toEqual({ lines: ['OK'], overflow: true })
 		expect(buffer.push('X\n')).toEqual({ lines: ['X'], overflow: false })
+	})
+
+	test('decodes bytes, including a UTF-8 character split between pushes', () => {
+		const buffer = new SatelliteLineBuffer(100)
+		const bytes = new TextEncoder().encode('A=é\n')
+		expect(buffer.push(bytes.subarray(0, 3))).toEqual({ lines: [], overflow: false })
+		expect(buffer.push(bytes.subarray(3))).toEqual({ lines: ['A=é'], overflow: false })
 	})
 
 	test('clear discards an incomplete line', () => {

@@ -105,6 +105,13 @@ export const SATELLITE_FEATURES = {
 		description:
 			'ADD-DEVICE accepts a comma-separated CONTROL_EVENTS list (press, hold) to receive matching CONTROL-EVENT messages',
 	},
+	encryption: {
+		since: '1.18.0',
+		// Not a CAPS flag: ENCRYPTION is a list which may hold only `plaintext`. See chooseSatelliteEncryption
+		capsFlag: null,
+		description:
+			'CAPS lists in ENCRYPTION how the session may continue (Noise protocols, and plaintext if allowed). ENCRYPT-START upgrades the connection',
+	},
 } as const satisfies Record<string, SatelliteFeatureDefinition>
 
 export type SatelliteFeatureId = keyof typeof SATELLITE_FEATURES

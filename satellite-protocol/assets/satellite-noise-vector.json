@@ -1,0 +1,59 @@
+{
+	"$comment": "A complete encrypted Satellite API session with fixed keys. The client sends the plaintext lines, without their terminator, in the prologue, then the three handshake messages are exchanged (each with an empty payload), then the transport messages, whose plaintext is the line stream. Keys and messages are hex. The ephemeral keys are fixed here only so the result is reproducible: real implementations must generate them for every handshake.",
+	"protocol": "Noise_XX_25519_ChaChaPoly_BLAKE2b",
+	"lines": {
+		"begin": "BEGIN CompanionVersion=\"5.0.0\" ApiVersion=\"1.18.0\"",
+		"caps": "CAPS SUBSCRIPTIONS=1 ENCRYPTION=\"Noise_XX_25519_ChaChaPoly_BLAKE2b,plaintext\"",
+		"encryptStart": "ENCRYPT-START PROTOCOL=\"Noise_XX_25519_ChaChaPoly_BLAKE2b\" MAX_MESSAGE_SIZE=4096"
+	},
+	"prologue": "436f6d70616e696f6e536174656c6c6974650a424547494e20436f6d70616e696f6e56657273696f6e3d22352e302e30222041706956657273696f6e3d22312e31382e30220a4341505320535542534352495054494f4e533d3120454e4352595054494f4e3d224e6f6973655f58585f32353531395f436861436861506f6c795f424c414b4532622c706c61696e74657874220a454e43525950542d53544152542050524f544f434f4c3d224e6f6973655f58585f32353531395f436861436861506f6c795f424c414b45326222204d41585f4d4553534147455f53495a453d343039360a",
+	"client": {
+		"staticSecretKey": "0101010101010101010101010101010101010101010101010101010101010101",
+		"staticPublicKey": "a4e09292b651c278b9772c569f5fa9bb13d906b46ab68c9df9dc2b4409f8a209",
+		"ephemeralSecretKey": "0303030303030303030303030303030303030303030303030303030303030303",
+		"ephemeralPublicKey": "5dfedd3b6bd47f6fa28ee15d969d5bb0ea53774d488bdaf9df1c6e0124b3ef22"
+	},
+	"server": {
+		"staticSecretKey": "0202020202020202020202020202020202020202020202020202020202020202",
+		"staticPublicKey": "ce8d3ad1ccb633ec7b70c17814a5c76ecd029685050d344745ba05870e587d59",
+		"ephemeralSecretKey": "0404040404040404040404040404040404040404040404040404040404040404",
+		"ephemeralPublicKey": "ac01b2209e86354fb853237b5de0f4fab13c7fcbf433a61c019369617fecf10b"
+	},
+	"handshake": [
+		{
+			"from": "client",
+			"message": "5dfedd3b6bd47f6fa28ee15d969d5bb0ea53774d488bdaf9df1c6e0124b3ef22"
+		},
+		{
+			"from": "server",
+			"message": "ac01b2209e86354fb853237b5de0f4fab13c7fcbf433a61c019369617fecf10ba5e54d01ce8f2002c81fc8b2c23efdcf1a089a453fd78d9690d632e327df0931eb09532351879d4488b63d6deffe3ea28ef221bd869ddec4b969a07e6ab15ef7"
+		},
+		{
+			"from": "client",
+			"message": "fece4f740e1c8bde579102f77ee2080fc34f25ba04ee6ef4d7c8ac3234465e8f85f2effa6d3d7ea40b141953b8c9d0f530745aa65e76bff21721852c22f685e8"
+		}
+	],
+	"handshakeHash": "0516e402382b4fa09224284ebfdffd9e6676ca9a820f2f8682f58b39578466abca61bb5d93ec58c28d25d41fa7cafc43578e49f75aaf6f923590e3efd1fb8d33",
+	"transport": [
+		{
+			"from": "server",
+			"plaintext": "BEGIN CompanionVersion=\"5.0.0\" ApiVersion=\"1.18.0\"\n",
+			"message": "cd6132f00c0a5fb714c66a6d22071554c89ed8e98f4d0d5f502387e3b3acd816fc49a761e78da5d557cae81e5f747da497c9c9a0b4a538607bcbaf2d843c13d23d6a74"
+		},
+		{
+			"from": "server",
+			"plaintext": "CAPS SUBSCRIPTIONS=1 APPROVED=1\n",
+			"message": "4aa59b76fc24b02a1847bfff190ac4c3c1624d4cf762c515760938402e2c0505912110bb78dc66546500ffb6cd218f93"
+		},
+		{
+			"from": "client",
+			"plaintext": "PING ID=1\nPING ID=2\n",
+			"message": "fdd8faaa396fd4b27f65856510b6b753b76e7846e267c69a349e9ecca47dff774cad455e"
+		},
+		{
+			"from": "server",
+			"plaintext": "PONG ID=1\nPONG ID=2\n",
+			"message": "a1071a1060ecb2de3c266a5d48f119e947ca4111e3c5e7d0ec4176b03881f86df3327df5"
+		}
+	]
+}

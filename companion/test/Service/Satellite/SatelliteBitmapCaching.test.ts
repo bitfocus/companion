@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { mock, mockDeep } from 'vitest-mock-extended'
 import { parseLineParameters, splitSatelliteCommand } from '@companion-app/satellite-protocol'
+import { DataDatabase } from '../../../lib/Data/Database.js'
 import type { DataUserConfig } from '../../../lib/Data/UserConfig.js'
 import { ImageResult } from '../../../lib/Graphics/ImageResult.js'
 import type { Logger } from '../../../lib/Log/Controller.js'
@@ -11,12 +12,19 @@ import {
 	SATELLITE_CACHE_MAX_ANIMATION_SHARE,
 	sendSatelliteStyleMessage,
 } from '../../../lib/Service/Satellite/SatelliteRenderUtil.js'
+import { SatelliteTrustStore } from '../../../lib/Service/Satellite/SatelliteTrustStore.js'
 import type { ServiceApi } from '../../../lib/Service/ServiceApi.js'
 import type { SurfaceController } from '../../../lib/Surface/Controller.js'
 
 class TestSocketWrapper extends SatelliteSocketWrapper {
 	readonly remoteAddress = '127.0.0.1'
+	readonly transport = 'tcp'
 	readonly writtenData: string[] = []
+	readonly destroyed = false
+
+	writeNoiseMessage(): void {
+		throw new Error('Not encrypted')
+	}
 
 	protected write(data: string): void {
 		this.writtenData.push(data)
@@ -230,7 +238,12 @@ describe('bitmap caching consistency', () => {
 		const serviceApi = mockDeep<ServiceApi>()
 		const userconfig = mockDeep<DataUserConfig>()
 		userconfig.getKey.mockReturnValue(false)
-		const api = new ServiceSatelliteApi(serviceApi, mockDeep<SurfaceController>(), userconfig)
+		const api = new ServiceSatelliteApi(
+			serviceApi,
+			mockDeep<SurfaceController>(),
+			userconfig,
+			new SatelliteTrustStore(new DataDatabase(':memory:', () => {}))
+		)
 		const logger = mock<Logger>()
 		const socket = new TestSocketWrapper()
 		const { processMessage } = api.initSocket(logger, socket)

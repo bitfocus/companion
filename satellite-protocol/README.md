@@ -11,13 +11,21 @@ It depends only on `zod`, and uses no node built-ins, so it can be used from nod
 Each part is also available as its own entry point, so a client that doesn't need the schemas doesn't
 bundle zod (the package is side-effect free, so bundlers drop it from the root import too).
 
-- **`/codec`**: `parseLineParameters`, `formatSatelliteMessage`, `splitSatelliteCommand`,
-  `SatelliteLineBuffer` (splits received data into lines and guards against unbounded lines),
+- **`/codec`**: `parseLineParameters`, `formatSatelliteMessage` (`formatSatelliteLine` without the newline), `splitSatelliteCommand`,
+  `SatelliteLineBuffer` (splits received data, strings or UTF-8 bytes, into lines and guards against unbounded lines),
   `isTruthy`/`isFalsey`, `parseSatelliteBitmapFormat`
 - **`/constants`**: `API_VERSION`, line and grid limits, `SATELLITE_BITMAP_FORMATS`
 - **`/versions`**: `SATELLITE_FEATURES`, `getSatelliteFeatures(apiVersion, caps)`, `isApiVersionAtLeast`,
   `compareApiVersions`. An API version says whether a feature _exists_; a CAPS flag says whether it is
   _enabled_ on this connection.
+- **`/encryption`**: everything for encrypting a session except the Noise implementation itself:
+  `parseSatelliteEncryptionOptions` and `chooseSatelliteEncryption` (how the session continues, from `ENCRYPTION`
+  in CAPS), `parseSatelliteMaxMessageSize`, `buildSatelliteNoisePrologue`, `encodeSatelliteTcpFrame` (or
+  `encodeSatelliteTcpFrameHeader`, to write the message after it without copying) and `SatelliteTcpFrameReader`
+  (Noise messages over TCP), `chunkSatellitePlaintext`, and
+  `formatSatelliteKeyFingerprint`/`normaliseSatelliteKeyFingerprint`. The Noise protocol named in `ENCRYPTION`
+  (`Noise_XX_25519_ChaChaPoly_BLAKE2b`) comes from a Noise library, such as
+  [noise-handshake](https://github.com/holepunchto/noise-handshake).
 - **`/schemas`**: `SatelliteSurfaceLayoutSchema`, `SatelliteConfigFieldsSchema` and
   `SatelliteSurfaceAppearanceSchema` (zod), with inferred types
 
@@ -53,8 +61,10 @@ parses to `{ ERROR: true, SUBID: '1', MESSAGE: '…' }`.
   `assets/satellite-surface-appearance.schema.json`: JSON schemas for `LAYOUT_MANIFEST`, `CONFIG_FIELDS` and the
   `APPEARANCE` of `DEVICE-APPEARANCE`
 - `assets/satellite-api-features.json`: the feature table
-- `assets/satellite-protocol-corpus.json`: conformance cases for parsing and formatting lines. Any
-  implementation of the protocol can load this and check it agrees.
+- `assets/satellite-protocol-corpus.json`: conformance cases for parsing and formatting lines, and for the
+  encryption helpers. Any implementation of the protocol can load this and check it agrees.
+- `assets/satellite-noise-vector.json`: a complete encrypted session with fixed keys (the prologue, each handshake
+  message and some transport messages), to check a Noise implementation against before talking to Companion.
 
 ## Versioning
 

@@ -31,6 +31,11 @@
       "types": "./dist/versions.d.ts",
       "default": "./dist/versions.js"
     },
+    "./encryption": {
+      "companion:source": "./lib/encryption.ts",
+      "types": "./dist/encryption.d.ts",
+      "default": "./dist/encryption.js"
+    },
     "./schemas": {
       "companion:source": "./lib/schemas.ts",
       "types": "./dist/schemas.d.ts",

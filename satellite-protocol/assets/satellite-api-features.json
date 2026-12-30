@@ -1,5 +1,5 @@
 {
-	"apiVersion": "1.17.0",
+	"apiVersion": "1.18.0",
 	"features": {
 		"lockState": {
 			"since": "1.8.0",
@@ -77,6 +77,11 @@
 			"since": "1.17.0",
 			"capsFlag": null,
 			"description": "ADD-DEVICE accepts a comma-separated CONTROL_EVENTS list (press, hold) to receive matching CONTROL-EVENT messages"
+		},
+		"encryption": {
+			"since": "1.18.0",
+			"capsFlag": null,
+			"description": "CAPS lists in ENCRYPTION how the session may continue (Noise protocols, and plaintext if allowed). ENCRYPT-START upgrades the connection"
 		}
 	}
 }
