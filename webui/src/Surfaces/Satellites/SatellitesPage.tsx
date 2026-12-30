@@ -1,17 +1,20 @@
 import { faGamepad } from '@fortawesome/free-solid-svg-icons'
 import { Outlet, useMatchRoute } from '@tanstack/react-router'
+import { useMemo } from 'react'
 import { useSatelliteStatus } from '~/Hooks/useSatelliteStatus.js'
 import { PageHeader } from '~/Layout/PageHeader.js'
 import { PageToolbar } from '~/Layout/PageToolbar.js'
 import { SplitPanels } from '~/Layout/SplitPanels.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import { SurfacesNav } from '../SurfacesNav.js'
+import { buildSatelliteEntries } from './SatelliteEntries.js'
 import { SatellitesList } from './SatellitesList.js'
 import { SatelliteStatusContext } from './SatelliteStatusContext.js'
 
-/** The satellite clients connected to this Companion */
+/** The satellite clients connected to this Companion, and which of them are approved */
 export function SatellitesPage(): React.JSX.Element {
 	const status = useSatelliteStatus()
+	const entries = useMemo(() => (status ? buildSatelliteEntries(status) : null), [status])
 
 	const routeMatch = useMatchRoute()({ to: '/surfaces/satellites/$satelliteId' })
 	const selectedId = routeMatch ? routeMatch.satelliteId : null
@@ -36,13 +39,13 @@ export function SatellitesPage(): React.JSX.Element {
 										<h2 className="text-sm font-semibold mb-1">Satellites</h2>
 										<p className="text-xs text-muted mb-0">
 											Satellite clients, such as the Companion Satellite app, connect to Companion to add their
-											surfaces.
+											surfaces. When approval is required, a new client must be approved here before it can add any.
 										</p>
 									</div>
 								</PageToolbar>
 
 								<div className="flex-1 min-h-0 scrollable-content list-card">
-									<SatellitesList connections={status?.connections ?? null} selectedId={selectedId} />
+									<SatellitesList entries={entries} selectedId={selectedId} />
 								</div>
 							</div>
 						</MyErrorBoundary>

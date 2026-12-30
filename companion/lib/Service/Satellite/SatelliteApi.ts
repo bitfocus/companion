@@ -40,7 +40,9 @@ import {
 } from '@companion-app/satellite-protocol'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type {
+	SatelliteClientApproval,
 	SatelliteClientInfo,
+	SatelliteClientSurface,
 	SatelliteConnectionInfo,
 	SatelliteStatus,
 } from '@companion-app/shared/Model/Satellite.js'
@@ -48,6 +50,7 @@ import type { GridSize, SurfaceSchemaLayoutDefinition } from '@companion-app/sha
 import type { UserConfigKeyChange } from '@companion-app/shared/Model/UserConfigModel.js'
 import type { VariableValue } from '@companion-app/shared/Model/Variables.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
+import { assertNever } from '@companion-app/shared/Util.js'
 import type { DataUserConfig } from '../../Data/UserConfig.js'
 import type { ReleaseDisplayedLocation } from '../../Graphics/DisplayedLocations.js'
 import type { ImageResult } from '../../Graphics/ImageResult.js'
@@ -63,7 +66,13 @@ import { SatelliteBitmapCache } from './SatelliteBitmapCache.js'
 import { translateSatelliteConfigFields } from './SatelliteConfigFields.js'
 import { SatelliteNoiseSession } from './SatelliteNoiseSession.js'
 import { sendBitmapEvictions, sendSatelliteStyleMessage } from './SatelliteRenderUtil.js'
-import { formatSatelliteKeyFingerprintSync, type SatelliteTrustStore } from './SatelliteTrustStore.js'
+import {
+	formatSatelliteKeyFingerprintSync,
+	satelliteAddressClientId,
+	SatelliteClientIdSchema,
+	satelliteKeyClientId,
+	type SatelliteTrustStore,
+} from './SatelliteTrustStore.js'
 
 export abstract class SatelliteSocketWrapper {
 	abstract readonly remoteAddress?: string
@@ -187,7 +196,7 @@ export class ServiceSatelliteApi {
 		this.#trust = trust
 
 		this.events.setMaxListeners(0)
-		trust.on('serverKey', () => this.events.emit('status'))
+		trust.on('changed', () => this.events.emit('status'))
 	}
 
 	/**
@@ -422,8 +431,26 @@ export class ServiceSatelliteApi {
 			socket.destroy()
 			return
 		}
+		const approval = this.#connectionApproval(socket, socketState)
+		if (approval === 'blocked' && !PLAINTEXT_COMMANDS_WHEN_REQUIRED.has(command)) {
+			// A blocked key is closed after the handshake, so this is a blocked address
+			socketLogger.info(`Closing plaintext connection from a blocked address`)
+			this.#formatAndSendError(socket, command, undefined, 'This satellite is blocked in Companion')
+			socket.destroy()
+			return
+		}
 		// Anything but ENCRYPT-START in plaintext means it is staying in plaintext
 		if (encryption.state === 'plaintext' && command !== 'ENCRYPT-START') this.#markListed(socketState)
+		if (approval === 'pending' && (command === 'ADD-DEVICE' || command === 'ADD-SUB')) {
+			if (command === 'ADD-DEVICE') this.#recordAttemptedSurface(socketState, params)
+			this.#formatAndSendError(
+				socket,
+				command,
+				typeof params.DEVICEID === 'string' ? params.DEVICEID : undefined,
+				'Waiting for approval in Companion'
+			)
+			return
+		}
 
 		switch (command) {
 			case 'ENCRYPT-START':
@@ -524,6 +551,7 @@ export class ServiceSatelliteApi {
 				}
 			}),
 			encryption: { state: 'plaintext', beginLine, capsLine, options },
+			attemptedSurfaces: [],
 		}
 		socket.sendLine(`${beginLine}\n`)
 		socket.sendLine(`${capsLine}\n`)
@@ -532,6 +560,8 @@ export class ServiceSatelliteApi {
 		// sending it doesn't leave an orphaned entry in the map (the caller wires up cleanup around
 		// the value returned below).
 		this.#socketStates.set(socket, socketState)
+		const addressClientId = satelliteAddressClientId(socket.remoteAddress)
+		if (addressClientId) this.#trust.touchClient(addressClientId, socket.remoteAddress ?? null)
 		socketState.listTimer = setTimeout(() => this.#markListed(socketState), LIST_PLAINTEXT_AFTER_MS)
 
 		const lineBuffer = new SatelliteLineBuffer(MAX_LINE_LENGTH)
@@ -646,6 +676,38 @@ export class ServiceSatelliteApi {
 		return required ? [...SATELLITE_NOISE_PROTOCOLS] : [...SATELLITE_NOISE_PROTOCOLS, SATELLITE_ENCRYPTION_PLAINTEXT]
 	}
 
+	#approvalRequired(): boolean {
+		return !!this.#userconfig.getKey('satellite_approval_required')
+	}
+
+	/** Who the client is: its key once encrypted, else its address. Null during the handshake, or with no address */
+	#connectionClientId(socket: SatelliteSocketWrapper, socketState: SatelliteSocketState): string | null {
+		switch (socketState.encryption.state) {
+			case 'plaintext':
+				return satelliteAddressClientId(socket.remoteAddress)
+			case 'handshake':
+				return null
+			case 'encrypted':
+				return socketState.encryption.clientId
+			default:
+				assertNever(socketState.encryption)
+				return null
+		}
+	}
+
+	/** Whether the client is approved. Null when it doesn't need approving */
+	#connectionApproval(
+		socket: SatelliteSocketWrapper,
+		socketState: SatelliteSocketState
+	): SatelliteClientApproval | null {
+		if (socketState.encryption.state === 'handshake') return null
+
+		const clientId = this.#connectionClientId(socket, socketState)
+		const state = clientId ? this.#trust.getClientState(clientId) : null
+		if (state) return state
+		return this.#approvalRequired() ? 'pending' : null
+	}
+
 	/**
 	 * Upgrade the connection to an encrypted session
 	 */
@@ -718,13 +780,31 @@ export class ServiceSatelliteApi {
 			socket.destroy()
 			return
 		}
+		const clientId = satelliteKeyClientId(remoteKey)
 		const fingerprint = formatSatelliteKeyFingerprintSync(remoteKey)
-		socketState.encryption = { state: 'encrypted', session, fingerprint }
-		socketLogger.info(`encrypted session with satellite ${fingerprint}`)
+		const address = socket.remoteAddress ?? null
+
+		const state = this.#trust.getClientState(clientId)
+		if (state === 'blocked') {
+			socketLogger.info(`Closing connection from blocked satellite ${fingerprint}`)
+			socket.destroy()
+			return
+		}
+
+		if (state) {
+			this.#trust.touchClient(clientId, address)
+		} else if (!this.#approvalRequired()) {
+			// Remembered, so that it is listed while offline, and stays approved if approval is required later
+			this.#trust.setClientState(clientId, 'approved', address)
+		}
+
+		socketState.encryption = { state: 'encrypted', session, clientId, fingerprint }
+		const approval = this.#connectionApproval(socket, socketState)
+		socketLogger.info(`encrypted session with ${approval} satellite ${fingerprint}`)
 
 		// Sent again inside the session, as only these copies are protected from tampering
 		socket.sendLine(`${this.#formatBegin()}\n`)
-		socket.sendLine(`${this.#formatCaps({ APPROVED: true })}\n`)
+		socket.sendLine(`${this.#formatCaps({ APPROVED: approval === 'approved' })}\n`)
 
 		// It may already be listed, if it sent something before ENCRYPT-START
 		if (socketState.listed) this.events.emit('status')
@@ -741,6 +821,17 @@ export class ServiceSatelliteApi {
 		socketState.listed = true
 		if (socketState.listTimer) clearTimeout(socketState.listTimer)
 		socketState.listTimer = null
+		this.events.emit('status')
+	}
+
+	#recordAttemptedSurface(socketState: SatelliteSocketState, params: ParsedParams): void {
+		const deviceId = params.DEVICEID
+		if (typeof deviceId !== 'string' || typeof params.PRODUCT_NAME !== 'string') return
+		const serial = typeof params.SERIAL === 'string' ? params.SERIAL : deviceId
+		if (socketState.attemptedSurfaces.some((surface) => surface.deviceId === deviceId)) return
+		if (socketState.attemptedSurfaces.length >= MAX_ATTEMPTED_SURFACES) return
+
+		socketState.attemptedSurfaces.push({ deviceId, serial, productName: params.PRODUCT_NAME })
 		this.events.emit('status')
 	}
 
@@ -1307,6 +1398,13 @@ export class ServiceSatelliteApi {
 			for (const [socket, socketState] of this.#socketStates) {
 				if (socketState.encryption.state !== 'encrypted') socket.destroy()
 			}
+		} else if (key === 'satellite_approval_required') {
+			// Those not approved must reconnect, to be asked for approval or let in
+			for (const [socket, socketState] of this.#socketStates) {
+				if (socketState.encryption.state === 'handshake') continue
+				if (this.#connectionApproval(socket, socketState) !== 'approved') socket.destroy()
+			}
+			this.events.emit('status')
 		}
 	}
 
@@ -1319,6 +1417,14 @@ export class ServiceSatelliteApi {
 				yield self.getStatus()
 				for await (const _change of changes) yield self.getStatus()
 			}),
+
+			setClientState: publicProcedure
+				.input(z.object({ clientId: SatelliteClientIdSchema, state: z.enum(['approved', 'blocked']) }))
+				.mutation(({ input }) => self.setClientState(input.clientId, input.state)),
+
+			forgetClient: publicProcedure
+				.input(z.object({ clientId: SatelliteClientIdSchema }))
+				.mutation(({ input }) => self.forgetClient(input.clientId)),
 
 			regenerateServerKey: publicProcedure.mutation(() => self.regenerateServerKey()),
 		})
@@ -1336,18 +1442,36 @@ export class ServiceSatelliteApi {
 				remoteAddress: socket.remoteAddress ?? null,
 				connectedAt: socketState.connectedAt,
 				encryption: encryption.state,
+				clientId: this.#connectionClientId(socket, socketState),
 				fingerprint: encryption.state === 'encrypted' ? encryption.fingerprint : null,
+				approval: this.#connectionApproval(socket, socketState),
 				surfaces: [...this.#devices.values()]
 					.filter((device) => device.socket === socket)
 					.map((device) => ({ deviceId: device.id, serial: device.serial, productName: device.productName })),
 				clientInfo: socketState.clientInfo,
+				attemptedSurfaces: [...socketState.attemptedSurfaces],
 			})
 		}
 
 		return {
 			serverFingerprint: this.#trust.serverFingerprint,
+			approvalRequired: this.#approvalRequired(),
 			connections,
+			knownClients: this.#trust.listClients(),
 		}
+	}
+
+	/** Approve or block a client. Its connections are closed, so it reconnects and is told in CAPS */
+	setClientState(clientId: string, state: 'approved' | 'blocked'): void {
+		const address = this.#findConnectionAddress(clientId)
+		this.#trust.setClientState(clientId, state, address)
+		this.#closeClientConnections(clientId)
+	}
+
+	/** Forget a client. It is new again the next time it connects */
+	forgetClient(clientId: string): void {
+		this.#trust.forgetClient(clientId)
+		this.#closeClientConnections(clientId)
 	}
 
 	/** Replace Companion's key pair. Every encrypted session is closed, so that its client sees the new key */
@@ -1355,6 +1479,19 @@ export class ServiceSatelliteApi {
 		this.#trust.regenerateServerKey()
 		for (const [socket, socketState] of this.#socketStates) {
 			if (socketState.encryption.state !== 'plaintext') socket.destroy()
+		}
+	}
+
+	#findConnectionAddress(clientId: string): string | null {
+		for (const [socket, socketState] of this.#socketStates) {
+			if (this.#connectionClientId(socket, socketState) === clientId) return socket.remoteAddress ?? null
+		}
+		return null
+	}
+
+	#closeClientConnections(clientId: string): void {
+		for (const [socket, socketState] of this.#socketStates) {
+			if (this.#connectionClientId(socket, socketState) === clientId) socket.destroy()
 		}
 	}
 
@@ -1413,6 +1550,8 @@ interface SatelliteSocketState {
 	subscriptions: Map<string, SatelliteSubscription>
 	writeQueue: ImageWriteQueue<string, [ImageResult]>
 	encryption: SatelliteSocketEncryption
+	/** What the client tried to add while waiting for approval */
+	attemptedSurfaces: SatelliteClientSurface[]
 }
 
 type SatelliteSocketEncryption =
@@ -1428,8 +1567,13 @@ type SatelliteSocketEncryption =
 	| {
 			state: 'encrypted'
 			session: SatelliteNoiseSession
+			/** `key:<hex>` */
+			clientId: string
 			fingerprint: string
 	  }
+
+/** The most surfaces remembered from a client waiting for approval, so it can't fill memory */
+const MAX_ATTEMPTED_SURFACES = 20
 
 /** Whether an edge of a STYLE bitmap is a size it can be drawn at: a whole pixel at least */
 function isUsableBitmapEdge(edge: number): boolean {

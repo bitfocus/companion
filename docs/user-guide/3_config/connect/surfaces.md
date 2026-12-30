@@ -107,6 +107,10 @@ which opens it on the [Satellites](#satellites) tab. Only a Satellite which encr
 ## Satellites
 
 The **Satellites** tab lists the [satellite](../../5_remote-control/satellite.md) clients, such as Companion Satellite,
-which are connected to Companion, and whether each connection is encrypted. Each is listed by the name it was given in
-the client, or by its address if it has none. Select one to see its fingerprint, which application and version it is,
-and its surfaces. See [Encryption](../../5_remote-control/satellite.md#encryption).
+which are connected to Companion, and those which have been approved or blocked. Each is listed by the name it was given
+in the client, or by its address if it has none, and shows whether its connection is encrypted and whether it is
+approved. Select one to see its fingerprint, which application and version it is, and its surfaces, and to block it.
+
+When **Require approval** is turned on in [Settings](../system/settings.md#satellite), a new client must be approved
+here before it can add any surfaces. The number of clients waiting is shown on the Surfaces page's tabs. See
+[Approval](../../5_remote-control/satellite.md#approval).

@@ -20,6 +20,8 @@ import {
 } from '../../../lib/Service/Satellite/SatelliteApi.js'
 import {
 	formatSatelliteKeyFingerprintSync,
+	satelliteAddressClientId,
+	satelliteKeyClientId,
 	SatelliteTrustStore,
 } from '../../../lib/Service/Satellite/SatelliteTrustStore.js'
 import type { ServiceApi } from '../../../lib/Service/ServiceApi.js'
@@ -54,7 +56,10 @@ class TestSocketWrapper extends SatelliteSocketWrapper {
 	}
 }
 
-function createService({ encryptionRequired = false }: { encryptionRequired?: boolean } = {}) {
+function createService({
+	encryptionRequired = false,
+	approvalRequired = false,
+}: { encryptionRequired?: boolean; approvalRequired?: boolean } = {}) {
 	const serviceApi = mockDeep<ServiceApi>(mockOptions)
 	const surfaceController = mockDeep<SurfaceController>(mockOptions)
 	const userconfig = mockDeep<DataUserConfig>(mockOptions)
@@ -63,6 +68,7 @@ function createService({ encryptionRequired = false }: { encryptionRequired?: bo
 	const config = new Map<string, boolean>([
 		['satellite_subscriptions_enabled', false],
 		['satellite_encryption_required', encryptionRequired],
+		['satellite_approval_required', approvalRequired],
 	])
 	userconfig.getKey.mockImplementation((key) => config.get(key) as any)
 
@@ -158,6 +164,9 @@ class TestClient {
 	}
 }
 
+const clientIdOf = (client: TestClient) => satelliteKeyClientId(client.keyPair.publicKey)
+const ADDRESS_CLIENT_ID = 'address:10.0.0.5'
+
 afterEach(() => {
 	vi.useRealTimers()
 })
@@ -195,8 +204,9 @@ describe('satellite encryption', () => {
 		})
 
 		test('accepts a smaller MAX_MESSAGE_SIZE, and keeps every message within it', () => {
-			const { api, logger } = createService()
+			const { api, logger, trust } = createService()
 			const client = new TestClient(api, logger)
+			trust.setClientState(clientIdOf(client), 'approved', null)
 
 			client.encrypt(`ENCRYPT-START PROTOCOL="${PROTOCOL}" MAX_MESSAGE_SIZE=1024`)
 			client.send(`PING ${'x'.repeat(5000)}\n`)
@@ -364,6 +374,204 @@ describe('satellite encryption', () => {
 		})
 	})
 
+	describe('approval', () => {
+		test('when approval is not required, a new client is approved and remembered', () => {
+			const { api, logger } = createService()
+			const client = new TestClient(api, logger)
+
+			const caps = parseLineParameters(splitSatelliteCommand(client.encrypt()[1]).body)
+			expect(caps.APPROVED).toBe('1')
+
+			client.send('ADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
+			expect(client.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
+			expect(api.getStatus().knownClients).toMatchObject([
+				{ clientId: clientIdOf(client), type: 'key', state: 'approved' },
+			])
+		})
+
+		test('when approval is not required, a plaintext client needs none, and is not remembered', () => {
+			const { api, logger } = createService()
+			const client = new TestClient(api, logger)
+
+			client.connection.processMessage('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Panel"\n')
+
+			expect(client.socket.plaintext.at(-1)).toBe('ADD-DEVICE OK DEVICEID="dev1"\n')
+			expect(api.getStatus()).toMatchObject({
+				approvalRequired: false,
+				connections: [{ clientId: ADDRESS_CLIENT_ID, approval: null }],
+				knownClients: [],
+			})
+		})
+
+		test('a pending client may ping, but not add devices, which are remembered for the user', () => {
+			const { api, logger } = createService({ approvalRequired: true })
+			const client = new TestClient(api, logger)
+			client.encrypt()
+
+			client.send('PING 1\nADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
+
+			expect(client.receive()).toEqual([
+				'PONG 1',
+				'ADD-DEVICE ERROR DEVICEID="dev1" MESSAGE="Waiting for approval in Companion"',
+			])
+			const connection = api.getStatus().connections[0]
+			expect(connection).toMatchObject({
+				encryption: 'encrypted',
+				approval: 'pending',
+				clientId: clientIdOf(client),
+				fingerprint: formatSatelliteKeyFingerprintSync(client.keyPair.publicKey),
+				attemptedSurfaces: [{ deviceId: 'dev1', serial: 'serial1', productName: 'Panel' }],
+			})
+		})
+
+		test('approving closes the connection, and the client is approved when it reconnects', () => {
+			const { api, logger } = createService({ approvalRequired: true })
+			const first = new TestClient(api, logger)
+			first.encrypt()
+
+			api.setClientState(clientIdOf(first), 'approved')
+			expect(first.socket.destroyed).toBe(true)
+			first.connection.cleanupDevices()
+
+			const second = new TestClient(api, logger, first.keyPair)
+			const caps = parseLineParameters(splitSatelliteCommand(second.encrypt()[1]).body)
+			expect(caps.APPROVED).toBe('1')
+
+			second.send('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Panel"\n')
+			expect(second.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
+			expect(api.getStatus().knownClients).toMatchObject([
+				{ clientId: clientIdOf(first), type: 'key', state: 'approved', lastAddress: '10.0.0.5' },
+			])
+		})
+
+		test('a blocked client is disconnected once it has identified itself', () => {
+			const { api, logger, trust } = createService({ approvalRequired: true })
+			const client = new TestClient(api, logger)
+			trust.setClientState(clientIdOf(client), 'blocked', null)
+
+			client.encrypt()
+
+			expect(client.socket.destroyed).toBe(true)
+		})
+
+		test('forgetting a client closes its connection, and it is pending again', () => {
+			const { api, logger, trust } = createService({ approvalRequired: true })
+			const first = new TestClient(api, logger)
+			trust.setClientState(clientIdOf(first), 'approved', null)
+			first.encrypt()
+
+			api.forgetClient(clientIdOf(first))
+			expect(first.socket.destroyed).toBe(true)
+
+			const second = new TestClient(api, logger, first.keyPair)
+			const caps = parseLineParameters(splitSatelliteCommand(second.encrypt()[1]).body)
+			expect(caps.APPROVED).toBe('0')
+		})
+
+		test('requiring it closes the connections which are not approved', () => {
+			const { api, logger, config } = createService()
+			const approved = new TestClient(api, logger)
+			approved.encrypt()
+			const plaintext = new TestClient(api, logger)
+
+			config.set('satellite_approval_required', true)
+			api.updateUserConfig({ key: 'satellite_approval_required', value: true })
+
+			expect(approved.socket.destroyed).toBe(false)
+			expect(plaintext.socket.destroyed).toBe(true)
+		})
+	})
+
+	describe('approval by address', () => {
+		test('a plaintext client from an unknown address is pending', () => {
+			const { api, logger } = createService({ approvalRequired: true })
+			const client = new TestClient(api, logger)
+
+			client.connection.processMessage('ADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
+
+			expect(client.socket.plaintext.at(-1)).toBe(
+				'ADD-DEVICE ERROR DEVICEID="dev1" MESSAGE="Waiting for approval in Companion"\n'
+			)
+			expect(api.getStatus().connections).toMatchObject([
+				{
+					clientId: ADDRESS_CLIENT_ID,
+					approval: 'pending',
+					fingerprint: null,
+					attemptedSurfaces: [{ deviceId: 'dev1', serial: 'serial1', productName: 'Panel' }],
+				},
+			])
+		})
+
+		test('approving an address closes its plaintext connections, then they may add surfaces', () => {
+			const { api, logger } = createService({ approvalRequired: true })
+			const first = new TestClient(api, logger)
+
+			api.setClientState(ADDRESS_CLIENT_ID, 'approved')
+			expect(first.socket.destroyed).toBe(true)
+			first.connection.cleanupDevices()
+
+			const second = new TestClient(api, logger)
+			second.connection.processMessage('ADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
+			expect(second.socket.plaintext.at(-1)).toBe('ADD-DEVICE OK DEVICEID="dev1"\n')
+			expect(api.getStatus().knownClients).toMatchObject([
+				{ clientId: ADDRESS_CLIENT_ID, type: 'address', fingerprint: null, state: 'approved' },
+			])
+		})
+
+		test('approving an address does not approve a key connecting from it', () => {
+			const { api, logger, trust } = createService({ approvalRequired: true })
+			trust.setClientState(ADDRESS_CLIENT_ID, 'approved', null)
+			const client = new TestClient(api, logger)
+
+			const caps = parseLineParameters(splitSatelliteCommand(client.encrypt()[1]).body)
+
+			expect(caps.APPROVED).toBe('0')
+		})
+
+		test('a blocked address may not use plaintext, but may still encrypt', () => {
+			const { api, logger, trust } = createService()
+			trust.setClientState(ADDRESS_CLIENT_ID, 'blocked', null)
+
+			const plaintext = new TestClient(api, logger)
+			plaintext.connection.processMessage('PING 1\nADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Panel"\n')
+			expect(plaintext.socket.plaintext.slice(-2)).toEqual([
+				'PONG 1\n',
+				'ADD-DEVICE ERROR MESSAGE="This satellite is blocked in Companion"\n',
+			])
+			expect(plaintext.socket.destroyed).toBe(true)
+
+			const encrypted = new TestClient(api, logger)
+			encrypted.encrypt()
+			encrypted.send('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Panel"\n')
+			expect(encrypted.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
+		})
+
+		test('an IPv4 address of a dual stack socket is the same client as the plain IPv4 address', () => {
+			expect(satelliteAddressClientId('::ffff:10.0.0.5')).toBe(ADDRESS_CLIENT_ID)
+			expect(satelliteAddressClientId('10.0.0.5')).toBe(ADDRESS_CLIENT_ID)
+			expect(satelliteAddressClientId('fe80::1')).toBe('address:fe80::1')
+			expect(satelliteAddressClientId(undefined)).toBeNull()
+		})
+	})
+
+	describe('surfaces', () => {
+		test('an approved client may add a surface which another client added before', () => {
+			const { api, logger } = createService()
+			const first = new TestClient(api, logger)
+			first.encrypt()
+			first.send('ADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
+			expect(first.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
+			first.send('REMOVE-DEVICE DEVICEID="dev1"\n')
+			first.receive()
+
+			const second = new TestClient(api, logger)
+			second.encrypt()
+			second.send('ADD-DEVICE DEVICEID="dev1" SERIAL="serial1" PRODUCT_NAME="Panel"\n')
+
+			expect(second.receive()).toEqual(['ADD-DEVICE OK DEVICEID="dev1"'])
+		})
+	})
+
 	describe('requiring encryption', () => {
 		test('a plaintext client may only ping, quit or start encryption', () => {
 			const { api, logger } = createService({ encryptionRequired: true })
@@ -390,8 +598,9 @@ describe('satellite encryption', () => {
 		})
 
 		test('an encrypted client is unaffected', () => {
-			const { api, logger } = createService({ encryptionRequired: true })
+			const { api, logger, trust } = createService({ encryptionRequired: true })
 			const client = new TestClient(api, logger)
+			trust.setClientState(clientIdOf(client), 'approved', null)
 			client.encrypt()
 
 			client.send('ADD-DEVICE DEVICEID="dev1" PRODUCT_NAME="Panel"\n')

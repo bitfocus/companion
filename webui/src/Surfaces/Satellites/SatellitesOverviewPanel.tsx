@@ -30,7 +30,7 @@ export function SatellitesOverviewPanel(): React.JSX.Element {
 				</EditSectionCard>
 
 				<NonIdealState icon={faSatelliteDish}>
-					<p className="mb-1">Select a satellite client to see its surfaces.</p>
+					<p className="mb-1">Select a satellite client to see its surfaces, and approve or block it.</p>
 					<p className="text-sm text-muted mb-0">
 						Whether unencrypted clients are allowed is chosen in{' '}
 						<Link to="/settings/protocols/$protocolId" params={{ protocolId: 'satellite' }}>

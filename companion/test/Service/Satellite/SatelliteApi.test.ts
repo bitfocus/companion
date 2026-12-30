@@ -63,7 +63,6 @@ function createService({
 		['satellite_encryption_required', encryptionRequired],
 	])
 	userconfig.getKey.mockImplementation((key) => config.get(key) as any)
-	surfaceController.on.mockReturnValue(surfaceController)
 
 	const trust = new SatelliteTrustStore(new DataDatabase(':memory:', () => {}))
 	const api = new ServiceSatelliteApi(serviceApi, surfaceController, userconfig, trust)
