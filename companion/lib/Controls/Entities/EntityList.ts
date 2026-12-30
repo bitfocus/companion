@@ -7,10 +7,12 @@ import {
 	type EntitySupportedChildGroupDefinition,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
+import { UserError } from '../../Resources/UserError.js'
 import { clamp } from '../../Resources/Util.js'
 import { ControlEntityInstance } from './EntityInstance.js'
 import type { NewSpecialExpressionValue } from './SpecialExpressions.js'
 import type {
+	EntityInsertPosition,
 	EntityScope,
 	FeedbackExecutionContext,
 	InstanceDefinitionsForEntity,
@@ -183,6 +185,24 @@ export class ControlEntityList {
 	 * @param isCloned Whether this is a cloned instance
 	 */
 	addEntity(entityModel: SomeEntityModel, isCloned?: boolean): ControlEntityInstance {
+		return this.#insertEntity(entityModel, this.#entities.length, !!isCloned)
+	}
+
+	/**
+	 * Add an entity at a position in this list
+	 * @param position The entity of this list to add it after or before, which must be directly in it, or null for the end
+	 */
+	addEntityAt(entityModel: SomeEntityModel, position: EntityInsertPosition): ControlEntityInstance {
+		if (position === null) return this.addEntity(entityModel)
+
+		const id = 'afterId' in position ? position.afterId : position.beforeId
+		const index = this.#entities.findIndex((entity) => entity.id === id)
+		if (index === -1) throw new UserError('not_found', `"${id}" is not in this group`)
+
+		return this.#insertEntity(entityModel, 'afterId' in position ? index + 1 : index, false)
+	}
+
+	#insertEntity(entityModel: SomeEntityModel, index: number, isCloned: boolean): ControlEntityInstance {
 		const newEntity = new ControlEntityInstance(
 			this.#instanceDefinitions,
 			this.#internalModule,
@@ -190,13 +210,14 @@ export class ControlEntityList {
 			this.#scope,
 			this.#controlId,
 			entityModel,
-			!!isCloned
+			isCloned
 		)
 
-		// TODO - should this log and return instead of throw?
-		if (!this.canAcceptEntity(newEntity)) throw new Error('EntityList cannot accept this type of entity')
+		if (!this.canAcceptEntity(newEntity)) {
+			throw new UserError('bad_request', 'EntityList cannot accept this type of entity')
+		}
 
-		this.#entities.push(newEntity)
+		this.#entities.splice(index, 0, newEntity)
 
 		return newEntity
 	}

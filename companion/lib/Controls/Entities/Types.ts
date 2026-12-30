@@ -23,6 +23,9 @@ import type { EntityPoolSpecialExpressionManager } from './EntitySpecialExpressi
 
 export type { FeedbackExecutionContext } from '../../Internal/Types.js'
 
+/** Where to add an entity in its list: right after or before another of the list, or null for the end */
+export type EntityInsertPosition = { afterId: string } | { beforeId: string } | null
+
 export interface InstanceDefinitionsForEntity {
 	/** An entity only knows its type at runtime, so gets either kind of definition */
 	getEntityDefinition(

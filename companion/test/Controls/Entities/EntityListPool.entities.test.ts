@@ -4,7 +4,14 @@ import { EntityModelType, type SomeReplaceableEntityModel } from '@companion-app
 import type { ExpressionableOptionsObject } from '@companion-app/shared/Model/Options.js'
 import type { ControlEntityListChangeProps } from '../../../lib/Controls/Entities/EntityListPoolBase.js'
 import type { EntityScope } from '../../../lib/Controls/Entities/Types.js'
-import { actionModel, createPool, downSet, feedbackModel } from './EntityListPoolTestHelpers.js'
+import { UserError } from '../../../lib/Resources/UserError.js'
+import {
+	actionModel,
+	createPool,
+	defaultGetEntityDefinition,
+	downSet,
+	feedbackModel,
+} from './EntityListPoolTestHelpers.js'
 
 // The pool schedules debounced timers (e.g. for local-variable/special-expression processing) that
 // would otherwise outlive the test and race vitest's worker teardown. Fake timers keep them inert.
@@ -52,6 +59,102 @@ describe('EntityListPool - entityAdd', () => {
 		const { pool } = createPool()
 
 		expect(() => pool.entityAdd(downSet(), { parentId: 'nope', childGroup: 'default' }, actionModel())).toThrow()
+	})
+})
+
+describe('EntityListPool - entityInsert', () => {
+	/** An internal action with a group of up to two actions */
+	function createGroupPool() {
+		return createPool({
+			getEntityDefinition: (entityType, connectionId, definitionId) => {
+				if (connectionId === INTERNAL_CONNECTION_ID && definitionId === 'group') {
+					return {
+						entityType,
+						supportsChildGroups: [
+							{
+								type: EntityModelType.Action,
+								groupId: 'actions',
+								entityTypeLabel: 'action',
+								label: 'Actions',
+								maximumChildren: 2,
+							},
+						],
+					} as any
+				}
+				return defaultGetEntityDefinition(entityType, connectionId, definitionId)
+			},
+		})
+	}
+
+	test('adds at the end, or after or before another', () => {
+		const { pool, reportChange } = createPool()
+		const first = actionModel()
+		const second = actionModel()
+		const third = actionModel()
+		const last = actionModel()
+
+		expect(pool.entityInsert(downSet(), null, null, second)).toBe(true)
+		expect(pool.entityInsert(downSet(), null, null, last)).toBe(true)
+		expect(pool.entityInsert(downSet(), null, { beforeId: second.id }, first)).toBe(true)
+		expect(pool.entityInsert(downSet(), null, { afterId: second.id }, third)).toBe(true)
+
+		expect(pool.getAllEntitiesInList(downSet()).map((entity) => entity.id)).toEqual([
+			first.id,
+			second.id,
+			third.id,
+			last.id,
+		])
+		expect(reportChange).toHaveBeenCalledWith({ redraw: true, invalidateAllElements: false })
+	})
+
+	test('adds to a group of another entity, before one of its children', () => {
+		const { pool } = createGroupPool()
+		const parent = actionModel({ connectionId: INTERNAL_CONNECTION_ID, definitionId: 'group' })
+		const owner = { parentId: parent.id, childGroup: 'actions' }
+		const first = actionModel()
+		const second = actionModel()
+		pool.entityAdd(downSet(), null, parent)
+
+		pool.entityInsert(downSet(), owner, null, second)
+		pool.entityInsert(downSet(), owner, { beforeId: second.id }, first)
+		expect(() => pool.entityInsert(downSet(), owner, { afterId: first.id }, actionModel())).toThrow(UserError)
+
+		expect(
+			pool
+				.findEntityInList(downSet(), parent.id)
+				?.asEntityModel()
+				.children?.actions?.map((entity) => entity.id)
+		).toEqual([first.id, second.id])
+	})
+
+	test('returns false for an unknown list', () => {
+		const { pool } = createPool()
+
+		expect(pool.entityInsert({ stepId: 'missing', setId: 'down' }, null, null, actionModel())).toBe(false)
+	})
+
+	test.each([
+		['the parent is not found', { parentId: 'nope', childGroup: 'actions' }, null],
+		['the entity to add it after is not in the group', null, { afterId: 'nope' }],
+		['the entity to add it before is not in the group', null, { beforeId: 'nope' }],
+	])('throws a UserError when %s', (_name, owner, position) => {
+		const { pool, reportChange } = createGroupPool()
+
+		expect(() => pool.entityInsert(downSet(), owner, position, actionModel())).toThrow(UserError)
+		expect(pool.getAllEntitiesInList(downSet())).toHaveLength(0)
+		expect(reportChange).not.toHaveBeenCalled()
+	})
+
+	test('throws a UserError when the list can not take the entity', () => {
+		const { pool } = createGroupPool()
+		const parent = actionModel({ connectionId: INTERNAL_CONNECTION_ID, definitionId: 'group' })
+		pool.entityAdd(downSet(), null, parent)
+
+		expect(() => pool.entityInsert(downSet(), null, null, feedbackModel())).toThrow(UserError)
+		expect(() =>
+			pool.entityInsert(downSet(), { parentId: parent.id, childGroup: 'nope' }, null, actionModel())
+		).toThrow(UserError)
+		expect(pool.getAllEntitiesInList(downSet(), true)).toHaveLength(1)
 	})
 })
 

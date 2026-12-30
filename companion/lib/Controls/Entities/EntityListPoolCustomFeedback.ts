@@ -24,7 +24,7 @@ import type { ControlEntityList } from './EntityList.js'
 import { ControlEntityListPoolBase, type ControlEntityListPoolProps } from './EntityListPoolBase.js'
 import { WithEntityEditing } from './EntityListPoolEditingMixin.js'
 import type { NewSpecialExpressionValue } from './SpecialExpressions.js'
-import type { NewFeedbackValue } from './Types.js'
+import type { EntityInsertPosition, NewFeedbackValue } from './Types.js'
 
 export interface ControlEntityListPoolCustomFeedbackProps extends ControlEntityListPoolProps {
 	/** Get the `$(inputs:*)` variables for when the custom feedback is not being used, from the defaults of its inputs */
@@ -156,6 +156,16 @@ export class ControlEntityListPoolCustomFeedback extends WithEntityEditing(Contr
 	): boolean {
 		if (this.#containsSelfCall(entityModels)) return false
 		return super.entityAdd(listId, ownerId, ...entityModels)
+	}
+
+	override entityInsert(
+		listId: SomeSocketEntityLocation,
+		ownerId: EntityOwner | null,
+		position: EntityInsertPosition,
+		entityModel: SomeEntityModel
+	): boolean {
+		if (this.#containsSelfCall([entityModel])) return false
+		return super.entityInsert(listId, ownerId, position, entityModel)
 	}
 
 	override entityReplaceAll(listId: SomeSocketEntityLocation, entities: SomeEntityModel[]): boolean {

@@ -353,6 +353,7 @@ describe('ControlCustomAction', () => {
 			const { control } = createHarness({})
 
 			expect(control.entities.entityAdd('custom_action_actions', null, callAction())).toBe(false)
+			expect(control.entities.entityInsert('custom_action_actions', null, null, callAction())).toBe(false)
 			expect(control.entities.entityAdd('custom_action_actions', null, callAction({}, 'other'))).toBe(true)
 
 			const group: ActionEntityModel = { ...action('logic_if'), children: { actions: [callAction()] } }

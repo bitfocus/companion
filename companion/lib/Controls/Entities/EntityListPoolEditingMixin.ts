@@ -10,10 +10,12 @@ import {
 	type SomeSocketEntityLocation,
 } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
+import { UserError } from '../../Resources/UserError.js'
 import type { ControlActionSetAndStepsEditor } from './ControlActionSetAndStepsManager.js'
 import type { ControlEntityInstance } from './EntityInstance.js'
 import type { ControlEntityListPoolBase } from './EntityListPoolBase.js'
 import type { ButtonEntityListPoolBase } from './EntityListPoolButton.js'
+import type { EntityInsertPosition } from './Types.js'
 
 type Constructor<T = object> = new (...args: any[]) => T
 type AbstractConstructor<T = object> = abstract new (...args: any[]) => T
@@ -40,6 +42,19 @@ export interface EditableEntityListPool extends ControlEntityListPoolBase {
 	 * @param ownerId the ids of parent entity that these entities should be added as a child of
 	 */
 	entityAdd(listId: SomeSocketEntityLocation, ownerId: EntityOwner | null, ...entityModels: SomeEntityModel[]): boolean
+
+	/**
+	 * Add an entity to this control, at a position in its group
+	 * @param ownerId The entity whose child group to add it to, or null for the top of the list
+	 * @param position The entity of the same group to add it after or before, or null to add it at the end of the group
+	 * @throws UserError if the owner or the entity to add it beside can't be found, or the group can't take it
+	 */
+	entityInsert(
+		listId: SomeSocketEntityLocation,
+		ownerId: EntityOwner | null,
+		position: EntityInsertPosition,
+		entityModel: SomeEntityModel
+	): boolean
 
 	/** Duplicate an entity on this control */
 	entityDuplicate(listId: SomeSocketEntityLocation, id: string): boolean
@@ -186,13 +201,45 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 			let newEntities: ControlEntityInstance[]
 			if (ownerId) {
 				const parent = entityList.findById(ownerId.parentId)
-				if (!parent) throw new Error(`Failed to find parent entity ${ownerId.parentId} when adding child entity`)
+				if (!parent) {
+					throw new UserError('not_found', `Failed to find parent entity ${ownerId.parentId} when adding child entity`)
+				}
 
-				newEntities = entityModels.map((entity) => parent.addChild(ownerId.childGroup, entity))
+				newEntities = entityModels.map((entity) => parent.addChild(ownerId.childGroup, entity, null))
 			} else {
 				newEntities = entityModels.map((entity) => entityList.addEntity(entity))
 			}
 
+			this.#entitiesAdded(listId, newEntities)
+
+			return true
+		}
+
+		entityInsert(
+			listId: SomeSocketEntityLocation,
+			ownerId: EntityOwner | null,
+			position: EntityInsertPosition,
+			entityModel: SomeEntityModel
+		): boolean {
+			const entityList = this.getEntityList(listId)
+			if (!entityList) return false
+
+			let newEntity: ControlEntityInstance
+			if (ownerId) {
+				const parent = entityList.findById(ownerId.parentId)
+				if (!parent) throw new UserError('not_found', `Failed to find parent entity ${ownerId.parentId}`)
+
+				newEntity = parent.addChild(ownerId.childGroup, entityModel, position)
+			} else {
+				newEntity = entityList.addEntityAt(entityModel, position)
+			}
+
+			this.#entitiesAdded(listId, [newEntity])
+
+			return true
+		}
+
+		#entitiesAdded(listId: SomeSocketEntityLocation, newEntities: ControlEntityInstance[]): void {
 			// Inform relevant module
 			for (const entity of newEntities) {
 				entity.subscribe()
@@ -205,8 +252,6 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 				redraw: true, // Need to recheck status icon
 				invalidateAllElements: listId === 'feedbacks',
 			})
-
-			return true
 		}
 
 		entityDuplicate(listId: SomeSocketEntityLocation, id: string): boolean {
