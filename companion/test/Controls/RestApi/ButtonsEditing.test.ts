@@ -4,6 +4,7 @@ import supertest from 'supertest'
 import { describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId } from '../../../../shared-lib/lib/ControlId.js'
 import { EntityModelType } from '../../../../shared-lib/lib/Model/EntityModel.js'
+import type { SomeButtonGraphicsElement } from '../../../../shared-lib/lib/Model/StyleLayersModel.js'
 import type { ControlDependencies } from '../../../lib/Controls/ControlDependencies.js'
 import { ControlButtonLayered } from '../../../lib/Controls/ControlTypes/Button/Layered.js'
 import type { SomeControl } from '../../../lib/Controls/IControlFragments.js'
@@ -12,7 +13,11 @@ import { REST_API_SURFACE_ID } from '../../../lib/Controls/RestApi/ButtonEndpoin
 import { BUTTONS_API_BASE_PATH } from '../../../lib/Controls/RestApi/ButtonsContext.js'
 import { createButtonsRestApiRouter } from '../../../lib/Controls/RestApi/ButtonsRestApi.js'
 import type { InstanceConfigStore } from '../../../lib/Instance/ConfigStore.js'
-import { InstanceDefinitions, type ActionDefinition } from '../../../lib/Instance/Definitions.js'
+import {
+	InstanceDefinitions,
+	type ActionDefinition,
+	type CompositeElementDefinition,
+} from '../../../lib/Instance/Definitions.js'
 import { REST_API_BASE_PATH } from '../../../lib/Service/RestApi/constants.js'
 import { createRestApiRouter } from '../../../lib/Service/RestApi/RestApiRouter.js'
 import { VariableDependencyRegistry } from '../../../lib/Variables/DependencyRegistry.js'
@@ -47,6 +52,14 @@ const programDefinition = {
 	hasLearn: false,
 	actionHasResult: false,
 } as unknown as ActionDefinition
+
+const meterDefinition = {
+	id: 'meter',
+	name: 'Meter',
+	description: undefined,
+	options: [{ id: 'level', type: 'number', label: 'Level', default: 3, min: 0, max: 10 }],
+	elements: [],
+} as unknown as CompositeElementDefinition
 
 function createDeps(definitions: InstanceDefinitions): ControlDependencies {
 	return {
@@ -104,6 +117,9 @@ function createService() {
 		getConfigOfTypeForId: () => undefined,
 	} as unknown as InstanceConfigStore)
 	definitions.setActionDefinitions(CONNECTION_ID, { program: programDefinition })
+	vi.spyOn(definitions, 'getCompositeElementDefinition').mockImplementation((connectionId, elementId) =>
+		connectionId === CONNECTION_ID && elementId === 'meter' ? meterDefinition : undefined
+	)
 
 	const button = new ControlButtonLayered(createDeps(definitions), CONTROL_ID, null, false)
 	const pageUp = { controlId: PAGE_UP_ID, type: 'pageup', supportsOptions: false, supportsEntities: false } as any
@@ -454,6 +470,157 @@ describe('REST API button editing', () => {
 			expect((await request('delete', '/steps/0/action-sets/down')).status).toBe(409)
 			expect((await request('delete', '/steps/0/action-sets/1000')).status).toBe(204)
 			expect((await request('delete', '/steps/0/action-sets/1000')).status).toBe(404)
+		})
+	})
+
+	describe('style elements', () => {
+		function ids(elements: readonly SomeButtonGraphicsElement[]): unknown[] {
+			return elements.map((element) =>
+				element.type === 'group' ? { [element.id]: ids(element.children) } : element.id
+			)
+		}
+
+		test('adds an element on top', async () => {
+			const { button, request } = createService()
+			const res = await request('post', '/style/elements').send({ type: 'box' })
+
+			expect(res.status).toBe(201)
+			expect(res.body.data).toMatchObject({ type: 'box', name: 'Box', usage: 'auto', children: null })
+			expect(res.headers.location).toBe(`${BUTTON_PATH}/style/elements/${res.body.data.id}`)
+			expect(ids(button.layeredStyleGetElements())).toEqual(['canvas', 'box0', 'text0', res.body.data.id])
+		})
+
+		test('adds elements into a group, before and after another', async () => {
+			const { button, request } = createService()
+			const group = (await request('post', '/style/elements?afterId=canvas').send({ type: 'group' })).body.data.id
+			const first = (await request('post', `/style/elements?parentId=${group}`).send({ type: 'text' })).body.data.id
+			const before = await request('post', `/style/elements?parentId=${group}&beforeId=${first}`).send({ type: 'box' })
+			const after = await request('post', `/style/elements?parentId=${group}&afterId=${first}`).send({ type: 'line' })
+
+			expect(before.status).toBe(201)
+			expect(after.status).toBe(201)
+			expect(ids(button.layeredStyleGetElements())).toEqual([
+				'canvas',
+				{ [group]: [before.body.data.id, first, after.body.data.id] },
+				'box0',
+				'text0',
+			])
+		})
+
+		test('adds a composite element of a connection', async () => {
+			const { button, request } = createService()
+			const res = await request('post', '/style/elements').send({
+				type: 'composite',
+				connectionId: CONNECTION_ID,
+				elementId: 'meter',
+			})
+
+			expect(res.status).toBe(201)
+			expect(res.body.data).toMatchObject({
+				type: 'composite',
+				name: 'Meter',
+				connectionId: CONNECTION_ID,
+				elementId: 'meter',
+			})
+			expect(res.body.data.options['opt:level']).toEqual({ isExpression: false, value: 3 })
+			expect(button.layeredStyleGetElements()).toHaveLength(4)
+		})
+
+		test('refuses an element which can not be added, or a place which does not exist', async () => {
+			const { button, request } = createService()
+			const before = ids(button.layeredStyleGetElements())
+
+			const cases: [string, object, number][] = [
+				['', { type: 'canvas' }, 400],
+				['', { type: 'composite' }, 400],
+				['', { type: 'nope' }, 400],
+				['', { type: 'composite', connectionId: CONNECTION_ID, elementId: 'gone' }, 422],
+				['?parentId=text0', { type: 'box' }, 400],
+				['?parentId=nope', { type: 'box' }, 404],
+				['?afterId=nope', { type: 'box' }, 404],
+				['?beforeId=canvas', { type: 'box' }, 400],
+				['?afterId=box0&beforeId=text0', { type: 'box' }, 400],
+			]
+			for (const [query, body, status] of cases) {
+				const res = await request('post', `/style/elements${query}`).send(body)
+				expect({ query, body, status: res.status }).toEqual({ query, body, status })
+			}
+			expect(ids(button.layeredStyleGetElements())).toEqual(before)
+		})
+
+		test('renames an element and changes its usage and properties', async () => {
+			const { button, request } = createService()
+			const res = await request('patch', '/style/elements/text0').send({
+				name: 'Title',
+				usage: 'text',
+				options: { text: { isExpression: false, value: 'CAM 2' } },
+			})
+
+			expect(res.status).toBe(200)
+			expect(res.body.data).toMatchObject({ id: 'text0', name: 'Title', usage: 'text' })
+			expect(button.layeredStyleGetElements()[2]).toMatchObject({
+				name: 'Title',
+				usage: 'text',
+				text: { isExpression: false, value: 'CAM 2' },
+			})
+		})
+
+		test('invalid properties change nothing', async () => {
+			const { button, request } = createService()
+			const res = await request('patch', '/style/elements/text0').send({
+				name: 'Title',
+				options: { nope: { isExpression: false, value: 1 } },
+			})
+
+			expect(res.status).toBe(422)
+			expect(button.layeredStyleGetElements()[2].name).toBe('Text')
+		})
+
+		test('an empty change or an unknown usage is refused', async () => {
+			const { request } = createService()
+			expect((await request('patch', '/style/elements/text0').send({})).status).toBe(400)
+			expect((await request('patch', '/style/elements/text0').send({ usage: 'nope' })).status).toBe(400)
+		})
+
+		test('moves an element into a group and back out', async () => {
+			const { button, request } = createService()
+			const group = (await request('post', '/style/elements').send({ type: 'group' })).body.data.id
+
+			expect((await request('post', `/style/elements/text0/move?parentId=${group}`)).status).toBe(204)
+			expect(ids(button.layeredStyleGetElements())).toEqual(['canvas', 'box0', { [group]: ['text0'] }])
+
+			expect((await request('post', '/style/elements/text0/move?afterId=canvas')).status).toBe(204)
+			expect(ids(button.layeredStyleGetElements())).toEqual(['canvas', 'text0', 'box0', { [group]: [] }])
+		})
+
+		test('refuses a move which would break the tree', async () => {
+			const { button, request } = createService()
+			const before = ids(button.layeredStyleGetElements())
+
+			expect((await request('post', '/style/elements/canvas/move')).status).toBe(400)
+			expect((await request('post', '/style/elements/box0/move?beforeId=canvas')).status).toBe(400)
+			expect((await request('post', '/style/elements/box0/move?parentId=text0')).status).toBe(400)
+			expect((await request('post', '/style/elements/nope/move')).status).toBe(404)
+			expect(ids(button.layeredStyleGetElements())).toEqual(before)
+		})
+
+		test('removes an element, but not the canvas', async () => {
+			const { button, request } = createService()
+
+			expect((await request('delete', '/style/elements/box0')).status).toBe(204)
+			expect((await request('delete', '/style/elements/canvas')).status).toBe(409)
+			expect((await request('delete', '/style/elements/box0')).status).toBe(404)
+			expect(ids(button.layeredStyleGetElements())).toEqual(['canvas', 'text0'])
+		})
+
+		test('a button whose style can not be edited is refused', async () => {
+			const { app } = createService()
+			const res = await supertest(app)
+				.post(`${REST_API_BASE_PATH}${BUTTONS_API_BASE_PATH}/${PAGE_UP_ID}/style/elements`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ type: 'box' })
+
+			expect(res.status).toBe(409)
 		})
 	})
 })

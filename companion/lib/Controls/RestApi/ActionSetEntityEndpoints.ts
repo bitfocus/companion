@@ -17,7 +17,6 @@ import { createSuccessSchema, errorResponses, successResponse } from '../../Serv
 import type { RestEndpointSpec } from '../../Service/RestApi/typedRoute.js'
 import type { ControlEntityInstance } from '../Entities/EntityInstance.js'
 import type { EditableEntityListPool } from '../Entities/EntityListPoolEditingMixin.js'
-import type { EntityInsertPosition } from '../Entities/Types.js'
 import type { SomeControl } from '../IControlFragments.js'
 import {
 	buildEntityResponse,
@@ -38,6 +37,8 @@ import {
 	getButton,
 	getEditableEntities,
 	getEditableSteps,
+	getInsertPosition,
+	insertPositionQueryShape,
 	OptionValuesSchema,
 	unprocessableResponse,
 	type ButtonsRestContext,
@@ -126,16 +127,7 @@ const entityCreateQuery = z.object({
 		.optional()
 		.describe('To add it to a group of another entity: the id of that entity. Needs `childGroup`.'),
 	childGroup: z.string().optional().describe('The id of the group of `parentId` to add it to.'),
-	afterId: z
-		.string()
-		.optional()
-		.describe('Add it right after this entity, which must be in the same group. Not with `beforeId`.'),
-	beforeId: z
-		.string()
-		.optional()
-		.describe(
-			'Add it right before this entity, which must be in the same group, such as the first to add it at the start. Not with `afterId`. With neither, it is added at the end.'
-		),
+	...insertPositionQueryShape('entity', 'at the start', 'at the end'),
 })
 
 /** A sanity bound on how many entities one request creates. Far above any real action set */
@@ -259,16 +251,6 @@ function getOwner(query: z.infer<typeof entityCreateQuery>): EntityOwner | null 
 		throw RestApiError.badRequest('`parentId` and `childGroup` must be given together')
 	}
 	return { parentId: query.parentId, childGroup: query.childGroup }
-}
-
-/** Where in its group to add an entity, from the query */
-function getInsertPosition(query: z.infer<typeof entityCreateQuery>): EntityInsertPosition {
-	if (query.afterId !== undefined && query.beforeId !== undefined) {
-		throw RestApiError.badRequest('Only one of `afterId` and `beforeId` can be given')
-	}
-	if (query.afterId !== undefined) return { afterId: query.afterId }
-	if (query.beforeId !== undefined) return { beforeId: query.beforeId }
-	return null
 }
 
 /** Check and apply a change to an action, or a condition inside one. Nothing is changed if any of it is invalid */

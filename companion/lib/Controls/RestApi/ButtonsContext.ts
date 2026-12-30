@@ -64,6 +64,44 @@ export const actionSetEntityParams = actionSetParams.extend({
 		.meta({ example: 'Ys0bqVZ1kKUlH2hSmmT6m' }),
 })
 
+/**
+ * The query to place something next to a sibling
+ * @param noun what is placed
+ * @param start where it goes before its first sibling, as the end of a sentence
+ * @param end where it goes with neither
+ */
+export function insertPositionQueryShape(
+	noun: string,
+	start: string,
+	end: string
+): { afterId: z.ZodOptional<z.ZodString>; beforeId: z.ZodOptional<z.ZodString> } {
+	return {
+		afterId: z
+			.string()
+			.optional()
+			.describe(`Place it right after this ${noun}, which must be in the same group. Not with \`beforeId\`.`),
+		beforeId: z
+			.string()
+			.optional()
+			.describe(
+				`Place it right before this ${noun}, which must be in the same group, such as the first to place it ${start}. Not with \`afterId\`. With neither, it goes ${end}.`
+			),
+	}
+}
+
+/** Where to place something next to its siblings, from the query */
+export function getInsertPosition(query: {
+	afterId?: string
+	beforeId?: string
+}): { afterId: string } | { beforeId: string } | null {
+	if (query.afterId !== undefined && query.beforeId !== undefined) {
+		throw RestApiError.badRequest('Only one of `afterId` and `beforeId` can be given')
+	}
+	if (query.afterId !== undefined) return { afterId: query.afterId }
+	if (query.beforeId !== undefined) return { beforeId: query.beforeId }
+	return null
+}
+
 /** The id of an action set in the API. They are decoupled from the internal ids, so those can be renamed */
 export function toApiActionSetId(setId: ActionSetId): string {
 	if (typeof setId === 'number') return String(setId)
