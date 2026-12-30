@@ -4,7 +4,12 @@ import type {
 	SatelliteKnownClient,
 	SatelliteStatus,
 } from '@companion-app/shared/Model/Satellite.js'
-import { buildSatelliteEntries, countPendingSatellites, satelliteEntryIdForConnection } from '../SatelliteEntries.js'
+import {
+	buildSatelliteEntries,
+	countPendingSatellites,
+	describeSatelliteStatus,
+	satelliteEntryIdForConnection,
+} from '../SatelliteEntries.js'
 import { satelliteEntryApp, satelliteEntryName } from '../SatelliteName.js'
 
 const KEY_A = `key:${'a'.repeat(64)}`
@@ -150,5 +155,38 @@ describe('satelliteEntryIdForConnection', () => {
 		for (const c of connections) {
 			expect(entries.find((e) => e.id === satelliteEntryIdForConnection(c))?.connections).toEqual([c])
 		}
+	})
+})
+
+describe('describeSatelliteStatus', () => {
+	function entry(connections: SatelliteConnectionInfo[], knownClients: SatelliteKnownClient[]) {
+		return buildSatelliteEntries(status(connections, knownClients))[0]
+	}
+	const label = (e: ReturnType<typeof entry>, approvalRequired: boolean) =>
+		describeSatelliteStatus(e, approvalRequired).label
+
+	test('an encrypted client remembered as approved is shown as encrypted while approval is not required', () => {
+		const online = entry([connection('1', KEY_A, 10)], [known(KEY_A, 'approved', 10)])
+		const offline = entry([], [known(KEY_A, 'approved', 10)])
+
+		expect(label(online, false)).toBe('Encrypted')
+		expect(label(offline, false)).toBe('Encrypted · Offline')
+		expect(label(online, true)).toBe('Approved')
+		expect(label(offline, true)).toBe('Approved · Offline')
+	})
+
+	test('a client approved by address is shown as not encrypted while approval is not required', () => {
+		const online = entry([connection('1', ADDRESS, 10)], [known(ADDRESS, 'approved', 10)])
+
+		expect(label(online, false)).toBe('Not encrypted')
+		expect(label(entry([], [known(ADDRESS, 'approved', 10)]), false)).toBe('Not encrypted · Offline')
+		expect(label(online, true)).toBe('Approved by address')
+	})
+
+	test('a blocked client is shown as blocked, whether or not approval is required', () => {
+		const blocked = entry([], [known(KEY_A, 'blocked', 10)])
+
+		expect(label(blocked, false)).toBe('Blocked')
+		expect(label(blocked, true)).toBe('Blocked')
 	})
 })
