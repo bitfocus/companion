@@ -119,7 +119,7 @@ function encryptedTo(serverFingerprint: string | null, approved: boolean | null)
 
 function createHost(options: Partial<Pick<SatelliteSetupHost, 'encryptionRequired'>> = {}) {
 	const states = new Map<string, 'approved' | 'blocked'>()
-	let plaintextConnection: { clientIds: string[]; approval: 'approved' | 'pending' | null } | null = null
+	let plaintextConnection: { clientIds: string[]; approval: 'approved' | 'pending' | 'blocked' | null } | null = null
 	const host = {
 		serverFingerprint: COMPANION_FINGERPRINT,
 		encryptionRequired: options.encryptionRequired ?? false,
@@ -352,6 +352,18 @@ describe('setupSatellite', () => {
 			satellite.onConfig = () => setPlaintextConnection({ clientIds: ['address:192.168.1.50'], approval: 'pending' })
 
 			await expect(run(host)).resolves.toEqual({ ok: true, encrypted: false, awaitingApproval: true })
+		})
+
+		it('fails when its address is blocked, though it stays connected', async () => {
+			const satellite = createSatellite(undefined)
+			const { host, setPlaintextConnection } = createHost()
+			satellite.onConfig = () => setPlaintextConnection({ clientIds: ['address:192.168.1.50'], approval: 'blocked' })
+
+			await expect(run(host)).resolves.toEqual({
+				ok: false,
+				credentialsNeeded: false,
+				message: 'It connected, but its address is blocked. Unblock it on the Satellites page',
+			})
 		})
 
 		it('refuses it when Companion requires encryption', async () => {

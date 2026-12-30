@@ -436,6 +436,13 @@ async function runSetup(
 		} else {
 			const connection = host.findPlaintextConnection(addressClientIds)
 			if (connection) {
+				if (connection.approval === 'blocked') {
+					return {
+						ok: false,
+						credentialsNeeded: false,
+						message: 'It connected, but its address is blocked. Unblock it on the Satellites page',
+					}
+				}
 				const awaitingApproval = connection.approval === 'pending'
 				steps.finish(
 					'connect',
