@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { mockDeep } from 'vitest-mock-extended'
 import { CreateBankControlId } from '../../../shared-lib/lib/ControlId.js'
 import type { SomeControl } from '../../lib/Controls/IControlFragments.js'
+import { getRestApiButtonType } from '../../lib/Controls/RestApiButtonType.js'
 import { createPagesRestApiRouter, PAGES_API_BASE_PATH } from '../../lib/Page/PagesRestApi.js'
 import type { IPageStore } from '../../lib/Page/Store.js'
 import { REST_API_BASE_PATH } from '../../lib/Service/RestApi/constants.js'
@@ -89,7 +90,7 @@ const expectedPage = {
 	number: 1,
 	name: 'Main',
 	grid: GRID,
-	controls: [{ row: 0, column: 1, controlId: CONTROL_ID, type: 'button-layered' }],
+	controls: [{ row: 0, column: 1, controlId: CONTROL_ID, type: 'button' }],
 }
 
 describe('REST API pages', () => {
@@ -131,7 +132,7 @@ describe('REST API pages', () => {
 			.set('Authorization', `Bearer ${tokens.read}`)
 
 		expect(res.status).toBe(200)
-		expect(res.body.data).toEqual({ row: 0, column: 1, controlId: CONTROL_ID, type: 'button-layered' })
+		expect(res.body.data).toEqual({ row: 0, column: 1, controlId: CONTROL_ID, type: 'button' })
 	})
 
 	test('an empty location is 404', async () => {
@@ -207,5 +208,24 @@ describe('REST API pages', () => {
 
 		expect(res.status).toBe(403)
 		expect(setPageName).not.toHaveBeenCalled()
+	})
+})
+
+describe('REST API button types', () => {
+	test.each([
+		['button-layered', 'button'],
+		['preset-reference', 'preset'],
+		['button-reference', 'reference'],
+		['link-button', 'link'],
+		['pageup', 'page-up'],
+		['pagedown', 'page-down'],
+		['pagenum', 'page-number'],
+		['trigger', 'unknown'],
+	] as const)('%s is %s', (type, expected) => {
+		expect(getRestApiButtonType({ type })).toBe(expected)
+	})
+
+	test('a type it does not know is unknown', () => {
+		expect(getRestApiButtonType({ type: 'something-new' } as any)).toBe('unknown')
 	})
 })

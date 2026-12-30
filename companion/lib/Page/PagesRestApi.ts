@@ -3,6 +3,7 @@ import Express from 'express'
 import z from 'zod'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import type { ControlsController } from '../Controls/Controller.js'
+import { getRestApiButtonType, RestApiButtonTypeSchema } from '../Controls/RestApiButtonType.js'
 import type { DataUserConfig } from '../Data/UserConfig.js'
 import type { Logger } from '../Log/Controller.js'
 import { RestApiError } from '../Service/RestApi/errors.js'
@@ -50,7 +51,12 @@ export const PageGridSchema = z
 	.describe('Bounds of the button grid.')
 	.meta({ id: 'PageGrid', example: GridExample })
 
-const PageControlExample = { row: 0, column: 1, controlId: 'bank:4kZ3cS6pXyIb2xUuDqQvH', type: 'button-layered' }
+const PageControlExample = {
+	row: 0,
+	column: 1,
+	controlId: 'bank:4kZ3cS6pXyIb2xUuDqQvH',
+	type: 'button',
+} as const
 
 export const PageControlResponseSchema = z
 	.object({
@@ -60,10 +66,7 @@ export const PageControlResponseSchema = z
 			.string()
 			.describe('Unique control id of the button. It stays the same when the button is moved.')
 			.meta({ example: PageControlExample.controlId }),
-		type: z
-			.string()
-			.describe('Button type, such as "button-layered", "pageup", "pagedown" or "pagenum".')
-			.meta({ example: PageControlExample.type }),
+		type: RestApiButtonTypeSchema,
 	})
 	.meta({ id: 'PageControl' })
 
@@ -138,7 +141,7 @@ function getPageDetail(
 		for (const [column, controlId] of Object.entries(rowControls)) {
 			const control = controlId ? controlsController.getControl(controlId) : undefined
 			if (!control) continue
-			pageControls.push({ row: Number(row), column: Number(column), controlId, type: control.type })
+			pageControls.push({ row: Number(row), column: Number(column), controlId, type: getRestApiButtonType(control) })
 		}
 	}
 	pageControls.sort((a, b) => a.row - b.row || a.column - b.column)
@@ -165,7 +168,7 @@ function getPageControl(
 		row: location.row,
 		column: location.column,
 		controlId,
-		type: control.type,
+		type: getRestApiButtonType(control),
 	} satisfies PageControlResponse)
 }
 
