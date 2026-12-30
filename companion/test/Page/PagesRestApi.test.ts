@@ -8,6 +8,7 @@ import { getRestApiButtonType } from '../../lib/Controls/RestApiButtonType.js'
 import { createPagesRestApiRouter, PAGES_API_BASE_PATH } from '../../lib/Page/PagesRestApi.js'
 import type { IPageStore } from '../../lib/Page/Store.js'
 import { REST_API_BASE_PATH } from '../../lib/Service/RestApi/constants.js'
+import { generateOpenApiDocument } from '../../lib/Service/RestApi/openapi.js'
 import { createRestApiRouter } from '../../lib/Service/RestApi/RestApiRouter.js'
 import {
 	createTestEnabledUserConfig,
@@ -79,7 +80,8 @@ function createService() {
 	)
 
 	const app = express()
-	app.use(express.json())
+	// As the app parses it
+	app.use(express.json({ strict: false }))
 	app.use(REST_API_BASE_PATH, restApiRouter)
 
 	return { app, setPageName }
@@ -183,6 +185,38 @@ describe('REST API pages', () => {
 
 		expect(res.status).toBe(200)
 		expect(setPageName).not.toHaveBeenCalled()
+	})
+
+	test('a patch with a null body is refused', async () => {
+		const { app, setPageName } = createService()
+		const res = await supertest(app)
+			.patch(`${PAGES_PATH}/${PAGE_ID}`)
+			.set('Authorization', `Bearer ${tokens.write}`)
+			.set('Content-Type', 'application/json')
+			.send('null')
+
+		expect(res.status).toBe(400)
+		expect(setPageName).not.toHaveBeenCalled()
+	})
+
+	test('a patch with a body that is not JSON is refused', async () => {
+		const { app, setPageName } = createService()
+		const res = await supertest(app)
+			.patch(`${PAGES_PATH}/${PAGE_ID}`)
+			.set('Authorization', `Bearer ${tokens.write}`)
+			.set('Content-Type', 'application/xml')
+			.send('<page><name>Stage</name></page>')
+
+		expect(res.status).toBe(400)
+		expect(setPageName).not.toHaveBeenCalled()
+	})
+
+	test('the patch body is optional in the OpenAPI document', () => {
+		const paths = generateOpenApiDocument({ appVersion: '0.0.0' }).paths ?? {}
+
+		expect(paths[`${PAGES_API_BASE_PATH}/{pageId}`]?.patch?.requestBody).toMatchObject({ required: false })
+		// A body with required fields is still required
+		expect(paths[`/buttons/v1`]?.post?.requestBody).toMatchObject({ required: true })
 	})
 
 	test('patching refuses unknown fields', async () => {
