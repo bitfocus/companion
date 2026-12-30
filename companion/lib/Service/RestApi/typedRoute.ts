@@ -242,9 +242,11 @@ export function mountRestEndpoint(
 
 				const params = parseRequestPart(endpoint.request?.params, req.params, 'Invalid path parameters')
 				const query = parseRequestPart(endpoint.request?.query, req.query, 'Invalid query parameters')
+				// A request with no body leaves req.body undefined, which reads as an empty object, so a body whose
+				// fields all have defaults can be left out
 				const body = parseRequestPart(
 					endpoint.request?.body,
-					binaryRequestConfig ? res.locals.binaryBody : req.body,
+					binaryRequestConfig ? res.locals.binaryBody : (req.body ?? {}),
 					'Invalid request body'
 				)
 

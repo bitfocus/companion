@@ -177,6 +177,14 @@ describe('REST API pages', () => {
 		expect(res.body.data).toEqual(expectedPage)
 	})
 
+	test('a patch with no body changes nothing', async () => {
+		const { app, setPageName } = createService()
+		const res = await supertest(app).patch(`${PAGES_PATH}/${PAGE_ID}`).set('Authorization', `Bearer ${tokens.write}`)
+
+		expect(res.status).toBe(200)
+		expect(setPageName).not.toHaveBeenCalled()
+	})
+
 	test('patching refuses unknown fields', async () => {
 		const { app, setPageName } = createService()
 		const res = await supertest(app)
