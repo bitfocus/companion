@@ -7,10 +7,12 @@ import {
 	type EntitySupportedChildGroupDefinition,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
+import { UserError } from '../../Resources/UserError.js'
 import { clamp } from '../../Resources/Util.js'
 import { ControlEntityInstance } from './EntityInstance.js'
 import type { NewSpecialExpressionValue } from './SpecialExpressions.js'
 import type {
+	EntityInsertPosition,
 	EntityScope,
 	FeedbackExecutionContext,
 	InstanceDefinitionsForEntity,
@@ -183,22 +185,52 @@ export class ControlEntityList {
 	 * @param isCloned Whether this is a cloned instance
 	 */
 	addEntity(entityModel: SomeEntityModel, isCloned?: boolean): ControlEntityInstance {
-		const newEntity = new ControlEntityInstance(
+		const newEntity = this.#createEntity(entityModel, !!isCloned)
+		this.#assertCanAcceptEntities([newEntity])
+
+		this.#entities.push(newEntity)
+
+		return newEntity
+	}
+
+	/**
+	 * Add entities, in order, at a position in this list. Either all of them are added, or none are
+	 * @param position The entity of this list to add them after or before, which must be directly in it, or null for the end
+	 */
+	addEntitiesAt(position: EntityInsertPosition, ...entityModels: SomeEntityModel[]): ControlEntityInstance[] {
+		let index = this.#entities.length
+		if (position !== null) {
+			const id = 'afterId' in position ? position.afterId : position.beforeId
+			const found = this.#entities.findIndex((entity) => entity.id === id)
+			if (found === -1) throw new UserError('not_found', `"${id}" is not in this group`)
+
+			index = 'afterId' in position ? found + 1 : found
+		}
+
+		const newEntities = entityModels.map((entityModel) => this.#createEntity(entityModel, false))
+		this.#assertCanAcceptEntities(newEntities)
+
+		this.#entities.splice(index, 0, ...newEntities)
+
+		return newEntities
+	}
+
+	#createEntity(entityModel: SomeEntityModel, isCloned: boolean): ControlEntityInstance {
+		return new ControlEntityInstance(
 			this.#instanceDefinitions,
 			this.#internalModule,
 			this.#processManager,
 			this.#scope,
 			this.#controlId,
 			entityModel,
-			!!isCloned
+			isCloned
 		)
+	}
 
-		// TODO - should this log and return instead of throw?
-		if (!this.canAcceptEntity(newEntity)) throw new Error('EntityList cannot accept this type of entity')
-
-		this.#entities.push(newEntity)
-
-		return newEntity
+	#assertCanAcceptEntities(entities: ControlEntityInstance[]): void {
+		if (!this.#canAcceptEntities(entities)) {
+			throw new UserError('bad_request', 'EntityList cannot accept this type of entity')
+		}
 	}
 
 	/**
@@ -265,23 +297,32 @@ export class ControlEntityList {
 	 * Check if this list can accept a specified entity
 	 */
 	canAcceptEntity(entity: ControlEntityInstance): boolean {
-		if (this.#listDefinition.type !== entity.type) return false
+		return this.#canAcceptEntities([entity])
+	}
 
+	/**
+	 * Check if this list can accept all of some entities, together
+	 */
+	#canAcceptEntities(entities: ControlEntityInstance[]): boolean {
 		// Make sure this won't exceed the maximum number of children
 		if (
 			this.#listDefinition.maximumChildren !== undefined &&
-			this.#entities.length >= this.#listDefinition.maximumChildren
+			this.#entities.length + entities.length > this.#listDefinition.maximumChildren
 		)
 			return false
 
-		// If a feedback list, check that the feedback is of the correct type
-		if (this.#listDefinition.type === EntityModelType.Feedback) {
-			const feedbackDefinition = entity.getEntityDefinition()
-			if (
-				!feedbackDefinition ||
-				!canAddEntityToFeedbackList(this.#listDefinition.feedbackListType ?? null, feedbackDefinition)
-			)
-				return false
+		for (const entity of entities) {
+			if (this.#listDefinition.type !== entity.type) return false
+
+			// If a feedback list, check that the feedback is of the correct type
+			if (this.#listDefinition.type === EntityModelType.Feedback) {
+				const feedbackDefinition = entity.getEntityDefinition()
+				if (
+					!feedbackDefinition ||
+					!canAddEntityToFeedbackList(this.#listDefinition.feedbackListType ?? null, feedbackDefinition)
+				)
+					return false
+			}
 		}
 
 		return true

@@ -304,6 +304,7 @@ describe('ControlCustomFeedback', () => {
 			const { control } = createHarness({})
 
 			expect(control.entities.entityAdd('feedbacks', null, useFeedback())).toBe(false)
+			expect(control.entities.entityInsert('feedbacks', null, null, useFeedback())).toBe(false)
 			expect(control.entities.getFeedbackEntities()).toHaveLength(0)
 		})
 

@@ -10,10 +10,12 @@ import {
 	type SomeSocketEntityLocation,
 } from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionOrValue } from '@companion-app/shared/Model/Options.js'
+import { UserError } from '../../Resources/UserError.js'
 import type { ControlActionSetAndStepsEditor } from './ControlActionSetAndStepsManager.js'
 import type { ControlEntityInstance } from './EntityInstance.js'
 import type { ControlEntityListPoolBase } from './EntityListPoolBase.js'
 import type { ButtonEntityListPoolBase } from './EntityListPoolButton.js'
+import type { EntityInsertPosition } from './Types.js'
 
 type Constructor<T = object> = new (...args: any[]) => T
 type AbstractConstructor<T = object> = abstract new (...args: any[]) => T
@@ -35,11 +37,23 @@ export interface EditableEntityListPool extends ControlEntityListPoolBase {
 	readonly isEditable: true
 
 	/**
-	 * Add one or more entities to this control
-	 * @param entityModels the items to add
-	 * @param ownerId the ids of parent entity that these entities should be added as a child of
+	 * Add one or more entities to the end of a group of this control, as {@link entityInsert} with no position
 	 */
 	entityAdd(listId: SomeSocketEntityLocation, ownerId: EntityOwner | null, ...entityModels: SomeEntityModel[]): boolean
+
+	/**
+	 * Add one or more entities to this control, in order, at a position in their group
+	 * @param ownerId The entity whose child group to add them to, or null for the top of the list
+	 * @param position The entity of the same group to add them after or before, or null to add them at the end of the group
+	 * @returns false if there are no entities to add, or the list is unknown
+	 * @throws UserError if the owner or the entity to add them beside can't be found, or the group can't take them
+	 */
+	entityInsert(
+		listId: SomeSocketEntityLocation,
+		ownerId: EntityOwner | null,
+		position: EntityInsertPosition,
+		...entityModels: SomeEntityModel[]
+	): boolean
 
 	/** Duplicate an entity on this control */
 	entityDuplicate(listId: SomeSocketEntityLocation, id: string): boolean
@@ -178,6 +192,15 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 			ownerId: EntityOwner | null,
 			...entityModels: SomeEntityModel[]
 		): boolean {
+			return this.entityInsert(listId, ownerId, null, ...entityModels)
+		}
+
+		entityInsert(
+			listId: SomeSocketEntityLocation,
+			ownerId: EntityOwner | null,
+			position: EntityInsertPosition,
+			...entityModels: SomeEntityModel[]
+		): boolean {
 			if (entityModels.length === 0) return false
 
 			const entityList = this.getEntityList(listId)
@@ -185,12 +208,13 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 
 			let newEntities: ControlEntityInstance[]
 			if (ownerId) {
-				const parent = entityList.findById(ownerId.parentId)
-				if (!parent) throw new Error(`Failed to find parent entity ${ownerId.parentId} when adding child entity`)
+				// Not a copy held by an entity, such as of a custom action, which is rebuilt without it
+				const parent = this.findEntityInList(listId, ownerId.parentId)
+				if (!parent) throw new UserError('not_found', `Failed to find parent entity ${ownerId.parentId}`)
 
-				newEntities = entityModels.map((entity) => parent.addChild(ownerId.childGroup, entity))
+				newEntities = parent.addChildren(ownerId.childGroup, position, ...entityModels)
 			} else {
-				newEntities = entityModels.map((entity) => entityList.addEntity(entity))
+				newEntities = entityList.addEntitiesAt(position, ...entityModels)
 			}
 
 			// Inform relevant module

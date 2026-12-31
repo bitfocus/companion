@@ -28,6 +28,7 @@ import { stringifyError } from '@companion-app/shared/Stringify.js'
 import type { EntityDefinition } from '../../Instance/Definitions.js'
 import type { InternalVisitor } from '../../Internal/Types.js'
 import LogController, { type Logger } from '../../Log/Controller.js'
+import { UserError } from '../../Resources/UserError.js'
 import { visitEntityModel } from '../../Resources/Visitors/EntityInstanceVisitor.js'
 import type {
 	ExpressionParserOptions,
@@ -36,6 +37,7 @@ import type {
 import { ControlEntityList, type ControlEntityListDefinition } from './EntityList.js'
 import type { NewSpecialExpressionValue } from './SpecialExpressions.js'
 import type {
+	EntityInsertPosition,
 	EntityScope,
 	FeedbackExecutionContext,
 	InstanceDefinitionsForEntity,
@@ -302,7 +304,7 @@ export class ControlEntityInstance {
 		// Check what names are allowed
 		const supportedChildGroups = this.getSupportedChildGroupDefinitions()
 		const listDefinition = supportedChildGroups.find((g) => g.groupId === groupId)
-		if (!listDefinition) throw new Error('Entity cannot accept children in this group.')
+		if (!listDefinition) throw new UserError('bad_request', 'Entity cannot accept children in this group.')
 
 		return this.#getOrCreateChildGroupFromDefinition(listDefinition)
 	}
@@ -774,11 +776,15 @@ export class ControlEntityInstance {
 	}
 
 	/**
-	 * Add a child entity to this entity
+	 * Add child entities, in order, to a group of this entity
+	 * @param position The child of the group to add them after or before, or null to add them at the end
 	 */
-	addChild(groupId: string, entityModel: SomeEntityModel): ControlEntityInstance {
-		const childGroup = this.#getOrCreateChildGroup(groupId)
-		return childGroup.addEntity(entityModel)
+	addChildren(
+		groupId: string,
+		position: EntityInsertPosition,
+		...entityModels: SomeEntityModel[]
+	): ControlEntityInstance[] {
+		return this.#getOrCreateChildGroup(groupId).addEntitiesAt(position, ...entityModels)
 	}
 
 	/**

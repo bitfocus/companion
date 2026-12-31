@@ -21,7 +21,7 @@ import type { ControlEntityList } from './EntityList.js'
 import { ControlEntityListPoolBase, type ControlEntityListPoolProps } from './EntityListPoolBase.js'
 import { WithEntityEditing } from './EntityListPoolEditingMixin.js'
 import type { NewSpecialExpressionValue } from './SpecialExpressions.js'
-import type { NewFeedbackValue } from './Types.js'
+import type { EntityInsertPosition, NewFeedbackValue } from './Types.js'
 
 export interface ControlEntityListPoolCustomActionProps extends ControlEntityListPoolProps {
 	/** Get the `$(inputs:*)` variables for when the custom action is not being run, from the defaults of its inputs */
@@ -151,13 +151,14 @@ export class ControlEntityListPoolCustomAction extends WithEntityEditing(Control
 	/**
 	 * A custom action can't run itself, so refuse to add any action which would
 	 */
-	override entityAdd(
+	override entityInsert(
 		listId: SomeSocketEntityLocation,
 		ownerId: EntityOwner | null,
+		position: EntityInsertPosition,
 		...entityModels: SomeEntityModel[]
 	): boolean {
 		if (this.#containsSelfCall(entityModels)) return false
-		return super.entityAdd(listId, ownerId, ...entityModels)
+		return super.entityInsert(listId, ownerId, position, ...entityModels)
 	}
 
 	override entityReplaceAll(listId: SomeSocketEntityLocation, entities: SomeEntityModel[]): boolean {
