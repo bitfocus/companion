@@ -137,6 +137,9 @@ export function validateInputValue(
 		}
 
 		case 'number':
+			// null is "auto"
+			if (definition.allowNull && value === null) return makeResult(null, undefined)
+
 			return adaptResult(
 				validateNumberValue(value, {
 					min: definition.min,

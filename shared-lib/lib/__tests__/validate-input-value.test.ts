@@ -822,6 +822,14 @@ describe('validateInputValue', () => {
 				})
 			})
 
+			it('accepts null only when the field allows it', () => {
+				expect(validateInputValue({ ...definition, allowNull: true }, null)).toMatchObject({
+					sanitisedValue: null,
+					validationError: undefined,
+				})
+				expect(validateInputValue(definition, null)).toMatchObject({ validationError: 'A value must be provided' })
+			})
+
 			it('threads clampValues through to the number validator', () => {
 				const clampDef: CompanionInputFieldNumberExtended = { ...definition, clampValues: true }
 				expect(validateInputValue(clampDef, 150)).toMatchObject({
