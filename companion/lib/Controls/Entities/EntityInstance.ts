@@ -788,6 +788,14 @@ export class ControlEntityInstance {
 	}
 
 	/**
+	 * The list of a child group
+	 * @throws UserError if this entity has no such group
+	 */
+	getChildList(groupId: string): ControlEntityList {
+		return this.#getOrCreateChildGroup(groupId)
+	}
+
+	/**
 	 * Remove a child entity
 	 */
 	removeChild(id: string): ControlEntityInstance | undefined {

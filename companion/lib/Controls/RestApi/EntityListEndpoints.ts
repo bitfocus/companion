@@ -158,12 +158,12 @@ const EntityCreateBodySchema: z.ZodType<EntityCreateBody> = z
 	.describe('An action or feedback. Which are allowed depends on the list, and the group of the entity it is in.')
 	.meta({ id: 'ButtonEntityCreate' })
 
-const entityCreateQuery = z.object({
+const entityPlacementQuery = z.object({
 	parentId: z
 		.string()
 		.optional()
-		.describe('To add it to a group of another entity: the id of that entity. Needs `childGroup`.'),
-	childGroup: z.string().optional().describe('The id of the group of `parentId` to add it to.'),
+		.describe('To place it in a group of another entity: the id of that entity. Needs `childGroup`.'),
+	childGroup: z.string().optional().describe('The id of the group of `parentId` to place it in.'),
 	...insertPositionQueryShape('entity', 'at the start', 'at the end'),
 })
 
@@ -515,7 +515,7 @@ function createEntity(
 }
 
 /** The entity of a group of another one, from the query, or null for the top of the list */
-function getOwner(query: z.infer<typeof entityCreateQuery>): EntityOwner | null {
+function getOwner(query: z.infer<typeof entityPlacementQuery>): EntityOwner | null {
 	if (query.parentId === undefined && query.childGroup === undefined) return null
 	if (query.parentId === undefined || query.childGroup === undefined) {
 		throw RestApiError.badRequest('`parentId` and `childGroup` must be given together')
@@ -613,7 +613,7 @@ function createEntityListEndpointSpecs<TParams extends z.ZodObject>(
 				tags: BUTTONS_API_TAGS,
 				summary: `Add ${a} ${list.noun}`,
 				description: `Adds ${a} ${list.noun}, or an entity to a group of an entity which has them, with any children. Options that are not given get the default of the definition.`,
-				request: { params: list.params, query: entityCreateQuery, body: EntityCreateBodySchema },
+				request: { params: list.params, query: entityPlacementQuery, body: EntityCreateBodySchema },
 				response: {
 					status: 201,
 					description: 'Added',
@@ -742,6 +742,30 @@ function createEntityListEndpointSpecs<TParams extends z.ZodObject>(
 					applyEntityPatch(definitions, control, anyList, pool, listId, entity, body)
 
 					return { body: successResponse(buildEntityResponse(entity.asEntityModel())) }
+				}
+			}
+		),
+
+		defineButtonsEndpointSpec(
+			{
+				method: 'post',
+				path: `${list.path}/:entityId/move`,
+				scopes: ['write'],
+				tags: BUTTONS_API_TAGS,
+				summary: `Move ${a} ${list.noun}`,
+				description: `Moves ${a} ${list.noun}, or an entity inside one, with any children, to another place among the ${list.plural}. With no query, it goes to the end of the top level.`,
+				request: { params: list.entityParams, query: entityPlacementQuery },
+				response: { status: 204, description: 'Moved' },
+				extraResponses: conflictResponse,
+				errorResponses,
+			},
+			({ controls }) => {
+				return ({ params, query }) => {
+					const { controlId, entityId } = params as { controlId: string; entityId: string }
+					const { pool, listId } = getList(getButton(controls, controlId), params)
+
+					pool.entityMove(listId, entityId, getOwner(query), getInsertPosition(query))
+					return { status: 204 }
 				}
 			}
 		),

@@ -895,4 +895,80 @@ describe('REST API button editing', () => {
 			expect(Object.keys(res.body.error.details)).toEqual(['styleOverrides'])
 		})
 	})
+
+	describe('moving entities', () => {
+		const program = { type: 'action', connectionId: CONNECTION_ID, definitionId: 'program' }
+		const tally = { type: 'feedback', connectionId: CONNECTION_ID, definitionId: 'tally' }
+		const SET_PATH = '/steps/0/action-sets/down/entities'
+
+		async function actionIds(request: ReturnType<typeof createService>['request']): Promise<unknown[]> {
+			const button = (await request('get', '')).body.data
+			return button.steps[0].actionSets[0].actions.map((action: any) =>
+				action.children ? { [action.id]: action.children.condition.map((child: any) => child.id) } : action.id
+			)
+		}
+
+		test('moves an action before another, and to the end', async () => {
+			const { request } = createService()
+			const first = (await request('post', SET_PATH).send(program)).body.data.id
+			const second = (await request('post', SET_PATH).send(program)).body.data.id
+
+			expect((await request('post', `${SET_PATH}/${second}/move?beforeId=${first}`)).status).toBe(204)
+			expect(await actionIds(request)).toEqual([second, first])
+
+			expect((await request('post', `${SET_PATH}/${second}/move`)).status).toBe(204)
+			expect(await actionIds(request)).toEqual([first, second])
+		})
+
+		test('moves a condition out of one action and into another', async () => {
+			const { request } = createService()
+			const withCondition = {
+				type: 'action',
+				connectionId: 'internal',
+				definitionId: 'logic_if',
+				children: { condition: [tally] },
+			}
+			const from = (await request('post', SET_PATH).send(withCondition)).body.data
+			const to = (await request('post', SET_PATH).send({ ...withCondition, children: {} })).body.data
+			const condition = from.children.condition[0].id
+
+			const res = await request('post', `${SET_PATH}/${condition}/move?parentId=${to.id}&childGroup=condition`)
+			expect(res.status).toBe(204)
+			expect(await actionIds(request)).toEqual([{ [from.id]: [] }, { [to.id]: [condition] }])
+		})
+
+		test('refuses a place which the entity can not go, changing nothing', async () => {
+			const { request } = createService()
+			const action = (await request('post', SET_PATH).send(program)).body.data.id
+			const group = (
+				await request('post', SET_PATH).send({ type: 'action', connectionId: 'internal', definitionId: 'logic_if' })
+			).body.data.id
+			const before = await actionIds(request)
+
+			const cases: [string, string, number][] = [
+				['nope', '', 404],
+				[action, `?afterId=${action}`, 400],
+				[action, '?afterId=nope', 404],
+				[action, `?parentId=${group}`, 400],
+				[action, `?parentId=${group}&childGroup=condition`, 400],
+				[action, `?parentId=${group}&childGroup=nope`, 400],
+				[group, `?parentId=${group}&childGroup=condition`, 400],
+			]
+			for (const [id, query, status] of cases) {
+				const res = await request('post', `${SET_PATH}/${id}/move${query}`)
+				expect({ id, query, status: res.status }).toEqual({ id, query, status })
+			}
+			expect(await actionIds(request)).toEqual(before)
+		})
+
+		test('moves a feedback of the button', async () => {
+			const { request } = createService()
+			const first = (await request('post', '/feedbacks').send(tally)).body.data.id
+			const second = (await request('post', '/feedbacks').send(tally)).body.data.id
+
+			expect((await request('post', `/feedbacks/${first}/move?afterId=${second}`)).status).toBe(204)
+			const button = (await request('get', '')).body.data
+			expect(button.feedbacks.map((feedback: any) => feedback.id)).toEqual([second, first])
+		})
+	})
 })

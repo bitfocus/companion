@@ -198,14 +198,7 @@ export class ControlEntityList {
 	 * @param position The entity of this list to add them after or before, which must be directly in it, or null for the end
 	 */
 	addEntitiesAt(position: EntityInsertPosition, ...entityModels: SomeEntityModel[]): ControlEntityInstance[] {
-		let index = this.#entities.length
-		if (position !== null) {
-			const id = 'afterId' in position ? position.afterId : position.beforeId
-			const found = this.#entities.findIndex((entity) => entity.id === id)
-			if (found === -1) throw new UserError('not_found', `"${id}" is not in this group`)
-
-			index = 'afterId' in position ? found + 1 : found
-		}
+		const index = this.getInsertIndex(position)
 
 		const newEntities = entityModels.map((entityModel) => this.#createEntity(entityModel, false))
 		this.#assertCanAcceptEntities(newEntities)
@@ -213,6 +206,20 @@ export class ControlEntityList {
 		this.#entities.splice(index, 0, ...newEntities)
 
 		return newEntities
+	}
+
+	/**
+	 * The index of a position in this list
+	 * @param position The entity of this list to be after or before, which must be directly in it, or null for the end
+	 */
+	getInsertIndex(position: EntityInsertPosition): number {
+		if (position === null) return this.#entities.length
+
+		const id = 'afterId' in position ? position.afterId : position.beforeId
+		const index = this.#entities.findIndex((entity) => entity.id === id)
+		if (index === -1) throw new UserError('not_found', `"${id}" is not in this group`)
+
+		return 'afterId' in position ? index + 1 : index
 	}
 
 	#createEntity(entityModel: SomeEntityModel, isCloned: boolean): ControlEntityInstance {

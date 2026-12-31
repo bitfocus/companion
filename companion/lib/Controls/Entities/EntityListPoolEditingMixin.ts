@@ -87,6 +87,19 @@ export interface EditableEntityListPool extends ControlEntityListPoolBase {
 	): boolean
 
 	/**
+	 * Move an entity to a position in its list
+	 * @param newOwnerId The entity whose child group to move it to, or null for the top of the list
+	 * @param position The entity of that group to put it after or before, or null for the end of the group
+	 * @throws UserError if any of the entities can't be found, or the group can't take it. Nothing is changed then
+	 */
+	entityMove(
+		listId: SomeSocketEntityLocation,
+		id: string,
+		newOwnerId: EntityOwner | null,
+		position: EntityInsertPosition
+	): void
+
+	/**
 	 * Replace all the entities in a list
 	 * @param listId the list to update
 	 * @param entities entities to populate
@@ -384,6 +397,48 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 			})
 
 			return true
+		}
+
+		entityMove(
+			listId: SomeSocketEntityLocation,
+			id: string,
+			newOwnerId: EntityOwner | null,
+			position: EntityInsertPosition
+		): void {
+			const entityList = this.getEntityList(listId)
+			if (!entityList) throw new UserError('not_found', 'List not found')
+
+			const oldInfo = entityList.findParentAndIndex(id)
+			if (!oldInfo) throw new UserError('not_found', `Failed to find entity ${id}`)
+
+			let target = entityList
+			if (newOwnerId) {
+				if (newOwnerId.parentId === id || oldInfo.item.findChildById(newOwnerId.parentId)) {
+					throw new UserError('bad_request', 'An entity can not be moved into itself')
+				}
+				// Not a copy held by an entity, such as of a custom action, which is rebuilt without it
+				const newParent = this.findEntityInList(listId, newOwnerId.parentId)
+				if (!newParent) throw new UserError('not_found', `Failed to find parent entity ${newOwnerId.parentId}`)
+				target = newParent.getChildList(newOwnerId.childGroup)
+			}
+			if (position && ('afterId' in position ? position.afterId : position.beforeId) === id) {
+				throw new UserError('bad_request', 'An entity can not be placed next to itself')
+			}
+
+			// Check everything before changing anything
+			target.getInsertIndex(position)
+			if (target !== oldInfo.parent && !target.canAcceptEntity(oldInfo.item)) {
+				throw new UserError('bad_request', 'EntityList cannot accept this type of entity')
+			}
+
+			oldInfo.parent.popEntity(oldInfo.index)
+			target.pushEntity(oldInfo.item, target.getInsertIndex(position))
+
+			this.reportChange({
+				redraw: true,
+				// If it moved at all, that could invalidate the overrides. Play it safe
+				changedElementIds: oldInfo.item.styleOverrideAffectedElementIds,
+			})
 		}
 
 		entityReplaceAll(listId: SomeSocketEntityLocation, entities: SomeEntityModel[]): boolean {
