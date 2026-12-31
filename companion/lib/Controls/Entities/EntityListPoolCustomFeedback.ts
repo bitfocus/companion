@@ -149,23 +149,14 @@ export class ControlEntityListPoolCustomFeedback extends WithEntityEditing(Contr
 	/**
 	 * A custom feedback can't depend on itself, so refuse to add any feedback which would
 	 */
-	override entityAdd(
-		listId: SomeSocketEntityLocation,
-		ownerId: EntityOwner | null,
-		...entityModels: SomeEntityModel[]
-	): boolean {
-		if (this.#containsSelfCall(entityModels)) return false
-		return super.entityAdd(listId, ownerId, ...entityModels)
-	}
-
 	override entityInsert(
 		listId: SomeSocketEntityLocation,
 		ownerId: EntityOwner | null,
 		position: EntityInsertPosition,
-		entityModel: SomeEntityModel
+		...entityModels: SomeEntityModel[]
 	): boolean {
-		if (this.#containsSelfCall([entityModel])) return false
-		return super.entityInsert(listId, ownerId, position, entityModel)
+		if (this.#containsSelfCall(entityModels)) return false
+		return super.entityInsert(listId, ownerId, position, ...entityModels)
 	}
 
 	override entityReplaceAll(listId: SomeSocketEntityLocation, entities: SomeEntityModel[]): boolean {

@@ -151,23 +151,14 @@ export class ControlEntityListPoolCustomAction extends WithEntityEditing(Control
 	/**
 	 * A custom action can't run itself, so refuse to add any action which would
 	 */
-	override entityAdd(
-		listId: SomeSocketEntityLocation,
-		ownerId: EntityOwner | null,
-		...entityModels: SomeEntityModel[]
-	): boolean {
-		if (this.#containsSelfCall(entityModels)) return false
-		return super.entityAdd(listId, ownerId, ...entityModels)
-	}
-
 	override entityInsert(
 		listId: SomeSocketEntityLocation,
 		ownerId: EntityOwner | null,
 		position: EntityInsertPosition,
-		entityModel: SomeEntityModel
+		...entityModels: SomeEntityModel[]
 	): boolean {
-		if (this.#containsSelfCall([entityModel])) return false
-		return super.entityInsert(listId, ownerId, position, entityModel)
+		if (this.#containsSelfCall(entityModels)) return false
+		return super.entityInsert(listId, ownerId, position, ...entityModels)
 	}
 
 	override entityReplaceAll(listId: SomeSocketEntityLocation, entities: SomeEntityModel[]): boolean {

@@ -37,23 +37,22 @@ export interface EditableEntityListPool extends ControlEntityListPoolBase {
 	readonly isEditable: true
 
 	/**
-	 * Add one or more entities to this control
-	 * @param entityModels the items to add
-	 * @param ownerId the ids of parent entity that these entities should be added as a child of
+	 * Add one or more entities to the end of a group of this control, as {@link entityInsert} with no position
 	 */
 	entityAdd(listId: SomeSocketEntityLocation, ownerId: EntityOwner | null, ...entityModels: SomeEntityModel[]): boolean
 
 	/**
-	 * Add an entity to this control, at a position in its group
-	 * @param ownerId The entity whose child group to add it to, or null for the top of the list
-	 * @param position The entity of the same group to add it after or before, or null to add it at the end of the group
-	 * @throws UserError if the owner or the entity to add it beside can't be found, or the group can't take it
+	 * Add one or more entities to this control, in order, at a position in their group
+	 * @param ownerId The entity whose child group to add them to, or null for the top of the list
+	 * @param position The entity of the same group to add them after or before, or null to add them at the end of the group
+	 * @returns false if there are no entities to add, or the list is unknown
+	 * @throws UserError if the owner or the entity to add them beside can't be found, or the group can't take them
 	 */
 	entityInsert(
 		listId: SomeSocketEntityLocation,
 		ownerId: EntityOwner | null,
 		position: EntityInsertPosition,
-		entityModel: SomeEntityModel
+		...entityModels: SomeEntityModel[]
 	): boolean
 
 	/** Duplicate an entity on this control */
@@ -193,6 +192,15 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 			ownerId: EntityOwner | null,
 			...entityModels: SomeEntityModel[]
 		): boolean {
+			return this.entityInsert(listId, ownerId, null, ...entityModels)
+		}
+
+		entityInsert(
+			listId: SomeSocketEntityLocation,
+			ownerId: EntityOwner | null,
+			position: EntityInsertPosition,
+			...entityModels: SomeEntityModel[]
+		): boolean {
 			if (entityModels.length === 0) return false
 
 			const entityList = this.getEntityList(listId)
@@ -200,47 +208,15 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 
 			let newEntities: ControlEntityInstance[]
 			if (ownerId) {
-				const parent = entityList.findById(ownerId.parentId)
-				if (!parent) {
-					throw new UserError('not_found', `Failed to find parent entity ${ownerId.parentId} when adding child entity`)
-				}
-
-				newEntities = entityModels.map((entity) => parent.addChild(ownerId.childGroup, entity, null))
-			} else {
-				newEntities = entityModels.map((entity) => entityList.addEntity(entity))
-			}
-
-			this.#entitiesAdded(listId, newEntities)
-
-			return true
-		}
-
-		entityInsert(
-			listId: SomeSocketEntityLocation,
-			ownerId: EntityOwner | null,
-			position: EntityInsertPosition,
-			entityModel: SomeEntityModel
-		): boolean {
-			const entityList = this.getEntityList(listId)
-			if (!entityList) return false
-
-			let newEntity: ControlEntityInstance
-			if (ownerId) {
 				// Not a copy held by an entity, such as of a custom action, which is rebuilt without it
 				const parent = this.findEntityInList(listId, ownerId.parentId)
 				if (!parent) throw new UserError('not_found', `Failed to find parent entity ${ownerId.parentId}`)
 
-				newEntity = parent.addChild(ownerId.childGroup, entityModel, position)
+				newEntities = parent.addChildren(ownerId.childGroup, position, ...entityModels)
 			} else {
-				newEntity = entityList.addEntityAt(entityModel, position)
+				newEntities = entityList.addEntitiesAt(position, ...entityModels)
 			}
 
-			this.#entitiesAdded(listId, [newEntity])
-
-			return true
-		}
-
-		#entitiesAdded(listId: SomeSocketEntityLocation, newEntities: ControlEntityInstance[]): void {
 			// Inform relevant module
 			for (const entity of newEntities) {
 				entity.subscribe()
@@ -253,6 +229,8 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 				redraw: true, // Need to recheck status icon
 				invalidateAllElements: listId === 'feedbacks',
 			})
+
+			return true
 		}
 
 		entityDuplicate(listId: SomeSocketEntityLocation, id: string): boolean {

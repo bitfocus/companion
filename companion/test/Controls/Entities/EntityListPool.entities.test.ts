@@ -82,6 +82,29 @@ function addTransientCopy(pool: ReturnType<typeof createPool>['pool'], callerId:
 	callerEntity.setTransientCopy('copy', { lists: [copyList], valuesChanged: vi.fn() })
 }
 
+describe('EntityListPool - findEntityInList', () => {
+	test('finds an entity in the list, but not in another list', () => {
+		const { pool } = createPool()
+		const action = actionModel()
+		pool.entityAdd(downSet(), null, action)
+
+		expect(pool.findEntityInList(downSet(), action.id)?.id).toBe(action.id)
+		expect(pool.findEntityInList('feedbacks', action.id)).toBeUndefined()
+		expect(pool.findEntityInList({ stepId: 'missing', setId: 'down' }, action.id)).toBeUndefined()
+	})
+
+	test('does not find a copy held by an entity', () => {
+		const { pool } = createPool()
+		const caller = actionModel()
+		const copy = actionModel()
+		pool.entityAdd(downSet(), null, caller)
+		addTransientCopy(pool, caller.id, copy)
+
+		expect(pool.findEntityById(copy.id)).toBeDefined()
+		expect(pool.findEntityInList(downSet(), copy.id)).toBeUndefined()
+	})
+})
+
 describe('EntityListPool - entityInsert', () => {
 	/** An internal action with a group of up to two actions */
 	function createGroupPool() {
@@ -125,6 +148,33 @@ describe('EntityListPool - entityInsert', () => {
 			last.id,
 		])
 		expect(reportChange).toHaveBeenCalledWith({ redraw: true, invalidateAllElements: false })
+	})
+
+	test('adds several in order, after or before another', () => {
+		const { pool, reportChange } = createPool()
+		const [first, second, third, fourth, fifth] = [1, 2, 3, 4, 5].map(() => actionModel())
+
+		pool.entityInsert(downSet(), null, null, third)
+		reportChange.mockClear()
+
+		expect(pool.entityInsert(downSet(), null, { beforeId: third.id }, first, second)).toBe(true)
+		expect(pool.entityInsert(downSet(), null, { afterId: third.id }, fourth, fifth)).toBe(true)
+
+		expect(pool.getAllEntitiesInList(downSet()).map((entity) => entity.id)).toEqual([
+			first.id,
+			second.id,
+			third.id,
+			fourth.id,
+			fifth.id,
+		])
+		expect(reportChange).toHaveBeenCalledTimes(2)
+	})
+
+	test('adding no entities is a no-op', () => {
+		const { pool, reportChange } = createPool()
+
+		expect(pool.entityInsert(downSet(), null, null)).toBe(false)
+		expect(reportChange).not.toHaveBeenCalled()
 	})
 
 	test('adds to a group of another entity, before one of its children', () => {
@@ -172,11 +222,28 @@ describe('EntityListPool - entityInsert', () => {
 		pool.entityAdd(downSet(), null, caller)
 		addTransientCopy(pool, caller.id, copy)
 
-		expect(pool.findEntityById(copy.id)).toBeDefined()
-		expect(pool.findEntityInList(downSet(), copy.id)).toBeUndefined()
 		expect(() =>
 			pool.entityInsert(downSet(), { parentId: copy.id, childGroup: 'actions' }, null, actionModel())
 		).toThrow(UserError)
+		expect(() => pool.entityAdd(downSet(), { parentId: copy.id, childGroup: 'actions' }, actionModel())).toThrow(
+			UserError
+		)
+	})
+
+	test('adds none of several when the group can not take all of them', () => {
+		const { pool, reportChange } = createGroupPool()
+		const parent = actionModel({ connectionId: INTERNAL_CONNECTION_ID, definitionId: 'group' })
+		const owner = { parentId: parent.id, childGroup: 'actions' }
+		pool.entityAdd(downSet(), null, parent)
+		reportChange.mockClear()
+
+		expect(() => pool.entityInsert(downSet(), owner, null, actionModel(), actionModel(), actionModel())).toThrow(
+			UserError
+		)
+		expect(() => pool.entityInsert(downSet(), null, null, actionModel(), feedbackModel())).toThrow(UserError)
+
+		expect(pool.getAllEntitiesInList(downSet(), true)).toHaveLength(1)
+		expect(reportChange).not.toHaveBeenCalled()
 	})
 
 	test('throws a UserError when the list can not take the entity', () => {

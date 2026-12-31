@@ -776,11 +776,15 @@ export class ControlEntityInstance {
 	}
 
 	/**
-	 * Add a child entity to this entity
-	 * @param position The child of the group to add it after or before, or null to add it at the end
+	 * Add child entities, in order, to a group of this entity
+	 * @param position The child of the group to add them after or before, or null to add them at the end
 	 */
-	addChild(groupId: string, entityModel: SomeEntityModel, position: EntityInsertPosition): ControlEntityInstance {
-		return this.#getOrCreateChildGroup(groupId).addEntityAt(entityModel, position)
+	addChildren(
+		groupId: string,
+		position: EntityInsertPosition,
+		...entityModels: SomeEntityModel[]
+	): ControlEntityInstance[] {
+		return this.#getOrCreateChildGroup(groupId).addEntitiesAt(position, ...entityModels)
 	}
 
 	/**
