@@ -89,7 +89,7 @@ const entityCreateBodyBaseShape = {
 		),
 }
 
-const ActionCreateBodySchema: z.ZodType<ActionCreateBody> = z
+const ActionCreateBodySchema = z
 	.object({
 		type: z.literal('action'),
 		...entityCreateBodyBaseShape,
@@ -104,7 +104,7 @@ const ActionCreateBodySchema: z.ZodType<ActionCreateBody> = z
 	.strict()
 	.meta({ id: 'ButtonActionCreate' })
 
-const FeedbackCreateBodySchema: z.ZodType<FeedbackCreateBody> = z
+const FeedbackCreateBodySchema = z
 	.object({
 		type: z.literal('feedback'),
 		...entityCreateBodyBaseShape,
@@ -116,7 +116,7 @@ const FeedbackCreateBodySchema: z.ZodType<FeedbackCreateBody> = z
 	.meta({ id: 'ButtonFeedbackCreate' })
 
 const EntityCreateBodySchema: z.ZodType<EntityCreateBody> = z
-	.union([ActionCreateBodySchema, FeedbackCreateBodySchema])
+	.discriminatedUnion('type', [ActionCreateBodySchema, FeedbackCreateBodySchema])
 	.describe('An action, or a feedback, which is only allowed in a group of an action which takes conditions.')
 	.meta({ id: 'ButtonEntityCreate' })
 

@@ -732,6 +732,20 @@ describe('REST API buttons', () => {
 			expect(button.down.map((a) => a.id)).toEqual(['action1', 'new-action'])
 		})
 
+		test('reports a bad field of an action against the action alone', async () => {
+			const { app } = createService(true)
+			const res = await supertest(app)
+				.post(DOWN_PATH)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send({ type: 'action', connectionId: 1, definitionId: 'program' })
+
+			expect(res.status).toBe(400)
+			expect(res.body.error.details).toEqual({
+				_errors: [],
+				connectionId: { _errors: ['Invalid input: expected string, received number'] },
+			})
+		})
+
 		test('responds with the action as it was added', async () => {
 			const { app, button } = createService(true)
 			// Adding an internal action can fill in its child groups
