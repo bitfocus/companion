@@ -361,6 +361,35 @@ describe('EntityListPool - entityMove', () => {
 		)
 	})
 
+	test('keeps a feedback whose definition is gone, moving it within its list', () => {
+		let definitionsGone = false
+		const { pool } = createPool({
+			getEntityDefinition: (entityType, connectionId, definitionId) =>
+				definitionsGone ? undefined : defaultGetEntityDefinition(entityType, connectionId, definitionId),
+		})
+		const a = feedbackModel()
+		const b = feedbackModel()
+		pool.entityAdd('feedbacks', null, a, b)
+		definitionsGone = true
+
+		pool.entityMove('feedbacks', b.id, null, { beforeId: a.id })
+
+		expect(pool.getAllEntitiesInList('feedbacks').map((entity) => entity.id)).toEqual([b.id, a.id])
+	})
+
+	test('notifies a local variable which moves, as of two with one name the last wins', () => {
+		const { pool, internalModule, controlId } = createPool()
+		const a = feedbackModel({ variableName: 'level' })
+		const b = feedbackModel({ variableName: 'level' })
+		pool.entityAdd('local-variables', null, a, b)
+		vi.runAllTimers()
+		internalModule.onVariablesChanged.mockClear()
+
+		pool.entityMove('local-variables', b.id, null, { beforeId: a.id })
+
+		expect(internalModule.onVariablesChanged).toHaveBeenCalledWith(new Set(['local:level']), new Set([controlId]))
+	})
+
 	test('throws a UserError, changing nothing, when the group is full', () => {
 		const { pool, reportChange, a, b, owner } = setup()
 		pool.entityMove(downSet(), a.id, owner, null)
@@ -640,6 +669,19 @@ describe('EntityListPool - entityMoveTo', () => {
 
 		expect(ok).toBe(true)
 		expect(pool.getAllEntitiesInList(downSet()).map((e) => e.id)).toEqual([b.id, a.id])
+	})
+
+	test('notifies a local variable which moves', () => {
+		const { pool, internalModule, controlId } = createPool()
+		const a = feedbackModel({ variableName: 'level' })
+		const b = feedbackModel({ variableName: 'level' })
+		pool.entityAdd('local-variables', null, a, b)
+		vi.runAllTimers()
+		internalModule.onVariablesChanged.mockClear()
+
+		pool.entityMoveTo('local-variables', b.id, null, 'local-variables', 0)
+
+		expect(internalModule.onVariablesChanged).toHaveBeenCalledWith(new Set(['local:level']), new Set([controlId]))
 	})
 
 	test('moves between sets', () => {

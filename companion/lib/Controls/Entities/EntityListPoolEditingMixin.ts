@@ -395,6 +395,8 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 				// If it moved at all, that could invalidate the overrides. Play it safe
 				changedElementIds: movedEntity?.styleOverrideAffectedElementIds,
 			})
+			// Of two variables with one name, the last wins
+			this.tryTriggerLocalVariablesChanged(movedEntity ?? null)
 
 			return true
 		}
@@ -431,14 +433,22 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 				throw new UserError('bad_request', 'EntityList cannot accept this type of entity')
 			}
 
-			oldInfo.parent.popEntity(oldInfo.index)
-			target.pushEntity(oldInfo.item, target.getInsertIndex(position))
+			const index = target.getInsertIndex(position)
+			if (target === oldInfo.parent) {
+				// In place, as taking it out and back in would check it again, and so lose one whose definition is gone
+				target.moveEntity(oldInfo.index, index > oldInfo.index ? index - 1 : index)
+			} else {
+				oldInfo.parent.popEntity(oldInfo.index)
+				target.pushEntity(oldInfo.item, index)
+			}
 
 			this.reportChange({
 				redraw: true,
 				// If it moved at all, that could invalidate the overrides. Play it safe
 				changedElementIds: oldInfo.item.styleOverrideAffectedElementIds,
 			})
+			// Of two variables with one name, the last wins
+			this.tryTriggerLocalVariablesChanged(oldInfo.item)
 		}
 
 		entityReplaceAll(listId: SomeSocketEntityLocation, entities: SomeEntityModel[]): boolean {
