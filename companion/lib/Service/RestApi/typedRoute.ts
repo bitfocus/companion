@@ -242,11 +242,12 @@ export function mountRestEndpoint(
 
 				const params = parseRequestPart(endpoint.request?.params, req.params, 'Invalid path parameters')
 				const query = parseRequestPart(endpoint.request?.query, req.query, 'Invalid query parameters')
-				const body = parseRequestPart(
-					endpoint.request?.body,
-					binaryRequestConfig ? res.locals.binaryBody : req.body,
-					'Invalid request body'
-				)
+				// A request with no body reads as an empty object, so a body whose fields are all optional can be left
+				// out. A body that was not parsed, such as one of another content type, stays undefined and is refused
+				let rawBody: unknown = req.body
+				if (binaryRequestConfig) rawBody = res.locals.binaryBody
+				else if (rawBody === undefined && !hasRequestBody(req)) rawBody = {}
+				const body = parseRequestPart(endpoint.request?.body, rawBody, 'Invalid request body')
 
 				const result = await endpoint.handler({ params, query, body, token, basePath: getRestApiBasePath(req) })
 
@@ -348,7 +349,8 @@ export function registerRestEndpoint(
 					...(endpoint.examples?.body !== undefined ? { example: endpoint.examples.body } : {}),
 				},
 			},
-			required: true,
+			// A missing body reads as an empty object, so it is only required when that is not valid
+			required: !endpoint.request.body.safeParse({}).success,
 		}
 	}
 
@@ -366,6 +368,12 @@ export function registerRestEndpoint(
 			...endpoint.errorResponses,
 		},
 	})
+}
+
+/** Whether a request was sent with a body, even an empty one that is chunked */
+function hasRequestBody(req: Express.Request): boolean {
+	const contentLength = req.headers['content-length']
+	return req.headers['transfer-encoding'] !== undefined || (contentLength !== undefined && contentLength !== '0')
 }
 
 function parseRequestPart<T extends z.ZodType | undefined>(

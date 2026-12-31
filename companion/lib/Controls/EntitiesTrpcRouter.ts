@@ -63,9 +63,7 @@ export function createEntitiesTrpcRouter(
 				if (!control) return null
 
 				const newEntity = instanceDefinitions.createEntityItem(
-					connectionId,
-					entityType,
-					entityDefinition,
+					{ type: entityType, connectionId, definitionId: entityDefinition },
 					ParseControlId(controlId)?.type ?? null,
 					control.supportsLayeredStyle && entityLocation === 'feedbacks'
 						? control.layeredStyleSelectedElementIds()

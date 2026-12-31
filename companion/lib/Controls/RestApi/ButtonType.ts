@@ -1,6 +1,6 @@
 import z from 'zod'
 import { assertNever } from '@companion-app/shared/Util.js'
-import type { SomeControl } from './IControlFragments.js'
+import type { SomeControl } from '../IControlFragments.js'
 
 /**
  * Name of a button type in the REST API. These are decoupled from the internal control types, so those can be

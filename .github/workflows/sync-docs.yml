@@ -12,6 +12,7 @@ on:
       - "tools/generate_rest_api_docs.mts"
       - "companion/lib/Service/RestApi/**"
       - "companion/lib/**/*RestApi*.ts"
+      - "companion/lib/Controls/RestApi/**"
   workflow_dispatch:
 
 concurrency:

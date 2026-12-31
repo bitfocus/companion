@@ -19,6 +19,7 @@ function createService(initialEnabled: boolean) {
 		instance: { createRestApiRouter: () => express.Router() },
 		surfaces: { createRestApiRouter: () => express.Router() },
 		page: { createRestApiRouter: () => express.Router() },
+		controls: { createRestApiRouter: () => express.Router() },
 		graphics: { imageLibrary: { createRestApiRouter: () => express.Router() } },
 	} as unknown as Registry
 

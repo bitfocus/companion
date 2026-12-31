@@ -57,9 +57,7 @@ export function createExpressionVariableTrpcRouter(
 
 			// Create the initial entity for the expression variable
 			const rootEntity = instanceDefinitions.createEntityItem(
-				'internal',
-				EntityModelType.Feedback,
-				'expression_value',
+				{ type: EntityModelType.Feedback, connectionId: 'internal', definitionId: 'expression_value' },
 				'expression-variable',
 				null
 			)

@@ -719,6 +719,46 @@ describe('validateInputValue', () => {
 				validationWarnings: [],
 			})
 		})
+
+		it('should keep the id of a row', () => {
+			const row = { _id: val('row1'), value: val(50), color: val(0x00ff00) }
+			expect(validateInputValue(definition, [row]).sanitisedValue).toEqual([row])
+		})
+
+		it('should return error when the id of a row is not a fixed string', () => {
+			for (const _id of [expr('$(a:b)'), val(1), 'row1']) {
+				expect(validateInputValue(definition, [{ _id, value: val(50) }]).validationError).toBe(
+					'Row 0: "_id" must be a fixed string'
+				)
+			}
+		})
+
+		it('should return error when there are fewer rows than the minimum', () => {
+			const withMinimum = { ...definition, minItems: 1 }
+			expect(validateInputValue(withMinimum, []).validationError).toBe('At least 1 required')
+			expect(validateInputValue(withMinimum, [{ value: val(50), color: val(0) }]).validationError).toBeUndefined()
+		})
+
+		it('should return error when an expression cell does not parse', () => {
+			expect(validateInputValue(definition, [{ value: expr('('), color: val(0) }]).validationError).toBe(
+				'Row 0, field "Value": Expression is not valid'
+			)
+			// Unless the caller has parsed it already
+			expect(
+				validateInputValue(definition, [{ value: expr('('), color: val(0) }], { skipValidateExpression: true })
+					.validationError
+			).toBeUndefined()
+		})
+
+		it('should return error when a cell which can not be an expression is one', () => {
+			const fixedOnly: InternalInputFieldList = {
+				...definition,
+				fields: [{ ...definition.fields[0], disableAutoExpression: true }],
+			}
+			expect(validateInputValue(fixedOnly, [{ value: expr('1') }]).validationError).toBe(
+				'Row 0, field "Value": Can not be an expression'
+			)
+		})
 	})
 
 	// These field types delegate to the validators in `@companion-module/host`, which owns the accuracy

@@ -221,6 +221,8 @@ function userErrorKindToTrpcCode(kind: UserErrorKind): TRPC_ERROR_CODE_KEY {
 	switch (kind) {
 		case 'bad_request':
 			return 'BAD_REQUEST'
+		case 'unprocessable':
+			return 'UNPROCESSABLE_CONTENT'
 		case 'forbidden':
 			return 'FORBIDDEN'
 		case 'not_found':

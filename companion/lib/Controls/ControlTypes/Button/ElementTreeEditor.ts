@@ -278,21 +278,6 @@ export class ElementTreeEditor {
 		return true
 	}
 
-	// Fixed/structural properties, which must never be reassigned via the generic option setters as it
-	// would corrupt the layer model
-	static #isStructuralKey(key: string): boolean {
-		return (
-			key === 'id' ||
-			key === 'type' ||
-			key === 'name' ||
-			key === 'usage' ||
-			key === 'pinnedProperties' ||
-			key === 'children' ||
-			key === 'connectionId' ||
-			key === 'elementId'
-		)
-	}
-
 	/**
 	 * Change an option of an element
 	 * @returns true if any changes were made
@@ -307,7 +292,7 @@ export class ElementTreeEditor {
 	 * the element is never persisted or redrawn in a partially-updated state.
 	 */
 	updateOptions(id: string, values: Record<string, ExpressionOrValue<JsonValue | undefined>>): boolean {
-		const entries = Object.entries(values).filter(([key]) => !ElementTreeEditor.#isStructuralKey(key))
+		const entries = Object.entries(values).filter(([key]) => !isStructuralStyleElementKey(key))
 		if (entries.length === 0) return false
 
 		const currentElementLocation = this.findElement(id)
@@ -429,4 +414,21 @@ function findGroupElementById(
 	}
 
 	return null
+}
+
+/**
+ * Whether a property of a style element is fixed/structural. These must never be reassigned via the generic option
+ * setters, as it would corrupt the layer model
+ */
+export function isStructuralStyleElementKey(key: string): boolean {
+	return (
+		key === 'id' ||
+		key === 'type' ||
+		key === 'name' ||
+		key === 'usage' ||
+		key === 'pinnedProperties' ||
+		key === 'children' ||
+		key === 'connectionId' ||
+		key === 'elementId'
+	)
 }

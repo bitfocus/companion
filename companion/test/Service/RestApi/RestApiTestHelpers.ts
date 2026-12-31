@@ -22,13 +22,14 @@ type FakeRestApiResource = { createRestApiRouter: (logger: Logger) => express.Ro
  * default here once, rather than editing every resource's test file.
  */
 export function createTestRestApiResources(
-	overrides: Partial<Record<'instance' | 'surfaces' | 'page' | 'imageLibrary', FakeRestApiResource>>
+	overrides: Partial<Record<'instance' | 'surfaces' | 'page' | 'controls' | 'imageLibrary', FakeRestApiResource>>
 ): Registry {
 	const emptyResource: FakeRestApiResource = { createRestApiRouter: () => express.Router() }
 	return {
 		instance: overrides.instance ?? emptyResource,
 		surfaces: overrides.surfaces ?? emptyResource,
 		page: overrides.page ?? emptyResource,
+		controls: overrides.controls ?? emptyResource,
 		graphics: { imageLibrary: overrides.imageLibrary ?? emptyResource },
 	} as unknown as Registry
 }

@@ -18,6 +18,7 @@ import {
 	ActionSetsModelSchema,
 	createEmptyActionSet,
 	createEmptyActionSets,
+	getActionSetsInOrder,
 	setActionSet,
 	type ActionSetId,
 } from '../Model/ActionModel.js'
@@ -208,6 +209,33 @@ describe('setActionSet', () => {
 
 		expect(setActionSet(sets, setId, createEmptyActionSet(otherId))).toBe(false)
 		expect(sets).toEqual(createEmptyActionSets())
+	})
+})
+
+describe('getActionSetsInOrder', () => {
+	test('orders down, up, the rotations, then held sets by duration', () => {
+		const sets = createEmptyActionSets()
+		for (const setId of [2000, 'rotate_right', 500.5, 'rotate_left'] as const) {
+			setActionSet(sets, setId, createEmptyActionSet(setId))
+		}
+
+		expect(getActionSetsInOrder(sets).map(([setId]) => setId)).toEqual([
+			'down',
+			'up',
+			'rotate_left',
+			'rotate_right',
+			500.5,
+			2000,
+		])
+	})
+
+	test('pairs each id with its set', () => {
+		const sets = createEmptyActionSets()
+
+		expect(getActionSetsInOrder(sets)).toEqual([
+			['down', sets.down],
+			['up', sets.up],
+		])
 	})
 })
 

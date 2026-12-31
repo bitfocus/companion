@@ -458,9 +458,7 @@ export async function createTestApp(options: TestAppOptions): Promise<TestApp> {
 		const entities = getEditableEntities(controlId)
 
 		const entityModel = registry.instance.definitions.createEntityItem(
-			'internal',
-			entityType,
-			definitionId,
+			{ type: entityType, connectionId: 'internal', definitionId: definitionId },
 			ParseControlId(controlId)?.type ?? null,
 			null
 		)

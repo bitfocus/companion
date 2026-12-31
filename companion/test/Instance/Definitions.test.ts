@@ -26,6 +26,7 @@ import { ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleMod
 import type { InstanceConfigStore } from '../../lib/Instance/ConfigStore.js'
 import { InstanceDefinitions, type ActionDefinition, type FeedbackDefinition } from '../../lib/Instance/Definitions.js'
 import { EventDefinitions } from '../../lib/Resources/EventDefinitions.js'
+import { InvalidValuesError } from '../../lib/Resources/UserError.js'
 import { createCallerFactory, type TrpcContext } from '../../lib/UI/TRPC.js'
 import { createMockTrpcContext } from '../Util.js'
 import { SubscriptionTester } from '../utils/SubscriptionTester.js'
@@ -573,7 +574,13 @@ describe('InstanceDefinitions', () => {
 		it('returns null when definition does not exist', () => {
 			const { defs } = createInstanceDefinitions()
 
-			expect(defs.createEntityItem('conn1', EntityModelType.Action, 'nonexistent', null, null)).toBeNull()
+			expect(
+				defs.createEntityItem(
+					{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'nonexistent' },
+					null,
+					null
+				)
+			).toBeNull()
 		})
 
 		it('creates an action with correct structure', () => {
@@ -586,7 +593,11 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setActionDefinitions('conn1', { act1: def })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Action, 'act1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+				null,
+				null
+			)
 
 			expect(result).toMatchSnapshot()
 		})
@@ -595,7 +606,11 @@ describe('InstanceDefinitions', () => {
 			const { defs } = createInstanceDefinitions()
 			defs.setActionDefinitions('conn1', { act1: makeActionDefinition() })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Action, 'act1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+				null,
+				null
+			)
 
 			expect(result).not.toBeNull()
 			expect(result!.upgradeIndex).toBe(5) // from makeConnectionConfig defaults
@@ -616,13 +631,25 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setActionDefinitions('conn1', { act1: def })
 
-			const onTrigger = defs.createEntityItem('conn1', EntityModelType.Action, 'act1', 'trigger', null)
+			const onTrigger = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+				'trigger',
+				null
+			)
 			expect(onTrigger!.options.location).toEqual({ isExpression: false, value: 'this' })
 
-			const onButton = defs.createEntityItem('conn1', EntityModelType.Action, 'act1', 'bank', null)
+			const onButton = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+				'bank',
+				null
+			)
 			expect(onButton!.options.location).toEqual({ isExpression: false, value: 'grid' })
 
-			const noControl = defs.createEntityItem('conn1', EntityModelType.Action, 'act1', null, null)
+			const noControl = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+				null,
+				null
+			)
 			expect(noControl!.options.location).toEqual({ isExpression: false, value: 'grid' })
 		})
 
@@ -630,7 +657,11 @@ describe('InstanceDefinitions', () => {
 			const { defs } = createInstanceDefinitions()
 			defs.setActionDefinitions('unknown', { act1: makeActionDefinition() })
 
-			const result = defs.createEntityItem('unknown', EntityModelType.Action, 'act1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'unknown', definitionId: 'act1' },
+				null,
+				null
+			)
 
 			expect(result).not.toBeNull()
 			expect(result!.upgradeIndex).toBeUndefined()
@@ -646,7 +677,11 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setActionDefinitions('conn1', { act1: def })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Action, 'act1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+				null,
+				null
+			)
 
 			expect(result).not.toBeNull()
 			expect(result!.options).not.toHaveProperty('info')
@@ -660,7 +695,11 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setActionDefinitions('conn1', { act1: def })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Action, 'act1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+				null,
+				null
+			)
 
 			expect(result!.options['myText']).toEqual({ isExpression: false, value: 'hello' })
 		})
@@ -673,7 +712,11 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setFeedbackDefinitions('conn1', { fb1: def })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Feedback, 'fb1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Feedback, connectionId: 'conn1', definitionId: 'fb1' },
+				null,
+				null
+			)
 
 			expect(result).toMatchSnapshot()
 		})
@@ -686,7 +729,11 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setFeedbackDefinitions('conn1', { fb1: def })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Feedback, 'fb1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Feedback, connectionId: 'conn1', definitionId: 'fb1' },
+				null,
+				null
+			)
 
 			expect(result).not.toBeNull()
 			expect(result!.type).toBe(EntityModelType.Feedback)
@@ -703,7 +750,11 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setFeedbackDefinitions('conn1', { fb1: def })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Feedback, 'fb1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Feedback, connectionId: 'conn1', definitionId: 'fb1' },
+				null,
+				null
+			)
 
 			expect(result).not.toBeNull()
 			if (result!.type === EntityModelType.Feedback) {
@@ -719,13 +770,17 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setFeedbackDefinitions('conn1', { fb1: def })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Feedback, 'fb1', 'bank', {
-				[ButtonGraphicsElementUsage.Automatic]: undefined,
-				[ButtonGraphicsElementUsage.Text]: 'text-el',
-				[ButtonGraphicsElementUsage.Color]: 'color-el',
-				[ButtonGraphicsElementUsage.Image]: 'image-el',
-				[ButtonGraphicsElementUsage.Leds]: undefined,
-			})
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Feedback, connectionId: 'conn1', definitionId: 'fb1' },
+				'bank',
+				{
+					[ButtonGraphicsElementUsage.Automatic]: undefined,
+					[ButtonGraphicsElementUsage.Text]: 'text-el',
+					[ButtonGraphicsElementUsage.Color]: 'color-el',
+					[ButtonGraphicsElementUsage.Image]: 'image-el',
+					[ButtonGraphicsElementUsage.Leds]: undefined,
+				}
+			)
 
 			expect(result).not.toBeNull()
 			expect(result!.type).toBe(EntityModelType.Feedback)
@@ -745,13 +800,17 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setFeedbackDefinitions('conn1', { fb1: def })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Feedback, 'fb1', 'bank', {
-				[ButtonGraphicsElementUsage.Automatic]: undefined,
-				[ButtonGraphicsElementUsage.Text]: 'text-el',
-				[ButtonGraphicsElementUsage.Color]: 'color-el',
-				[ButtonGraphicsElementUsage.Image]: 'image-el',
-				[ButtonGraphicsElementUsage.Leds]: undefined,
-			})
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Feedback, connectionId: 'conn1', definitionId: 'fb1' },
+				'bank',
+				{
+					[ButtonGraphicsElementUsage.Automatic]: undefined,
+					[ButtonGraphicsElementUsage.Text]: 'text-el',
+					[ButtonGraphicsElementUsage.Color]: 'color-el',
+					[ButtonGraphicsElementUsage.Image]: 'image-el',
+					[ButtonGraphicsElementUsage.Leds]: undefined,
+				}
+			)
 
 			expect(result).not.toBeNull()
 			if (result!.type === EntityModelType.Feedback) {
@@ -768,7 +827,11 @@ describe('InstanceDefinitions', () => {
 			const { defs } = createInstanceDefinitions()
 			defs.setFeedbackDefinitions('conn1', { fb1: makeFeedbackDefinition() })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Feedback, 'fb1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Feedback, connectionId: 'conn1', definitionId: 'fb1' },
+				null,
+				null
+			)
 
 			expect(result).not.toBeNull()
 			if (result!.type === EntityModelType.Feedback) {
@@ -780,7 +843,11 @@ describe('InstanceDefinitions', () => {
 			const { defs } = createInstanceDefinitions()
 			defs.setActionDefinitions('conn1', { act1: makeActionDefinition({ options: [] }) })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Action, 'act1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+				null,
+				null
+			)
 
 			expect(result).not.toBeNull()
 			expect(result!.options).toEqual({})
@@ -794,7 +861,11 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setFeedbackDefinitions('conn1', { fb1: def })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Feedback, 'fb1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Feedback, connectionId: 'conn1', definitionId: 'fb1' },
+				null,
+				null
+			)
 
 			expect(result).not.toBeNull()
 			if (result!.type === EntityModelType.Feedback) {
@@ -810,13 +881,238 @@ describe('InstanceDefinitions', () => {
 			})
 			defs.setActionDefinitions('conn1', { act1: def })
 
-			const result = defs.createEntityItem('conn1', EntityModelType.Action, 'act1', null, null)
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+				null,
+				null
+			)
 
 			// Mutate the original default
 			arrayDefault.push(999)
 
 			expect(result).not.toBeNull()
 			expect(result!.options['items']).toEqual({ isExpression: false, value: [1, 2, 3] })
+		})
+	})
+
+	describe('createEntityItem with values', () => {
+		const target = {
+			type: 'custom-variable',
+			variableName: { isExpression: false, value: 'result' },
+			createIfNotExists: true,
+		} as const
+
+		function createDefinitions() {
+			const { defs } = createInstanceDefinitions()
+			defs.setActionDefinitions('conn1', {
+				act1: makeActionDefinition({
+					options: [
+						{ id: 'level', type: 'number', label: 'Level', default: 0, min: 0, max: 10 } as never,
+						{ id: 'name', type: 'textinput', label: 'Name', default: 'a' } as never,
+					],
+					actionHasResult: true,
+				}),
+				hidden: makeActionDefinition({ hiddenFromPicker: true }),
+				notOnTriggers: makeActionDefinition({ hiddenForControlTypes: ['trigger'] }),
+			})
+			defs.setFeedbackDefinitions('conn1', { fb1: makeFeedbackDefinition({ showInvert: true }) })
+			defs.setActionDefinitions('internal', {
+				group: makeActionDefinition({
+					supportsChildGroups: [
+						{
+							type: EntityModelType.Feedback,
+							feedbackListType: FeedbackEntitySubType.Boolean,
+							groupId: 'condition',
+							entityTypeLabel: 'condition',
+							label: 'Condition',
+						},
+						{
+							type: EntityModelType.Action,
+							groupId: 'actions',
+							entityTypeLabel: 'action',
+							label: 'Actions',
+							maximumChildren: 1,
+						},
+					],
+				}),
+			})
+			defs.setFeedbackDefinitions('internal', {
+				value: makeFeedbackDefinition({ feedbackType: FeedbackEntitySubType.Value }),
+			})
+			return defs
+		}
+
+		it('gives the values in place of the defaults', () => {
+			const defs = createDefinitions()
+			const result = defs.createEntityItem(
+				{
+					type: EntityModelType.Action,
+					connectionId: 'conn1',
+					definitionId: 'act1',
+					options: { level: { isExpression: false, value: 5 } },
+					disabled: true,
+					headline: 'Named',
+					storeResult: target,
+				},
+				null,
+				null
+			)
+
+			expect(result).toMatchObject({
+				options: { level: { isExpression: false, value: 5 }, name: { isExpression: false, value: 'a' } },
+				disabled: true,
+				headline: 'Named',
+				storeResult: target,
+			})
+		})
+
+		it('inverts a feedback', () => {
+			const defs = createDefinitions()
+			const result = defs.createEntityItem(
+				{
+					type: EntityModelType.Feedback,
+					connectionId: 'conn1',
+					definitionId: 'fb1',
+					isInverted: { isExpression: false, value: true },
+				},
+				null,
+				null
+			)
+
+			expect(result).toMatchObject({ isInverted: { isExpression: false, value: true } })
+		})
+
+		it('refuses invalid values, keyed by field', () => {
+			const defs = createDefinitions()
+			let error: unknown
+			try {
+				defs.createEntityItem(
+					{
+						type: EntityModelType.Action,
+						connectionId: 'conn1',
+						definitionId: 'act1',
+						options: { level: { isExpression: false, value: 50 }, nope: { isExpression: false, value: 1 } },
+						outputTargets: { out: target },
+					},
+					null,
+					null
+				)
+			} catch (e) {
+				error = e
+			}
+
+			expect(error).toBeInstanceOf(InvalidValuesError)
+			expect(Object.keys((error as InvalidValuesError).details).sort()).toEqual([
+				'options.level',
+				'options.nope',
+				'outputTargets.out',
+			])
+		})
+
+		it('does not create what can not be added', () => {
+			const defs = createDefinitions()
+
+			expect(
+				defs.createEntityItem(
+					{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'hidden' },
+					null,
+					null
+				)
+			).toBeNull()
+			expect(
+				defs.createEntityItem(
+					{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'notOnTriggers' },
+					'trigger',
+					null
+				)
+			).toBeNull()
+			expect(
+				defs.createEntityItem(
+					{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'notOnTriggers' },
+					'bank',
+					null
+				)
+			).not.toBeNull()
+		})
+
+		it('creates children, each with a new id', () => {
+			const defs = createDefinitions()
+			const result = defs.createEntityItem(
+				{
+					type: EntityModelType.Action,
+					connectionId: 'internal',
+					definitionId: 'group',
+					children: {
+						condition: [{ type: EntityModelType.Feedback, connectionId: 'conn1', definitionId: 'fb1' }],
+						actions: [
+							{
+								type: EntityModelType.Action,
+								connectionId: 'conn1',
+								definitionId: 'act1',
+								options: { level: { isExpression: false, value: 3 } },
+							},
+						],
+					},
+				},
+				null,
+				null
+			)
+
+			expect(result?.children?.condition).toMatchObject([{ type: EntityModelType.Feedback, definitionId: 'fb1' }])
+			expect(result?.children?.actions).toMatchObject([{ definitionId: 'act1', options: { level: { value: 3 } } }])
+			expect(new Set([result?.id, result?.children?.condition?.[0].id, result?.children?.actions?.[0].id]).size).toBe(3)
+		})
+
+		it('checks children against their group', () => {
+			const defs = createDefinitions()
+			let error: unknown
+			try {
+				defs.createEntityItem(
+					{
+						type: EntityModelType.Action,
+						connectionId: 'internal',
+						definitionId: 'group',
+						children: {
+							condition: [
+								{ type: EntityModelType.Feedback, connectionId: 'internal', definitionId: 'value' },
+								{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+							],
+							actions: [
+								{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+								{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'act1' },
+							],
+							other: [],
+						},
+					},
+					null,
+					null
+				)
+			} catch (e) {
+				error = e
+			}
+
+			expect(error).toBeInstanceOf(InvalidValuesError)
+			expect(Object.keys((error as InvalidValuesError).details).sort()).toEqual([
+				'children.actions',
+				'children.condition.0.definitionId',
+				'children.condition.1.type',
+				'children.other',
+			])
+		})
+
+		it('only gives children to an internal entity', () => {
+			const defs = createDefinitions()
+			defs.setActionDefinitions('conn2', {
+				group: makeActionDefinition(defs.getEntityDefinition(EntityModelType.Action, 'internal', 'group')),
+			})
+
+			expect(() =>
+				defs.createEntityItem(
+					{ type: EntityModelType.Action, connectionId: 'conn2', definitionId: 'group', children: { actions: [] } },
+					null,
+					null
+				)
+			).toThrow(InvalidValuesError)
 		})
 	})
 
@@ -1728,8 +2024,16 @@ describe('InstanceDefinitions', () => {
 			})
 
 			// Create entities
-			const action = defs.createEntityItem('conn1', EntityModelType.Action, 'doSomething', null, null)
-			const feedback = defs.createEntityItem('conn1', EntityModelType.Feedback, 'isOn', null, null)
+			const action = defs.createEntityItem(
+				{ type: EntityModelType.Action, connectionId: 'conn1', definitionId: 'doSomething' },
+				null,
+				null
+			)
+			const feedback = defs.createEntityItem(
+				{ type: EntityModelType.Feedback, connectionId: 'conn1', definitionId: 'isOn' },
+				null,
+				null
+			)
 
 			expect(action).toMatchSnapshot()
 			expect(feedback).toMatchSnapshot()

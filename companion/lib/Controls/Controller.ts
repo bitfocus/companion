@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import debounceFn from 'debounce-fn'
+import type express from 'express'
 import { nanoid } from 'nanoid'
 import z from 'zod'
 import { CUSTOM_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
@@ -48,7 +49,7 @@ import type {
 	CompositeElementIdString,
 	FeedbackDefinition,
 } from '../Instance/Definitions.js'
-import LogController from '../Log/Controller.js'
+import LogController, { type Logger } from '../Log/Controller.js'
 import type { ActiveLearningStore } from '../Resources/ActiveLearningStore.js'
 import { yieldToEventLoop } from '../Resources/Util.js'
 import { publicProcedure, router, toIterable } from '../UI/TRPC.js'
@@ -102,6 +103,7 @@ import { ExpressionVariableNameMap } from './ExpressionVariableNameMap.js'
 import { createExpressionVariableTrpcRouter } from './ExpressionVariableTrpcRouter.js'
 import { ControlsFactory } from './Factory.js'
 import type { SomeControl } from './IControlFragments.js'
+import { createButtonsRestApiRouter } from './RestApi/ButtonsRestApi.js'
 import { createStepsTrpcRouter } from './StepsTrpcRouter.js'
 import { createStylesTrpcRouter } from './StylesTrpcRouter.js'
 import { TriggerCollections } from './TriggerCollections.js'
@@ -533,6 +535,17 @@ export class ControlsController {
 			maxWait: 500,
 		}
 	)
+
+	createRestApiRouter(logger: Logger): express.Router {
+		return createButtonsRestApiRouter({
+			logger,
+			controls: this.#store.controls,
+			controlsController: this,
+			pageStore: this.#deps.pageStore,
+			definitions: this.#deps.instance.definitions,
+			userconfig: this.#deps.userconfig,
+		})
+	}
 
 	createTrpcRouter() {
 		const self = this

@@ -336,6 +336,11 @@ export abstract class ControlEntityListPoolBase {
 		return this.getAllEntityLists().flatMap((entityList) => entityList.getAllEntitiesWithTransient())
 	}
 
+	/** Whether this pool has a list of entities */
+	hasEntityList(listId: SomeSocketEntityLocation): boolean {
+		return !!this.getEntityList(listId)
+	}
+
 	/**
 	 *
 	 * @param listId

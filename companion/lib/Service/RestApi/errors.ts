@@ -1,5 +1,5 @@
 import { assertNever } from '@companion-app/shared/Util.js'
-import type { UserError } from '../../Resources/UserError.js'
+import { InvalidValuesError, type UserError } from '../../Resources/UserError.js'
 
 /**
  * Custom error class for REST API errors with HTTP status codes and error codes.
@@ -54,6 +54,8 @@ export class RestApiError extends Error {
 		switch (e.kind) {
 			case 'bad_request':
 				return RestApiError.badRequest(e.message)
+			case 'unprocessable':
+				return RestApiError.unprocessable(e.message, e instanceof InvalidValuesError ? e.details : undefined)
 			case 'forbidden':
 				return RestApiError.forbidden(e.message)
 			case 'not_found':
