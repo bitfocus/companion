@@ -1,3 +1,4 @@
+import { isLabelValid } from './Label.js'
 import type { ClientEntityDefinition } from './Model/EntityDefinitionModel.js'
 import { EntityModelType, FeedbackEntitySubType, type RawStoreResult } from './Model/EntityModel.js'
 import type { ExpressionOrValue } from './Model/Options.js'
@@ -13,6 +14,8 @@ export interface EntityValuesChange {
 	outputTargets?: Record<string, RawStoreResult | null>
 	/** Boolean feedback only */
 	isInverted?: ExpressionOrValue<boolean>
+	/** Feedback only, for a local variable. Empty for none */
+	variableName?: string
 }
 
 /** Prefix the keys of some errors, such as to say which field they are in */
@@ -92,6 +95,14 @@ export function validateEntityValues(
 			} else if (!isValidExpression(values.isInverted.value)) {
 				errors.isInverted = 'Not a valid expression'
 			}
+		}
+	}
+
+	if (values.variableName !== undefined) {
+		if (definition.entityType !== EntityModelType.Feedback) {
+			errors.variableName = 'Only a feedback can be a variable'
+		} else if (values.variableName !== '' && !isLabelValid(values.variableName)) {
+			errors.variableName = `Invalid name "${values.variableName}"`
 		}
 	}
 

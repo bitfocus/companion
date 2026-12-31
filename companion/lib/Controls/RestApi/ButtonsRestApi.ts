@@ -1,9 +1,9 @@
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi'
 import Express from 'express'
 import { mountRestEndpoint, registerRestEndpoint, type RestEndpointSpec } from '../../Service/RestApi/typedRoute.js'
-import { actionSetEntityEndpointSpecs } from './ActionSetEntityEndpoints.js'
 import { buttonEndpointSpecs } from './ButtonEndpoints.js'
 import { BUTTONS_API_BASE_PATH, type ButtonsRestContext } from './ButtonsContext.js'
+import { entityListEndpointSpecs } from './EntityListEndpoints.js'
 import { stepEndpointSpecs } from './StepEndpoints.js'
 import { styleEndpointSpecs } from './StyleEndpoints.js'
 
@@ -12,7 +12,7 @@ const allEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 	...buttonEndpointSpecs,
 	...styleEndpointSpecs,
 	...stepEndpointSpecs,
-	...actionSetEntityEndpointSpecs,
+	...entityListEndpointSpecs,
 ]
 
 /**

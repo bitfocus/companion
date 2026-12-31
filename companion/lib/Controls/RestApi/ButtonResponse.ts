@@ -19,12 +19,14 @@ import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/Styl
 import { ButtonGraphicsElementUsage, parseCompositeElementOptionKey } from '@companion-app/shared/Model/StyleModel.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import type { IPageStore } from '../../Page/Store.js'
+import type { EditableEntityListPool } from '../Entities/EntityListPoolEditingMixin.js'
 import type { SomeControl } from '../IControlFragments.js'
 import {
 	ACTION_SET_ID_DESCRIPTION,
 	ExpressionOrValueSchema,
 	getEditableButtonOptions,
 	getEditableElementTree,
+	getEditableEntities,
 	getEditableSteps,
 	toApiActionSetId,
 	type ExpressionOrValueResponse,
@@ -69,6 +71,8 @@ export interface ActionResponse extends EntityResponseBase {
 export interface FeedbackResponse extends EntityResponseBase {
 	type: 'feedback'
 	isInverted: ExpressionOrValueResponse | null
+	variableName: string | null
+	styleOverrides: StyleOverrideResponse[]
 }
 
 export type EntityResponse = ActionResponse | FeedbackResponse
@@ -106,6 +110,19 @@ export const ActionResponseSchema: z.ZodType<ActionResponse> = z
 	})
 	.meta({ id: 'ButtonAction' })
 
+export const StyleOverrideSchema = z
+	.object({
+		id: z.string().describe('Id of the override within the feedback.').meta({ example: 'kE3pVq0Jb1Xc8sLm2NwRt' }),
+		elementId: z.string().describe('Id of the style element it changes.').meta({ example: 'text0' }),
+		property: z.string().describe('Property of the element it changes.').meta({ example: 'color' }),
+		value: ExpressionOrValueSchema.describe('The value the property has while the feedback is active.').meta({
+			example: { isExpression: false, value: 'rgba(255, 0, 0, 1)' },
+		}),
+	})
+	.meta({ id: 'ButtonFeedbackStyleOverride' })
+
+export type StyleOverrideResponse = z.infer<typeof StyleOverrideSchema>
+
 export const FeedbackResponseSchema: z.ZodType<FeedbackResponse> = z
 	.object({
 		type: z.literal('feedback'),
@@ -113,6 +130,14 @@ export const FeedbackResponseSchema: z.ZodType<FeedbackResponse> = z
 		isInverted: ExpressionOrValueSchema.nullable().describe(
 			'For a boolean feedback, whether its value is inverted. Null when it is not set.'
 		),
+		variableName: z
+			.string()
+			.nullable()
+			.describe('For a local variable, the name its value is given as. Null when it has none.')
+			.meta({ example: null }),
+		styleOverrides: z
+			.array(StyleOverrideSchema)
+			.describe('For a feedback of a button, how it changes the style of the button while it is active.'),
 	})
 	.meta({ id: 'ButtonFeedback' })
 
@@ -293,6 +318,8 @@ export const ButtonResponseExample: ButtonResponse = {
 			actionSets: [{ ...PressSetExample, actions: [ProgramActionExample] }, ReleaseSetExample],
 		},
 	],
+	feedbacks: [],
+	localVariables: [],
 }
 
 export const ButtonResponseSchema = z
@@ -314,6 +341,16 @@ export const ButtonResponseSchema = z
 			.nullable()
 			.describe(
 				'Steps of the button with their actions, or null for a type of button whose actions can not be edited.'
+			),
+		feedbacks: z
+			.array(FeedbackResponseSchema)
+			.nullable()
+			.describe('Feedbacks of the button, or null for a type of button whose feedbacks can not be edited.'),
+		localVariables: z
+			.array(FeedbackResponseSchema)
+			.nullable()
+			.describe(
+				'Local variables of the button, which are feedbacks with a name, or null for a type of button whose local variables can not be edited.'
 			),
 	})
 	.meta({ id: 'Button' })
@@ -364,6 +401,13 @@ function buildFeedbackResponse(feedback: FeedbackEntityModel): FeedbackResponse 
 		headline: feedback.headline || null,
 		options: buildOptionsResponse(feedback.options),
 		isInverted: feedback.isInverted ?? null,
+		variableName: feedback.variableName || null,
+		styleOverrides: (feedback.styleOverrides ?? []).map((override) => ({
+			id: override.overrideId,
+			elementId: override.elementId,
+			property: override.elementProperty,
+			value: override.override,
+		})),
 		children: buildChildrenResponse(feedback),
 	}
 }
@@ -436,6 +480,19 @@ function buildButtonOptionsResponse(options: LayeredButtonOptions): ButtonOption
 	}
 }
 
+/** The feedbacks of a list of a button, or null if it does not have the list */
+function buildFeedbackListResponse(
+	pool: EditableEntityListPool | null,
+	listId: 'feedbacks' | 'local-variables'
+): FeedbackResponse[] | null {
+	if (!pool?.hasEntityList(listId)) return null
+	return pool
+		.getAllEntitiesInList(listId)
+		.map((entity) => entity.asEntityModel())
+		.filter((entity) => entity.type === EntityModelType.Feedback)
+		.map(buildFeedbackResponse)
+}
+
 export function buildButtonResponse(control: SomeControl, pageStore: IPageStore): ButtonResponse {
 	const location = pageStore.getLocationOfControlId(control.controlId)
 	const pageId = location ? pageStore.getPageId(location.pageNumber) : undefined
@@ -443,6 +500,7 @@ export function buildButtonResponse(control: SomeControl, pageStore: IPageStore)
 	const style = getEditableElementTree(control)
 	const options = getEditableButtonOptions(control)
 	const stepsEditor = getEditableSteps(control)
+	const entities = getEditableEntities(control)
 
 	return ButtonResponseSchema.parse({
 		id: control.controlId,
@@ -453,5 +511,7 @@ export function buildButtonResponse(control: SomeControl, pageStore: IPageStore)
 		steps: stepsEditor
 			? Object.entries(stepsEditor.asNormalButtonSteps()).map(([stepId, step]) => buildStepResponse(stepId, step))
 			: null,
+		feedbacks: buildFeedbackListResponse(entities, 'feedbacks'),
+		localVariables: buildFeedbackListResponse(entities, 'local-variables'),
 	} satisfies ButtonResponse)
 }

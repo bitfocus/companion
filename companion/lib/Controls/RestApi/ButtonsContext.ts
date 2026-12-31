@@ -199,6 +199,11 @@ export type ExpressionOrValueResponse = z.infer<typeof ExpressionOrValueSchema>
 export const OptionValuesSchema = z.record(z.string(), ExpressionOrValueSchema)
 
 /** The JSON body was parsed into these, so the unknown values are JSON */
+/** One value, as {@link asOptionValues} reads many */
+export function asExpressionOrValue(value: ExpressionOrValueResponse): ExpressionOrValue<JsonValue | undefined> {
+	return value as ExpressionOrValue<JsonValue | undefined>
+}
+
 export function asOptionValues(
 	values: z.infer<typeof OptionValuesSchema>
 ): Record<string, ExpressionOrValue<JsonValue | undefined>> {

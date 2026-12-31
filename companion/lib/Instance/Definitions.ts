@@ -32,6 +32,7 @@ import {
 	type ActionEntityModel,
 	type EntityModelBase,
 	type FeedbackEntityModel,
+	type FeedbackEntityStyleOverride,
 	type RawStoreResult,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
@@ -158,6 +159,13 @@ export interface NewFeedback extends NewEntityBase {
 	type: EntityModelType.Feedback
 	/** Defaults to not inverted */
 	isInverted?: ExpressionOrValue<boolean>
+	/** For a local variable, the name to give it. Defaults to none */
+	variableName?: string
+	/**
+	 * How it changes the style of a layered button, in place of those made from the selected elements. They are
+	 * checked by the caller, against the elements of the button. Defaults to those made from the selected elements
+	 */
+	styleOverrides?: FeedbackEntityStyleOverride[]
 }
 
 /** An action or feedback to create, with any values to give it in place of the defaults of its definition */
@@ -169,7 +177,7 @@ function getNewEntityValues(newEntity: NewEntity): EntityValuesChange {
 		case EntityModelType.Action:
 			return { options: newEntity.options, storeResult: newEntity.storeResult, outputTargets: newEntity.outputTargets }
 		case EntityModelType.Feedback:
-			return { options: newEntity.options, isInverted: newEntity.isInverted }
+			return { options: newEntity.options, isInverted: newEntity.isInverted, variableName: newEntity.variableName }
 		default:
 			assertNever(newEntity)
 			return {}
@@ -475,8 +483,13 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 						newEntity.type === EntityModelType.Feedback && newEntity.isInverted ? newEntity.isInverted : exprVal(false),
 					styleOverrides: [],
 				}
+				if (newEntity.type === EntityModelType.Feedback && newEntity.variableName) {
+					feedback.variableName = newEntity.variableName
+				}
 
-				if (layeredStyleSelectedElementIds) {
+				if (newEntity.type === EntityModelType.Feedback && newEntity.styleOverrides) {
+					feedback.styleOverrides = newEntity.styleOverrides
+				} else if (layeredStyleSelectedElementIds) {
 					if (definition.feedbackType === FeedbackEntitySubType.Boolean && definition.feedbackStyle) {
 						const parsedStyle = ParseLegacyStyle(definition.feedbackStyle, undefined)
 						feedback.styleOverrides = ConvertBooleanFeedbackStyleToOverrides(

@@ -3,7 +3,7 @@ import express from 'express'
 import supertest from 'supertest'
 import { describe, expect, test, vi } from 'vitest'
 import { CreateBankControlId } from '../../../../shared-lib/lib/ControlId.js'
-import { EntityModelType } from '../../../../shared-lib/lib/Model/EntityModel.js'
+import { EntityModelType, FeedbackEntitySubType } from '../../../../shared-lib/lib/Model/EntityModel.js'
 import type { SomeButtonGraphicsElement } from '../../../../shared-lib/lib/Model/StyleLayersModel.js'
 import type { ControlDependencies } from '../../../lib/Controls/ControlDependencies.js'
 import { ControlButtonLayered } from '../../../lib/Controls/ControlTypes/Button/Layered.js'
@@ -17,6 +17,7 @@ import {
 	InstanceDefinitions,
 	type ActionDefinition,
 	type CompositeElementDefinition,
+	type FeedbackDefinition,
 } from '../../../lib/Instance/Definitions.js'
 import { REST_API_BASE_PATH } from '../../../lib/Service/RestApi/constants.js'
 import { createRestApiRouter } from '../../../lib/Service/RestApi/RestApiRouter.js'
@@ -51,6 +52,44 @@ const programDefinition = {
 	options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
 	hasLearn: false,
 	actionHasResult: false,
+} as unknown as ActionDefinition
+
+const tallyDefinition = {
+	entityType: EntityModelType.Feedback,
+	feedbackType: FeedbackEntitySubType.Boolean,
+	feedbackStyle: { bgcolor: 0xff0000 },
+	showInvert: true,
+	label: 'Tally',
+	description: undefined,
+	options: [{ id: 'input', type: 'number', label: 'Input', default: 1, min: 1, max: 8 }],
+	hasLearn: false,
+} as unknown as FeedbackDefinition
+
+const levelDefinition = {
+	entityType: EntityModelType.Feedback,
+	feedbackType: FeedbackEntitySubType.Value,
+	label: 'Level',
+	description: undefined,
+	options: [],
+	hasLearn: false,
+} as unknown as FeedbackDefinition
+
+/** Like the built-in "Logic: If statement" */
+const ifDefinition = {
+	entityType: EntityModelType.Action,
+	label: 'If',
+	description: undefined,
+	options: [],
+	hasLearn: false,
+	supportsChildGroups: [
+		{
+			type: EntityModelType.Feedback,
+			feedbackListType: FeedbackEntitySubType.Boolean,
+			groupId: 'condition',
+			entityTypeLabel: 'condition',
+			label: 'When True',
+		},
+	],
 } as unknown as ActionDefinition
 
 const meterDefinition = {
@@ -117,6 +156,8 @@ function createService() {
 		getConfigOfTypeForId: () => undefined,
 	} as unknown as InstanceConfigStore)
 	definitions.setActionDefinitions(CONNECTION_ID, { program: programDefinition })
+	definitions.setFeedbackDefinitions(CONNECTION_ID, { tally: tallyDefinition, level: levelDefinition })
+	definitions.setActionDefinitions('internal', { logic_if: ifDefinition })
 	vi.spyOn(definitions, 'getCompositeElementDefinition').mockImplementation((connectionId, elementId) =>
 		connectionId === CONNECTION_ID && elementId === 'meter' ? meterDefinition : undefined
 	)
@@ -621,6 +662,237 @@ describe('REST API button editing', () => {
 				.send({ type: 'box' })
 
 			expect(res.status).toBe(409)
+		})
+	})
+
+	describe('feedbacks', () => {
+		const tally = { type: 'feedback', connectionId: CONNECTION_ID, definitionId: 'tally' }
+		const red = { isExpression: false, value: 'rgba(255, 0, 0, 1)' }
+
+		test('a button shows its feedbacks and local variables', async () => {
+			const { request } = createService()
+			const res = await request('get', '', tokens.read)
+
+			expect(res.body.data).toMatchObject({ feedbacks: [], localVariables: [] })
+		})
+
+		test('adds a feedback, which changes the style as its definition says', async () => {
+			const { request } = createService()
+			const res = await request('post', '/feedbacks').send(tally)
+
+			expect(res.status).toBe(201)
+			expect(res.headers.location).toBe(`${BUTTON_PATH}/feedbacks/${res.body.data.id}`)
+			expect(res.body.data).toMatchObject({
+				type: 'feedback',
+				definitionId: 'tally',
+				isInverted: { isExpression: false, value: false },
+				variableName: null,
+			})
+			expect(res.body.data.styleOverrides).toEqual([
+				{ id: expect.any(String), elementId: 'box0', property: 'color', value: expect.anything() },
+			])
+
+			const button = (await request('get', '')).body.data
+			expect(button.feedbacks.map((feedback: any) => feedback.id)).toEqual([res.body.data.id])
+		})
+
+		test('adds an inverted feedback with the style overrides asked for', async () => {
+			const { request } = createService()
+			const res = await request('post', '/feedbacks').send({
+				...tally,
+				isInverted: { isExpression: false, value: true },
+				styleOverrides: [{ elementId: 'text0', property: 'color', value: red }],
+			})
+
+			expect(res.status).toBe(201)
+			expect(res.body.data.isInverted).toEqual({ isExpression: false, value: true })
+			expect(res.body.data.styleOverrides).toEqual([
+				{ id: expect.any(String), elementId: 'text0', property: 'color', value: red },
+			])
+		})
+
+		test('refuses an override of an unknown element or property, or an invalid value, adding nothing', async () => {
+			const { request } = createService()
+			const res = await request('post', '/feedbacks').send({
+				...tally,
+				styleOverrides: [
+					{ elementId: 'nope', property: 'color', value: red },
+					{ elementId: 'text0', property: 'nope', value: red },
+					{ elementId: 'text0', property: 'fontsize', value: { isExpression: false, value: 'big' } },
+					{ elementId: 'text0', property: 'color', value: { isExpression: true, value: '1 +' } },
+				],
+			})
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details).sort()).toEqual([
+				'styleOverrides.0.elementId',
+				'styleOverrides.1.nope',
+				'styleOverrides.2.fontsize',
+				'styleOverrides.3.color',
+			])
+			expect((await request('get', '')).body.data.feedbacks).toEqual([])
+		})
+
+		test('only a boolean feedback can be given style overrides', async () => {
+			const { request } = createService()
+			const res = await request('post', '/feedbacks').send({
+				type: 'feedback',
+				connectionId: CONNECTION_ID,
+				definitionId: 'level',
+				styleOverrides: [{ elementId: 'text0', property: 'color', value: red }],
+			})
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['styleOverrides'])
+		})
+
+		test('a feedback has no variable name', async () => {
+			const { request } = createService()
+			const res = await request('post', '/feedbacks').send({ ...tally, variableName: 'tally' })
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['variableName'])
+		})
+
+		test('changes the inversion and overrides of a feedback, keeping those named', async () => {
+			const { request } = createService()
+			const added = (
+				await request('post', '/feedbacks').send({
+					...tally,
+					styleOverrides: [
+						{ elementId: 'text0', property: 'color', value: red },
+						{ elementId: 'box0', property: 'color', value: red },
+					],
+				})
+			).body.data
+			const [kept] = added.styleOverrides
+
+			const blue = { isExpression: false, value: 'rgba(0, 0, 255, 1)' }
+			const live = { isExpression: false, value: 'LIVE' }
+			const res = await request('patch', `/feedbacks/${added.id}`).send({
+				isInverted: { isExpression: true, value: '$(internal:time_s) > 1' },
+				styleOverrides: [
+					{ id: kept.id, elementId: 'text0', property: 'color', value: blue },
+					{ elementId: 'text0', property: 'text', value: live },
+				],
+			})
+
+			expect(res.status).toBe(200)
+			expect(res.body.data.isInverted).toEqual({ isExpression: true, value: '$(internal:time_s) > 1' })
+			expect(res.body.data.styleOverrides).toEqual([
+				{ id: kept.id, elementId: 'text0', property: 'color', value: blue },
+				{ id: expect.any(String), elementId: 'text0', property: 'text', value: live },
+			])
+		})
+
+		test('refuses an override id the feedback does not have, changing nothing', async () => {
+			const { request } = createService()
+			const added = (await request('post', '/feedbacks').send(tally)).body.data
+
+			const res = await request('patch', `/feedbacks/${added.id}`).send({
+				isInverted: { isExpression: false, value: true },
+				styleOverrides: [{ id: 'nope', elementId: 'text0', property: 'color', value: red }],
+			})
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['styleOverrides.0.id'])
+			const feedback = (await request('get', '')).body.data.feedbacks[0]
+			expect(feedback.isInverted).toEqual({ isExpression: false, value: false })
+			expect(feedback.styleOverrides).toEqual(added.styleOverrides)
+		})
+
+		test('replaces and removes feedbacks', async () => {
+			const { request } = createService()
+			await request('post', '/feedbacks').send(tally)
+
+			const replaced = await request('put', '/feedbacks').send({ entities: [tally, tally] })
+			expect(replaced.status).toBe(200)
+			expect(replaced.body.data).toHaveLength(2)
+
+			expect((await request('delete', `/feedbacks/${replaced.body.data[0].id}`)).status).toBe(204)
+			const button = (await request('get', '')).body.data
+			expect(button.feedbacks.map((feedback: any) => feedback.id)).toEqual([replaced.body.data[1].id])
+		})
+
+		test('an action is not a feedback of a button', async () => {
+			const { request } = createService()
+			const res = await request('post', '/feedbacks').send({
+				type: 'action',
+				connectionId: CONNECTION_ID,
+				definitionId: 'program',
+			})
+
+			expect(res.status).toBe(400)
+			expect((await request('get', '')).body.data.feedbacks).toEqual([])
+		})
+
+		test('a condition inside an action has no style overrides', async () => {
+			const { request } = createService()
+			const res = await request('post', '/steps/0/action-sets/down/entities').send({
+				type: 'action',
+				connectionId: 'internal',
+				definitionId: 'logic_if',
+				children: { condition: [{ ...tally, styleOverrides: [] }] },
+			})
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['children.condition.0.styleOverrides'])
+		})
+
+		test('a button whose feedbacks can not be edited is refused', async () => {
+			const { app } = createService()
+			const res = await supertest(app)
+				.post(`${REST_API_BASE_PATH}${BUTTONS_API_BASE_PATH}/${PAGE_UP_ID}/feedbacks`)
+				.set('Authorization', `Bearer ${tokens.write}`)
+				.send(tally)
+
+			expect(res.status).toBe(409)
+		})
+	})
+
+	describe('local variables', () => {
+		const level = { type: 'feedback', connectionId: CONNECTION_ID, definitionId: 'level' }
+
+		test('adds a local variable with a name, and renames it', async () => {
+			const { request } = createService()
+			const added = await request('post', '/local-variables').send({ ...level, variableName: 'level' })
+
+			expect(added.status).toBe(201)
+			expect(added.headers.location).toBe(`${BUTTON_PATH}/local-variables/${added.body.data.id}`)
+			expect(added.body.data).toMatchObject({ variableName: 'level', styleOverrides: [] })
+
+			const renamed = await request('patch', `/local-variables/${added.body.data.id}`).send({ variableName: 'gain' })
+			expect(renamed.status).toBe(200)
+			expect(renamed.body.data.variableName).toBe('gain')
+
+			const button = (await request('get', '')).body.data
+			expect(button.localVariables.map((variable: any) => variable.variableName)).toEqual(['gain'])
+			expect(button.feedbacks).toEqual([])
+		})
+
+		test('refuses an invalid name', async () => {
+			const { request } = createService()
+			const res = await request('post', '/local-variables').send({ ...level, variableName: 'not valid!' })
+
+			expect(res.status).toBe(422)
+			expect(res.body.error.details).toEqual({ variableName: 'Invalid name "not valid!"' })
+
+			const added = (await request('post', '/local-variables').send({ ...level, variableName: 'level' })).body.data
+			const renamed = await request('patch', `/local-variables/${added.id}`).send({ variableName: 'a b' })
+			expect(renamed.status).toBe(422)
+		})
+
+		test('local variables have no style overrides', async () => {
+			const { request } = createService()
+			const res = await request('post', '/local-variables').send({
+				type: 'feedback',
+				connectionId: CONNECTION_ID,
+				definitionId: 'tally',
+				styleOverrides: [],
+			})
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['styleOverrides'])
 		})
 	})
 })
