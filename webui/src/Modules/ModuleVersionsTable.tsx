@@ -164,7 +164,6 @@ export const ModuleVersionsTable = observer(function ModuleVersionsTable({
 						<tr className="bg-surface-muted/40 border-b border-border/70 text-xs text-muted">
 							<th className="w-12 py-2 px-3">Action</th>
 							<th className="py-2 px-3">Version</th>
-							<th className="py-2 px-3">Released</th>
 							<th className="py-2 px-3">Usage</th>
 							<th className="py-2 px-3 text-end w-12">Docs</th>
 						</tr>
@@ -173,7 +172,7 @@ export const ModuleVersionsTable = observer(function ModuleVersionsTable({
 						{versionRows}
 						{versionRows.length === 0 && !allHidden && (
 							<tr>
-								<td colSpan={5} className="p-3 text-xs text-muted">
+								<td colSpan={4} className="p-3 text-xs text-muted">
 									<div className="flex items-center gap-2">
 										<FontAwesomeIcon icon={faEyeSlash} className="text-tone-warning-text" />
 										<span>There are no matching versions for the current filters.</span>
@@ -183,7 +182,7 @@ export const ModuleVersionsTable = observer(function ModuleVersionsTable({
 						)}
 						{allHidden && versionRows.length === 0 && (
 							<tr>
-								<td colSpan={5} className="p-3 text-xs text-muted">
+								<td colSpan={4} className="p-3 text-xs text-muted">
 									<div className="flex items-center gap-2">
 										<FontAwesomeIcon icon={faEyeSlash} className="text-tone-warning-text" />
 										<span>All versions are hidden by active filter toggles.</span>
@@ -266,7 +265,8 @@ const ModuleVersionRow = observer(function ModuleVersionRow({
 			<td className="py-2 px-3 font-mono text-xs font-semibold text-body">
 				<div className="flex flex-wrap items-center gap-1.5">
 					<span>{installedInfo?.displayName ?? versionId}</span>
-					{installedInfo && <ModuleInstallationBadge kind={installationKind} />}
+					{/* A development version is already named Dev */}
+					{installedInfo && installationKind !== 'Development' && <ModuleInstallationBadge kind={installationKind} />}
 					{storeInfo?.releaseChannel === 'beta' && (
 						<span
 							title="Beta"
@@ -284,6 +284,11 @@ const ModuleVersionRow = observer(function ModuleVersionRow({
 						</span>
 					)}
 				</div>
+				{!!storeInfo && (
+					<div className="mt-0.5 text-2xs font-sans font-normal text-muted">
+						<LastUpdatedTimestamp releasedAt={storeInfo.releasedAt} />
+					</div>
+				)}
 				{isCompatible === false && (
 					<div
 						className="mt-1 text-2xs font-sans font-normal text-tone-warning-text"
@@ -292,9 +297,6 @@ const ModuleVersionRow = observer(function ModuleVersionRow({
 						Requires a different Companion version
 					</div>
 				)}
-			</td>
-			<td className="py-2 px-3 text-xs text-muted">
-				{!!storeInfo && <LastUpdatedTimestamp releasedAt={storeInfo.releasedAt} />}
 			</td>
 			<td className="py-2 px-3 text-xs text-muted">
 				{matchingInstances > 0 ? (
