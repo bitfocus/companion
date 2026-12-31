@@ -226,7 +226,8 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 
 			let newEntity: ControlEntityInstance
 			if (ownerId) {
-				const parent = entityList.findById(ownerId.parentId)
+				// Not a copy held by an entity, such as of a custom action, which is rebuilt without it
+				const parent = this.findEntityInList(listId, ownerId.parentId)
 				if (!parent) throw new UserError('not_found', `Failed to find parent entity ${ownerId.parentId}`)
 
 				newEntity = parent.addChild(ownerId.childGroup, entityModel, position)

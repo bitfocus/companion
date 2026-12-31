@@ -162,7 +162,7 @@ export const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 			scopes: ['read'],
 			tags: BUTTONS_API_TAGS,
 			summary: 'Get a button',
-			description: 'Returns a button with its location, options, style, actions, feedbacks and local variables.',
+			description: 'Returns a button with its type, location, style, and the actions of its steps.',
 			request: { params: controlIdParam },
 			response: {
 				status: 200,

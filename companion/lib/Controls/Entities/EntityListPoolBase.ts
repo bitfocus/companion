@@ -312,11 +312,13 @@ export abstract class ControlEntityListPoolBase {
 	}
 
 	/**
-	 * Find an entity in one list, including inside the other entities of the list
+	 * Find an entity in one list, including inside the other entities of the list. The copies held by an entity, such
+	 * as of a custom action, are not part of the list, so are not found
 	 * @returns The entity instance if found, or undefined
 	 */
 	findEntityInList(listId: SomeSocketEntityLocation, id: string): ControlEntityInstance | undefined {
-		return this.getEntityList(listId)?.findById(id)
+		const entity = this.getEntityList(listId)?.findById(id)
+		return entity && !entity.isTransient ? entity : undefined
 	}
 
 	/**

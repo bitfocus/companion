@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CUSTOM_CONNECTION_ID, INTERNAL_CONNECTION_ID } from '@companion-app/shared/ConnectionId.js'
-import { EntityModelType, type SomeReplaceableEntityModel } from '@companion-app/shared/Model/EntityModel.js'
+import {
+	EntityModelType,
+	type SomeEntityModel,
+	type SomeReplaceableEntityModel,
+} from '@companion-app/shared/Model/EntityModel.js'
 import type { ExpressionableOptionsObject } from '@companion-app/shared/Model/Options.js'
 import type { ControlEntityListChangeProps } from '../../../lib/Controls/Entities/EntityListPoolBase.js'
 import type { EntityScope } from '../../../lib/Controls/Entities/Types.js'
@@ -61,6 +65,22 @@ describe('EntityListPool - entityAdd', () => {
 		expect(() => pool.entityAdd(downSet(), { parentId: 'nope', childGroup: 'default' }, actionModel())).toThrow()
 	})
 })
+
+/** Give an entity a copy held by it, as a custom action call holds a copy of the actions it runs */
+function addTransientCopy(pool: ReturnType<typeof createPool>['pool'], callerId: string, copy: SomeEntityModel): void {
+	const copyScope: EntityScope = {
+		isTransient: true,
+		specialExpressionManager: { trackEntity: vi.fn(), forgetEntity: vi.fn() } as any,
+		customActionChain: [],
+		customActionInstances: { entityUpdate: vi.fn(), entityDelete: vi.fn() },
+		customFeedbackInstances: { entityUpdate: vi.fn(), entityDelete: vi.fn(), evaluateLive: vi.fn() },
+		localVariablesChanged: vi.fn(),
+		createVariablesAndExpressionParser: vi.fn(() => ({}) as any),
+	}
+	const callerEntity = pool.findEntityById(callerId)!
+	const copyList = callerEntity.createTransientList('copy', copyScope, { type: EntityModelType.Action }, [copy], false)
+	callerEntity.setTransientCopy('copy', { lists: [copyList], valuesChanged: vi.fn() })
+}
 
 describe('EntityListPool - entityInsert', () => {
 	/** An internal action with a group of up to two actions */
@@ -143,6 +163,20 @@ describe('EntityListPool - entityInsert', () => {
 		expect(() => pool.entityInsert(downSet(), owner, position, actionModel())).toThrow(UserError)
 		expect(pool.getAllEntitiesInList(downSet())).toHaveLength(0)
 		expect(reportChange).not.toHaveBeenCalled()
+	})
+
+	test('does not find a copy held by an entity, or add to one', () => {
+		const { pool } = createGroupPool()
+		const caller = actionModel()
+		const copy = actionModel({ connectionId: INTERNAL_CONNECTION_ID, definitionId: 'group' })
+		pool.entityAdd(downSet(), null, caller)
+		addTransientCopy(pool, caller.id, copy)
+
+		expect(pool.findEntityById(copy.id)).toBeDefined()
+		expect(pool.findEntityInList(downSet(), copy.id)).toBeUndefined()
+		expect(() =>
+			pool.entityInsert(downSet(), { parentId: copy.id, childGroup: 'actions' }, null, actionModel())
+		).toThrow(UserError)
 	})
 
 	test('throws a UserError when the list can not take the entity', () => {
@@ -486,24 +520,7 @@ describe('EntityListPool - entityReplaceForUpgrade', () => {
 		const caller = actionModel()
 		pool.entityAdd(downSet(), null, caller)
 		const copy = actionModel({ definitionId: 'def-old' })
-		const copyScope: EntityScope = {
-			isTransient: true,
-			specialExpressionManager: { trackEntity: vi.fn(), forgetEntity: vi.fn() } as any,
-			customActionChain: [],
-			customActionInstances: { entityUpdate: vi.fn(), entityDelete: vi.fn() },
-			customFeedbackInstances: { entityUpdate: vi.fn(), entityDelete: vi.fn(), evaluateLive: vi.fn() },
-			localVariablesChanged: vi.fn(),
-			createVariablesAndExpressionParser: vi.fn(() => ({}) as any),
-		}
-		const callerEntity = pool.findEntityById(caller.id)!
-		const copyList = callerEntity.createTransientList(
-			'copy',
-			copyScope,
-			{ type: EntityModelType.Action },
-			[copy],
-			false
-		)
-		callerEntity.setTransientCopy('copy', { lists: [copyList], valuesChanged: vi.fn() })
+		addTransientCopy(pool, caller.id, copy)
 
 		const result = pool.entityReplaceForUpgrade({
 			id: copy.id,
