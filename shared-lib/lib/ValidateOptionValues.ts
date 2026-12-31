@@ -1,3 +1,4 @@
+import isEqual from 'fast-deep-equal'
 import type { JsonValue } from 'type-fest'
 import { ParseExpression } from './Expressions.js'
 import { elementSchemas } from './Graphics/ElementPropertiesSchemas.js'
@@ -16,17 +17,6 @@ export function isValidExpression(expression: string): boolean {
 	} catch (_e) {
 		return false
 	}
-}
-
-/** Whether two JSON values are the same */
-function jsonValuesEqual(a: JsonValue | undefined, b: JsonValue | undefined): boolean {
-	if (a === b) return true
-	if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
-	if (Array.isArray(a) !== Array.isArray(b)) return false
-
-	const aEntries = Object.entries(a)
-	if (aEntries.length !== Object.keys(b).length) return false
-	return aEntries.every(([key, value]) => Object.hasOwn(b, key) && jsonValuesEqual(value, (b as any)[key]))
 }
 
 /**
@@ -69,7 +59,7 @@ export function validateOptionValues(
 		const result = validateInputValue({ ...field, allowInvalidValues: false }, value.value)
 		if (result.validationError) {
 			errors[key] = result.validationError
-		} else if (value.value !== undefined && !jsonValuesEqual(result.sanitisedValue, value.value)) {
+		} else if (value.value !== undefined && !isEqual(result.sanitisedValue, value.value)) {
 			// The web UI only produces values of the right type. Coercing them here would store a value which was not
 			// given, so a value of the wrong type is refused instead
 			errors[key] = `Invalid value for "${key}": expected ${JSON.stringify(result.sanitisedValue)}`
@@ -111,7 +101,7 @@ export function validateStyleElementValues(
 
 	const parsedElement = parsed.data as unknown as Record<string, JsonValue | undefined>
 	for (const [key, value] of Object.entries(values)) {
-		if (!jsonValuesEqual(parsedElement[key], value as JsonValue)) errors[key] = `Invalid value for "${key}"`
+		if (!isEqual(parsedElement[key], value)) errors[key] = `Invalid value for "${key}"`
 	}
 	return errors
 }
