@@ -36,6 +36,8 @@
 	z-index: 4;
 	isolation: isolate;
 	flex: 0 0 auto;
+	/* For the summary card's narrow layout: the card can't query its own width */
+	container: edit-button-header / inline-size;
 	/* Keep the header inside the scrollport: negative inline margins let tab focus
 	   scroll the panel horizontally and shift the whole summary. */
 	margin: -1rem 0 0;
@@ -167,6 +169,33 @@
 @container (max-width: 23rem) {
 	.edit-button-summary-actions .notes-add-label {
 		display: none;
+	}
+}
+
+/* Too narrow for three columns (a phone): the actions go under the name and test controls, beside the preview,
+   with the padding and gaps tightened so that column is no taller than the preview */
+@container edit-button-header (max-width: 26rem) {
+	.edit-button-summary {
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.25rem 0.625rem;
+		padding: 0.5rem;
+	}
+
+	.edit-button-summary-preview {
+		grid-row: span 2;
+		align-self: start;
+
+		.button-control.fixed-100 {
+			padding: 0;
+		}
+	}
+
+	.edit-button-summary-test {
+		margin-top: 0.25rem;
+	}
+
+	.edit-button-summary-actions {
+		flex-wrap: wrap;
 	}
 }
 
