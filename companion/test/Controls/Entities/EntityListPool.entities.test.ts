@@ -1069,6 +1069,36 @@ describe('EntityListPool - style overrides', () => {
 		expect(reportChange).toHaveBeenCalledWith({ redraw: false, changedElementIds: undefined })
 	})
 
+	test('entityReplaceStyleOverride moving an override to another element invalidates both', () => {
+		const { pool, reportChange } = createPool({ isLayered: true })
+		const feedback = feedbackModel()
+		pool.entityAdd('feedbacks', null, feedback)
+		pool.entityReplaceStyleOverride('feedbacks', feedback.id, override)
+		reportChange.mockClear()
+
+		pool.entityReplaceStyleOverride('feedbacks', feedback.id, { ...override, elementId: 'el2' })
+
+		expect(reportChange).toHaveBeenCalledWith({ redraw: true, changedElementIds: new Set(['el2', 'el1']) })
+	})
+
+	test('entitySetStyleOverrides sets them in order, invalidating the elements they were and are on', () => {
+		const { pool, reportChange } = createPool({ isLayered: true })
+		const feedback = feedbackModel()
+		pool.entityAdd('feedbacks', null, feedback)
+		pool.entityReplaceStyleOverride('feedbacks', feedback.id, override)
+		reportChange.mockClear()
+		const second = { ...override, overrideId: 'ov2', elementId: 'el3' }
+
+		const ok = pool.entitySetStyleOverrides('feedbacks', feedback.id, [second, { ...override, elementId: 'el2' }])
+
+		expect(ok).toBe(true)
+		expect(pool.getAllEntitiesInList('feedbacks')[0].styleOverrides).toEqual([
+			second,
+			{ ...override, elementId: 'el2' },
+		])
+		expect(reportChange).toHaveBeenCalledWith({ redraw: true, changedElementIds: new Set(['el1', 'el3', 'el2']) })
+	})
+
 	test('entityRemoveStyleOverride removes a previously added override', () => {
 		const { pool, reportChange } = createPool({ isLayered: true })
 		const feedback = feedbackModel()

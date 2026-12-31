@@ -430,7 +430,13 @@ function checkStyleOverrides(
 
 	const elementTree = getEditableElementTree(control)?.elementTree
 	const errors: Record<string, string> = {}
+	const ids = new Set<string>()
 	overrides.forEach((override, index) => {
+		if (override.id !== undefined) {
+			if (ids.has(override.id)) errors[`styleOverrides.${index}.id`] = `Repeats the id "${override.id}"`
+			ids.add(override.id)
+		}
+
 		const element = elementTree?.getElementById(override.elementId)
 		if (!element) {
 			errors[`styleOverrides.${index}.elementId`] = `Unknown style element "${override.elementId}"`
@@ -486,20 +492,22 @@ function toEntityRef(body: EntityCreateBody) {
 /**
  * Create the model of a new entity for a button. Its values are checked against its definition, and those of its
  * children
+ * @param atTop Whether it goes at the top of the list, rather than in a group of another entity
  */
 function createEntity(
 	definitions: InstanceDefinitions,
 	control: SomeControl,
 	list: EntityList<z.ZodObject>,
 	listId: SomeSocketEntityLocation,
+	atTop: boolean,
 	body: EntityCreateBody
 ): SomeEntityModel {
-	const listErrors = checkNewListFields(definitions, control, list, true, body)
+	const listErrors = checkNewListFields(definitions, control, list, atTop, body)
 	if (Object.keys(listErrors).length > 0) throw new InvalidValuesError(`Invalid ${body.type}`, listErrors)
 
 	// A new feedback of a layered button changes its style as the definition says, as one added in the web UI does
 	const selectedElementIds =
-		listId === 'feedbacks' && control.supportsLayeredStyle ? control.layeredStyleSelectedElementIds() : null
+		atTop && listId === 'feedbacks' && control.supportsLayeredStyle ? control.layeredStyleSelectedElementIds() : null
 
 	const entity = definitions.createEntityItem(
 		toNewEntity(body),
@@ -574,13 +582,7 @@ function applyEntityPatch(
 	if (body.isInverted !== undefined) pool.entitySetInverted(listId, entity.id, body.isInverted)
 	if (body.variableName !== undefined) pool.entitySetVariableName(listId, entity.id, body.variableName)
 	if (body.styleOverrides !== undefined) {
-		const kept = new Set(body.styleOverrides.flatMap((override) => (override.id !== undefined ? [override.id] : [])))
-		for (const overrideId of existingOverrideIds) {
-			if (!kept.has(overrideId)) pool.entityRemoveStyleOverride(listId, entity.id, overrideId)
-		}
-		for (const override of body.styleOverrides) {
-			pool.entityReplaceStyleOverride(listId, entity.id, toStyleOverride(override))
-		}
+		pool.entitySetStyleOverrides(listId, entity.id, body.styleOverrides.map(toStyleOverride))
 	}
 }
 
@@ -637,7 +639,7 @@ function createEntityListEndpointSpecs<TParams extends z.ZodObject>(
 						throw RestApiError.unprocessable(`At most ${MAX_NEW_ENTITIES} can be added at once`)
 					}
 
-					const newEntity = createEntity(definitions, control, anyList, listId, body)
+					const newEntity = createEntity(definitions, control, anyList, listId, owner === null, body)
 					if (!pool.entityInsert(listId, owner, position, newEntity)) {
 						throw RestApiError.notFound('List not found')
 					}
@@ -689,7 +691,7 @@ function createEntityListEndpointSpecs<TParams extends z.ZodObject>(
 					const newEntities: SomeEntityModel[] = []
 					body.entities.forEach((entity, index) => {
 						try {
-							newEntities.push(createEntity(definitions, control, anyList, listId, entity))
+							newEntities.push(createEntity(definitions, control, anyList, listId, true, entity))
 						} catch (e) {
 							if (!(e instanceof InvalidValuesError)) throw e
 							Object.assign(errors, prefixErrors(`entities.${index}.`, e.details))

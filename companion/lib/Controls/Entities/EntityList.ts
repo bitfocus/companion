@@ -7,6 +7,7 @@ import {
 	type EntitySupportedChildGroupDefinition,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
+import type { EntityDefinition } from '../../Instance/Definitions.js'
 import { UserError } from '../../Resources/UserError.js'
 import { clamp } from '../../Resources/Util.js'
 import { ControlEntityInstance } from './EntityInstance.js'
@@ -308,17 +309,37 @@ export class ControlEntityList {
 	}
 
 	/**
+	 * Check if this list can take some new entities in place of all it has
+	 */
+	canBeReplacedWith(entityModels: SomeEntityModel[]): boolean {
+		return this.#canHold(
+			entityModels.length,
+			entityModels.map((model) => ({
+				type: model.type,
+				getEntityDefinition: () =>
+					this.#instanceDefinitions.getEntityDefinition(model.type, model.connectionId, model.definitionId),
+			}))
+		)
+	}
+
+	/**
 	 * Check if this list can accept all of some entities, together
 	 */
 	#canAcceptEntities(entities: ControlEntityInstance[]): boolean {
-		// Make sure this won't exceed the maximum number of children
-		if (
-			this.#listDefinition.maximumChildren !== undefined &&
-			this.#entities.length + entities.length > this.#listDefinition.maximumChildren
-		)
-			return false
+		return this.#canHold(this.#entities.length + entities.length, entities)
+	}
 
-		for (const entity of entities) {
+	/**
+	 * Check if this list can hold a number of entities, with some new ones among them
+	 */
+	#canHold(
+		count: number,
+		newEntities: { type: EntityModelType; getEntityDefinition(): EntityDefinition | undefined }[]
+	): boolean {
+		// Make sure this won't exceed the maximum number of children
+		if (this.#listDefinition.maximumChildren !== undefined && count > this.#listDefinition.maximumChildren) return false
+
+		for (const entity of newEntities) {
 			if (this.#listDefinition.type !== entity.type) return false
 
 			// If a feedback list, check that the feedback is of the correct type

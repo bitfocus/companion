@@ -727,6 +727,20 @@ export class ControlEntityInstance {
 	}
 
 	/**
+	 * Set every style override of a feedback entity, in order
+	 * @returns the overrides it had, or null if it is not a feedback
+	 */
+	setStyleOverrides(overrides: FeedbackEntityStyleOverride[]): FeedbackEntityStyleOverride[] | null {
+		if (this.#data.type !== EntityModelType.Feedback) return null
+
+		const feedbackData = this.#data as FeedbackEntityModel
+		const previous = feedbackData.styleOverrides ?? []
+		feedbackData.styleOverrides = overrides
+
+		return previous
+	}
+
+	/**
 	 * Remove a style override for a feedback entity
 	 * @param id the id of the override to remove
 	 * @returns the removed override if successful, null otherwise

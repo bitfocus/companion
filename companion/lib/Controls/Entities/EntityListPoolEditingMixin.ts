@@ -165,6 +165,13 @@ export interface EditableEntityListPool extends ControlEntityListPoolBase {
 		override: FeedbackEntityStyleOverride
 	): boolean
 
+	/** Set every style override of a feedback, in order */
+	entitySetStyleOverrides(
+		listId: SomeSocketEntityLocation,
+		entityId: string,
+		overrides: FeedbackEntityStyleOverride[]
+	): boolean
+
 	/** Remove a style override from a feedback */
 	entityRemoveStyleOverride(listId: SomeSocketEntityLocation, entityId: string, overrideId: string): boolean
 
@@ -455,6 +462,9 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 			const entityList = this.getEntityList(listId)
 			if (!entityList) return false
 
+			if (!entityList.canBeReplacedWith(entities)) {
+				throw new UserError('bad_request', 'EntityList cannot accept this type of entity')
+			}
 			entityList.loadStorage(entities, false)
 			entityList.subscribe()
 
@@ -600,18 +610,42 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 			const entity = entityList.findById(entityId)
 			if (!entity) return false
 
+			const previous = entity.styleOverrides?.find((existing) => existing.overrideId === override.overrideId)
 			const result = entity.replaceStyleOverride(override)
 			if (result) {
-				// Invalidate the specific element if the feedback is enabled
+				// Invalidate the elements it was and is on, if the feedback is enabled
+				const elementIds = new Set([result.elementId])
+				if (previous) elementIds.add(previous.elementId)
 				this.reportChange({
 					redraw: !entity.disabled,
-					changedElementIds: !entity.disabled ? new Set([result.elementId]) : undefined,
+					changedElementIds: !entity.disabled ? elementIds : undefined,
 				})
 
 				return true
 			}
 
 			return false
+		}
+
+		entitySetStyleOverrides(
+			listId: SomeSocketEntityLocation,
+			entityId: string,
+			overrides: FeedbackEntityStyleOverride[]
+		): boolean {
+			const entity = this.getEntityList(listId)?.findById(entityId)
+			if (!entity) return false
+
+			const previous = entity.setStyleOverrides(overrides)
+			if (!previous) return false
+
+			// Invalidate the elements they were and are on, if the feedback is enabled
+			const elementIds = new Set([...previous, ...overrides].map((override) => override.elementId))
+			this.reportChange({
+				redraw: !entity.disabled,
+				changedElementIds: !entity.disabled ? elementIds : undefined,
+			})
+
+			return true
 		}
 
 		entityRemoveStyleOverride(listId: SomeSocketEntityLocation, entityId: string, overrideId: string): boolean {

@@ -74,6 +74,34 @@ const levelDefinition = {
 	hasLearn: false,
 } as unknown as FeedbackDefinition
 
+const colourDefinition = {
+	entityType: EntityModelType.Feedback,
+	feedbackType: FeedbackEntitySubType.Advanced,
+	label: 'Colour',
+	description: undefined,
+	options: [],
+	hasLearn: false,
+} as unknown as FeedbackDefinition
+
+/** Like the built-in "Logic: AND" */
+const andDefinition = {
+	entityType: EntityModelType.Feedback,
+	feedbackType: FeedbackEntitySubType.Boolean,
+	label: 'And',
+	description: undefined,
+	options: [],
+	hasLearn: false,
+	supportsChildGroups: [
+		{
+			type: EntityModelType.Feedback,
+			feedbackListType: FeedbackEntitySubType.Boolean,
+			groupId: 'default',
+			entityTypeLabel: 'condition',
+			label: 'Conditions',
+		},
+	],
+} as unknown as FeedbackDefinition
+
 /** Like the built-in "Logic: If statement" */
 const ifDefinition = {
 	entityType: EntityModelType.Action,
@@ -156,7 +184,12 @@ function createService() {
 		getConfigOfTypeForId: () => undefined,
 	} as unknown as InstanceConfigStore)
 	definitions.setActionDefinitions(CONNECTION_ID, { program: programDefinition })
-	definitions.setFeedbackDefinitions(CONNECTION_ID, { tally: tallyDefinition, level: levelDefinition })
+	definitions.setFeedbackDefinitions(CONNECTION_ID, {
+		tally: tallyDefinition,
+		level: levelDefinition,
+		colour: colourDefinition,
+	})
+	definitions.setFeedbackDefinitions('internal', { logic_and: andDefinition })
 	definitions.setActionDefinitions('internal', { logic_if: ifDefinition })
 	vi.spyOn(definitions, 'getCompositeElementDefinition').mockImplementation((connectionId, elementId) =>
 		connectionId === CONNECTION_ID && elementId === 'meter' ? meterDefinition : undefined
@@ -819,6 +852,57 @@ describe('REST API button editing', () => {
 			expect(feedback.styleOverrides).toEqual(added.styleOverrides)
 		})
 
+		test('refuses two overrides with one id', async () => {
+			const { request } = createService()
+			const res = await request('post', '/feedbacks').send({
+				...tally,
+				styleOverrides: [
+					{ id: 'same', elementId: 'text0', property: 'color', value: red },
+					{ id: 'same', elementId: 'box0', property: 'color', value: red },
+				],
+			})
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['styleOverrides.1.id'])
+		})
+
+		test('keeps the overrides in the order given, which decides the one that wins', async () => {
+			const { request } = createService()
+			const added = (
+				await request('post', '/feedbacks').send({
+					...tally,
+					styleOverrides: [
+						{ elementId: 'text0', property: 'color', value: red },
+						{ elementId: 'box0', property: 'color', value: red },
+					],
+				})
+			).body.data
+			const [first, second] = added.styleOverrides
+
+			const res = await request('patch', `/feedbacks/${added.id}`).send({ styleOverrides: [second, first] })
+
+			expect(res.status).toBe(200)
+			expect(res.body.data.styleOverrides).toEqual([second, first])
+		})
+
+		test('a feedback added in a group gets no style of its own', async () => {
+			const { request } = createService()
+			const and = (
+				await request('post', '/feedbacks').send({ ...tally, connectionId: 'internal', definitionId: 'logic_and' })
+			).body.data
+
+			const nested = await request('post', `/feedbacks?parentId=${and.id}&childGroup=default`).send(tally)
+			expect(nested.status).toBe(201)
+			expect(nested.body.data.styleOverrides).toEqual([])
+
+			const withStyle = await request('post', `/feedbacks?parentId=${and.id}&childGroup=default`).send({
+				...tally,
+				styleOverrides: [],
+			})
+			expect(withStyle.status).toBe(422)
+			expect(Object.keys(withStyle.body.error.details)).toEqual(['styleOverrides'])
+		})
+
 		test('replaces and removes feedbacks', async () => {
 			const { request } = createService()
 			await request('post', '/feedbacks').send(tally)
@@ -898,6 +982,38 @@ describe('REST API button editing', () => {
 			const added = (await request('post', '/local-variables').send({ ...level, variableName: 'level' })).body.data
 			const renamed = await request('patch', `/local-variables/${added.id}`).send({ variableName: 'a b' })
 			expect(renamed.status).toBe(422)
+		})
+
+		test('a condition in a group of a local variable has no name', async () => {
+			const { request } = createService()
+			const and = (
+				await request('post', '/local-variables').send({
+					...level,
+					connectionId: 'internal',
+					definitionId: 'logic_and',
+					variableName: 'both',
+				})
+			).body.data
+
+			const res = await request('post', `/local-variables?parentId=${and.id}&childGroup=default`).send({
+				...level,
+				definitionId: 'tally',
+				variableName: 'tally',
+			})
+
+			expect(res.status).toBe(422)
+			expect(Object.keys(res.body.error.details)).toEqual(['variableName'])
+		})
+
+		test('replacing them refuses a feedback a local variable can not be, changing nothing', async () => {
+			const { request } = createService()
+			await request('post', '/local-variables').send({ ...level, variableName: 'level' })
+
+			const res = await request('put', '/local-variables').send({ entities: [{ ...level, definitionId: 'colour' }] })
+
+			expect(res.status).toBe(400)
+			const button = (await request('get', '')).body.data
+			expect(button.localVariables.map((variable: any) => variable.variableName)).toEqual(['level'])
 		})
 
 		test('local variables have no style overrides', async () => {
