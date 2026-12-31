@@ -53,7 +53,7 @@ export const CustomVariableRow = observer(function CustomVariableRow({ info }: C
 		>
 			<div className="flex flex-col grow min-w-0">
 				<span className="variable-style flex items-center gap-1.5 truncate">
-					<span>{fullname}</span>
+					<span className="truncate">{fullname}</span>
 					<CopyButton size="sm" title="Copy variable name" color="primary" variant="ghost" text={fullname} />
 				</span>
 

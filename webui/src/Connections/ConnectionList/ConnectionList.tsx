@@ -201,7 +201,7 @@ function ConnectionListTableHeading() {
 					filter={searchText}
 					setFilter={setSearchText}
 					placeholder="Filter connections..."
-					className="mb-0 flex-1 min-w-0 h-9"
+					className="mb-0 flex-1 min-w-48 sm:min-w-0 h-9"
 				/>
 
 				<div className="flex items-center gap-2 shrink-0">

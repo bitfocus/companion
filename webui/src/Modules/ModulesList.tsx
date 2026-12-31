@@ -150,7 +150,7 @@ export const ModulesList = observer(function ModulesList({ doManageModule, selec
 						filter={filter}
 						setFilter={setFilter}
 						placeholder="Filter modules..."
-						className="mb-0 flex-1 min-w-0 h-9"
+						className="mb-0 flex-1 min-w-48 sm:min-w-0 h-9"
 					/>
 					<div className="shrink-0">
 						<ImportModules />

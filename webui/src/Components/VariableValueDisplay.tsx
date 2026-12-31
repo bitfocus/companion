@@ -153,6 +153,8 @@ export const VariableValueDisplay: React.FC<VariableValueDisplay> = ({
 							minWidth: 0,
 							maxWidth: '300px',
 							alignItems: 'center',
+							// Squeezed narrower than its icon, clip rather than spill over what follows
+							overflow: 'hidden',
 						}
 					: forceExpanded
 						? {

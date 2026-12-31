@@ -69,7 +69,7 @@ export const LogLine = memo(function LogLine({ line, timeFormat, actions }: LogL
 
 			<span className="log-line-source font-semibold text-body text-2xs select-none">{line.source}</span>
 
-			<span className="text-body whitespace-pre-wrap break-words min-w-0 flex-1">
+			<span className="log-line-message text-body whitespace-pre-wrap break-words min-w-0 flex-1">
 				{line.message}
 				{!!line.count && line.count > 1 && (
 					<span className="ms-2 px-1.5 py-0.5 rounded-full text-3xs font-bold bg-primary/20 text-primary border border-primary/30 select-none">
