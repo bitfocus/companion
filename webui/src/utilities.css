@@ -89,15 +89,18 @@
 	}
 }
 
-.scroll-edge-fade {
-	/* An alpha mask: only the gradient's opacity matters, not its colour */
-	mask-image: linear-gradient(
-		to right,
-		transparent,
-		black var(--scroll-fade-start),
-		black calc(100% - var(--scroll-fade-end)),
-		transparent
-	);
-	animation: scroll-edge-fade linear both;
-	animation-timeline: scroll(self inline);
+/* Without scroll timelines the animation would stick on its last frame, fading the start edge */
+@supports (animation-timeline: scroll(self inline)) {
+	.scroll-edge-fade {
+		/* An alpha mask: only the gradient's opacity matters, not its colour */
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			black var(--scroll-fade-start),
+			black calc(100% - var(--scroll-fade-end)),
+			transparent
+		);
+		animation: scroll-edge-fade linear both;
+		animation-timeline: scroll(self inline);
+	}
 }
