@@ -1,3 +1,5 @@
+@import '../breakpoints.css';
+
 /* Paints `--preview-bg-color` (may be translucent) over a transparency checkerboard; when the colour is
    transparent, only the checkerboard shows. The image preview boxes below extend this via the selector
    list so the colour + checkerboard sit on the image, not the surrounding stage. */
@@ -163,6 +165,11 @@
 
 		.collections-nesting-table-grid-container {
 			--collection-nesting-table-grid-tile-min-width: 150px;
+
+			/* Two across on a phone, between small's three and large's one */
+			@media (--bp-sm-down) {
+				--collection-nesting-table-grid-tile-min-width: 120px;
+			}
 		}
 
 		/* Small packs in the most at a glance: tighter tiles, and only the name under each */
