@@ -48,7 +48,7 @@ import {
 	insertPositionQueryShape,
 	OptionValuesSchema,
 	unprocessableResponse,
-	type ButtonsRestContext,
+	type ButtonsEndpointContext,
 	type ExpressionOrValueResponse,
 } from './ButtonsContext.js'
 
@@ -590,7 +590,7 @@ function articleFor(noun: string): string {
 
 function createEntityListEndpointSpecs<TParams extends z.ZodObject>(
 	list: EntityList<TParams>
-): RestEndpointSpec<ButtonsRestContext>[] {
+): RestEndpointSpec<ButtonsEndpointContext>[] {
 	const anyList = list as unknown as EntityList<z.ZodObject>
 	const getList = (control: SomeControl, params: unknown) => list.getList(control, params as z.infer<TParams>)
 	const getPath = (params: unknown) => list.getPath(params as z.infer<TParams>)
@@ -797,7 +797,7 @@ function createEntityListEndpointSpecs<TParams extends z.ZodObject>(
 	]
 }
 
-export const entityListEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
+export const entityListEndpointSpecs: RestEndpointSpec<ButtonsEndpointContext>[] = [
 	...createEntityListEndpointSpecs(actionSetList),
 	...createEntityListEndpointSpecs(feedbackList),
 	...createEntityListEndpointSpecs(localVariableList),

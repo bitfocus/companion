@@ -14,6 +14,7 @@ import {
 } from '../../Service/RestApi/schemas/common.js'
 import type { RestEndpointSpec } from '../../Service/RestApi/typedRoute.js'
 import type { SomeControl } from '../IControlFragments.js'
+import { REST_API_SURFACE_ID } from './ButtonPresses.js'
 import {
 	buildButtonResponse,
 	ButtonOptionsSchema,
@@ -31,15 +32,9 @@ import {
 	getButton,
 	getEditableButtonOptions,
 	unprocessableResponse,
-	type ButtonsRestContext,
+	type ButtonsEndpointContext,
 } from './ButtonsContext.js'
 import type { RestApiButtonType } from './ButtonType.js'
-
-/** The surface a press or rotation from the REST API is made by */
-export const REST_API_SURFACE_ID = 'rest-api'
-
-/** How long a press is held before it is released, as the HTTP API does */
-const PRESS_DURATION_MS = 20
 
 /** The types of button that can be created, and the control type each is created as */
 const CREATABLE_BUTTON_TYPES = {
@@ -125,7 +120,7 @@ function pressEndpointSpec(
 	kind: PressKind,
 	summary: string,
 	description: string
-): RestEndpointSpec<ButtonsRestContext> {
+): RestEndpointSpec<ButtonsEndpointContext> {
 	return defineButtonsEndpointSpec(
 		{
 			method: 'post',
@@ -138,22 +133,20 @@ function pressEndpointSpec(
 			response: { status: 204, description: 'Done' },
 			errorResponses,
 		},
-		({ logger, controls, controlsController }) => {
+		({ logger, controls, presses }) => {
 			return ({ params }) => {
 				const control = getButton(controls, params.controlId)
-				const source = { surfaceId: REST_API_SURFACE_ID, pressEvents: null }
 
 				logger.debug(`${kind} ${control.controlId}`)
 				switch (kind) {
 					case 'press':
-						controlsController.pressControl(control.controlId, true, source)
-						setTimeout(() => controlsController.pressControl(control.controlId, false, source), PRESS_DURATION_MS)
+						presses.press(control.controlId)
 						break
 					case 'down':
-						controlsController.pressControl(control.controlId, true, source)
+						presses.down(control.controlId)
 						break
 					case 'up':
-						controlsController.pressControl(control.controlId, false, source)
+						presses.release(control.controlId)
 						break
 					default:
 						assertNever(kind)
@@ -165,7 +158,7 @@ function pressEndpointSpec(
 	)
 }
 
-export const buttonEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
+export const buttonEndpointSpecs: RestEndpointSpec<ButtonsEndpointContext>[] = [
 	defineButtonsEndpointSpec(
 		{
 			method: 'post',

@@ -17,6 +17,7 @@ import type { ElementTreeEditor } from '../ControlTypes/Button/ElementTreeEditor
 import type { ControlActionSetAndStepsEditor } from '../Entities/ControlActionSetAndStepsManager.js'
 import type { EditableEntityListPool } from '../Entities/EntityListPoolEditingMixin.js'
 import type { ControlWithLayeredStyle, ControlWithOptions, SomeControl } from '../IControlFragments.js'
+import type { ButtonPresses } from './ButtonPresses.js'
 
 export const BUTTONS_API_BASE_PATH = '/buttons/v1'
 export const BUTTONS_API_TAGS = ['Buttons']
@@ -33,7 +34,10 @@ export type ButtonsRestContext = {
 	userconfig: Pick<DataUserConfig, 'getKey'>
 }
 
-export const defineButtonsEndpointSpec = createRestEndpointSpecFactory<ButtonsRestContext>()
+/** What an endpoint is given: the context, and what the router keeps between requests */
+export type ButtonsEndpointContext = ButtonsRestContext & { presses: ButtonPresses }
+
+export const defineButtonsEndpointSpec = createRestEndpointSpecFactory<ButtonsEndpointContext>()
 
 export const ACTION_SET_ID_DESCRIPTION =
 	'Action set id: "down" for when the button is pressed, "up" for when it is released, "rotate-left" and "rotate-right" for when it is rotated, or a number of milliseconds for when it is held that long.'

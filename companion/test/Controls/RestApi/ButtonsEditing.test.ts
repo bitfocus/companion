@@ -9,7 +9,7 @@ import type { ControlDependencies } from '../../../lib/Controls/ControlDependenc
 import { ControlButtonLayered } from '../../../lib/Controls/ControlTypes/Button/Layered.js'
 import type { SomeControl } from '../../../lib/Controls/IControlFragments.js'
 import { ReferencedLocationsIndex } from '../../../lib/Controls/ReferencedLocationsIndex.js'
-import { REST_API_SURFACE_ID } from '../../../lib/Controls/RestApi/ButtonEndpoints.js'
+import { REST_API_SURFACE_ID } from '../../../lib/Controls/RestApi/ButtonPresses.js'
 import { BUTTONS_API_BASE_PATH } from '../../../lib/Controls/RestApi/ButtonsContext.js'
 import { createButtonsRestApiRouter } from '../../../lib/Controls/RestApi/ButtonsRestApi.js'
 import type { InstanceConfigStore } from '../../../lib/Instance/ConfigStore.js'
@@ -312,6 +312,24 @@ describe('REST API button editing', () => {
 			expect(controlsController.pressControl.mock.calls.map((call) => call[1])).toEqual([true])
 
 			await request('post', '/up', tokens.execute)
+			expect(controlsController.pressControl.mock.calls.map((call) => call[1])).toEqual([true, false])
+		})
+
+		test('a hold made during a press is not released by the press', async () => {
+			const { controlsController, request } = createService()
+			await request('post', '/press', tokens.execute)
+			await request('post', '/down', tokens.execute)
+			await new Promise((resolve) => setTimeout(resolve, 50))
+
+			expect(controlsController.pressControl.mock.calls.map((call) => call[1])).toEqual([true])
+		})
+
+		test('a repeated down does not press again, which would restart the held actions', async () => {
+			const { controlsController, request } = createService()
+			await request('post', '/down', tokens.execute)
+			await request('post', '/down', tokens.execute)
+			await request('post', '/up', tokens.execute)
+
 			expect(controlsController.pressControl.mock.calls.map((call) => call[1])).toEqual([true, false])
 		})
 

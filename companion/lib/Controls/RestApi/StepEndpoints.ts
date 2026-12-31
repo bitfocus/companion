@@ -28,6 +28,7 @@ import {
 	stepParams,
 	toApiActionSetId,
 	unprocessableResponse,
+	type ButtonsEndpointContext,
 	type ButtonsRestContext,
 } from './ButtonsContext.js'
 
@@ -101,7 +102,7 @@ function buildActionSet(editor: ControlActionSetAndStepsEditor, stepId: string, 
 	return buildActionSetResponse(setId, set)
 }
 
-export const stepEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
+export const stepEndpointSpecs: RestEndpointSpec<ButtonsEndpointContext>[] = [
 	defineButtonsEndpointSpec(
 		{
 			method: 'post',

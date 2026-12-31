@@ -22,6 +22,7 @@ import {
 	insertPositionQueryShape,
 	OptionValuesSchema,
 	unprocessableResponse,
+	type ButtonsEndpointContext,
 	type ButtonsRestContext,
 } from './ButtonsContext.js'
 
@@ -94,7 +95,7 @@ function buildElement(elementTree: ElementTreeEditor, elementId: string) {
 	return buildStyleElementResponse(element)
 }
 
-export const styleEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
+export const styleEndpointSpecs: RestEndpointSpec<ButtonsEndpointContext>[] = [
 	defineButtonsEndpointSpec(
 		{
 			method: 'post',
