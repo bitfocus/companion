@@ -364,11 +364,11 @@ describe('validateActionSetId', () => {
 	})
 
 	test('numeric string is coerced to a number', () => {
-		expect(validateActionSetId('5' as any)).toBe(5)
+		expect(validateActionSetId('5')).toBe(5)
 	})
 
 	test('invalid string → undefined', () => {
-		expect(validateActionSetId('unknown' as any)).toBeUndefined()
+		expect(validateActionSetId('unknown')).toBeUndefined()
 	})
 
 	test('number passes through unchanged', () => {
@@ -377,5 +377,13 @@ describe('validateActionSetId', () => {
 
 	test('zero passes through unchanged', () => {
 		expect(validateActionSetId(0)).toBe(0)
+	})
+
+	test.each(['', ' ', 'Infinity'])('string %j → undefined', (setId) => {
+		expect(validateActionSetId(setId)).toBeUndefined()
+	})
+
+	test.each([Infinity, NaN, null, {}])('%s → undefined', (setId) => {
+		expect(validateActionSetId(setId)).toBeUndefined()
 	})
 })

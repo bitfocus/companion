@@ -362,7 +362,7 @@ function fixupButtonControlBase(
 			}
 
 			for (const [setId, actionSet] of Object.entries<SomeActionSetModel | undefined>(step.action_sets)) {
-				const setIdSafe = validateActionSetId(setId as any)
+				const setIdSafe = validateActionSetId(setId)
 				if (setIdSafe === undefined) {
 					logger.warn(`Invalid set id: ${setId}`)
 					continue

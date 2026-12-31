@@ -310,27 +310,26 @@ export function ParseControlId(controlId: string): ParsedControlIdType | undefin
 	}
 }
 
-export function validateActionSetId(setId: ActionSetId): ActionSetId | undefined {
-	if (typeof setId === 'string') {
-		switch (setId) {
-			case 'down':
-			case 'up':
-			case 'rotate_left':
-			case 'rotate_right':
-				return setId
-			default:
-				assertNever(setId)
-				break
-		}
+/** An action set id, from a value which may be one or a number written as a string, such as a key of the sets */
+export function validateActionSetId(setId: unknown): ActionSetId | undefined {
+	if (typeof setId === 'number') return Number.isFinite(setId) ? setId : undefined
+	if (typeof setId !== 'string') return undefined
 
-		// In case its a number as a string
-		const setNumber = Number(setId)
-		if (!isNaN(setNumber)) return setNumber
-
-		return undefined
-	} else if (typeof setId === 'number') {
-		return setId
-	} else {
-		return undefined
+	const namedSetId = setId as Exclude<ActionSetId, number>
+	switch (namedSetId) {
+		case 'down':
+		case 'up':
+		case 'rotate_left':
+		case 'rotate_right':
+			return namedSetId
+		default:
+			assertNever(namedSetId)
+			break
 	}
+
+	// In case it is a number as a string. An empty string is not one
+	const setNumber = Number(setId)
+	if (setId.trim() !== '' && Number.isFinite(setNumber)) return setNumber
+
+	return undefined
 }
