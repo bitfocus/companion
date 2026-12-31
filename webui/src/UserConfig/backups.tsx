@@ -243,7 +243,8 @@ function BackupsTableRow({ rule, index, editRule }: BackupsTableRowProps) {
 					</span>
 				)}
 			</div>
-			<div onClick={doEdit} className="shrink-0 flex items-center justify-center">
+			{/* Repeats the switch beside it, so gives way to the name on a phone */}
+			<div onClick={doEdit} className="shrink-0 hidden sm:flex items-center justify-center">
 				{rule.enabled ? (
 					<StatusBadge tone="good">Enabled</StatusBadge>
 				) : (

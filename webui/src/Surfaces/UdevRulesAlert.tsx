@@ -33,24 +33,27 @@ export const UdevRulesAlert = observer(function UdevRulesAlert(): React.JSX.Elem
 	// this" re-check. Either way the actions sit in a right-aligned row below the command.
 	return (
 		<StaticAlert color="warning" role="alert" className="mb-0">
-			<p>
+			{/* Without auto-apply, nothing follows this on a phone */}
+			<p className={status.canAutoApply ? undefined : 'mb-0 sm:mb-4'}>
 				To use your USB surfaces, the system USB permissions need updating. This is needed because the configured
 				surface modules have changed.
 			</p>
 
 			{status.canAutoApply ? (
 				<>
-					<p className="mb-1">Apply them automatically below, or run this command manually:</p>
-					<pre className="whitespace-pre-wrap break-all mb-2">{status.applyCommand}</pre>
+					{/* The manual route is for a terminal, so a phone gets just the button */}
+					<p className="mb-1 hidden sm:block">Apply them automatically below, or run this command manually:</p>
+					<pre className="whitespace-pre-wrap break-all mb-2 hidden sm:block">{status.applyCommand}</pre>
 					<div className="flex justify-end gap-2">
-						<CopyButton text={status.applyCommand} color="secondary" />
+						<CopyButton text={status.applyCommand} color="secondary" className="hidden sm:inline-block" />
 						<Button color="primary" size="sm" onClick={applyRules} disabled={applyMutation.isPending}>
 							{applyMutation.isPending ? 'Applying…' : 'Apply USB permissions'}
 						</Button>
 					</div>
 				</>
 			) : (
-				<>
+				// Run from a terminal, so not worth the space on a phone
+				<div className="hidden sm:block">
 					<p className="mb-1">Run the following command, then reconnect your surfaces:</p>
 					<pre className="whitespace-pre-wrap break-all mb-2">{status.applyCommand}</pre>
 					<div className="flex justify-end gap-2">
@@ -59,7 +62,7 @@ export const UdevRulesAlert = observer(function UdevRulesAlert(): React.JSX.Elem
 							Recheck status
 						</Button>
 					</div>
-				</>
+				</div>
 			)}
 		</StaticAlert>
 	)

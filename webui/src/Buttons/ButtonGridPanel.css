@@ -21,6 +21,22 @@
 	}
 }
 
+/* Too narrow for the controls beside the page picker: they go on a row of their own under it */
+.button-grid-panel-header {
+	container: button-grid-header / inline-size;
+}
+
+@container button-grid-header (max-width: 30rem) {
+	.button-grid-header {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 5px;
+
+		.right-buttons {
+			justify-self: end;
+		}
+	}
+}
+
 .buttongrid {
 	-webkit-touch-callout: none !important;
 	-webkit-user-select: none !important;

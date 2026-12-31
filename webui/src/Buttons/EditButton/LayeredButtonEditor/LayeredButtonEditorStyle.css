@@ -1,3 +1,5 @@
+@import '../../../breakpoints.css';
+
 /* Styles for LayeredButtonEditorStyle: the preview, element list and properties of a layered style, in the
    button editor and the custom element editor */
 
@@ -6,6 +8,7 @@
 	position: relative;
 	display: grid;
 	row-gap: 1rem;
+	height: 100%;
 
 	> * {
 		min-height: 0;
@@ -419,5 +422,35 @@
 		top: 50%;
 		inset-inline-end: 1.75rem;
 		transform: translateY(-50%);
+	}
+
+	/* A phone has no room for a split: everything stacks at its own height, and scrolls here */
+	@media (--bp-sm-down) {
+		display: flex;
+		flex-direction: column;
+		overflow-y: auto;
+
+		> * {
+			flex-shrink: 0;
+		}
+
+		> .resize-handle {
+			display: none;
+		}
+
+		.button-layer-top {
+			height: auto;
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: 14rem auto;
+		}
+
+		.button-layer-top > .button-layer-preview {
+			grid-row: auto;
+		}
+
+		.button-layer-options {
+			height: auto;
+			overflow-y: visible;
+		}
 	}
 }

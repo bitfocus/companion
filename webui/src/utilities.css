@@ -28,6 +28,13 @@
 	}
 }
 
+/* A list row's secondary detail, dropped once the list is too narrow to show it readably */
+@container list-rows (max-width: 30rem) {
+	.list-row-detail {
+		display: none;
+	}
+}
+
 /* Off-scale sizes for dialogs and log/entity cells. As above, Tailwind has no utility at these sizes
    and the codebase does not use arbitrary values. */
 .dialog-tall {

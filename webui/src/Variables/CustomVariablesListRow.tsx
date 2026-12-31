@@ -60,7 +60,7 @@ export const CustomVariableRow = observer(function CustomVariableRow({ info }: C
 				{info.description ? <span className="text-xs text-muted truncate">{info.description}</span> : null}
 			</div>
 
-			<div className="shrink min-w-0 basis-1/3 text-xs">
+			<div className="list-row-detail shrink min-w-0 basis-1/3 text-xs">
 				<VariableValueDisplay value={value} compact />
 			</div>
 

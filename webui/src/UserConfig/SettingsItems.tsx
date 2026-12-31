@@ -106,6 +106,7 @@ const SettingsItemsListRow = observer(function SettingsItemsListRow({
 	const isEnabled = isItemEnabled(item, userConfig.config)
 
 	const doEdit = useCallback(() => editItem(item.id), [editItem, item.id])
+	const hasSwitch = enabledField !== null && enabledField !== 'always-on'
 
 	return (
 		<div
@@ -119,7 +120,11 @@ const SettingsItemsListRow = observer(function SettingsItemsListRow({
 				<span className="text-xs text-muted/80 font-normal">{item.summary(userConfig.config)}</span>
 			</div>
 			{isEnabled !== null && (
-				<div onClick={doEdit} className="shrink-0 flex items-center justify-center">
+				<div
+					onClick={doEdit}
+					// Repeats the switch beside it, so gives way to the name on a phone
+					className={classNames('shrink-0 items-center justify-center', hasSwitch ? 'hidden sm:flex' : 'flex')}
+				>
 					{enabledField === 'always-on' ? (
 						<StatusBadge tone="good" title="This can't be switched off">
 							Always on
@@ -131,7 +136,7 @@ const SettingsItemsListRow = observer(function SettingsItemsListRow({
 					)}
 				</div>
 			)}
-			{enabledField !== null && enabledField !== 'always-on' && (
+			{hasSwitch && (
 				<div className="shrink-0 flex items-center gap-2">
 					<SwitchInputField
 						id={undefined}

@@ -1,6 +1,8 @@
 /* The configured surfaces list. Same row anatomy as the connection and integration rows (name over a
    muted subtitle, a status badge, a `⋯` menu), with the index in the slot those use for a drag handle. */
 .surfaces-list {
+	/* Rows (StatusBadge, last seen) adapt to the list's own width, which a split panel can make narrow */
+	container: list-rows / inline-size;
 	display: flex;
 	flex-direction: column;
 	/* Balanced inset keeps rounded groups clear of overlay scrollbars without an empty trailing strip. */
@@ -36,15 +38,13 @@
 	}
 }
 
+/* Also a .list-row, for its shape and selection */
 .surface-row {
 	display: flex;
 	align-items: center;
 	gap: 0.75rem;
-	padding: 0.5rem 0.75rem;
-	padding-inline-start: 1rem;
-	border-radius: 0.5rem;
-	cursor: pointer;
-	transition: background-color 0.15s ease-in-out;
+	padding-block: 0.5rem;
+	padding-inline-end: 0.75rem;
 
 	/* These rules sit in a higher cascade layer than .list-row-selected, so step aside for it */
 	&:not(.list-row-selected):hover {
@@ -109,6 +109,12 @@
 	font-size: 0.75rem;
 	color: var(--color-muted);
 	white-space: nowrap;
+}
+
+@container list-rows (max-width: 24rem) {
+	.surface-row-last-seen {
+		display: none;
+	}
 }
 
 .surface-row-menu-trigger {
