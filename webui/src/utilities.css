@@ -57,3 +57,47 @@
 .entity-value-pill {
 	max-width: 220px;
 }
+
+/* A horizontal scroller fades out at whichever edge has more to scroll to, so a cut-off tab reads as "scroll for
+   more". Driven by its own scroll position; where scroll timelines aren't supported there is simply no fade. */
+@property --scroll-fade-start {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --scroll-fade-end {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@keyframes scroll-edge-fade {
+	0% {
+		--scroll-fade-start: 0px;
+		--scroll-fade-end: 2rem;
+	}
+	10% {
+		--scroll-fade-start: 2rem;
+	}
+	90% {
+		--scroll-fade-end: 2rem;
+	}
+	100% {
+		--scroll-fade-start: 2rem;
+		--scroll-fade-end: 0px;
+	}
+}
+
+.scroll-edge-fade {
+	/* An alpha mask: only the gradient's opacity matters, not its colour */
+	mask-image: linear-gradient(
+		to right,
+		transparent,
+		black var(--scroll-fade-start),
+		black calc(100% - var(--scroll-fade-end)),
+		transparent
+	);
+	animation: scroll-edge-fade linear both;
+	animation-timeline: scroll(self inline);
+}
