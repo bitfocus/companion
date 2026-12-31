@@ -1,5 +1,6 @@
+import type { JsonObject, JsonValue } from 'type-fest'
 import { describe, expect, test } from 'vitest'
-import type { SomeCompanionInputField } from '../Model/Options.js'
+import type { ExpressionOrValue, SomeCompanionInputField } from '../Model/Options.js'
 import { SomeButtonGraphicsElementSchema } from '../Model/StyleLayersModel.js'
 import { isValidExpression, validateOptionValues, validateStyleElementValues } from '../ValidateOptionValues.js'
 
@@ -152,5 +153,42 @@ describe('validateStyleElementValues', () => {
 
 	test('needs the options of a composite element', () => {
 		expect(() => validateStyleElementValues(composite, null, {})).toThrow()
+	})
+
+	describe('the stops of a gauge', () => {
+		const gauge = SomeButtonGraphicsElementSchema.parse({ type: 'gauge', id: 'gauge1' })
+		const stop = (value: ExpressionOrValue<JsonValue>): JsonObject => ({
+			_id: { isExpression: false, value: 'stop1' },
+			value,
+			color: { isExpression: false, value: 'rgba(0, 255, 0, 1)' },
+			gradient: { isExpression: false, value: false },
+		})
+
+		test('accepts rows as they are read back, with their ids', () => {
+			expect(
+				validateStyleElementValues(gauge, null, {
+					stops: { isExpression: false, value: [stop({ isExpression: false, value: 10 })] },
+				})
+			).toEqual({})
+		})
+
+		test('accepts a valid expression in a cell', () => {
+			expect(
+				validateStyleElementValues(gauge, null, {
+					stops: { isExpression: false, value: [stop({ isExpression: true, value: '$(internal:time_s)' })] },
+				})
+			).toEqual({})
+		})
+
+		test('refuses no stops, an invalid expression in a cell, or the list as an expression', () => {
+			const cases: ExpressionOrValue<JsonValue>[] = [
+				{ isExpression: false, value: [] },
+				{ isExpression: false, value: [stop({ isExpression: true, value: '(' })] },
+				{ isExpression: true, value: '[]' },
+			]
+			for (const stops of cases) {
+				expect(Object.keys(validateStyleElementValues(gauge, null, { stops }))).toEqual(['stops'])
+			}
+		})
 	})
 })

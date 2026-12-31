@@ -241,6 +241,9 @@ export function validateInputValue(
 			if (!Array.isArray(value)) {
 				return makeResult(value, 'Value must be an array')
 			}
+			if (definition.minItems !== undefined && value.length < definition.minItems) {
+				return makeResult(value, `At least ${definition.minItems} required`)
+			}
 
 			const sanitisedRows: JsonValue[] = []
 			for (let rowIndex = 0; rowIndex < value.length; rowIndex++) {
@@ -250,6 +253,16 @@ export function validateInputValue(
 				}
 
 				const sanitisedRow: Record<string, JsonValue> = {}
+
+				// The id the editor keys the row by
+				const rowId = (row as Record<string, JsonValue>)['_id']
+				if (rowId !== undefined) {
+					if (!isExpressionOrValue(rowId) || rowId.isExpression || typeof rowId.value !== 'string') {
+						return makeResult(value, `Row ${rowIndex}: "_id" must be a fixed string`)
+					}
+					sanitisedRow['_id'] = rowId
+				}
+
 				for (const field of definition.fields) {
 					const cellRaw = (row as Record<string, JsonValue>)[field.id]
 					// Auto-wrap bare JsonValue for saved data predating expression support
@@ -258,6 +271,16 @@ export function validateInputValue(
 					if (cell.isExpression) {
 						if (typeof cell.value !== 'string') {
 							return makeResult(value, `Row ${rowIndex}, field "${field.label}": Expression must be a string`)
+						}
+						if (field.disableAutoExpression) {
+							return makeResult(value, `Row ${rowIndex}, field "${field.label}": Can not be an expression`)
+						}
+						if (!options?.skipValidateExpression) {
+							try {
+								ParseExpression(cell.value)
+							} catch (_e) {
+								return makeResult(value, `Row ${rowIndex}, field "${field.label}": Expression is not valid`)
+							}
 						}
 						sanitisedRow[field.id] = cell
 					} else {

@@ -91,7 +91,10 @@ export function validateStyleElementValues(
 	compositeOptions: readonly SomeCompanionInputField[] | null,
 	values: OptionValues
 ): Record<string, string> {
-	const fields: SomeCompanionInputField[] = elementSchemas[element.type].flatMap((section) => section.fields)
+	// The editor of an element offers a list, such as the stops of a gauge, as rows only: never one expression
+	const fields: SomeCompanionInputField[] = elementSchemas[element.type]
+		.flatMap((section) => section.fields)
+		.map((field) => (field.type === 'internal:list' ? { ...field, disableAutoExpression: true } : field))
 	if (element.type === 'composite') {
 		if (!compositeOptions) throw new Error('The options of a composite element are needed to check its values')
 		for (const field of compositeOptions) fields.push({ ...field, id: compositeElementOptionKey(field.id) })
