@@ -6,7 +6,7 @@ import type {
 	ButtonGraphicsDrawBase,
 	SomeButtonGraphicsDrawElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
-import type { CompositeElementOptionKey } from '@companion-app/shared/Model/StyleModel.js'
+import { compositeElementOptionKey } from '@companion-app/shared/Model/StyleModel.js'
 import type { CompositeElementDefinition } from '../../Instance/Definitions.js'
 
 /**
@@ -90,7 +90,7 @@ export function withCompositeOptionDefaults(
 	let result: ButtonGraphicsCompositeElement | null = null
 
 	for (const option of options) {
-		const optionKey: CompositeElementOptionKey = `opt:${option.id}`
+		const optionKey = compositeElementOptionKey(option.id)
 		if (element[optionKey] !== undefined) continue
 
 		result ??= { ...element }

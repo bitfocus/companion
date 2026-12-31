@@ -31,6 +31,7 @@ import {
 	ButtonGraphicsDecorationType,
 	ButtonGraphicsElementUsage,
 	ButtonGraphicsShowStatusIcons,
+	compositeElementOptionKey,
 	type CompositeElementOptionKey,
 } from '@companion-app/shared/Model/StyleModel.js'
 import { assertNever } from '@companion-app/shared/Util.js'
@@ -243,7 +244,7 @@ function convertLayeredPresetElement(
 		case 'composite': {
 			const options: Record<CompositeElementOptionKey, ExpressionOrValue<JsonValue | undefined>> = {}
 			for (const [key, value] of Object.entries(element.options || {})) {
-				options[`opt:${key}`] = convertModuleExpressionOrValue(value, undefined as any) // Convert, and omit invalid values
+				options[compositeElementOptionKey(key)] = convertModuleExpressionOrValue(value, undefined as any) // Convert, and omit invalid values
 			}
 
 			return {

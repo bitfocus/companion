@@ -50,7 +50,7 @@ import type {
 	UIPresetSections,
 } from '@companion-app/shared/Model/Presets.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
-import { ButtonGraphicsElementUsage } from '@companion-app/shared/Model/StyleModel.js'
+import { ButtonGraphicsElementUsage, compositeElementOptionKey } from '@companion-app/shared/Model/StyleModel.js'
 import type { VariableValues } from '@companion-app/shared/Model/Variables.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import { createStableObjectHash } from '@companion-app/shared/Util/Hash.js'
@@ -706,7 +706,7 @@ export class InstanceDefinitions extends EventEmitter<InstanceDefinitionsEvents>
 				name: definition.name,
 				sortKey: definition.sortKey,
 				description: definition.description,
-				options: definition.options.map((opt) => ({ ...opt, id: `opt:${opt.id}` })),
+				options: definition.options.map((opt) => ({ ...opt, id: compositeElementOptionKey(opt.id) })),
 				warning: definition.warning,
 			} satisfies Complete<UICompositeElementDefinition>
 		}

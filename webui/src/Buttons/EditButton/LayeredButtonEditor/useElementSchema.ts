@@ -6,6 +6,7 @@ import type {
 	ButtonGraphicsCompositeElement,
 	SomeButtonGraphicsElement,
 } from '@companion-app/shared/Model/StyleLayersModel.js'
+import { compositeElementOptionKey, parseCompositeElementOptionKey } from '@companion-app/shared/Model/StyleModel.js'
 import { createRestrictedGetOptionValue, parseIsVisibleFn } from '~/Hooks/useOptionsAndIsVisible.js'
 import type { CompositeElementDefinitionsStore } from '~/Stores/CompositeElementDefinitionsStore.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
@@ -43,7 +44,7 @@ export function getElementSchemaSections(
  * for reads as its default, as it is drawn.
  *
  * Follows the same rules as entity options: an `isVisible` expression may only read sibling options which can't be
- * expressions (`disableAutoExpression`). The option ids are `opt:` prefixed in the ui definition, but the expressions
+ * expressions (`disableAutoExpression`). The option ids are composite keys in the ui definition, but the expressions
  * reference them by the module's own unprefixed ids.
  */
 export function getHiddenCompositeOptionFields(
@@ -61,7 +62,7 @@ export function getHiddenCompositeOptionFields(
 	}
 
 	const getOptionValue = createRestrictedGetOptionValue(allowedReferences, (optionId) => {
-		const value = elementProps[`opt:${optionId}`]
+		const value = elementProps[compositeElementOptionKey(optionId)]
 		return value !== undefined ? value.value : defaults.get(optionId)
 	})
 
@@ -80,7 +81,7 @@ export function getHiddenCompositeOptionFields(
 }
 
 function stripCompositeOptionPrefix(id: string): string {
-	return id.startsWith('opt:') ? id.slice(4) : id
+	return parseCompositeElementOptionKey(id) ?? id
 }
 
 export function useElementSchemaSections(
