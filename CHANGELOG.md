@@ -19,6 +19,9 @@
   - use bundled Inter and Fira Code fonts everywhere
   - show a dropdown value which isn't one of the choices with a status badge (#4662)
   - static config fields and live config panel content (#4661)
+  - keep the buttons page's panel, editor and presets in the URL (#4675)
+  - custom key mappings for the emulator
+  - setting to disable the emulator keyboard grid
 
 - Import / Export
   - let an export carry notes for whoever imports it
@@ -30,11 +33,13 @@
   - store style element colours as css strings
   - tracing of stalled render threads (#4622)
   - create the overrides an advanced feedback declares even when the button lacks their element, as a starting point
+  - support independent gauge marker values (#4652)
 
 - Building Blocks
   - add custom feedbacks (#4607)
   - custom actions (#4576)
   - add custom elements (#4611)
+  - custom presets (#4651)
 
 - Companion Link
   - Next generation of Companion Cloud
@@ -46,11 +51,20 @@
   - let satellite clients cache bitmaps, so repeated frames are sent once (#4534)
   - extract satellite protocol into @companion-app/satellite-protocol (#4511)
   - check a satellite subscription's STYLE against its schema
+  - default surface name from satellite clients (#4684)
+  - setup approves, pins and logs in to a discovered satellite (#4682)
+  - approve and block satellite clients (#4681)
+  - encrypted satellite sessions (API 1.18.0) (#4678)
+  - satellites page, listing the connected satellite clients (#4679)
 
 - REST API
   - add image library resource to the REST API
   - REST API feedback definitions, and definitions by connection and id
   - REST API to list action and style element definitions (#4615)
+  - REST API to read and edit buttons (#4616)
+  - REST API to read pages and create and delete buttons (#4614)
+  - describe connection config fields in the REST API like definition fields (#4676)
+  - describe definition input fields in the REST API (#4657)
 
 - Misc
   - force node18 based modules to be run on node22
@@ -59,6 +73,7 @@
   - handle dev modules using node type stripping
   - let presets give their local variables an input field
   - actions and feedbacks to enable or disable surfaces and surface integrations
+  - setting to disable the Web Buttons page (#4688)
 
 ### 🐞 BUG FIXES
 
@@ -78,6 +93,8 @@
   - dialog shifting sideways for a frame when opening a dropdown in a scrollable modal
   - show a single $ icon for fields that support variables
   - title module catalog rows by the module name, not a list of every product
+  - reject calls from a webui built for another version of Companion (#4672)
+  - emulator ignores browser shortcuts and auto-repeat
 
 - Misc
   - don't update the surfaces list after quit, when the db is closed
@@ -89,6 +106,7 @@
   - log the name advertised when the install name is in use on the network
   - log mDNS errors rather than letting them become uncaught exceptions
   - clear custom variable values during resets and handle overlapping grid swaps (#4644)
+  - more complete Windows builds, to satisfy Smart App Control
 
 ## Companion v5.1.5 - Release Notes
 
