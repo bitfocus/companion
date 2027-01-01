@@ -202,7 +202,7 @@ export const LayeredButtonEditorStyle = observer(function LayeredButtonEditorSty
 	})
 
 	return (
-		<div ref={rootRef} className="button-layer-style-editor h-full" style={rootStyle}>
+		<div ref={rootRef} className="button-layer-style-editor" style={rootStyle}>
 			<div className="button-layer-top">
 				<div className="button-layer-preview">
 					<LayeredButtonPreviewRenderer controlId={controlId} location={location} bare={bare} styleStore={styleStore} />

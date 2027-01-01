@@ -233,7 +233,8 @@
 			padding-inline: 0.5rem;
 		}
 
-		.top-bar-breadcrumb-section,
+		/* Qualified to outrank the breadcrumb's own `li` rule */
+		.top-bar-breadcrumb .top-bar-breadcrumb-section,
 		.top-bar-install-name {
 			display: none;
 		}

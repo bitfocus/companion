@@ -68,6 +68,21 @@ body {
 			padding-left: 0.75rem;
 		}
 	}
+
+	/* Phones: a slimmer gutter, so the page's cards get most of the narrow width. */
+	@media (--bp-sm-down) {
+		padding: 0.5rem;
+
+		> .page-container {
+			> .row {
+				padding-inline: 0.25rem;
+			}
+
+			> .split-panels {
+				padding-left: 0.25rem;
+			}
+		}
+	}
 }
 
 .row {
@@ -308,6 +323,10 @@ hr.slim {
 	overflow: hidden;
 	gap: 0.5rem;
 	padding: 0 0.75rem 0.75rem;
+
+	@media (--bp-sm-down) {
+		padding: 0 0.25rem 0.25rem;
+	}
 
 	/* The split takes the space left under the header, rather than the shell's full height. */
 	> .split-panels {

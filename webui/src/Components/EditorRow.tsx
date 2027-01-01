@@ -54,7 +54,7 @@ function Header({ onToggleCollapsed, controls, children }: React.PropsWithChildr
 	return (
 		<div className="editor-grid-header flex items-center justify-between gap-3">
 			<div
-				className={classNames('flex items-center gap-2.5 flex-1 min-w-0 select-none py-0.5', {
+				className={classNames('editor-grid-header-title flex items-center gap-2.5 min-w-0 select-none py-0.5', {
 					'cursor-pointer': !!onToggleCollapsed,
 				})}
 				onClick={(e) => {

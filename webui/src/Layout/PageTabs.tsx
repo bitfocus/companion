@@ -15,7 +15,7 @@ export interface PageTabsProps {
  */
 export function PageTabs({ tabs, activeTab }: PageTabsProps): React.JSX.Element {
 	return (
-		<div className="page-tabs">
+		<div className="page-tabs scroll-edge-fade">
 			{tabs.map((tab) => {
 				const active = activeTab === tab.id
 				return (

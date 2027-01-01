@@ -29,7 +29,7 @@ export function ResetPresetReferenceButton({ location }: ResetPresetReferenceBut
 			title="Reset to defaults: start again from the preset, on its first step and with the startup values of its local variables"
 		>
 			<FontAwesomeIcon icon={faRotateLeft} />
-			Reset
+			<span className="edit-button-toolbar-action-label">Reset</span>
 		</Button>
 	)
 }

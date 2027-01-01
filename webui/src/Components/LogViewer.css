@@ -1,3 +1,5 @@
+@import '../breakpoints.css';
+
 .log-viewer {
 	/* The shared log row, used by the system log and the per-instance debug log. The level tint comes
 	   from the same --color-tone-* tokens as Badge and the pill Button tones, so all three agree. */
@@ -43,6 +45,10 @@
 	.log-line-source {
 		flex: 0 0 min(var(--log-source-width), 20ch, 33%);
 		overflow-wrap: anywhere;
+	}
+
+	.log-line-message {
+		flex: 1;
 	}
 
 	.log-level-badge {
@@ -94,6 +100,23 @@
 
 		> .log-level-badge {
 			display: block;
+		}
+	}
+
+	/* Phones: the message gets its own line under the time, level and source, rather than a sliver beside them. */
+	@media (--bp-sm-down) {
+		.log-line {
+			flex-wrap: wrap;
+			row-gap: 0;
+		}
+
+		.log-line-source {
+			flex: 1 1 auto;
+		}
+
+		.log-line-message {
+			flex-basis: 100%;
+			order: 1;
 		}
 	}
 

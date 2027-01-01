@@ -68,7 +68,7 @@ function TabAreaList({ className, ...props }: TabAreaListProps): React.JSX.Eleme
 		}
 	}, [])
 
-	return <Tabs.List ref={ref} className={classNames('tab-bar', className)} {...props} />
+	return <Tabs.List ref={ref} className={classNames('tab-bar scroll-edge-fade', className)} {...props} />
 }
 
 // ─── Tab ──────────────────────────────────────────────────────────────────────

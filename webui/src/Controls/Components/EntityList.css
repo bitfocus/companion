@@ -42,6 +42,11 @@
 	border-radius: 0.375rem;
 }
 
+/* What a row is, filling the header beside its buttons */
+.editor-grid-header-title {
+	flex: 1;
+}
+
 .entity-list {
 	background-color: transparent;
 	padding: 0;
@@ -110,6 +115,8 @@
 		flex: 1;
 		padding: 0.625rem 0.875rem;
 		min-width: 0;
+		/* For the header's narrow layout */
+		container: entity-row / inline-size;
 
 		/* Direct children only, so a collapsed row nested in an expanded group doesn't match */
 		&:has(> .editor-grid) > .editor-grid-header {
@@ -200,6 +207,22 @@
 			align-self: center;
 			/* Never shrink the buttons - otherwise they get squeezed and overlap the name/value */
 			flex-shrink: 0;
+		}
+	}
+
+	/* Too narrow for the name beside the buttons (a phone): the buttons get a row of their own, under the name */
+	@container entity-row (max-width: 24rem) {
+		.editor-grid-header {
+			flex-wrap: wrap;
+			row-gap: 0.25rem;
+
+			> .editor-grid-header-title {
+				flex-basis: 100%;
+			}
+
+			> .cell-controls {
+				margin-inline-start: auto;
+			}
 		}
 	}
 	.editor-grid {
