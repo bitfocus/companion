@@ -112,6 +112,7 @@ yarn playwright test -c e2e/docs-screenshots.config.ts
 - Connections and surfaces use demo modules (`companion/test/docs-scenarios/modules/`), installed from a stand-in for the module store, along with a few real modules at pinned versions. The first run needs network access, to download the Node.js runtimes and those real modules into `.cache`; later runs reuse them.
 - The screenshots are taken by a `*.shots.ts` file in `e2e/docs-screenshots/`, with `shoot()`, which writes `<name>.light.png` and `<name>.dark.png` next to the page.
 - A page shows them as a normal image without the theme, `![…](images/my-page/name.png)`, and the site shows the one matching its theme.
+- The app's logs go to `e2e/test-results/docs-screenshots/companion-<scenario>-<worker>.log` rather than the console. Set `E2E_APP_LOGS=1` to also print them.
 
 The images of the What's New pages are not regenerated, as they show a feature as it was in that release.
 

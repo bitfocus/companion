@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { test as base, expect, type Page } from '@playwright/test'
 import { launchCompanion, type CompanionServer } from './companion.js'
 
@@ -14,8 +15,10 @@ export const test = base.extend<NonNullable<unknown>, { scenario: string | null;
 	scenario: [null, { scope: 'worker', option: true }],
 
 	companion: [
-		async ({ scenario }, use) => {
-			const server = await launchCompanion(scenario)
+		async ({ scenario }, use, workerInfo) => {
+			const name = scenario ? path.basename(scenario, path.extname(scenario)) : 'empty'
+			const logFile = path.join(workerInfo.project.outputDir, `companion-${name}-${workerInfo.workerIndex}.log`)
+			const server = await launchCompanion(scenario, logFile)
 			await use(server)
 			await server.stop()
 		},

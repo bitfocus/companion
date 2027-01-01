@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 
@@ -14,11 +15,18 @@ const READY_MARKER = 'COMPANION_READY '
 /**
  * Launch a real Companion application (via the integration-test fixture) as a child process,
  * resolving once its http server is listening.
+ * The app's output is written to `logFile` rather than the console, so it doesn't bury the test output. Set
+ * `E2E_APP_LOGS=1` to also print it.
  * @param scenario A module (relative to the repository root) whose `seed(app)` builds what the tests need before the
  * app is reported ready, or null for an empty app
+ * @param logFile Where to write the app's output
  */
-export async function launchCompanion(scenario: string | null): Promise<CompanionServer> {
+export async function launchCompanion(scenario: string | null, logFile: string): Promise<CompanionServer> {
 	const repoRoot = path.join(import.meta.dirname, '../..')
+
+	fs.mkdirSync(path.dirname(logFile), { recursive: true })
+	const log = fs.createWriteStream(logFile)
+	const echoLogs = !!process.env.E2E_APP_LOGS
 
 	const child: ChildProcess = spawn(
 		process.execPath,
@@ -31,9 +39,13 @@ export async function launchCompanion(scenario: string | null): Promise<Companio
 		],
 		{
 			cwd: repoRoot,
-			stdio: ['ignore', 'pipe', 'inherit'],
+			stdio: ['ignore', 'pipe', 'pipe'],
 		}
 	)
+
+	child.stderr!.pipe(log, { end: false })
+	if (echoLogs) child.stderr!.pipe(process.stderr)
+	child.once('close', () => log.end())
 
 	let ready: { port: number; configDir: string }
 	try {
@@ -45,9 +57,9 @@ export async function launchCompanion(scenario: string | null): Promise<Companio
 				if (line.startsWith(READY_MARKER)) {
 					clearTimeout(timeout)
 					resolve(JSON.parse(line.slice(READY_MARKER.length)))
-				} else if (line.trim()) {
-					// Forward app logs for debugging
-					console.log(`[companion] ${line}`)
+				} else {
+					log.write(line + '\n')
+					if (echoLogs && line.trim()) console.log(`[companion] ${line}`)
 				}
 			})
 
@@ -64,6 +76,7 @@ export async function launchCompanion(scenario: string | null): Promise<Companio
 		// Startup failed (timeout/spawn error), so no CompanionServer is returned and nobody can call
 		// stop() - make sure we don't leak the child and keep the Playwright worker alive
 		if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+		console.error(`Companion failed to start, its output is in ${logFile}`)
 		throw error
 	}
 
