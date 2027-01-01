@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, gotoApp, test } from '../support/fixtures.js'
-import { gridClip, shoot, shootPanel, withViewport } from './shoot.js'
+import { clickWithCursor, gridClip, shoot, shootPanel, unionClip, withViewport } from './shoot.js'
 
 // docs/user-guide/3_config/program/building-blocks/custom-presets.md
 test.use({ scenario: 'companion/test/docs-scenarios/BuildingBlocks.ts' })
@@ -88,7 +88,17 @@ test('the inputs of a linked custom preset', async ({ page }) => {
 test('saving a button as a custom preset', async ({ page }) => {
 	await gotoApp(page, '/buttons')
 	await page.getByTitle('1/0/0', { exact: true }).click()
-	const saveButton = panel(page).getByRole('button', { name: 'Save a copy of this button as a custom preset' })
-	await expect(saveButton).toBeVisible()
-	await shoot(page, panel(page).locator('.edit-button-summary'), `${IMAGES}/save-as-preset`)
+	await expect(
+		panel(page).getByRole('button', { name: 'Make this button a custom preset, and link the button to it' })
+	).toBeVisible()
+	// With its menu open, to show the other way too
+	await clickWithCursor(panel(page).getByRole('button', { name: 'More ways to make a custom preset' }), 'left')
+	const menu = page.getByRole('menu').or(page.getByRole('dialog')).first()
+	await expect(menu.getByText('Save a copy as preset')).toBeVisible()
+	await expect(menu).toHaveCSS('opacity', '1')
+	await shoot(
+		page,
+		await unionClip(page, [panel(page).locator('.edit-button-summary'), menu]),
+		`${IMAGES}/save-as-preset`
+	)
 })

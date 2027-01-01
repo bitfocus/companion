@@ -37,7 +37,9 @@ Renaming an input keeps the values set for it in the editor of each linked butto
 
 ### Starting from a button
 
-You can also make a custom preset from a button you have already built. Select the button, and click **Save as preset** at the top of its editor. This makes a new custom preset from a copy of the button, and opens it. The button itself is not changed or linked to the new custom preset.
+You can also make a custom preset from a button you have already built. Select the button, and click **Make preset** at the top of its editor. This makes a new custom preset from the button, and opens it, and the button is then linked to it, as if it had been placed from it.
+
+To leave the button as it is, open the menu next to **Make preset** and choose **Save a copy as preset** instead. The button is not changed or linked to the new custom preset.
 
 ![Saving a button as a custom preset](images/custom-presets/save-as-preset.png)
 
