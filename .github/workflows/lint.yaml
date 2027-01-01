@@ -39,6 +39,9 @@ jobs:
           yarn prettier --check .
 
       - name: run linter
+        env:
+          # eslint's workers each hold a full typed program, and run out of the default heap
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           yarn build:graphics-types
           yarn lint
