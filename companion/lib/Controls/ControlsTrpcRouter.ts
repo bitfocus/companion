@@ -15,6 +15,7 @@ import type { InstanceDefinitions } from '../Instance/Definitions.js'
 import type { Logger } from '../Log/Controller.js'
 import type { IPageStore } from '../Page/Store.js'
 import { zodLocation } from '../Preview/Graphics.js'
+import { UserError } from '../Resources/UserError.js'
 import { publicProcedure } from '../UI/TRPC.js'
 import type { ControlCommonEvents } from './ControlDependencies.js'
 import type { ControlsController } from './Controller.js'
@@ -346,7 +347,7 @@ export function createControlsTrpcRouter(
 				)
 				if (!input.surfaceId) throw new Error('Missing surfaceId')
 				if (input.surfaceId === 'tablet' && !userconfig.getKey('web_buttons_enabled')) {
-					throw new Error('Web Buttons are disabled')
+					throw new UserError('forbidden', 'Web Buttons are disabled')
 				}
 
 				const controlId = pageStore.getControlIdAt(input.location)
