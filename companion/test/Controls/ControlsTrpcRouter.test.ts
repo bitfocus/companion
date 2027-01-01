@@ -23,7 +23,9 @@ interface Cell {
 	type?: string
 }
 
-function setup(options: { cells?: Cell[]; validPages?: number[]; gridSize?: UserConfigGridSize } = {}) {
+function setup(
+	options: { cells?: Cell[]; validPages?: number[]; gridSize?: UserConfigGridSize; webButtonsEnabled?: boolean } = {}
+) {
 	const cells = options.cells ?? []
 	const validPages = new Set(options.validPages ?? [1, 2])
 	const gridSize = options.gridSize ?? GRID_SIZE
@@ -75,7 +77,11 @@ function setup(options: { cells?: Cell[]; validPages?: number[]; gridSize?: User
 	} as unknown as Logger
 
 	const userconfig = {
-		getKey: vi.fn((key: string) => (key === 'gridSize' ? gridSize : undefined)),
+		getKey: vi.fn((key: string) => {
+			if (key === 'gridSize') return gridSize
+			if (key === 'web_buttons_enabled') return options.webButtonsEnabled ?? true
+			return undefined
+		}),
 	} as any
 
 	const instanceDefinitions = {} as any
@@ -353,6 +359,42 @@ describe('createControlsTrpcRouter', () => {
 			await caller.hotPressControl({ location: loc(1, 0, 0), direction: true, surfaceId: 'surface1' })
 
 			expect(controlsController.pressControl).not.toHaveBeenCalled()
+		})
+
+		it('presses for the Web Buttons page while it is enabled', async () => {
+			const { caller, controlsController } = setup({
+				cells: [{ location: loc(1, 0, 0), controlId: CreateBankControlId('ctrlA') }],
+			})
+
+			await caller.hotPressControl({ location: loc(1, 0, 0), direction: true, surfaceId: 'tablet' })
+
+			expect(controlsController.pressControl).toHaveBeenCalledWith(CreateBankControlId('ctrlA'), true, {
+				surfaceId: 'hot:tablet',
+				pressEvents: null,
+			})
+		})
+
+		it('refuses a press from the Web Buttons page when it is disabled', async () => {
+			const { caller, controlsController } = setup({
+				cells: [{ location: loc(1, 0, 0), controlId: CreateBankControlId('ctrlA') }],
+				webButtonsEnabled: false,
+			})
+
+			await expect(
+				caller.hotPressControl({ location: loc(1, 0, 0), direction: true, surfaceId: 'tablet' })
+			).rejects.toThrow('Web Buttons are disabled')
+			expect(controlsController.pressControl).not.toHaveBeenCalled()
+		})
+
+		it('still presses from the admin interface when Web Buttons are disabled', async () => {
+			const { caller, controlsController } = setup({
+				cells: [{ location: loc(1, 0, 0), controlId: CreateBankControlId('ctrlA') }],
+				webButtonsEnabled: false,
+			})
+
+			await caller.hotPressControl({ location: loc(1, 0, 0), direction: true, surfaceId: 'grid' })
+
+			expect(controlsController.pressControl).toHaveBeenCalled()
 		})
 	})
 

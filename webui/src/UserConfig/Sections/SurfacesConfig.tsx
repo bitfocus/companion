@@ -24,6 +24,13 @@ export const SurfacesConfig = observer(function SurfacesConfig(props: UserConfig
 				label="Auto-enable newly discovered surfaces"
 				field="auto_enable_discovered_surfaces"
 			/>
+
+			<UserConfigSwitchRow
+				userConfig={props}
+				label="Enable Web Buttons"
+				field="web_buttons_enabled"
+				title="Allow the Web Buttons page to show and press every button. Turn off if it isn't used, so it can't be pressed by accident."
+			/>
 		</>
 	)
 })

@@ -1,3 +1,4 @@
+import { faTabletScreenButton } from '@fortawesome/free-solid-svg-icons'
 import { useNavigate } from '@tanstack/react-router'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import './tablet.css'
@@ -8,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BANNED_PROPS } from '@companion-app/shared/Expressions.js'
 import type { ControlLocation } from '@companion-app/shared/Model/Common.js'
 import { Grid } from '~/Components/Grid'
+import { NonIdealState } from '~/Components/NonIdealState.js'
 import { StandalonePageError } from '~/Components/StandalonePageError.js'
 import useElementClientSize from '~/Hooks/useElementClientSize.js'
 import { usePagesInfoSubscription } from '~/Hooks/usePagesInfoSubscription.js'
@@ -194,7 +196,15 @@ export const TabletView = observer(function TabletView() {
 		<div className="page-tablet">
 			<div className="scroller">
 				<Grid.Container className="flex flex-col">
-					{pagesReady && userConfigReady && rawGridSize ? (
+					{!pagesReady || !userConfigReady || !rawGridSize ? (
+						<Grid.Row className="grow">
+							<StandalonePageError dataReady={false} error={loadError} doRetry={doRetryLoad} />
+						</Grid.Row>
+					) : !userConfigStore.properties?.web_buttons_enabled ? (
+						<Grid.Row className="grow">
+							<WebButtonsDisabled />
+						</Grid.Row>
+					) : (
 						<>
 							<ConfigurePanel updateQueryUrl={updateQueryUrl} query={parsedQuery} gridSize={rawGridSize} />
 
@@ -223,16 +233,23 @@ export const TabletView = observer(function TabletView() {
 								</Grid.Row>
 							</div>
 						</>
-					) : (
-						<Grid.Row className="grow">
-							<StandalonePageError dataReady={false} error={loadError} doRetry={doRetryLoad} />
-						</Grid.Row>
 					)}
 				</Grid.Container>
 			</div>
 		</div>
 	)
 })
+
+function WebButtonsDisabled() {
+	return (
+		<NonIdealState icon={faTabletScreenButton} className="tablet-disabled">
+			<div>Web Buttons are disabled.</div>
+			<div>
+				They can be enabled in the admin interface, under <b>Settings &gt; Surfaces &gt; Enable Web Buttons</b>.
+			</div>
+		</NonIdealState>
+	)
+}
 
 interface PagesWithHeadingsProps {
 	validPages: number[]

@@ -15,6 +15,16 @@
 		}
 	}
 
+	.tablet-disabled {
+		margin: auto;
+		color: var(--remote-fg);
+		background: var(--remote-surface);
+		padding: 4dvh;
+		border-radius: 0.75rem;
+		text-align: center;
+		max-width: 720px;
+	}
+
 	.page-container {
 		/* max-width: 1200px; */
 		height: 100%;
