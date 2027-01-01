@@ -382,7 +382,7 @@ describe('createControlsTrpcRouter', () => {
 
 			await expect(
 				caller.hotPressControl({ location: loc(1, 0, 0), direction: true, surfaceId: 'tablet' })
-			).rejects.toThrow('Web Buttons are disabled')
+			).rejects.toMatchObject({ cause: { name: 'UserError', kind: 'forbidden' } })
 			expect(controlsController.pressControl).not.toHaveBeenCalled()
 		})
 
