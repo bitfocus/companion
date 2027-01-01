@@ -94,6 +94,11 @@ More details on supported surfaces are available in the chapter on [Surfaces](..
   Whether Companion should start using a surface as soon as it is found. Turn this off if you run other software
   which uses some of your surfaces, so that you can choose which ones Companion uses.
 
+- **Enable Web Buttons**  
+  Whether the [Web buttons](../../6_interactive-buttons/web-buttons.md) page can show and press your buttons. It can
+  press every button in your config, so turn this off if you don't use it, to stop anyone who opens it pressing a button
+  by accident.
+
 Discovering network surfaces and the Elgato Stream Deck software plugin are now handled by surface integrations,
 instead of settings here.
 

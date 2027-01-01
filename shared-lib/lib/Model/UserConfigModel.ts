@@ -74,6 +74,8 @@ export const UserConfigModelSchema = z.object({
 
 	usb_hotplug: z.boolean().default(true),
 	auto_enable_discovered_surfaces: z.boolean().default(true),
+	/** Whether the Web Buttons page (/tablet) shows the buttons and can press them */
+	web_buttons_enabled: z.boolean().default(true),
 
 	satellite_subscriptions_enabled: z.boolean().default(false),
 	satellite_encryption_required: z.boolean().default(false),

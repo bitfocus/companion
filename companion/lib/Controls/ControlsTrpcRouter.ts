@@ -345,6 +345,9 @@ export function createControlsTrpcRouter(
 					`being told from gui to hot press ${formatLocation(input.location)} ${input.direction} ${input.surfaceId}`
 				)
 				if (!input.surfaceId) throw new Error('Missing surfaceId')
+				if (input.surfaceId === 'tablet' && !userconfig.getKey('web_buttons_enabled')) {
+					throw new Error('Web Buttons are disabled')
+				}
 
 				const controlId = pageStore.getControlIdAt(input.location)
 				if (!controlId) return
