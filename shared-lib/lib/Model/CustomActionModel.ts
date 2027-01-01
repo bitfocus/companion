@@ -2,6 +2,7 @@ import z from 'zod'
 import { CUSTOM_CONNECTION_ID } from '../ConnectionId.js'
 import { ParseControlId, type CustomActionControlId, type SomeControlId } from '../ControlId.js'
 import type { ObjectPatch } from '../Diff.js'
+import { actionListExecutionModeSchema } from './ActionExecutionMode.js'
 import type { CollectionBase } from './Collections.js'
 import { SomeEntityModelSchema } from './EntityModel.js'
 import { AuthorableInputFieldSchema, INPUT_FIELD_ID_PATTERN, isAuthorableFieldId } from './Options.js'
@@ -14,6 +15,8 @@ export const CustomActionOptionsSchema = z.object({
 	sortOrder: z.number().default(0),
 	collectionId: z.string().optional(),
 	notes: z.string().default(''),
+	/** How its actions are run */
+	executionMode: actionListExecutionModeSchema,
 })
 
 export type CustomActionOptions = z.output<typeof CustomActionOptionsSchema>

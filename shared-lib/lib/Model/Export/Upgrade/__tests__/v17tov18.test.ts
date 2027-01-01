@@ -211,6 +211,72 @@ describe('export v17 to v18', () => {
 		})
 	})
 
+	test('runs the actions of the sets, triggers and custom actions concurrently, as v17 did', () => {
+		const result = SomeExportSchema.parse({
+			type: 'full',
+			version: 17,
+			pages: { 1: { controls: { 0: { 0: buttonV17 } } } },
+			triggers: { t1: { type: 'trigger', options: { name: 'T' }, actions: [action] } },
+			customActions: { c1: { type: 'custom-action', options: { name: 'C' }, actions: [action] } },
+		})
+		if (result.type !== 'full') throw new Error('Expected a full export')
+
+		const sets = result.pages?.[1].controls[0][0]
+		expect(sets).toMatchObject({
+			steps: {
+				'0': {
+					action_sets: {
+						down: { executionMode: 'concurrent' },
+						up: { executionMode: 'concurrent' },
+						rotate_left: { executionMode: 'concurrent' },
+						500: { executionMode: 'concurrent' },
+					},
+				},
+			},
+		})
+		expect(result.triggers?.items.t1.options).toMatchObject({ name: 'T', executionMode: 'concurrent' })
+		expect(result.customActions?.items.c1.options).toMatchObject({ name: 'C', executionMode: 'concurrent' })
+	})
+
+	test('drops the execution mode of a trigger in a v17 export', () => {
+		const trigger = { type: 'trigger', options: { executionMode: 'sequential' } }
+		const result = SomeExportSchema.parse({ type: 'trigger_list', version: 17, triggers: { t1: trigger } })
+
+		// It is not part of v17, so it is dropped rather than kept
+		expect(result.type === 'trigger_list' && result.triggers.items.t1.options.executionMode).toBe('concurrent')
+	})
+
+	test('keeps the execution mode of the sets, triggers and custom actions of a v18 export', () => {
+		const result = SomeExportSchema.parse({
+			type: 'full',
+			version: EXPORT_V18,
+			pages: {
+				1: {
+					controls: {
+						0: {
+							0: {
+								type: 'button-layered',
+								steps: { '0': { action_sets: { down: { type: 'press', executionMode: 'sequential' } } } },
+							},
+						},
+					},
+				},
+			},
+			triggers: { items: { t1: { type: 'trigger', options: { executionMode: 'sequential' } } }, collections: [] },
+			customActions: {
+				items: { c1: { type: 'custom-action', options: { executionMode: 'sequential' } } },
+				collections: [],
+			},
+		})
+		if (result.type !== 'full') throw new Error('Expected a full export')
+
+		expect(result.pages?.[1].controls[0][0]).toMatchObject({
+			steps: { '0': { action_sets: { down: { executionMode: 'sequential' } } } },
+		})
+		expect(result.triggers?.items.t1.options.executionMode).toBe('sequential')
+		expect(result.customActions?.items.c1.options.executionMode).toBe('sequential')
+	})
+
 	test('a v18 export is parsed as it is', () => {
 		const result = SomeExportSchema.parse({
 			type: 'page',

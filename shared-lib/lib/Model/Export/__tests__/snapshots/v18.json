@@ -173,7 +173,8 @@
 											"name": "New custom action",
 											"description": "",
 											"sortOrder": 0,
-											"notes": ""
+											"notes": "",
+											"executionMode": "concurrent"
 										},
 										"type": "object",
 										"properties": {
@@ -195,6 +196,10 @@
 											"notes": {
 												"default": "",
 												"type": "string"
+											},
+											"executionMode": {
+												"default": "concurrent",
+												"$ref": "#/$defs/ActionExecutionMode"
 											}
 										}
 									},
@@ -1482,6 +1487,10 @@
 									"type": "string",
 									"const": "press"
 								},
+								"executionMode": {
+									"default": "concurrent",
+									"$ref": "#/$defs/ActionExecutionMode"
+								},
 								"controlEvents": {
 									"default": true,
 									"type": "boolean"
@@ -1503,6 +1512,10 @@
 								"type": {
 									"type": "string",
 									"const": "release"
+								},
+								"executionMode": {
+									"default": "concurrent",
+									"$ref": "#/$defs/ActionExecutionMode"
 								},
 								"controlEvents": {
 									"default": true,
@@ -1532,6 +1545,10 @@
 							"type": {
 								"type": "string",
 								"const": "duration"
+							},
+							"executionMode": {
+								"default": "concurrent",
+								"$ref": "#/$defs/ActionExecutionMode"
 							},
 							"runWhileHeld": {
 								"default": false,
@@ -1564,12 +1581,23 @@
 				}
 			}
 		},
+		"ActionExecutionMode": {
+			"type": "string",
+			"enum": [
+				"concurrent",
+				"sequential"
+			]
+		},
 		"RotateActionSet": {
 			"type": "object",
 			"properties": {
 				"type": {
 					"type": "string",
 					"const": "rotate"
+				},
+				"executionMode": {
+					"default": "concurrent",
+					"$ref": "#/$defs/ActionExecutionMode"
 				},
 				"actions": {
 					"type": "array",
@@ -4184,7 +4212,7 @@
 						"type": "string"
 					},
 					"additionalProperties": {
-						"$ref": "#/$defs/ExportV17Trigger"
+						"$ref": "#/$defs/ExportV18Trigger"
 					}
 				},
 				"collections": {
@@ -4196,7 +4224,7 @@
 				}
 			}
 		},
-		"ExportV17Trigger": {
+		"ExportV18Trigger": {
 			"type": "object",
 			"properties": {
 				"type": {
@@ -4208,7 +4236,8 @@
 						"name": "New Trigger",
 						"enabled": false,
 						"sortOrder": 0,
-						"notes": ""
+						"notes": "",
+						"executionMode": "concurrent"
 					},
 					"type": "object",
 					"properties": {
@@ -4230,6 +4259,10 @@
 						"notes": {
 							"default": "",
 							"type": "string"
+						},
+						"executionMode": {
+							"default": "concurrent",
+							"$ref": "#/$defs/ActionExecutionMode"
 						}
 					}
 				},

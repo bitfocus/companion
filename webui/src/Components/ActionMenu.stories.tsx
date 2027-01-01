@@ -1,4 +1,4 @@
-import { faCopy, faDownload, faEdit, faTrash } from '@fortawesome/free-solid-svg-icons'
+import { faCopy, faDownload, faEdit, faList, faTableCells, faTrash } from '@fortawesome/free-solid-svg-icons'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PopoverActionMenu, type MenuItemProps } from './ActionMenu'
 import { Popover } from './Popover'
@@ -62,6 +62,27 @@ export const NoIcons: Story = {
 		menuItems: [
 			{ label: 'Edit', icon: 'none', do: () => console.log('edit') },
 			{ label: 'Delete', icon: 'none', do: () => console.log('delete') },
+		],
+	},
+}
+
+/** Picking one of several choices: each says more about itself, and the current one is checked */
+export const Choices: Story = {
+	args: {
+		menuItems: [
+			{
+				label: 'List',
+				description: 'One item per row, with its details beside it',
+				icon: faList,
+				checked: true,
+				do: () => console.log('list'),
+			},
+			{
+				label: 'Grid',
+				description: 'Items as tiles, several to a row',
+				icon: faTableCells,
+				do: () => console.log('grid'),
+			},
 		],
 	},
 }

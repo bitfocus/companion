@@ -294,7 +294,13 @@ export class ControlCustomAction
 
 		this.#testActionRunner
 			.runChain(
-				{ surfaceId: this.controlId, location: undefined, rotationDelta: null, frame: null },
+				{
+					executionMode: this.options.executionMode,
+					surfaceId: this.controlId,
+					location: undefined,
+					rotationDelta: null,
+					frame: null,
+				},
 				async (extras) => {
 					await this.deps.actionRunner.runMultipleActions(
 						this.entities.getActionEntities(),

@@ -32,6 +32,8 @@
 		0 2px 6px var(--color-shadow-10);
 	padding: var(--popover2-padding-y) 0;
 	min-width: 10rem;
+	/* Set by the positioner: the space left on screen, so a wide popup wraps rather than overflowing */
+	max-width: var(--available-width);
 	outline: none;
 	position: relative;
 	overflow: visible;

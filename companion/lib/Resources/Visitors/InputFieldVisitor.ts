@@ -50,6 +50,7 @@ export function visitInputFieldReferences(
 			case 'internal:horizontal-alignment':
 			case 'internal:image-file':
 			case 'internal:keyboard-key':
+			case 'internal:execution_mode':
 			case 'internal:list':
 			case 'internal:page':
 			case 'internal:surface_serial':

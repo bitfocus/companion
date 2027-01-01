@@ -38,6 +38,7 @@ export function FeedbackOverridesTab({
 			entityType={EntityModelType.Feedback}
 			entityTypeLabel="feedback"
 			feedbackListType={FeedbackEntitySubType.StyleOverride}
+			executionMode={null}
 			localVariablesStore={localVariablesStore}
 			localVariablePrefix={null}
 		/>

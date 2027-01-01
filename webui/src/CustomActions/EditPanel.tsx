@@ -13,6 +13,7 @@ import { TabArea } from '~/Components/TabArea.js'
 import { TextInputFieldSimple } from '~/Components/TextInputField.js'
 import { BuildingBlockInputsEditor } from '~/Controls/BuildingBlockInputsEditor.js'
 import type { LocalVariableOutputs } from '~/Controls/Components/EntityEditorContext.js'
+import { ExecutionModeButton } from '~/Controls/Components/ExecutionModeButton.js'
 import { ControlEntitiesEditor } from '~/Controls/EntitiesEditor.js'
 import { LocalVariablesEditor } from '~/Controls/LocalVariablesEditor.js'
 import { useLocalVariablesStore } from '~/Controls/LocalVariablesStore.js'
@@ -77,6 +78,7 @@ function CustomActionPanelContent({
 }: CustomActionPanelContentProps): React.ReactNode {
 	const setControlNotes = useControlNotesSetter(controlId, 'custom-action')
 	const notesState = useNotesEditor(controlId, config.options.notes, setControlNotes)
+	const setOption = useControlOptionsSetter(controlId, 'custom-action')
 
 	const inputFields = useMemo(() => config.inputs.map(toCompanionInputField), [config.inputs])
 	const outputSetMutation = useMutationExt(trpc.controls.customActions.outputSet.mutationOptions())
@@ -168,6 +170,15 @@ function CustomActionPanelContent({
 							<ControlEntitiesEditor
 								heading="Actions"
 								headingActions={[
+									<ExecutionModeButton
+										key="executionMode"
+										value={config.options.executionMode}
+										setValue={(mode) => {
+											setOption('executionMode', mode).catch((e) =>
+												console.error(`Failed to set the execution mode: ${stringifyError(e)}`)
+											)
+										}}
+									/>,
 									<TestRunButton
 										key="test-run"
 										controlId={controlId}
@@ -182,6 +193,7 @@ function CustomActionPanelContent({
 								entityType={EntityModelType.Action}
 								entityTypeLabel="action"
 								feedbackListType={null}
+								executionMode={config.options.executionMode}
 								localVariablesStore={localVariablesStore}
 								localVariablePrefix={null}
 							/>

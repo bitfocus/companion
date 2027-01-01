@@ -22,6 +22,7 @@ import { useGlobalVariableDefinitions } from '~/Hooks/useGlobalVariableDefinitio
 import { useComputed } from '~/Resources/util.js'
 import type { GenericCollectionsStore } from '~/Stores/GenericCollectionsStore'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
+import { ExecutionModeField } from './Components/ExecutionModeField.js'
 import { EntityListActionContext, type LocalVariablesStore } from './LocalVariablesStore'
 import {
 	optionValueAsChoiceId,
@@ -165,6 +166,8 @@ export function InternalModuleField(
 					disabled={readonly}
 				/>
 			)
+		case 'internal:execution_mode':
+			return <ExecutionModeField id={id} value={value} setValue={setValue} disabled={readonly} />
 		default:
 			// Use fallback
 			return null

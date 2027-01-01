@@ -222,8 +222,8 @@ export class CustomActionInstanceManager extends CustomEntityInstanceManager<
 		const runExtras: RunActionExtras = {
 			...extras,
 			abortDelayed: AbortSignal.any([extras.abortDelayed, abortController.signal]),
-			// Force the executionMode to match how other action lists behave
-			executionMode: 'concurrent',
+			// Its actions run in its own mode, never that of the caller
+			executionMode: customAction.options.executionMode,
 		}
 
 		const copyKey = `custom-action-run:${runId}`

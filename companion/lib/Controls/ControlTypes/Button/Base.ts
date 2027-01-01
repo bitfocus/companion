@@ -335,12 +335,14 @@ export abstract class ButtonControlRuntimeBase<
 				}
 
 				const runActionSet = (setId: ActionSetId): void => {
-					const actions = step.sets.get(setId)?.actions
-					if (!actions) return
+					const set = step.sets.get(setId)
+					if (!set) return
+					const actions = set.actions
 
 					this.logger.silly(`found ${actions.length} actions`)
 					this.actionRunner
 						.runActions(actions, {
+							executionMode: set.properties.executionMode,
 							surfaceId,
 							location,
 							rotationDelta: null,
@@ -404,13 +406,15 @@ export abstract class ButtonControlRuntimeBase<
 	 * @param surfaceId The surface that initiated this rotate
 	 */
 	override rotateControl(delta: number, surfaceId: string | undefined): boolean {
-		const actions = this.entities.getActionsToExecuteForSet(delta > 0 ? 'rotate_right' : 'rotate_left')
+		const setId = delta > 0 ? 'rotate_right' : 'rotate_left'
+		const { actions, executionMode } = this.entities.getActionsToExecuteForSet(setId)
 
 		const location = this.deps.pageStore.getLocationOfControlId(this.controlId)
 
 		this.logger.silly(`found ${actions.length} actions`)
 		this.actionRunner
 			.runActions(actions, {
+				executionMode,
 				surfaceId,
 				location,
 				rotationDelta: delta,

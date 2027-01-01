@@ -4,6 +4,7 @@ import { BANNED_PROPS } from '@companion-app/expressions'
 import type { CompanionOptionValues, CompanionPresetOptionValues } from '@companion-module/host'
 import { ALL_CONTROL_ID_KINDS, type ControlIdKind } from '../ControlId.js'
 import { assertNever } from '../Util.js'
+import { ChildExecutionModeSchema } from './ActionExecutionMode.js'
 import type { DropdownChoice } from './Common.js'
 
 /** Any JSON value */
@@ -325,6 +326,12 @@ export const InternalInputFieldKeyboardKeySchema = z.object(
 )
 export type InternalInputFieldKeyboardKey = z.infer<typeof InternalInputFieldKeyboardKeySchema>
 
+/** How the actions in the entity's child groups are run, see {@link ChildExecutionModeSchema} */
+export const InternalInputFieldExecutionModeSchema = z.object(
+	fieldShape('internal:execution_mode', ChildExecutionModeSchema, true)
+)
+export type InternalInputFieldExecutionMode = z.infer<typeof InternalInputFieldExecutionModeSchema>
+
 const TableRowSchema = z.record(z.string(), JsonValueSchema)
 
 const InternalInputFieldTableBaseSchema = z.object(fieldShape('internal:table', z.array(TableRowSchema), true))
@@ -640,6 +647,7 @@ const InternalInputFieldSimpleSchemas = [
 	InternalInputFieldTextStylesSchema,
 	InternalInputFieldPngImageSchema,
 	InternalInputFieldKeyboardKeySchema,
+	InternalInputFieldExecutionModeSchema,
 ] as const
 export type InternalInputField =
 	z.infer<(typeof InternalInputFieldSimpleSchemas)[number]> | InternalInputFieldTable | InternalInputFieldList

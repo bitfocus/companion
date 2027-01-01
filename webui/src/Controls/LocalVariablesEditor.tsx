@@ -52,6 +52,7 @@ export function LocalVariablesEditor({
 				entityType={EntityModelType.Feedback}
 				entityTypeLabel="variable"
 				feedbackListType={FeedbackEntitySubType.Value}
+				executionMode={null}
 				localVariablesStore={localVariablesStore}
 				localVariablePrefix={localVariablePrefix}
 				localVariableOutputs={outputs}

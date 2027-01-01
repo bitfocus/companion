@@ -1,6 +1,7 @@
 import { isInternalConnectionId } from '@companion-app/shared/ConnectionId.js'
 import { validateActionSetId } from '@companion-app/shared/ControlId.js'
 import { StepExpressionBlockedVariables } from '@companion-app/shared/ControlLocation.js'
+import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionExecutionMode.js'
 import {
 	ActionStepOptionsSchema,
 	createEmptyActionSet,
@@ -710,17 +711,16 @@ export abstract class ButtonEntityListPoolBase
 		}
 	}
 
-	getActionsToExecuteForSet(setId: ActionSetId): ControlEntityInstance[] {
+	/** The actions of a set of the current step, and how they are run */
+	getActionsToExecuteForSet(setId: ActionSetId): {
+		actions: ControlEntityInstance[]
+		executionMode: ActionExecutionMode
+	} {
 		const [this_step_id] = this.validateCurrentStepIdAndGetNextProgression()
-		if (!this_step_id) return []
+		const set = this_step_id ? this.steps.get(this_step_id)?.sets.get(setId) : undefined
+		if (!set) return { actions: [], executionMode: 'concurrent' }
 
-		const step = this.steps.get(this_step_id)
-		if (!step) return []
-
-		const set = step.sets.get(setId)
-		if (!set) return []
-
-		return set.list.getDirectEntities()
+		return { actions: set.list.getDirectEntities(), executionMode: set.properties.executionMode }
 	}
 
 	getStepActions(stepId: string):

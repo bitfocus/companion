@@ -420,7 +420,7 @@ describe('fixupCustomActionControl', () => {
 	function makeCustomAction(overrides: Partial<CustomActionModel> = {}): CustomActionModel {
 		return {
 			type: 'custom-action',
-			options: { name: 'Custom', description: '', sortOrder: 0, notes: '' },
+			options: { name: 'Custom', description: '', sortOrder: 0, notes: '', executionMode: 'concurrent' },
 			inputs: [{ type: 'textinput', id: 'text', label: 'Text', default: '' }],
 			actions: [],
 			localVariables: [],
@@ -515,7 +515,7 @@ describe('the defaults of the inputs of a building block', () => {
 	test('of a custom action have their label references remapped', () => {
 		const control: CustomActionModel = {
 			type: 'custom-action',
-			options: { name: 'Custom', description: '', sortOrder: 0, notes: '' },
+			options: { name: 'Custom', description: '', sortOrder: 0, notes: '', executionMode: 'concurrent' },
 			inputs: inputs(),
 			actions: [],
 			localVariables: [],

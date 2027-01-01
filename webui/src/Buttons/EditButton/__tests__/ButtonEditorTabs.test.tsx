@@ -33,10 +33,10 @@ function editorProps(name?: string): EditorProps {
 			0: {
 				options: { name },
 				action_sets: {
-					down: { type: 'press', controlEvents: true, actions: [] },
-					up: { type: 'release', controlEvents: true, actions: [] },
-					rotate_left: { type: 'rotate', actions: [] },
-					rotate_right: { type: 'rotate', actions: [] },
+					down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+					up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
+					rotate_left: { type: 'rotate', executionMode: 'concurrent', actions: [] },
+					rotate_right: { type: 'rotate', executionMode: 'concurrent', actions: [] },
 				},
 			},
 		},
@@ -111,10 +111,10 @@ describe('the live step in the editor header', () => {
 				{
 					options: { name },
 					action_sets: {
-						down: { type: 'press', controlEvents: true, actions: [] },
-						up: { type: 'release', controlEvents: true, actions: [] },
-						rotate_left: { type: 'rotate', actions: [] },
-						rotate_right: { type: 'rotate', actions: [] },
+						down: { type: 'press', executionMode: 'concurrent', controlEvents: true, actions: [] },
+						up: { type: 'release', executionMode: 'concurrent', controlEvents: true, actions: [] },
+						rotate_left: { type: 'rotate', executionMode: 'concurrent', actions: [] },
+						rotate_right: { type: 'rotate', executionMode: 'concurrent', actions: [] },
 					},
 				},
 			])

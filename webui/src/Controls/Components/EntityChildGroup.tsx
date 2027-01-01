@@ -16,6 +16,7 @@ import { InlineHelpIcon } from '~/Components/InlineHelp.js'
 import { useEntityEditorContext } from './EntityEditorContext.js'
 import { EditableEntityList } from './EntityList.js'
 import { childrenShieldDroppableId, EntityNestingLevelContext } from './EntityListDnd.js'
+import { ExecutionModeContext, getChildExecutionMode } from './ExecutionModes.js'
 
 interface EntityManageChildGroupsProps {
 	entity: SomeEntityModel
@@ -28,6 +29,7 @@ export const EntityManageChildGroups = observer(function EntityManageChildGroups
 }: EntityManageChildGroupsProps) {
 	const { controlId } = useEntityEditorContext()
 	const nestingLevel = useContext(EntityNestingLevelContext)
+	const executionMode = useContext(ExecutionModeContext)
 
 	// The drag types this entity's child lists accept. When a child group shares the parent's type, the
 	// parent row would otherwise be a valid drop target across the whole children area (see the shield).
@@ -53,14 +55,18 @@ export const EntityManageChildGroups = observer(function EntityManageChildGroups
 
 	return (
 		<div className="cell-children" ref={shieldRef}>
-			{entityDefinition.supportsChildGroups.map((groupInfo) => (
-				<EntityManageChildGroup
-					key={groupInfo.groupId}
-					groupInfo={groupInfo}
-					entities={entity.children?.[groupInfo.groupId]}
-					parentId={entity.id}
-				/>
-			))}
+			<ExecutionModeContext.Provider
+				value={getChildExecutionMode(entityDefinition.options, entity.options, executionMode)}
+			>
+				{entityDefinition.supportsChildGroups.map((groupInfo) => (
+					<EntityManageChildGroup
+						key={groupInfo.groupId}
+						groupInfo={groupInfo}
+						entities={entity.children?.[groupInfo.groupId]}
+						parentId={entity.id}
+					/>
+				))}
+			</ExecutionModeContext.Provider>
 		</div>
 	)
 })

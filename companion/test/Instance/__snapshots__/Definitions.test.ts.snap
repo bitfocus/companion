@@ -69,6 +69,7 @@ exports[`InstanceDefinitions > snapshot: full lifecycle > preset lifecycle: set 
         "down": {
           "actions": [],
           "controlEvents": true,
+          "executionMode": "concurrent",
           "type": "press",
         },
         "rotate_left": undefined,
@@ -76,6 +77,7 @@ exports[`InstanceDefinitions > snapshot: full lifecycle > preset lifecycle: set 
         "up": {
           "actions": [],
           "controlEvents": true,
+          "executionMode": "concurrent",
           "type": "release",
         },
       },
@@ -150,7 +152,7 @@ exports[`InstanceDefinitions > snapshot: full lifecycle > preset lifecycle: set 
 
 exports[`InstanceDefinitions > snapshot: full lifecycle > preset lifecycle: set → convert → preview → update label → forget 2`] = `
 {
-  "checksum": "9b06cc33b7267ba998f8025516d93422a68a61a1",
+  "checksum": "b9dcfd6d23cca306eaa32f9da7a1f0b823a02e82",
   "feedbacks": [],
   "localVariables": [],
   "options": {
@@ -166,6 +168,7 @@ exports[`InstanceDefinitions > snapshot: full lifecycle > preset lifecycle: set 
         "down": {
           "actions": [],
           "controlEvents": true,
+          "executionMode": "concurrent",
           "type": "press",
         },
         "rotate_left": undefined,
@@ -173,6 +176,7 @@ exports[`InstanceDefinitions > snapshot: full lifecycle > preset lifecycle: set 
         "up": {
           "actions": [],
           "controlEvents": true,
+          "executionMode": "concurrent",
           "type": "release",
         },
       },

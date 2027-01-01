@@ -91,8 +91,31 @@ const ExportV17ControlSchema = z.discriminatedUnion('type', [
 	ButtonReferenceButtonModelSchema,
 	LinkButtonModelSchema,
 ])
+// A copy of the options as v17 was sealed, so that later changes to the trigger options don't change it
+const ExportV17TriggerOptionsSchema = z.object({
+	name: z.string().default('New Trigger'),
+	enabled: z.boolean().default(false),
+	sortOrder: z.number().default(0),
+	collectionId: z.string().optional(),
+	notes: z.string().default(''),
+})
 /** A trigger */
-export const ExportV17TriggerContentSchema = TriggerModelSchema.meta({ id: 'ExportV17Trigger' })
+export const ExportV17TriggerContentSchema = TriggerModelSchema.extend({
+	options: ExportV17TriggerOptionsSchema.default(() => ExportV17TriggerOptionsSchema.parse({})),
+}).meta({ id: 'ExportV17Trigger' })
+
+// A copy of the options as v17 was sealed, so that later changes to the custom action options don't change it
+const ExportV17CustomActionOptionsSchema = z.object({
+	name: z.string().default('New custom action'),
+	description: z.string().default(''),
+	sortOrder: z.number().default(0),
+	collectionId: z.string().optional(),
+	notes: z.string().default(''),
+})
+/** A custom action */
+export const ExportV17CustomActionSchema = CustomActionModelSchema.extend({
+	options: ExportV17CustomActionOptionsSchema.default(() => ExportV17CustomActionOptionsSchema.parse({})),
+})
 /**
  * A connection or surface instance. A page or trigger export has only the minimal fields, without the config, which
  * the import tells apart by whether `config` is present, so the full fields have no defaults
@@ -191,7 +214,7 @@ export const ExportV17FullSchema = z.object({
 	customVariablesCollections: ExportV17EmptyCollectionsSchema.optional(),
 	expressionVariables: z.record(z.string(), ExpressionVariableModelSchema).optional(),
 	expressionVariablesCollections: ExportV17EmptyCollectionsSchema.optional(),
-	customActions: z.record(z.string(), CustomActionModelSchema).optional(),
+	customActions: z.record(z.string(), ExportV17CustomActionSchema).optional(),
 	customActionCollections: ExportV17EmptyCollectionsSchema.optional(),
 	customFeedbacks: z.record(z.string(), CustomFeedbackModelSchema).optional(),
 	customFeedbackCollections: ExportV17EmptyCollectionsSchema.optional(),

@@ -1,6 +1,7 @@
 import isEqual from 'fast-deep-equal'
 import type { JsonValue } from 'type-fest'
 import { isLabelValid } from '@companion-app/shared/Label.js'
+import type { ActionExecutionMode } from '@companion-app/shared/Model/ActionExecutionMode.js'
 import type { ActionSetId, ControlEventsActionSetId } from '@companion-app/shared/Model/ActionModel.js'
 import {
 	type EntityOwner,
@@ -692,6 +693,18 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 
 			if (properties.controlEvents === enabled) return true
 			properties.controlEvents = enabled
+
+			this.reportChange({ redraw: false })
+
+			return true
+		}
+
+		actionSetExecutionMode(stepId: string, setId: ActionSetId, executionMode: ActionExecutionMode): boolean {
+			const properties = this.steps.get(stepId)?.sets.get(setId)?.properties
+			if (!properties) return false
+
+			if (properties.executionMode === executionMode) return true
+			properties.executionMode = executionMode
 
 			this.reportChange({ redraw: false })
 

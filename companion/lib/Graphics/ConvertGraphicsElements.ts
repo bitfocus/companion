@@ -633,6 +633,7 @@ function parseCompositeElementChildOptions(
 			case 'internal:page':
 			case 'internal:image-file':
 			case 'internal:keyboard-key':
+			case 'internal:execution_mode':
 			case 'internal:surface_serial':
 			case 'internal:outbound_surface_id':
 			case 'internal:surface_integration_id':

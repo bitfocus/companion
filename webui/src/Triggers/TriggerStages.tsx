@@ -6,9 +6,12 @@ import { useCallback, useContext } from 'react'
 import type { TriggerControlId } from '@companion-app/shared/ControlId.js'
 import { EntityModelType, FeedbackEntitySubType } from '@companion-app/shared/Model/EntityModel.js'
 import type { TriggerModel } from '@companion-app/shared/Model/TriggerModel.js'
+import { stringifyError } from '@companion-app/shared/Stringify.js'
 import { Button } from '~/Components/Button.js'
+import { ExecutionModeButton } from '~/Controls/Components/ExecutionModeButton.js'
 import { ControlEntitiesEditor } from '~/Controls/EntitiesEditor.js'
 import type { LocalVariablesStore } from '~/Controls/LocalVariablesStore.js'
+import { useControlOptionsSetter } from '~/Controls/useControlOptionsSetter.js'
 import { MyErrorBoundary } from '~/Resources/Error.js'
 import { trpc, useMutationExt } from '~/Resources/TRPC.js'
 import { RootAppStoreContext } from '~/Stores/RootAppStore.js'
@@ -23,6 +26,8 @@ interface TriggerStagesProps {
 
 /** A trigger's behaviour, as WHEN (events), IF (conditions) and THEN (actions) cards joined by arrows */
 export function TriggerStages({ config, controlId, localVariablesStore }: TriggerStagesProps): React.JSX.Element {
+	const setOption = useControlOptionsSetter(controlId, 'trigger')
+
 	return (
 		<div className="trigger-stages">
 			<TriggerStage>
@@ -55,6 +60,7 @@ export function TriggerStages({ config, controlId, localVariablesStore }: Trigge
 					entityType={EntityModelType.Feedback}
 					entityTypeLabel="condition"
 					feedbackListType={FeedbackEntitySubType.Boolean}
+					executionMode={null}
 					location={undefined}
 					localVariablesStore={localVariablesStore}
 					localVariablePrefix={null}
@@ -68,6 +74,15 @@ export function TriggerStages({ config, controlId, localVariablesStore }: Trigge
 					heading={<TriggerStageHeading tone="good" icon={faPlay} label="THEN" title="Execute Actions" />}
 					headingActions={[
 						<TriggerStageCount key="count" count={config.actions.length} noun="action" />,
+						<ExecutionModeButton
+							key="executionMode"
+							value={config.options.executionMode}
+							setValue={(mode) => {
+								setOption('executionMode', mode).catch((e) =>
+									console.error(`Failed to set the execution mode: ${stringifyError(e)}`)
+								)
+							}}
+						/>,
 						<TestActionsButton key="test" controlId={controlId} triggerName={config.options.name} />,
 					]}
 					controlId={controlId}
@@ -77,6 +92,7 @@ export function TriggerStages({ config, controlId, localVariablesStore }: Trigge
 					entityType={EntityModelType.Action}
 					entityTypeLabel="action"
 					feedbackListType={null}
+					executionMode={config.options.executionMode}
 					localVariablesStore={localVariablesStore}
 					localVariablePrefix={null}
 				/>

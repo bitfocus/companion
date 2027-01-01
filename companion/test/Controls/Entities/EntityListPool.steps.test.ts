@@ -285,7 +285,7 @@ describe('EntityListPool - step progression', () => {
 		const action = actionModel()
 		pool.entityAdd(downSet('0'), null, action)
 
-		const actions = pool.getActionsToExecuteForSet('down')
+		const { actions } = pool.getActionsToExecuteForSet('down')
 
 		expect(actions.map((e) => e.id)).toEqual([action.id])
 	})
@@ -293,7 +293,7 @@ describe('EntityListPool - step progression', () => {
 	test('getActionsToExecuteForSet is empty for an unknown set', () => {
 		const { pool } = createPool()
 
-		expect(pool.getActionsToExecuteForSet(9999)).toEqual([])
+		expect(pool.getActionsToExecuteForSet(9999)).toEqual({ actions: [], executionMode: 'concurrent' })
 	})
 })
 
@@ -425,5 +425,54 @@ describe('EntityListPool - expression step progression', () => {
 
 		pool.destroy()
 		expect(deps.variableDependencies.stats()).toEqual({ keys: 0, controls: 0, dependencies: 0, armed: 0 })
+	})
+})
+
+describe('EntityListPool - action set execution mode', () => {
+	test('a set runs its actions concurrently unless changed', () => {
+		const { pool } = createPool()
+		pool.actionSetAdd('0')
+
+		expect(pool.getActionsToExecuteForSet('down').executionMode).toBe('concurrent')
+		expect(pool.getActionsToExecuteForSet(1000).executionMode).toBe('concurrent')
+	})
+
+	test('changes the mode of only that set, and keeps it through a storage round-trip', () => {
+		const { pool, reportChange } = createPool()
+		pool.actionSetAdd('0')
+		reportChange.mockClear()
+
+		expect(pool.actionSetExecutionMode('0', 1000, 'sequential')).toBe(true)
+		expect(reportChange).toHaveBeenCalledWith({ redraw: false })
+
+		const { pool: reloadedPool } = createPool()
+		reloadedPool.loadStorage(
+			{ feedbacks: [], localVariables: [], steps: structuredClone(pool.asNormalButtonSteps()) },
+			false
+		)
+		expect(reloadedPool.getActionsToExecuteForSet(1000).executionMode).toBe('sequential')
+		expect(reloadedPool.getActionsToExecuteForSet('down').executionMode).toBe('concurrent')
+		expect(reloadedPool.getActionsToExecuteForSet('up').executionMode).toBe('concurrent')
+	})
+
+	test('only changes sets which exist, and reports no change when the mode already matches', () => {
+		const { pool, reportChange } = createPool()
+		reportChange.mockClear()
+
+		expect(pool.actionSetExecutionMode('0', 1000, 'sequential')).toBe(false)
+		expect(pool.actionSetExecutionMode('missing', 'down', 'sequential')).toBe(false)
+		expect(pool.actionSetExecutionMode('0', 'down', 'concurrent')).toBe(true)
+		expect(reportChange).not.toHaveBeenCalled()
+	})
+
+	test('a duplicated step keeps the modes of its sets', () => {
+		const { pool } = createPool()
+		pool.actionSetExecutionMode('0', 'up', 'sequential')
+
+		pool.stepDuplicate('0')
+		pool.stepSelectCurrent('1')
+
+		expect(pool.getActionsToExecuteForSet('up').executionMode).toBe('sequential')
+		expect(pool.getActionsToExecuteForSet('down').executionMode).toBe('concurrent')
 	})
 })

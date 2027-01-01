@@ -1,5 +1,6 @@
 import z from 'zod'
 import { assertNever } from '../Util.js'
+import { actionListExecutionModeSchema } from './ActionExecutionMode.js'
 import { SomeEntityModelSchema } from './EntityModel.js'
 
 /**
@@ -27,6 +28,7 @@ const actionSetControlEventsSchema = z.boolean().default(true)
 /** The actions run when the button is pressed */
 export const PressActionSetModelSchema = z.object({
 	type: z.literal('press'),
+	executionMode: actionListExecutionModeSchema,
 	controlEvents: actionSetControlEventsSchema,
 	actions: actionSetEntitiesSchema,
 })
@@ -35,6 +37,7 @@ export type PressActionSetModel = z.output<typeof PressActionSetModelSchema>
 /** The actions run when the button is released, before any hold duration was reached */
 export const ReleaseActionSetModelSchema = z.object({
 	type: z.literal('release'),
+	executionMode: actionListExecutionModeSchema,
 	controlEvents: actionSetControlEventsSchema,
 	actions: actionSetEntitiesSchema,
 })
@@ -43,6 +46,7 @@ export type ReleaseActionSetModel = z.output<typeof ReleaseActionSetModelSchema>
 /** The actions run when the button has been held for a duration, keyed by its milliseconds */
 export const DurationActionSetModelSchema = z.object({
 	type: z.literal('duration'),
+	executionMode: actionListExecutionModeSchema,
 	/** Run once the duration is reached while still held, rather than on release */
 	runWhileHeld: z.boolean().default(false),
 	controlEvents: actionSetControlEventsSchema,
@@ -54,6 +58,7 @@ export type DurationActionSetModel = z.output<typeof DurationActionSetModelSchem
 export const RotateActionSetModelSchema = z
 	.object({
 		type: z.literal('rotate'),
+		executionMode: actionListExecutionModeSchema,
 		actions: actionSetEntitiesSchema,
 	})
 	.meta({ id: 'RotateActionSet' })

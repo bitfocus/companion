@@ -121,18 +121,10 @@ export class InternalBuildingBlocks
 				description: 'Execute a group of actions',
 				options: [
 					{
-						type: 'dropdown',
+						type: 'internal:execution_mode',
 						label: 'Execution mode',
 						id: 'execution_mode',
 						default: 'inherit',
-						choices: [
-							{ id: 'inherit', label: 'Inherit' },
-							{ id: 'concurrent', label: 'Concurrent' },
-							{ id: 'sequential', label: 'Sequential' },
-						],
-						tooltip:
-							`Using "Sequential" will run the actions one after the other, waiting for each to complete before starting the next.\n` +
-							`If the module doesn't support it for a particular action, the following action will start immediately.`,
 						disableAutoExpression: true,
 					},
 				],

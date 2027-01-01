@@ -6,6 +6,7 @@ import { CustomFeedbackModelSchema } from '../CustomFeedbackModel.js'
 import { CustomPresetModelSchema } from '../CustomPresetModel.js'
 import { CustomVariableDefinitionSchema } from '../CustomVariableModel.js'
 import { ExpressionVariableModelSchema } from '../ExpressionVariableModel.js'
+import { TriggerModelSchema } from '../TriggerModel.js'
 import {
 	ExportV17EmptyCollectionsSchema,
 	ExportV17EnabledCollectionsSchema,
@@ -15,7 +16,6 @@ import {
 	ExportV17RemoteSurfaceSchema,
 	ExportV17SurfaceGroupConfigSchema,
 	ExportV17SurfaceSchema,
-	ExportV17TriggerContentSchema,
 } from './ExportV17.js'
 
 // Version 18 of the export format:
@@ -61,8 +61,11 @@ export const ExportV18InstanceSchema = z
 	.meta({ id: 'ExportV18Instance' })
 const ExportV18InstancesSchema = z.record(z.string(), ExportV18InstanceSchema)
 
+/** A trigger */
+export const ExportV18TriggerContentSchema = TriggerModelSchema.meta({ id: 'ExportV18Trigger' })
+
 const ExportV18TriggersSchema = exportV18Section(
-	z.record(z.string(), ExportV17TriggerContentSchema).default(() => ({})),
+	z.record(z.string(), ExportV18TriggerContentSchema).default(() => ({})),
 	ExportV17EnabledCollectionsSchema.default(() => [])
 ).meta({ id: 'ExportV18Triggers' })
 /** The connections, or the surface instances */
