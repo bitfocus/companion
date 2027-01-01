@@ -7953,15 +7953,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/safer-buffer@npm:^2.1.0":
-  version: 2.1.3
-  resolution: "@types/safer-buffer@npm:2.1.3"
-  dependencies:
-    "@types/node": "npm:*"
-  checksum: 10c0/0f679c102da6fd45759a91e0de1293fb7212ee7347ffeff2b24846e630183c3e837bd98e2cc7cbb5fafa3321398bc9c177a471a2381cad3a1232adc47292e305
-  languageName: node
-  linkType: hard
-
 "@types/sanitize-html@npm:^2.16.2":
   version: 2.16.2
   resolution: "@types/sanitize-html@npm:2.16.2"
@@ -9399,16 +9390,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"asn1@github:evs-broadcast/node-asn1":
-  version: 0.5.4
-  resolution: "asn1@https://github.com/evs-broadcast/node-asn1.git#commit=0146823069e479e90595480dc90c72cafa161ba1"
-  dependencies:
-    "@types/safer-buffer": "npm:^2.1.0"
-    safer-buffer: "npm:~2.1.0"
-  checksum: 10c0/8c024ccf24c59f4e427e786e0cae7f4eac85e99e6fd78d5e826dbb77e83e95a733bc978523a0ddbe21632c9d59c1d1a15c288ffdcbd0804d53d8042db0122e3c
-  languageName: node
-  linkType: hard
-
 "asn1js@npm:^3.0.10, asn1js@npm:^3.0.6":
   version: 3.0.10
   resolution: "asn1js@npm:3.0.10"
@@ -10683,7 +10664,7 @@ __metadata:
     csv-stringify: "npm:^6.9.0"
     dayjs: "npm:^1.11.23"
     debounce-fn: "npm:^7.0.0"
-    emberplus-connection: "npm:^0.2.4"
+    emberplus-connection: "npm:0.3.4-0"
     env-paths: "npm:^4.0.0"
     express: "npm:^5.3.0"
     express-serve-zip: "npm:^2.0.1"
@@ -12045,17 +12026,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"emberplus-connection@npm:^0.2.4":
-  version: 0.2.4
-  resolution: "emberplus-connection@npm:0.2.4"
+"emberplus-connection@npm:0.3.4-0":
+  version: 0.3.4-0
+  resolution: "emberplus-connection@npm:0.3.4-0"
   dependencies:
-    asn1: "github:evs-broadcast/node-asn1"
     debug: "npm:^4.3.4"
     eventemitter3: "npm:^4.0.7"
     long: "npm:^3.2.0"
     smart-buffer: "npm:^3.0.3"
     tslib: "npm:^2.6.2"
-  checksum: 10c0/0aa6a51c062e437bdb9e8782f322e5bcff0c9762162c4317f1525e876fda3f96ef1864fdc1a6e3b276c752102edf2498af03a66ac10f745649d01d3f20699633
+  checksum: 10c0/b409776b32493e52289f3d68c3150062c82c289ec976845cc1ef953994d96fe08e0b9d1fd2e158f2cc055989a4a01c74a21d89971c8f82c9fb411cd885f66f00
   languageName: node
   linkType: hard
 
@@ -20325,7 +20305,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"safer-buffer@npm:>= 2.1.2 < 3.0.0, safer-buffer@npm:~2.1.0":
+"safer-buffer@npm:>= 2.1.2 < 3.0.0":
   version: 2.1.2
   resolution: "safer-buffer@npm:2.1.2"
   checksum: 10c0/7e3c8b2e88a1841c9671094bbaeebd94448111dd90a81a1f606f3f67708a6ec57763b3b47f06da09fc6054193e0e6709e77325415dc8422b04497a8070fa02d4
