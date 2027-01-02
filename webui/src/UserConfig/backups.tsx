@@ -20,7 +20,7 @@ import { makeAbsolutePath } from '~/Resources/util.js'
 import { GenericConfirmModal, type GenericConfirmModalRef } from '../Components/GenericConfirmModal.js'
 import { NonIdealState } from '../Components/NonIdealState.js'
 import { RootAppStoreContext } from '../Stores/RootAppStore.js'
-import { backupTypes } from './BackupConstants.js'
+import { backupStorage, backupTypes } from './BackupConstants.js'
 import { SettingsNav } from './SettingsNav.js'
 
 const backupsHelpPage = '/user-guide/config/settings#backups'
@@ -212,6 +212,7 @@ function BackupsTableRow({ rule, index, editRule }: BackupsTableRowProps) {
 	const routeMatch = matchRoute({ to: '/settings/backups/$ruleId' })
 	const isSelected = routeMatch && routeMatch.ruleId === rule.id
 
+	const storageLabel = backupStorage[rule.storageType].label
 	const backupTypeLabel = backupTypes.find((type) => type.id === rule.backupType)?.label || rule.backupType
 
 	return (
@@ -228,7 +229,9 @@ function BackupsTableRow({ rule, index, editRule }: BackupsTableRowProps) {
 			</div>
 			<div className={classNames('grow min-w-0', { 'opacity-60': !rule.enabled })} onClick={doEdit}>
 				<b className="text-sm font-semibold text-body-strong truncate block">{rule.name}</b>
-				<span className="text-xs text-muted/80 font-normal">Format: {backupTypeLabel}</span>
+				<span className="text-xs text-muted/80 font-normal">
+					{storageLabel} / {backupTypeLabel}
+				</span>
 			</div>
 			<div
 				className={classNames('min-w-0 text-xs text-muted/80 hidden sm:block font-mono tabular-nums', {

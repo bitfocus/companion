@@ -393,8 +393,8 @@ export class DataUserConfig extends EventEmitter<DataUserConfigEvents> {
 			this.#dbTable.set('userconfig', this.#data)
 		}
 
-		// Never log the value of secret keys - the prometheus token is a live scrape credential
-		if (key === 'prometheus_token') {
+		// Backup URLs can contain access tokens. Keep them and the Prometheus token out of logs.
+		if (key === 'prometheus_token' || key === 'backups') {
 			this.#logger.info(`set '${key}' to: <redacted>`)
 		} else {
 			this.#logger.info(`set '${key}' to: ${JSON.stringify(change.value)}`)

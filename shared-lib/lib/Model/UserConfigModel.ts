@@ -11,12 +11,23 @@ export const UserConfigGridSizeSchema = z.object({
 })
 export type UserConfigGridSize = z.output<typeof UserConfigGridSizeSchema>
 
-export const PreviousBackupInfoSchema = z.object({
-	filePath: z.string(),
+export const BackupStorageTypeSchema = z.enum(['local', 'http'])
+export type BackupStorageType = z.output<typeof BackupStorageTypeSchema>
+
+const backupInfo = z.object({
 	fileSize: z.number(),
 	createdAt: z.number(),
 })
+// Local entries predate storage types. Each upload needs its own id, even with a fixed filename.
+export const PreviousBackupInfoSchema = z.union([
+	backupInfo.extend({ filePath: z.string() }),
+	backupInfo.extend({ storageType: BackupStorageTypeSchema.exclude(['local']), id: z.string(), fileName: z.string() }),
+])
 export type PreviousBackupInfo = z.output<typeof PreviousBackupInfoSchema>
+
+export function getBackupId(backup: PreviousBackupInfo): string {
+	return 'filePath' in backup ? backup.filePath : backup.id
+}
 
 const DEFAULT_BACKUP_NAME_PATTERN = 'backup-$(internal:date_iso)-$(internal:time_h)$(internal:time_m)'
 
@@ -27,10 +38,31 @@ export const BackupRuleSettingsSchema = z.object({
 	enabled: z.boolean().default(false),
 	keep: z.number().default(5),
 	backupType: z.enum(['db', 'export-gz', 'export-json', 'export-yaml']).default('db'),
+	storageType: BackupStorageTypeSchema.default('local'),
 	backupPath: z.string().default(''),
+	httpUrl: z.string().default(''),
 	backupNamePattern: z.string().default(DEFAULT_BACKUP_NAME_PATTERN),
 })
 export type BackupRuleSettings = z.output<typeof BackupRuleSettingsSchema>
+
+// Rules are edited one field at a time. Allow incomplete settings, but never run them.
+export function getBackupStorageError(rule: BackupRuleSettings): string | undefined {
+	if (rule.backupType === 'db' && rule.storageType !== 'local')
+		return 'Raw Database backups require local storage. Choose an export format or switch to Local.'
+
+	switch (rule.storageType) {
+		case 'local':
+			if (/^https?:/i.test(rule.backupPath.trim())) return 'Choose HTTP/HTTPS storage to use a URL.'
+			return undefined
+		case 'http': {
+			const value = rule.httpUrl.trim()
+			const url = URL.parse(value)
+			if (!url || !/^https?:\/\//i.test(value) || url.username || url.password || url.hash)
+				return 'Enter an HTTP or HTTPS URL without embedded credentials or a fragment.'
+			return undefined
+		}
+	}
+}
 
 /** A change to one of the settings of a backup rule */
 export const BackupRuleChangeSchema = zodKeyValueChange(BackupRuleSettingsSchema)
@@ -155,7 +187,9 @@ export const UserConfigModelSchema = z.object({
 			enabled: false,
 			name: 'Daily Backup',
 			backupType: 'db',
-			backupPath: '', // Default
+			storageType: 'local',
+			backupPath: '',
+			httpUrl: '',
 			cron: '0 0 * * *', // Daily at midnight
 			backupNamePattern: DEFAULT_BACKUP_NAME_PATTERN,
 			keep: 5,

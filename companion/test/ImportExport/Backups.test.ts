@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { mockDeep } from 'vitest-mock-extended'
 import {
 	BackupRulesConfigSchema,
+	getBackupId,
 	type BackupRulesConfig,
-	type PreviousBackupInfo,
 } from '@companion-app/shared/Model/UserConfigModel.js'
 import type { DataDatabase } from '../../lib/Data/Database.js'
 import type { DataUserConfig, DataUserConfigEvents } from '../../lib/Data/UserConfig.js'
@@ -30,6 +30,9 @@ vi.mock('node-cron', async (importOriginal) => {
 	return { default: { validate: actual.default.validate, schedule: cronMock.schedule } }
 })
 
+const postExport = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/ImportExport/HttpBackup.js', () => ({ postExport }))
+
 const writeExportToFile = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/ImportExport/Util.js', () => ({ writeExportToFile }))
 
@@ -52,7 +55,7 @@ function makeRule(overrides: Partial<BackupRulesConfig> & { id: string }): Backu
 	return BackupRulesConfigSchema.parse(overrides)
 }
 
-function backup(file: string, createdAt: number): PreviousBackupInfo {
+function backup(file: string, createdAt: number) {
 	return { filePath: path.join(DEFAULT_DIR, file), fileSize: 100, createdAt }
 }
 
@@ -93,6 +96,7 @@ beforeEach(() => {
 	fsMock.unlink.mockResolvedValue(undefined)
 	cronMock.schedule.mockImplementation(() => ({ stop: vi.fn() }))
 	writeExportToFile.mockResolvedValue(5678)
+	postExport.mockResolvedValue(789)
 })
 
 describe('BackupController', () => {
@@ -271,7 +275,7 @@ describe('BackupController', () => {
 
 			await vi.waitFor(() => expect(fsMock.unlink).toHaveBeenCalledWith(path.join(DEFAULT_DIR, 'old.companiondb')))
 			await vi.waitFor(() =>
-				expect(userConfig.saved?.[0].previousBackups.map((b) => path.basename(b.filePath))).toEqual([
+				expect(userConfig.saved?.[0].previousBackups.map((b) => path.basename(getBackupId(b)))).toEqual([
 					'mid.companiondb',
 					'backup-1.companiondb',
 				])
@@ -296,7 +300,7 @@ describe('BackupController', () => {
 			finishDeletingOld()
 
 			await vi.waitFor(() =>
-				expect(userConfig.saved?.[0].previousBackups.map((b) => path.basename(b.filePath))).toEqual([
+				expect(userConfig.saved?.[0].previousBackups.map((b) => path.basename(getBackupId(b)))).toEqual([
 					'backup-1.companiondb',
 				])
 			)
@@ -314,6 +318,77 @@ describe('BackupController', () => {
 		})
 	})
 
+	describe('HTTP storage', () => {
+		const httpRule = makeRule({
+			id: 'a',
+			storageType: 'http',
+			backupType: 'export-json',
+			httpUrl: ' https://example.com/backup?token=secret ',
+			keep: 2,
+		})
+
+		test('a scheduled upload uses the configured format and records only the filename and upload metadata', async () => {
+			const { userConfig } = createController([{ ...httpRule, enabled: true }])
+			const run = cronMock.schedule.mock.calls[0][1] as () => Promise<void>
+			await run()
+
+			expect(postExport).toHaveBeenCalledWith(new URL(httpRule.httpUrl.trim()), {}, 'json', 'backup-1.companionconfig')
+			expect(fsMock.mkdir).not.toHaveBeenCalled()
+			expect(writeExportToFile).not.toHaveBeenCalled()
+			expect(userConfig.saved?.[0].previousBackups).toEqual([
+				{
+					storageType: 'http',
+					fileName: 'backup-1.companionconfig',
+					fileSize: 789,
+					createdAt: expect.any(Number),
+					id: expect.any(String),
+				},
+			])
+		})
+
+		test.each([
+			{ ...httpRule, backupType: 'db' },
+			{ ...httpRule, httpUrl: '' },
+			{ ...httpRule, httpUrl: 'ftp://example.com' },
+			{ ...httpRule, httpUrl: 'https://user:password@example.com' },
+			{ ...httpRule, httpUrl: 'http://' },
+			makeRule({ id: 'a', backupPath: httpRule.httpUrl }),
+		] as const)('rejects invalid storage before creating a backup %#', async (rule) => {
+			const { caller, db, exportController, userConfig } = createController([rule])
+			await expect(caller.runBackupNow({ ruleId: 'a' })).rejects.toThrow(/Failed to create backup/)
+			expect(db.createBackup).not.toHaveBeenCalled()
+			expect(exportController.generateCustomExport).not.toHaveBeenCalled()
+			expect(fsMock.mkdir).not.toHaveBeenCalled()
+			expect(postExport).not.toHaveBeenCalled()
+			expect(userConfig.saved).toBeUndefined()
+		})
+
+		test('a failed upload leaves history and last run unchanged', async () => {
+			const { caller, userConfig } = createController([httpRule])
+			postExport.mockRejectedValueOnce(new Error('HTTP 503'))
+			await expect(caller.runBackupNow({ ruleId: 'a' })).rejects.toThrow(/HTTP 503/)
+			expect(userConfig.saved).toBeUndefined()
+		})
+
+		test('prunes and removes individual uploads even after switching back to local storage', async () => {
+			const { caller, userConfig } = createController([httpRule])
+			await caller.runBackupNow({ ruleId: 'a' })
+			await caller.runBackupNow({ ruleId: 'a' })
+			const [first, second] = userConfig.saved![0].previousBackups
+			await caller.runBackupNow({ ruleId: 'a' })
+			await vi.waitFor(() => expect(userConfig.saved![0].previousBackups).not.toContainEqual(first))
+			const remaining = userConfig.saved![0].previousBackups
+			expect(remaining).toHaveLength(2)
+			expect(remaining[0]).toEqual(second)
+
+			await caller.updateRuleField({ ruleId: 'a', change: { key: 'storageType', value: 'local' } })
+			await caller.deleteBackupFile({ ruleId: 'a', backupId: getBackupId(second) })
+			expect(userConfig.saved![0].previousBackups).toEqual([remaining[1]])
+			expect(fsMock.unlink).not.toHaveBeenCalled()
+			expect(postExport).toHaveBeenCalledTimes(3)
+		})
+	})
+
 	describe('deleteBackup', () => {
 		test('deletes one of the rule backups, and forgets it', async () => {
 			const old = backup('old.companiondb', 1)
@@ -324,7 +399,9 @@ describe('BackupController', () => {
 			expect(await controller.deleteBackup('a', old.filePath)).toBe(true)
 
 			expect(fsMock.unlink).toHaveBeenCalledWith(old.filePath)
-			expect(userConfig.saved?.[0].previousBackups.map((b) => path.basename(b.filePath))).toEqual(['new.companiondb'])
+			expect(userConfig.saved?.[0].previousBackups.map((b) => path.basename(getBackupId(b)))).toEqual([
+				'new.companiondb',
+			])
 		})
 
 		test('only deletes a file that is one of the rule backups', async () => {

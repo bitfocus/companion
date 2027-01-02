@@ -247,7 +247,7 @@ _If enabled, Companion will listen for Artnet messages, allowing for external de
 
 ## Backups
 
-Companion can back itself up on a schedule to multiple directories if desired. These backups can be synced to cloud storage or backed up during OS backup to give more piece-of-mind to administrators.
+Use a separate backup rule for each schedule and destination. Companion can save backups to a local directory or send exports to an HTTP or HTTPS server.
 
 Companion has four different types of backups: Raw Database, Compressed, JSON, and YAML. Raw Database backups are the most complete yet can't be restored using Companion's UI. Compressed, JSON, and YAML backup types can be restored using Companion's UI (see the Restoring section below).
 
@@ -260,10 +260,18 @@ Compressed backups are recommended for most users.
    - Rule Name - The name of your backup schedule.
    - Cron Schedule - Use cron syntax to indicate your backup schedule. You can use [crontab guru](https://crontab.guru/) to help you generate the correct syntax.
    - Backup Type - Select a backup type. Compressed backups are recommended for most users.
-   - Backup Path - Fill out where backups are stored, including your root directory (Linux, Mac OS) or drive letter (Windows). If left blank, Companion will default to its built-in location.
+   - Storage Type - Choose **Local** or **HTTP/HTTPS**. Raw Database backups require local storage.
+   - Backup Path - For local backups, enter a directory or leave this blank to use Companion's default location.
+   - Backup URL - For HTTP/HTTPS, enter the full upload endpoint. Use HTTPS to protect sensitive configuration data. Anyone with access to the settings can see the URL.
    - Backup Name Pattern - Using Companion variables, fill out the name of each backup.
-   - Number of Backups to Keep - Companion will delete older backups after this number of backups has been reached.
-3. Click the yellow **Run Now** button to test your backup rule.
+   - Retention Count - Set how many entries to keep in this rule's history. Companion deletes older local files. The server manages retention for uploaded files.
+3. Click **Run Now** to test your backup rule.
+
+### Receiving HTTP backups
+
+Companion sends a `POST` request with the export file as the entire request body. The `Content-Disposition` header includes the generated `.companionconfig` filename. The `Content-Type` is `application/gzip` for Compressed, `application/json` for JSON, or `application/yaml` for YAML.
+
+The endpoint must accept streamed uploads and return a 2xx status within 30 seconds. Companion does not follow redirects. Check **Previous Backups** for successful uploads.
 
 ### Restoring
 
@@ -271,7 +279,7 @@ Compressed, JSON, and YAML backups can be restored using the [Import/Export](imp
 
 Raw database backups _cannot_ be imported using Companion's UI.
 
-A list of previous backups can be found at the bottom of the **Edit Backup Rule** pane after clicking the backup rule. Backups can be deleted using Companion's UI.
+In **Edit Backup Rule**, use **Previous Backups** to delete local files or remove upload records. To restore an uploaded backup, download the file from your server first.
 
 ## Advanced
 

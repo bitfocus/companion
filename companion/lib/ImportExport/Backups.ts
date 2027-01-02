@@ -18,6 +18,8 @@ import z from 'zod'
 import type { ExportFormat } from '@companion-app/shared/Model/ExportFormat.js'
 import {
 	BackupRuleChangeSchema,
+	getBackupId,
+	getBackupStorageError,
 	type BackupRuleChange,
 	type BackupRulesConfig,
 	type PreviousBackupInfo,
@@ -32,6 +34,7 @@ import { UserError } from '../Resources/UserError.js'
 import { publicProcedure, router } from '../UI/TRPC.js'
 import type { VariablesValues } from '../Variables/Values.js'
 import type { ExportController } from './Export.js'
+import { postExport } from './HttpBackup.js'
 import { writeExportToFile } from './Util.js'
 
 /**
@@ -96,11 +99,11 @@ export class BackupController {
 				.input(
 					z.object({
 						ruleId: z.string(),
-						filePath: z.string(),
+						backupId: z.string(),
 					})
 				)
 				.mutation(async ({ input }) => {
-					return this.deleteBackup(input.ruleId, input.filePath)
+					return this.deleteBackup(input.ruleId, input.backupId)
 				}),
 
 			updateRuleField: publicProcedure
@@ -165,12 +168,12 @@ export class BackupController {
 
 		const logger = LogController.createLogger(`ImportExport/BackupController/${rule.name}`)
 
-		logger.info(`Starting backup to: ${rule.backupPath || this.#defaultBackupDir}`)
+		logger.info(`Starting ${rule.storageType} backup`)
 		const backupInfo = await this.#createBackup(logger, rule)
 		if (backupInfo) {
 			// Update the last ran timestamp
 			this.#updateLastRanTimestamp(rule.id, backupInfo)
-			logger.info(`Manual backup created successfully: ${backupInfo.filePath} (${backupInfo.fileSize} bytes)`)
+			logger.info(`Manual backup created successfully: ${getBackupId(backupInfo)} (${backupInfo.fileSize} bytes)`)
 		} else {
 			logger.error('Failed to create manual backup')
 			throw new Error('No backup created')
@@ -206,10 +209,6 @@ export class BackupController {
 	 * @param backupRules Backup rules configuration object
 	 */
 	initializeWithConfig(backupRules: BackupRulesConfig[]): void {
-		this.#ensureBackupDirExists().catch((err: unknown) => {
-			this.#logger.error(`Failed to ensure backup directory exists: ${stringifyError(err)}`)
-		})
-
 		this.#backupRules = backupRules
 		this.#scheduleBackups()
 	}
@@ -275,7 +274,7 @@ export class BackupController {
 						if (backupInfo) {
 							this.#updateLastRanTimestamp(currentRule.id, backupInfo)
 							logger.info(
-								`Scheduled backup created successfully: ${backupInfo.filePath} (${backupInfo.fileSize} bytes)`
+								`Scheduled backup created successfully: ${getBackupId(backupInfo)} (${backupInfo.fileSize} bytes)`
 							)
 						} else {
 							logger.error(`Failed to create scheduled backup for rule`)
@@ -309,7 +308,7 @@ export class BackupController {
 			}
 
 			// Sort backups by creation time (newest first)
-			const sortedBackups = [...rule.previousBackups].sort((a, b) => b.createdAt - a.createdAt)
+			const sortedBackups = [...rule.previousBackups].reverse().sort((a, b) => b.createdAt - a.createdAt)
 
 			// Identify backups to delete (keep only the newest 'keep' count)
 			const backupsToDelete = sortedBackups.slice(rule.keep)
@@ -317,8 +316,9 @@ export class BackupController {
 
 			this.#logger.info(`Cleaning up ${backupsToDelete.length} old backups for rule ${rule.name}`)
 
-			// Delete the old backup files
+			// Forget uploads without attempting to delete them on the remote server.
 			const deletionPromises = backupsToDelete.map(async (backup) => {
+				if (!('filePath' in backup)) return backup
 				try {
 					await fs.unlink(backup.filePath)
 					this.#logger.info(`Deleted old backup: ${backup.filePath}`)
@@ -333,11 +333,13 @@ export class BackupController {
 			const deletionResults = await Promise.all(deletionPromises)
 
 			// Remove the deleted backups from the rule as it is now, as it may have changed during the delete
-			const deletedPaths = new Set(deletionResults.flatMap((deleted) => (deleted ? [deleted.filePath] : [])))
+			const deletedIds = new Set(deletionResults.flatMap((deleted) => (deleted ? [getBackupId(deleted)] : [])))
 			const currentRule = this.#backupRules.find((r) => r.id === rule.id)
 			if (!currentRule) return
 
-			const updatedPreviousBackups = currentRule.previousBackups.filter((backup) => !deletedPaths.has(backup.filePath))
+			const updatedPreviousBackups = currentRule.previousBackups.filter(
+				(backup) => !deletedIds.has(getBackupId(backup))
+			)
 			if (updatedPreviousBackups.length !== currentRule.previousBackups.length) {
 				const updatedBackupRules = this.#backupRules.map((r) =>
 					r.id === rule.id ? { ...r, previousBackups: updatedPreviousBackups } : r
@@ -351,15 +353,12 @@ export class BackupController {
 		}
 	}
 
-	/**
-	 * Ensure backup directory exists
-	 */
-	async #ensureBackupDirExists(): Promise<void> {
-		try {
-			await fs.mkdir(this.#defaultBackupDir, { recursive: true })
-		} catch (e) {
-			this.#logger.error('Failed to create backup directory', e)
-		}
+	async #localBackupPath(rule: BackupRulesConfig, filename: string): Promise<string> {
+		const backupDir = rule.backupPath || this.#defaultBackupDir
+		await fs.mkdir(backupDir, { recursive: true })
+		const filePath = path.join(backupDir, filename)
+		await this.#ensureFileDoesNotExist(filePath)
+		return filePath
 	}
 
 	/**
@@ -388,11 +387,8 @@ export class BackupController {
 	 */
 	async #createBackup(logger: Logger, rule: BackupRulesConfig): Promise<PreviousBackupInfo | null> {
 		try {
-			await this.#ensureBackupDirExists()
-
-			// Determine backup directory - use rule path if specified, otherwise default
-			const backupDir = rule.backupPath ? rule.backupPath : this.#defaultBackupDir
-			await fs.mkdir(backupDir, { recursive: true })
+			const storageError = getBackupStorageError(rule)
+			if (storageError) throw new Error(storageError)
 
 			// Generate backup filename
 			const parser = this.#variableValuesController.createVariablesAndExpressionParser(null, null, null, null)
@@ -405,10 +401,7 @@ export class BackupController {
 			// Create the backup based on type
 			switch (rule.backupType) {
 				case 'db': {
-					const filePath = path.join(backupDir, `${backupName}.companiondb`)
-
-					// Check if file already exists
-					await this.#ensureFileDoesNotExist(filePath)
+					const filePath = await this.#localBackupPath(rule, `${backupName}.companiondb`)
 
 					logger.info(`Creating database backup at ${filePath}`)
 
@@ -422,11 +415,11 @@ export class BackupController {
 				}
 
 				case 'export-gz':
-					return this.#generateExportBackup(logger, rule, backupDir, backupName, 'json-gz')
+					return await this.#generateExportBackup(logger, rule, backupName, 'json-gz')
 				case 'export-json':
-					return this.#generateExportBackup(logger, rule, backupDir, backupName, 'json')
+					return await this.#generateExportBackup(logger, rule, backupName, 'json')
 				case 'export-yaml':
-					return this.#generateExportBackup(logger, rule, backupDir, backupName, 'yaml')
+					return await this.#generateExportBackup(logger, rule, backupName, 'yaml')
 
 				default:
 					throw new Error(`Unsupported backup type: ${rule.backupType}`)
@@ -440,37 +433,37 @@ export class BackupController {
 	async #generateExportBackup(
 		logger: Logger,
 		rule: BackupRulesConfig,
-		backupDir: string,
 		filename: string,
 		format: ExportFormat
 	): Promise<PreviousBackupInfo> {
 		const notes = `Automated backup by the backup rule "${rule.name}", made at ${new Date().toISOString()}`
 		const data = this.#exportController.generateCustomExport(null, notes)
 
-		const filePath = path.join(backupDir, `${filename}.companionconfig`)
-
-		await this.#ensureFileDoesNotExist(filePath)
-
-		logger.info(`Exporting to ${filePath}`)
-
-		// Writes atomically (temp file + rename), so a failure never leaves a partial backup at
-		// filePath. May throw ExportTooLargeError for an oversized YAML backup - surfaced to the caller.
-		const fileSize = await writeExportToFile(data, format, filePath)
-
-		return {
-			filePath,
-			fileSize,
-			createdAt: Date.now(),
+		const fileName = `${filename}.companionconfig`
+		switch (rule.storageType) {
+			case 'local': {
+				const filePath = await this.#localBackupPath(rule, fileName)
+				logger.info(`Exporting to ${filePath}`)
+				const fileSize = await writeExportToFile(data, format, filePath)
+				return { filePath, fileSize, createdAt: Date.now() }
+			}
+			case 'http': {
+				const fileSize = await postExport(new URL(rule.httpUrl.trim()), data, format, fileName)
+				return { storageType: 'http', id: nanoid(), fileName, fileSize, createdAt: Date.now() }
+			}
+			default:
+				assertNever(rule.storageType)
+				throw new Error('Unsupported backup storage type')
 		}
 	}
 
 	/**
-	 * Delete a backup file
+	 * Remove a history entry and its file, if stored locally
 	 * @param ruleId ID of the backup rule that owns this backup
-	 * @param filePath Path to the backup file to delete
+	 * @param backupId Local file path or upload id
 	 * @returns Promise resolving to true if deletion was successful
 	 */
-	async deleteBackup(ruleId: string, filePath: string): Promise<boolean> {
+	async deleteBackup(ruleId: string, backupId: string): Promise<boolean> {
 		try {
 			// Find the rule and verify the backup exists in its previousBackups list
 			const rule = this.#backupRules.find((r) => r.id === ruleId)
@@ -479,30 +472,34 @@ export class BackupController {
 				return false
 			}
 
-			const backupIndex = rule.previousBackups.findIndex((backup) => backup.filePath === filePath)
-			if (backupIndex === -1) {
-				this.#logger.warn(`Backup file not found in rule ${ruleId}: ${filePath}`)
+			const backup = rule.previousBackups.find((entry) => getBackupId(entry) === backupId)
+			if (!backup) {
+				this.#logger.warn(`Backup not found in rule ${ruleId}`)
 				return false
 			}
 
-			// Delete the file if it exists
-			try {
-				await fs.unlink(filePath)
-				this.#logger.info(`Deleted backup file: ${filePath}`)
-			} catch (err) {
-				this.#logger.warn(`Failed to delete backup file ${filePath}, but will remove from rule: ${stringifyError(err)}`)
+			if ('filePath' in backup) {
+				const { filePath } = backup
+				try {
+					await fs.unlink(filePath)
+					this.#logger.info(`Deleted backup file: ${filePath}`)
+				} catch (err) {
+					this.#logger.warn(
+						`Failed to delete backup file ${filePath}, but will remove from rule: ${stringifyError(err)}`
+					)
+				}
 			}
 
 			// Remove this backup from the rule as it is now, without changing the rule
 			const updatedBackupRules = this.#backupRules.map((r) =>
-				r.id === ruleId ? { ...r, previousBackups: r.previousBackups.filter((b) => b.filePath !== filePath) } : r
+				r.id === ruleId ? { ...r, previousBackups: r.previousBackups.filter((b) => getBackupId(b) !== backupId) } : r
 			)
 			this.#userConfig.setKeyUnchecked('backups', updatedBackupRules)
 			this.#backupRules = updatedBackupRules
 
 			return true
 		} catch (e) {
-			this.#logger.error(`Failed to delete backup file ${filePath}:`, e)
+			this.#logger.error(`Failed to remove backup for rule ${ruleId}:`, e)
 			return false
 		}
 	}
@@ -527,6 +524,8 @@ export class BackupController {
 				return undefined
 			case 'enabled':
 			case 'backupType':
+			case 'storageType':
+			case 'httpUrl':
 			case 'backupPath':
 			case 'backupNamePattern':
 				return undefined
@@ -591,6 +590,8 @@ export class BackupController {
 				enabled: true,
 				keep: 5,
 				backupType: 'db',
+				storageType: 'local',
+				httpUrl: '',
 				backupPath: '', // Default to empty, will use default backup directory
 				backupNamePattern: 'backup-$(internal:hostname)_$(internal:date_iso)-$(internal:time_h)$(internal:time_m)',
 				lastRan: 0,

@@ -2,7 +2,12 @@ import { faPlay, faTrash } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useContext, useId, useRef, useState } from 'react'
-import type { BackupRuleSettings, PreviousBackupInfo } from '@companion-app/shared/Model/UserConfigModel.js'
+import {
+	getBackupId,
+	getBackupStorageError,
+	type BackupRuleSettings,
+	type PreviousBackupInfo,
+} from '@companion-app/shared/Model/UserConfigModel.js'
 import { keyValueChange } from '@companion-app/shared/Util/KeyValue.js'
 import { StaticAlert } from '~/Components/Alert.js'
 import { Button } from '~/Components/Button'
@@ -17,7 +22,7 @@ import { getErrorMessage, logUnexpectedError } from '~/Resources/TRPCErrors'
 import { NumberInputField } from '../Components/NumberInputField.js'
 import { TextInputField, TextInputFieldSimple } from '../Components/TextInputField.js'
 import { RootAppStoreContext } from '../Stores/RootAppStore.js'
-import { backupTypes } from './BackupConstants.js'
+import { backupStorage, backupStorageTypes, backupTypes } from './BackupConstants.js'
 
 interface PreviousBackupRowProps {
 	backup: PreviousBackupInfo
@@ -30,29 +35,32 @@ const PreviousBackupRow = observer(function PreviousBackupRow({ backup, ruleId }
 	const confirmModalRef = useRef<GenericConfirmModalRef>(null)
 	const deleteBackupFileMutation = useMutationExt(trpc.importExport.backupRules.deleteBackupFile.mutationOptions())
 
+	const backupId = getBackupId(backup)
+	const isLocal = 'filePath' in backup
+	const fileName = isLocal ? backup.filePath.split(/[\\/]/).pop() || backup.filePath : backup.fileName
+
 	const deleteBackup = useCallback(() => {
 		confirmModalRef.current?.show(
-			'Delete Backup',
-			'Are you sure you want to delete this backup file?',
-			'Delete',
+			isLocal ? 'Delete Backup' : 'Remove from History',
+			isLocal
+				? 'Are you sure you want to delete this backup file?'
+				: 'Remove this entry from history? The uploaded backup will remain on the server.',
+			isLocal ? 'Delete' : 'Remove',
 			() => {
-				deleteBackupFileMutation.mutateAsync({ ruleId, filePath: backup.filePath }).catch((err) => {
+				deleteBackupFileMutation.mutateAsync({ ruleId, backupId }).catch((err) => {
 					console.error('Error deleting backup:', err)
-					notifier.show('Error', `Failed to delete backup file: ${err.message || err}`, 5000)
+					notifier.show('Error', `Failed to remove backup: ${err.message || err}`, 5000)
 				})
 			}
 		)
-	}, [deleteBackupFileMutation, notifier, ruleId, backup.filePath])
-
-	const getFileName = (filePath: string): string => {
-		return filePath.split('/').pop() || filePath
-	}
+	}, [deleteBackupFileMutation, notifier, ruleId, backupId, isLocal])
 
 	return (
 		<tr className="hover:bg-surface-hover/60 transition-colors">
 			<td className="py-2.5 px-3">
-				<div title={getFileName(backup.filePath)} className="font-medium text-body text-xs truncate max-w-xs">
-					{getFileName(backup.filePath)}
+				<div title={fileName} className="font-medium text-body text-xs truncate max-w-xs">
+					{!isLocal && `${backupStorage[backup.storageType].label} - `}
+					{fileName}
 				</div>
 				<div className="text-2xs text-muted mt-0.5">
 					{new Date(backup.createdAt).toLocaleString()} •{' '}
@@ -60,7 +68,13 @@ const PreviousBackupRow = observer(function PreviousBackupRow({ backup, ruleId }
 				</div>
 			</td>
 			<td className="whitespace-nowrap align-middle py-2.5 px-3 text-right">
-				<Button color="danger" size="sm" onClick={deleteBackup} title="Delete backup" variant="ghost">
+				<Button
+					color="danger"
+					size="sm"
+					onClick={deleteBackup}
+					title={isLocal ? 'Delete backup' : 'Remove from history'}
+					variant="ghost"
+				>
 					<FontAwesomeIcon icon={faTrash} />
 				</Button>
 				<GenericConfirmModal ref={confirmModalRef} />
@@ -124,6 +138,7 @@ export const BackupRuleEditor = observer(function BackupRuleEditor({ ruleId }: B
 	const nameFieldId = useId()
 	const cronFieldId = useId()
 	const backupTypeFieldId = useId()
+	const storageTypeFieldId = useId()
 	const backupPathFieldId = useId()
 	const backupNamePatternFieldId = useId()
 	const keepFieldId = useId()
@@ -133,6 +148,8 @@ export const BackupRuleEditor = observer(function BackupRuleEditor({ ruleId }: B
 		return <StaticAlert color="warning">Backup rule not found</StaticAlert>
 	}
 
+	const storageError = getBackupStorageError(rule)
+	const storage = backupStorage[rule.storageType]
 	const previousBackups = [...(rule.previousBackups || [])].sort((a, b) => b.createdAt - a.createdAt)
 
 	return (
@@ -140,7 +157,7 @@ export const BackupRuleEditor = observer(function BackupRuleEditor({ ruleId }: B
 			<EditSectionCard title="Rule Configuration">
 				<div className="flex items-center justify-between gap-2">
 					<p className="text-xs text-muted mb-0">Set rule name, schedule, and output destination.</p>
-					<Button color="secondary" size="sm" onClick={runNow}>
+					<Button color="secondary" size="sm" onClick={runNow} disabled={!!storageError}>
 						<FontAwesomeIcon icon={faPlay} className="me-1.5" />
 						Run Now
 					</Button>
@@ -195,7 +212,7 @@ export const BackupRuleEditor = observer(function BackupRuleEditor({ ruleId }: B
 							choices={backupTypes}
 						/>
 					</div>
-					{rule.backupType === 'db' && (
+					{rule.backupType === 'db' && rule.storageType === 'local' && (
 						<StaticAlert color="warning" className="edit-field-help text-xs">
 							Raw backups are a direct copy of the database file. They cannot be restored through the web interface, but
 							contain more internal database data than standard exports.
@@ -204,17 +221,36 @@ export const BackupRuleEditor = observer(function BackupRuleEditor({ ruleId }: B
 				</div>
 
 				<div className="edit-field-row">
-					<FormLabel htmlFor={backupPathFieldId}>Backup Path</FormLabel>
+					<FormLabel htmlFor={storageTypeFieldId}>Storage Type</FormLabel>
 					<div className="min-w-0">
-						<TextInputFieldSimple
-							id={backupPathFieldId}
-							value={rule.backupPath}
-							setValue={(value) => updateField('backupPath', value)}
+						<SimpleDropdownInputField
+							id={storageTypeFieldId}
+							value={rule.storageType}
+							setValue={(value) => updateField('storageType', value)}
+							choices={backupStorageTypes}
 						/>
 					</div>
-					<small className="edit-field-help form-text text-muted block">
-						Directory path where backups will be saved. Leave empty for default location.
-					</small>
+					<FieldError message={fieldErrors.storageType} />
+					{storageError && (
+						<StaticAlert color="danger" role="alert" className="edit-field-help text-xs">
+							{storageError}
+						</StaticAlert>
+					)}
+				</div>
+
+				<div className="edit-field-row">
+					<FormLabel htmlFor={backupPathFieldId}>{storage.fieldLabel}</FormLabel>
+					<div className="min-w-0">
+						<TextInputFieldSimple
+							key={rule.storageType}
+							id={backupPathFieldId}
+							value={rule[storage.field]}
+							setValue={(value) => updateField(storage.field, value)}
+							placeholder={storage.placeholder}
+						/>
+					</div>
+					<FieldError message={fieldErrors[storage.field]} />
+					<small className="edit-field-help form-text text-muted block">{storage.help}</small>
 				</div>
 
 				<div className="edit-field-row">
@@ -241,7 +277,7 @@ export const BackupRuleEditor = observer(function BackupRuleEditor({ ruleId }: B
 					</div>
 					<FieldError message={fieldErrors.keep} />
 					<small className="edit-field-help form-text text-muted block">
-						Number of backup files to retain before automatically purging older backups.
+						Number of entries to keep. Older local files are deleted. Uploaded files remain on the server.
 					</small>
 				</div>
 			</EditSectionCard>
@@ -252,14 +288,14 @@ export const BackupRuleEditor = observer(function BackupRuleEditor({ ruleId }: B
 						<Table size="sm" className="mb-0">
 							<tbody className="divide-y divide-border/60">
 								{previousBackups.map((backup) => (
-									<PreviousBackupRow key={`${backup.filePath}-${backup.createdAt}`} backup={backup} ruleId={ruleId} />
+									<PreviousBackupRow key={getBackupId(backup)} backup={backup} ruleId={ruleId} />
 								))}
 							</tbody>
 						</Table>
 					</div>
 				) : (
 					<div className="text-xs text-muted text-center py-4 italic">
-						No backup files found yet. Backups will appear here as the rule runs.
+						No backups yet. Backups will appear here as the rule runs.
 					</div>
 				)}
 			</EditSectionCard>
