@@ -67,4 +67,16 @@ describe('getCompiledIsVisibleExpressionFn', () => {
 		const isVisibleUi: IsVisibleUiFn = { type: 'expression', fn: '$(options:mode)' }
 		expect(getCompiledIsVisibleExpressionFn(isVisibleUi)).toBe(getCompiledIsVisibleExpressionFn(isVisibleUi))
 	})
+
+	it('recompiles when the expression on the same definition object changes', () => {
+		// The web UI patches definition objects in place, so the object identity stays the same
+		// while `fn` is replaced. A cache keyed only on the object would keep the old expression.
+		const isVisibleUi: IsVisibleUiFn = { type: 'expression', fn: 'false' }
+		const first = getCompiledIsVisibleExpressionFn(isVisibleUi)!
+		expect(first(noOptions, undefined)).toBe(false)
+
+		isVisibleUi.fn = 'true'
+		const second = getCompiledIsVisibleExpressionFn(isVisibleUi)!
+		expect(second(noOptions, undefined)).toBe(true)
+	})
 })
