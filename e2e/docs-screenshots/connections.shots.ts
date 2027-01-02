@@ -89,7 +89,6 @@ test('modules', async ({ page }) => {
 	await shootPanel(secondary(page), `${IMAGES}/module-manage`, false)
 })
 
-// Last, as it leaves the vision mixer with a certificate which isn't trusted
 test('a self-signed certificate', async ({ page }) => {
 	await gotoApp(page, '/connections')
 	await connectionRow(page, 'Demo: Vision Mixer').click()
@@ -106,4 +105,10 @@ test('a self-signed certificate', async ({ page }) => {
 		await unionClip(page, [secondary(page).getByText('TLS certificate', { exact: true }), field]),
 		`${IMAGES}/connections/tls-untrusted-certificate`
 	)
+
+	// The app is shared with the other files using this scenario, whose buttons would show the error
+	await secondary(page).getByRole('combobox', { name: 'Simulated status' }).click()
+	await page.getByRole('option', { name: 'Connected' }).click()
+	await secondary(page).getByRole('button', { name: 'Save changes' }).click()
+	await expect(connectionRow(page, 'Demo: Vision Mixer')).toContainText('OK')
 })
