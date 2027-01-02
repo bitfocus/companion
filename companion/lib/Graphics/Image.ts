@@ -18,7 +18,7 @@ import {
 } from '@companion-app/shared/Graphics/ImageBase.js'
 import { stringifyError } from '@companion-app/shared/Stringify.js'
 import LogController from '../Log/Controller.js'
-import { uint8ArrayToBuffer } from '../Resources/Util.js'
+import { uint8ArrayToBuffer } from '../Resources/BufferUtil.js'
 
 export { LineStyle }
 
