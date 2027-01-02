@@ -10,6 +10,7 @@ import type {
 } from '@companion-module/host'
 import type { ModuleChildIpcWrapper } from '../../../../lib/Instance/Connection/IpcTypesNew.js'
 import { HostContext } from '../../../../lib/Instance/Connection/Thread/HostContext.js'
+import { withoutNativeUint8ArrayBase64 } from '../../../Resources/NativeBase64TestHelpers.js'
 
 function createHostContext() {
 	const sendWithNoCb = vi.fn()
@@ -513,6 +514,50 @@ describe('HostContext sendOSC', () => {
 		expect(() => hostContext.sendOSC('h', 1, '/p', [{ type: 'b', value: 'nope' }] as any)).toThrow(
 			/Unsupported OSC argument type/
 		)
+	})
+})
+
+describe('HostContext without native Uint8Array base64 (eg node 22)', () => {
+	// Modules can run on an older node than companion, so the thread must not use the native base64 methods
+	withoutNativeUint8ArrayBase64()
+
+	test('encodes an advanced feedback imageBuffer', () => {
+		const { hostContext, sendWithNoCb } = createHostContext()
+
+		const bytes = new Uint8Array([0, 1, 2, 3, 4, 0]).subarray(1, 5)
+		hostContext.updateFeedbackValues([
+			{ id: 'f1', controlId: 'ctl', feedbackType: 'advanced', value: { imageBuffer: bytes } } as HostFeedbackValue,
+		])
+
+		const { values } = lastPayloadFor(sendWithNoCb, 'updateFeedbackValues')
+		expect(values[0].value).toEqual({ imageBuffer: 'AQIDBA==' })
+	})
+
+	test('encodes an advanced feedback imageBuffer which is a Buffer', () => {
+		const { hostContext, sendWithNoCb } = createHostContext()
+
+		hostContext.updateFeedbackValues([
+			{
+				id: 'f1',
+				controlId: 'ctl',
+				feedbackType: 'advanced',
+				value: { imageBuffer: Buffer.from([1, 2, 3, 4]) },
+			} as HostFeedbackValue,
+		])
+
+		const { values } = lastPayloadFor(sendWithNoCb, 'updateFeedbackValues')
+		expect(values[0].value).toEqual({ imageBuffer: 'AQIDBA==' })
+	})
+
+	test('encodes OSC blob arguments', () => {
+		const { hostContext, sendWithNoCb } = createHostContext()
+
+		hostContext.sendOSC('h', 1, '/p', [new Uint8Array([9, 8, 7]), { type: 'b', value: Buffer.from([1, 2]) }] as any)
+
+		expect(lastPayloadFor(sendWithNoCb, 'send-osc').args).toEqual([
+			{ type: 'b', value: 'CQgH' },
+			{ type: 'b', value: 'AQI=' },
+		])
 	})
 })
 

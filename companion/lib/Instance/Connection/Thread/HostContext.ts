@@ -24,6 +24,7 @@ import {
 	type OSCSomeArguments,
 	type SomeCompanionFeedbackInputField,
 } from '@companion-module/host'
+import { uint8ArrayToBase64 } from '../../../Resources/BufferUtil.js'
 import { randomIdGenerator } from '../../../Resources/IdGenerator.js'
 import type { CompositeElementDefinition } from '../../Definitions.js'
 import type { EncodedOSCArgument, ModuleChildIpcWrapper, RecordActionMessage } from '../IpcTypesNew.js'
@@ -243,7 +244,7 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 							value: {
 								...valueObject,
 								// Backwards compatibility fixup, ensure the imageBuffer is a string
-								imageBuffer: imageBuffer.toBase64(),
+								imageBuffer: uint8ArrayToBase64(imageBuffer),
 							},
 						}
 					} else {
@@ -277,14 +278,12 @@ export class HostContext<TConfig, TSecrets> implements ModuleHostContext<TConfig
 				} else if (typeof arg === 'number') {
 					encodedArgs.push({ type: 'f', value: arg })
 				} else if (arg instanceof Uint8Array) {
-					// Future: use native toBase64 when available
-					encodedArgs.push({ type: 'b', value: arg.toBase64() })
+					encodedArgs.push({ type: 'b', value: uint8ArrayToBase64(arg) })
 				} else if (arg && typeof arg === 'object') {
 					if (arg.type === 's' || arg.type === 'f' || arg.type === 'i') {
 						encodedArgs.push(arg)
 					} else if (arg.type === 'b' && arg.value instanceof Uint8Array) {
-						// Future: use native toBase64 when available
-						encodedArgs.push({ type: 'b', value: arg.value.toBase64() })
+						encodedArgs.push({ type: 'b', value: uint8ArrayToBase64(arg.value) })
 					} else {
 						throw new Error(`Unsupported OSC argument type: ${JSON.stringify(arg)}`)
 					}

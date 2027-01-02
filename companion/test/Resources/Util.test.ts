@@ -14,7 +14,6 @@ import {
 	rotateResolution,
 	transformButtonImage,
 	translateRotation,
-	uint8ArrayToBuffer,
 } from '../../lib/Resources/Util.js'
 
 /** Build a solid width×height straight-alpha RGBA buffer. */
@@ -526,28 +525,6 @@ describe('rotateResolution', () => {
 
 	test('preserves width and height for 0 rotation', () => {
 		expect(rotateResolution(100, 50, 0)).toEqual([100, 50])
-	})
-})
-
-// ── uint8ArrayToBuffer ────────────────────────────────────────────────────────
-
-describe('uint8ArrayToBuffer', () => {
-	test('converts a Uint8Array to a Buffer with the same bytes', () => {
-		const arr = new Uint8Array([1, 2, 3, 255])
-		const buf = uint8ArrayToBuffer(arr)
-		expect(Buffer.isBuffer(buf)).toBe(true)
-		expect([...buf]).toEqual([1, 2, 3, 255])
-	})
-
-	test('handles an empty array', () => {
-		const buf = uint8ArrayToBuffer(new Uint8Array([]))
-		expect(buf.length).toBe(0)
-	})
-
-	test('handles a Uint8ClampedArray', () => {
-		const arr = new Uint8ClampedArray([10, 20, 30])
-		const buf = uint8ArrayToBuffer(arr)
-		expect([...buf]).toEqual([10, 20, 30])
 	})
 })
 
