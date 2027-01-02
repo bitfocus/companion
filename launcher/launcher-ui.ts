@@ -22,6 +22,8 @@ export async function loadLauncherUiPage(window: BrowserWindow, page: string): P
 		await window.loadURL(`${DEV_SERVER_URL}/${page}`)
 		return
 	} catch (err) {
+		// The window was closed while loading, this is not a failure
+		if (window.isDestroyed()) return
 		console.warn(`launcher-ui dev server not available for ${page}:`, err)
 	}
 
@@ -40,6 +42,8 @@ async function loadOrReport(window: BrowserWindow, pageUrl: string, page: string
 	try {
 		await window.loadURL(pageUrl)
 	} catch (err) {
+		// The window was closed while loading, this is not a failure
+		if (window.isDestroyed()) return
 		console.error(`Failed to load ${page}:`, err)
 		dialog.showErrorBox('Error', `Failed to load ${page}.`)
 	}
