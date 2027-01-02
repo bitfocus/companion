@@ -5,7 +5,7 @@ import {
 	type ActionSetId,
 	type SomeActionSetModel,
 } from '@companion-app/shared/Model/ActionModel.js'
-import type { NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
+import type { LayeredButtonOptions, NormalButtonSteps } from '@companion-app/shared/Model/ButtonModel.js'
 import {
 	EntityModelType,
 	zodRawStoreResult,
@@ -19,11 +19,14 @@ import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/Styl
 import { ButtonGraphicsElementUsage, parseCompositeElementOptionKey } from '@companion-app/shared/Model/StyleModel.js'
 import { assertNever } from '@companion-app/shared/Util.js'
 import type { IPageStore } from '../../Page/Store.js'
+import type { EditableEntityListPool } from '../Entities/EntityListPoolEditingMixin.js'
 import type { SomeControl } from '../IControlFragments.js'
 import {
 	ACTION_SET_ID_DESCRIPTION,
 	ExpressionOrValueSchema,
+	getEditableButtonOptions,
 	getEditableElementTree,
+	getEditableEntities,
 	getEditableSteps,
 	toApiActionSetId,
 	type ExpressionOrValueResponse,
@@ -68,6 +71,8 @@ export interface ActionResponse extends EntityResponseBase {
 export interface FeedbackResponse extends EntityResponseBase {
 	type: 'feedback'
 	isInverted: ExpressionOrValueResponse | null
+	variableName: string | null
+	styleOverrides: StyleOverrideResponse[]
 }
 
 export type EntityResponse = ActionResponse | FeedbackResponse
@@ -105,6 +110,19 @@ export const ActionResponseSchema: z.ZodType<ActionResponse> = z
 	})
 	.meta({ id: 'ButtonAction' })
 
+export const StyleOverrideSchema = z
+	.object({
+		id: z.string().describe('Id of the override within the feedback.').meta({ example: 'kE3pVq0Jb1Xc8sLm2NwRt' }),
+		elementId: z.string().describe('Id of the style element it changes.').meta({ example: 'text0' }),
+		property: z.string().describe('Property of the element it changes.').meta({ example: 'color' }),
+		value: ExpressionOrValueSchema.describe('The value the property has while the feedback is active.').meta({
+			example: { isExpression: false, value: 'rgba(255, 0, 0, 1)' },
+		}),
+	})
+	.meta({ id: 'ButtonFeedbackStyleOverride' })
+
+export type StyleOverrideResponse = z.infer<typeof StyleOverrideSchema>
+
 export const FeedbackResponseSchema: z.ZodType<FeedbackResponse> = z
 	.object({
 		type: z.literal('feedback'),
@@ -112,6 +130,14 @@ export const FeedbackResponseSchema: z.ZodType<FeedbackResponse> = z
 		isInverted: ExpressionOrValueSchema.nullable().describe(
 			'For a boolean feedback, whether its value is inverted. Null when it is not set.'
 		),
+		variableName: z
+			.string()
+			.nullable()
+			.describe('For a local variable, the name its value is given as. Null when it has none.')
+			.meta({ example: null }),
+		styleOverrides: z
+			.array(StyleOverrideSchema)
+			.describe('For a feedback of a button, how it changes the style of the button while it is active.'),
 	})
 	.meta({ id: 'ButtonFeedback' })
 
@@ -184,6 +210,16 @@ export const ActionSetResponseSchema = z
 			])
 			.describe(ACTION_SET_ID_DESCRIPTION)
 			.meta({ id: 'ButtonActionSetId', example: 'down' }),
+		runWhileHeld: z
+			.boolean()
+			.nullable()
+			.describe(
+				'For a held set, whether it runs as soon as the button has been held long enough, rather than on release. Null for other sets.'
+			),
+		controlEvents: z
+			.boolean()
+			.nullable()
+			.describe('Whether a surface pressing the button is told about the set running. Null for the rotation sets.'),
 		actions: z.array(EntityResponseSchema).describe('Actions in the set, in the order they run.'),
 	})
 	.meta({ id: 'ButtonActionSet' })
@@ -196,6 +232,7 @@ export const StepResponseSchema = z
 			.string()
 			.describe('Step id: a whole number, as a string. A button starts with step "0".')
 			.meta({ example: '0' }),
+		name: z.string().nullable().describe('Name of the step, or null if it has none.').meta({ example: 'Live' }),
 		actionSets: z
 			.array(ActionSetResponseSchema)
 			.describe('Action sets of the step: press, release, rotation when it is enabled, then the held sets.'),
@@ -203,6 +240,16 @@ export const StepResponseSchema = z
 	.meta({ id: 'ButtonStep' })
 
 export type StepResponse = z.infer<typeof StepResponseSchema>
+
+export const PressSetExample: ActionSetResponse = { id: 'down', runWhileHeld: null, controlEvents: true, actions: [] }
+export const ReleaseSetExample: ActionSetResponse = { id: 'up', runWhileHeld: null, controlEvents: true, actions: [] }
+export const HeldSetExample: ActionSetResponse = { id: '1000', runWhileHeld: false, controlEvents: true, actions: [] }
+
+export const EmptyStepExample: StepResponse = {
+	id: '0',
+	name: null,
+	actionSets: [PressSetExample, ReleaseSetExample],
+}
 
 export const ProgramActionExample: ActionResponse = {
 	type: 'action',
@@ -228,10 +275,28 @@ export const TextElementExample: StyleElementResponse = {
 	children: null,
 }
 
+export const ButtonOptionsSchema = z
+	.object({
+		stepProgression: z
+			.enum(['auto', 'manual', 'expression'])
+			.describe(
+				'How the button moves between its steps: "auto" to the next on each press, "manual" only by actions, "expression" to the step `stepExpression` gives.'
+			),
+		stepExpression: z
+			.string()
+			.describe('For "expression" progression, an expression giving the number of the step to run, from 1.'),
+		rotaryActions: z.boolean().describe('Whether the button has rotation action sets, run by an encoder.'),
+		notes: z.string().describe('Notes about the button, shown in the editor.'),
+	})
+	.meta({ id: 'ButtonOptions' })
+
+export type ButtonOptionsResponse = z.infer<typeof ButtonOptionsSchema>
+
 export const ButtonResponseExample: ButtonResponse = {
 	id: 'bank:4kZ3cS6pXyIb2xUuDqQvH',
 	type: 'button',
 	location: { pageId: 'ggmHXCUQ0RRXUwEr8HHtQ', row: 0, column: 1 },
+	options: { stepProgression: 'auto', stepExpression: '', rotaryActions: false, notes: '' },
 	style: {
 		elements: [
 			{
@@ -249,13 +314,12 @@ export const ButtonResponseExample: ButtonResponse = {
 	},
 	steps: [
 		{
-			id: '0',
-			actionSets: [
-				{ id: 'down', actions: [ProgramActionExample] },
-				{ id: 'up', actions: [] },
-			],
+			...EmptyStepExample,
+			actionSets: [{ ...PressSetExample, actions: [ProgramActionExample] }, ReleaseSetExample],
 		},
 	],
+	feedbacks: [],
+	localVariables: [],
 }
 
 export const ButtonResponseSchema = z
@@ -263,6 +327,9 @@ export const ButtonResponseSchema = z
 		id: z.string().describe('Unique control id of the button.').meta({ example: 'bank:4kZ3cS6pXyIb2xUuDqQvH' }),
 		type: RestApiButtonTypeSchema,
 		location: ButtonLocationSchema.nullable().describe('Where the button is placed, or null if it is not on a page.'),
+		options: ButtonOptionsSchema.nullable().describe(
+			'Options of the button, or null for a type of button without them.'
+		),
 		style: z
 			.object({
 				elements: z.array(StyleElementResponseSchema).describe('Style elements, from the bottom layer up.'),
@@ -274,6 +341,16 @@ export const ButtonResponseSchema = z
 			.nullable()
 			.describe(
 				'Steps of the button with their actions, or null for a type of button whose actions can not be edited.'
+			),
+		feedbacks: z
+			.array(FeedbackResponseSchema)
+			.nullable()
+			.describe('Feedbacks of the button, or null for a type of button whose feedbacks can not be edited.'),
+		localVariables: z
+			.array(FeedbackResponseSchema)
+			.nullable()
+			.describe(
+				'Local variables of the button, which are feedbacks with a name, or null for a type of button whose local variables can not be edited.'
 			),
 	})
 	.meta({ id: 'Button' })
@@ -324,6 +401,13 @@ function buildFeedbackResponse(feedback: FeedbackEntityModel): FeedbackResponse 
 		headline: feedback.headline || null,
 		options: buildOptionsResponse(feedback.options),
 		isInverted: feedback.isInverted ?? null,
+		variableName: feedback.variableName || null,
+		styleOverrides: (feedback.styleOverrides ?? []).map((override) => ({
+			id: override.overrideId,
+			elementId: override.elementId,
+			property: override.elementProperty,
+			value: override.override,
+		})),
 		children: buildChildrenResponse(feedback),
 	}
 }
@@ -371,14 +455,42 @@ export function buildStyleElementResponse(element: SomeButtonGraphicsElement): S
 }
 
 export function buildActionSetResponse(setId: ActionSetId, set: SomeActionSetModel): ActionSetResponse {
-	return { id: toApiActionSetId(setId), actions: set.actions.map(buildEntityResponse) }
+	return {
+		id: toApiActionSetId(setId),
+		runWhileHeld: set.type === 'duration' ? set.runWhileHeld : null,
+		controlEvents: set.type === 'rotate' ? null : set.controlEvents,
+		actions: set.actions.map(buildEntityResponse),
+	}
 }
 
 export function buildStepResponse(stepId: string, step: NormalButtonSteps[string]): StepResponse {
 	return {
 		id: stepId,
+		name: step.options.name || null,
 		actionSets: getActionSetsInOrder(step.action_sets).map(([setId, set]) => buildActionSetResponse(setId, set)),
 	}
+}
+
+function buildButtonOptionsResponse(options: LayeredButtonOptions): ButtonOptionsResponse {
+	return {
+		stepProgression: options.stepProgression,
+		stepExpression: options.stepExpression,
+		rotaryActions: options.rotaryActions,
+		notes: options.notes,
+	}
+}
+
+/** The feedbacks of a list of a button, or null if it does not have the list */
+function buildFeedbackListResponse(
+	pool: EditableEntityListPool | null,
+	listId: 'feedbacks' | 'local-variables'
+): FeedbackResponse[] | null {
+	if (!pool?.hasEntityList(listId)) return null
+	return pool
+		.getAllEntitiesInList(listId)
+		.map((entity) => entity.asEntityModel())
+		.filter((entity) => entity.type === EntityModelType.Feedback)
+		.map(buildFeedbackResponse)
 }
 
 export function buildButtonResponse(control: SomeControl, pageStore: IPageStore): ButtonResponse {
@@ -386,15 +498,20 @@ export function buildButtonResponse(control: SomeControl, pageStore: IPageStore)
 	const pageId = location ? pageStore.getPageId(location.pageNumber) : undefined
 
 	const style = getEditableElementTree(control)
+	const options = getEditableButtonOptions(control)
 	const stepsEditor = getEditableSteps(control)
+	const entities = getEditableEntities(control)
 
 	return ButtonResponseSchema.parse({
 		id: control.controlId,
 		type: getRestApiButtonType(control),
 		location: location && pageId ? { pageId, row: location.row, column: location.column } : null,
+		options: options ? buildButtonOptionsResponse(options.options) : null,
 		style: style ? { elements: style.control.layeredStyleGetElements().map(buildStyleElementResponse) } : null,
 		steps: stepsEditor
 			? Object.entries(stepsEditor.asNormalButtonSteps()).map(([stepId, step]) => buildStepResponse(stepId, step))
 			: null,
+		feedbacks: buildFeedbackListResponse(entities, 'feedbacks'),
+		localVariables: buildFeedbackListResponse(entities, 'local-variables'),
 	} satisfies ButtonResponse)
 }

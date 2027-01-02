@@ -15,7 +15,7 @@ afterEach(() => {
 describe('button action-set surface cue preferences', () => {
 	test('defaults existing press groups to enabled', () => {
 		const { pool } = createPool()
-		pool.actionSetAdd('0')
+		pool.actionSetAdd('0', null)
 
 		expect(pool.isActionSetControlEventsEnabled('0', 'down')).toBe(true)
 		expect(pool.isActionSetControlEventsEnabled('0', 'up')).toBe(true)
@@ -80,7 +80,7 @@ describe('button action-set surface cue preferences', () => {
 
 	test('persists toggles through a storage round-trip', () => {
 		const { pool } = createPool()
-		pool.actionSetAdd('0')
+		pool.actionSetAdd('0', null)
 
 		expect(pool.actionSetControlEvents('0', 'down', false)).toBe(true)
 		expect(pool.actionSetControlEvents('0', 1000, false)).toBe(true)
@@ -136,7 +136,7 @@ describe('button action-set surface cue preferences', () => {
 
 	test('renames and removes duration metadata with the action group', () => {
 		const { pool } = createPool()
-		pool.actionSetAdd('0')
+		pool.actionSetAdd('0', null)
 		pool.actionSetRunWhileHeld('0', 1000, true)
 		pool.actionSetControlEvents('0', 1000, false)
 
@@ -176,7 +176,7 @@ describe('button action-set surface cue preferences', () => {
 		expect(pool.actionSetRename('0', 1000, 2000)).toBe(true)
 		expect(pool.isActionSetControlEventsEnabled('0', 2000)).toBe(false)
 		expect(pool.actionSetRemove('0', 2000)).toBe(true)
-		expect(pool.actionSetAdd('0')).toBe(true)
+		expect(pool.actionSetAdd('0', null)).toBe(true)
 		expect(pool.isActionSetControlEventsEnabled('0', 1000)).toBe(true)
 		expect(pool.isActionSetControlEventsEnabled('0', 'up')).toBe(false)
 	})

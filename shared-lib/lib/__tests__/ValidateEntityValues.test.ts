@@ -112,4 +112,18 @@ describe('validateEntityValues', () => {
 			)
 		).toEqual({ isInverted: 'Can not be an expression' })
 	})
+
+	test('names a feedback as a variable, or clears its name', () => {
+		expect(validateEntityValues(feedback, { variableName: 'level_2' })).toEqual({})
+		expect(validateEntityValues(feedback, { variableName: '' })).toEqual({})
+	})
+
+	test('refuses an invalid variable name, or one for an action', () => {
+		expect(validateEntityValues(feedback, { variableName: 'not valid!' })).toEqual({
+			variableName: 'Invalid name "not valid!"',
+		})
+		expect(validateEntityValues(action, { variableName: 'level' })).toEqual({
+			variableName: 'Only a feedback can be a variable',
+		})
+	})
 })

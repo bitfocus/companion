@@ -1,16 +1,19 @@
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi'
 import Express from 'express'
 import { mountRestEndpoint, registerRestEndpoint, type RestEndpointSpec } from '../../Service/RestApi/typedRoute.js'
-import { actionSetEntityEndpointSpecs } from './ActionSetEntityEndpoints.js'
 import { buttonEndpointSpecs } from './ButtonEndpoints.js'
-import { BUTTONS_API_BASE_PATH, type ButtonsRestContext } from './ButtonsContext.js'
+import { ButtonPresses } from './ButtonPresses.js'
+import { BUTTONS_API_BASE_PATH, type ButtonsEndpointContext, type ButtonsRestContext } from './ButtonsContext.js'
+import { entityListEndpointSpecs } from './EntityListEndpoints.js'
+import { stepEndpointSpecs } from './StepEndpoints.js'
 import { styleEndpointSpecs } from './StyleEndpoints.js'
 
 /** Every endpoint. Each is for a part of a button, which the button may or may not have */
-const allEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
+const allEndpointSpecs: RestEndpointSpec<ButtonsEndpointContext>[] = [
 	...buttonEndpointSpecs,
 	...styleEndpointSpecs,
-	...actionSetEntityEndpointSpecs,
+	...stepEndpointSpecs,
+	...entityListEndpointSpecs,
 ]
 
 /**
@@ -19,7 +22,11 @@ const allEndpointSpecs: RestEndpointSpec<ButtonsRestContext>[] = [
 export function createButtonsRestApiRouter(context: ButtonsRestContext): Express.Router {
 	const router = Express.Router()
 	const buttonsRouter = Express.Router()
-	const buttonsContext = { ...context, logger: context.logger.child({ source: 'buttons/v1' }) }
+	const buttonsContext: ButtonsEndpointContext = {
+		...context,
+		logger: context.logger.child({ source: 'buttons/v1' }),
+		presses: new ButtonPresses(context.controlsController),
+	}
 
 	for (const endpointSpec of allEndpointSpecs) {
 		mountRestEndpoint(buttonsRouter, endpointSpec.createEndpoint(buttonsContext))

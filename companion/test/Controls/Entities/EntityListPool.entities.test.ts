@@ -259,6 +259,149 @@ describe('EntityListPool - entityInsert', () => {
 	})
 })
 
+describe('EntityListPool - entityMove', () => {
+	/** An internal action with a group of up to two actions */
+	function createGroupPool() {
+		return createPool({
+			getEntityDefinition: (entityType, connectionId, definitionId) => {
+				if (connectionId === INTERNAL_CONNECTION_ID && definitionId === 'group') {
+					return {
+						entityType,
+						supportsChildGroups: [
+							{
+								type: EntityModelType.Action,
+								groupId: 'actions',
+								entityTypeLabel: 'action',
+								label: 'Actions',
+								maximumChildren: 1,
+							},
+						],
+					} as any
+				}
+				return defaultGetEntityDefinition(entityType, connectionId, definitionId)
+			},
+		})
+	}
+
+	function setup() {
+		const result = createGroupPool()
+		const a = actionModel()
+		const b = actionModel()
+		const group = actionModel({ connectionId: INTERNAL_CONNECTION_ID, definitionId: 'group' })
+		result.pool.entityAdd(downSet(), null, a, b, group)
+		result.reportChange.mockClear()
+		return { ...result, a, b, group, owner: { parentId: group.id, childGroup: 'actions' } }
+	}
+
+	function ids(pool: ReturnType<typeof createPool>['pool']): unknown[] {
+		return pool
+			.getAllEntitiesInList(downSet())
+			.map((entity) => entity.asEntityModel())
+			.map((entity) =>
+				entity.children?.actions ? { [entity.id]: entity.children.actions.map((child) => child.id) } : entity.id
+			)
+	}
+
+	test('moves an entity before or after another, or to the end', () => {
+		const { pool, reportChange, a, b, group } = setup()
+
+		pool.entityMove(downSet(), group.id, null, { beforeId: a.id })
+		expect(ids(pool)).toEqual([{ [group.id]: [] }, a.id, b.id])
+
+		pool.entityMove(downSet(), group.id, null, { afterId: a.id })
+		expect(ids(pool)).toEqual([a.id, { [group.id]: [] }, b.id])
+
+		pool.entityMove(downSet(), a.id, null, null)
+		expect(ids(pool)).toEqual([{ [group.id]: [] }, b.id, a.id])
+		expect(reportChange).toHaveBeenCalledWith({ redraw: true, changedElementIds: undefined })
+	})
+
+	test('moves an entity into a group of another, and back out', () => {
+		const { pool, a, b, group, owner } = setup()
+
+		pool.entityMove(downSet(), a.id, owner, null)
+		expect(ids(pool)).toEqual([b.id, { [group.id]: [a.id] }])
+
+		pool.entityMove(downSet(), a.id, null, { beforeId: b.id })
+		expect(ids(pool)).toEqual([a.id, b.id, { [group.id]: [] }])
+	})
+
+	test.each([
+		['the entity is not found', 'nope', null, null],
+		['the parent is not found', 'a', { parentId: 'nope', childGroup: 'actions' }, null],
+		['the group is not one of the parent', 'a', { parentId: 'group', childGroup: 'nope' }, null],
+		['it would go into itself', 'group', { parentId: 'group', childGroup: 'actions' }, null],
+		['it would go next to itself', 'a', null, { afterId: 'a' }],
+		[
+			'the entity to go beside is not in the group',
+			'a',
+			{ parentId: 'group', childGroup: 'actions' },
+			{ afterId: 'b' },
+		],
+	])('throws a UserError, changing nothing, when %s', (_name, idName, ownerName, positionName) => {
+		const { pool, reportChange, a, b, group } = setup()
+		const named: Record<string, string> = { a: a.id, b: b.id, group: group.id }
+		const resolve = (name: string) => named[name] ?? name
+		const owner = ownerName && { ...ownerName, parentId: resolve(ownerName.parentId) }
+		const position = positionName && { afterId: resolve(positionName.afterId) }
+		const before = ids(pool)
+
+		expect(() => pool.entityMove(downSet(), resolve(idName), owner, position)).toThrow(UserError)
+		expect(ids(pool)).toEqual(before)
+		expect(reportChange).not.toHaveBeenCalled()
+	})
+
+	test('does not move into a copy held by an entity', () => {
+		const { pool, a, b } = setup()
+		const copy = actionModel({ connectionId: INTERNAL_CONNECTION_ID, definitionId: 'group' })
+		addTransientCopy(pool, b.id, copy)
+
+		expect(() => pool.entityMove(downSet(), a.id, { parentId: copy.id, childGroup: 'actions' }, null)).toThrow(
+			UserError
+		)
+	})
+
+	test('keeps a feedback whose definition is gone, moving it within its list', () => {
+		let definitionsGone = false
+		const { pool } = createPool({
+			getEntityDefinition: (entityType, connectionId, definitionId) =>
+				definitionsGone ? undefined : defaultGetEntityDefinition(entityType, connectionId, definitionId),
+		})
+		const a = feedbackModel()
+		const b = feedbackModel()
+		pool.entityAdd('feedbacks', null, a, b)
+		definitionsGone = true
+
+		pool.entityMove('feedbacks', b.id, null, { beforeId: a.id })
+
+		expect(pool.getAllEntitiesInList('feedbacks').map((entity) => entity.id)).toEqual([b.id, a.id])
+	})
+
+	test('notifies a local variable which moves, as of two with one name the last wins', () => {
+		const { pool, internalModule, controlId } = createPool()
+		const a = feedbackModel({ variableName: 'level' })
+		const b = feedbackModel({ variableName: 'level' })
+		pool.entityAdd('local-variables', null, a, b)
+		vi.runAllTimers()
+		internalModule.onVariablesChanged.mockClear()
+
+		pool.entityMove('local-variables', b.id, null, { beforeId: a.id })
+
+		expect(internalModule.onVariablesChanged).toHaveBeenCalledWith(new Set(['local:level']), new Set([controlId]))
+	})
+
+	test('throws a UserError, changing nothing, when the group is full', () => {
+		const { pool, reportChange, a, b, owner } = setup()
+		pool.entityMove(downSet(), a.id, owner, null)
+		reportChange.mockClear()
+		const before = ids(pool)
+
+		expect(() => pool.entityMove(downSet(), b.id, owner, null)).toThrow(UserError)
+		expect(ids(pool)).toEqual(before)
+		expect(reportChange).not.toHaveBeenCalled()
+	})
+})
+
 describe('EntityListPool - entityRemove', () => {
 	test('removes an existing entity', () => {
 		const { pool, reportChange } = createPool()
@@ -526,6 +669,19 @@ describe('EntityListPool - entityMoveTo', () => {
 
 		expect(ok).toBe(true)
 		expect(pool.getAllEntitiesInList(downSet()).map((e) => e.id)).toEqual([b.id, a.id])
+	})
+
+	test('notifies a local variable which moves', () => {
+		const { pool, internalModule, controlId } = createPool()
+		const a = feedbackModel({ variableName: 'level' })
+		const b = feedbackModel({ variableName: 'level' })
+		pool.entityAdd('local-variables', null, a, b)
+		vi.runAllTimers()
+		internalModule.onVariablesChanged.mockClear()
+
+		pool.entityMoveTo('local-variables', b.id, null, 'local-variables', 0)
+
+		expect(internalModule.onVariablesChanged).toHaveBeenCalledWith(new Set(['local:level']), new Set([controlId]))
 	})
 
 	test('moves between sets', () => {
@@ -911,6 +1067,36 @@ describe('EntityListPool - style overrides', () => {
 
 		expect(ok).toBe(true)
 		expect(reportChange).toHaveBeenCalledWith({ redraw: false, changedElementIds: undefined })
+	})
+
+	test('entityReplaceStyleOverride moving an override to another element invalidates both', () => {
+		const { pool, reportChange } = createPool({ isLayered: true })
+		const feedback = feedbackModel()
+		pool.entityAdd('feedbacks', null, feedback)
+		pool.entityReplaceStyleOverride('feedbacks', feedback.id, override)
+		reportChange.mockClear()
+
+		pool.entityReplaceStyleOverride('feedbacks', feedback.id, { ...override, elementId: 'el2' })
+
+		expect(reportChange).toHaveBeenCalledWith({ redraw: true, changedElementIds: new Set(['el2', 'el1']) })
+	})
+
+	test('entitySetStyleOverrides sets them in order, invalidating the elements they were and are on', () => {
+		const { pool, reportChange } = createPool({ isLayered: true })
+		const feedback = feedbackModel()
+		pool.entityAdd('feedbacks', null, feedback)
+		pool.entityReplaceStyleOverride('feedbacks', feedback.id, override)
+		reportChange.mockClear()
+		const second = { ...override, overrideId: 'ov2', elementId: 'el3' }
+
+		const ok = pool.entitySetStyleOverrides('feedbacks', feedback.id, [second, { ...override, elementId: 'el2' }])
+
+		expect(ok).toBe(true)
+		expect(pool.getAllEntitiesInList('feedbacks')[0].styleOverrides).toEqual([
+			second,
+			{ ...override, elementId: 'el2' },
+		])
+		expect(reportChange).toHaveBeenCalledWith({ redraw: true, changedElementIds: new Set(['el1', 'el3', 'el2']) })
 	})
 
 	test('entityRemoveStyleOverride removes a previously added override', () => {

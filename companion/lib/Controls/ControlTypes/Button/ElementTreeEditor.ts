@@ -13,6 +13,7 @@ import {
 } from '@companion-app/shared/Model/StyleModel.js'
 import { getCompositeOptionDefaultValue } from '../../../Graphics/ConvertGraphicsElements/Util.js'
 import type { CompositeElementDefinition } from '../../../Instance/Definitions.js'
+import { UserError } from '../../../Resources/UserError.js'
 import { CreateElementOfType } from './LayerDefaults.js'
 import { cloneElementWithNewIds } from './LayerUtils.js'
 
@@ -50,6 +51,18 @@ export interface ElementLocation {
 }
 
 /**
+ * An element to add: a type, or a composite element of a connection. A canvas can never be added
+ */
+export type NewElementType =
+	| { type: Exclude<SomeButtonGraphicsElement['type'], 'canvas' | 'composite'> }
+	| { type: 'composite'; connectionId: string; elementId: string }
+
+/**
+ * Where to add an element within a group, by its siblings, or null for the top of the group
+ */
+export type ElementInsertPosition = { afterId: string } | { beforeId: string } | null
+
+/**
  * The editing operations (add / remove / duplicate / move / rename / reusage / pin / option) of a tree of elements,
  * shared by the layered button and the custom element. Each mutator changes the elements of the host in place, then
  * tells the host what changed.
@@ -63,17 +76,21 @@ export class ElementTreeEditor {
 
 	/**
 	 * Create an element, to be added
-	 * @param type The type of the element, or `<connectionId>;<elementId>` for a composite element
 	 */
-	#createElement(type: string): SomeButtonGraphicsElement {
-		// A composite element contains a semicolon
-		if (!type.includes(';')) return CreateElementOfType(type as SomeButtonGraphicsElement['type'])
+	#createElement(newType: NewElementType): SomeButtonGraphicsElement {
+		if (newType.type !== 'composite') return CreateElementOfType(newType.type)
 
-		const [connectionId, elementId] = type.split(';', 2)
+		const { connectionId, elementId } = newType
 		const compositeDefinition = this.#host.getCompositeElementDefinition(connectionId, elementId)
-		if (!compositeDefinition) throw new Error(`Composite element not found: ${type}`)
-		if (!this.#host.canAddCompositeElement(connectionId, elementId))
-			throw new Error(`Composite element cannot be added here, as it would draw itself: ${type}`)
+		if (!compositeDefinition) {
+			throw new UserError('unprocessable', `Composite element not found: ${connectionId};${elementId}`)
+		}
+		if (!this.#host.canAddCompositeElement(connectionId, elementId)) {
+			throw new UserError(
+				'unprocessable',
+				`Composite element cannot be added here, as it would draw itself: ${connectionId};${elementId}`
+			)
+		}
 
 		const newElement: SomeButtonGraphicsElement = {
 			id: nanoid(),
@@ -106,16 +123,33 @@ export class ElementTreeEditor {
 	 * @returns The id of the new element
 	 */
 	addElement(type: string, afterElementId: string | null): string {
-		const newElement = this.#createElement(type)
+		// A composite element is `<connectionId>;<elementId>`
+		const [connectionId, elementId] = type.split(';', 2)
+		const newType: NewElementType =
+			elementId !== undefined
+				? { type: 'composite', connectionId, elementId }
+				: { type: type as Exclude<NewElementType['type'], 'composite'> }
 
 		// Insert immediately above the given element. Falls back to the top of the
 		// top-level stack when there is no such element (e.g. nothing selected).
 		const insertAfter = afterElementId ? this.findElement(afterElementId) : null
-		if (insertAfter) {
-			insertAfter.currentParentElementArray.splice(insertAfter.indexOfElement + 1, 0, newElement)
-		} else {
-			this.#host.elements.push(newElement)
-		}
+		return insertAfter
+			? this.insertElement(newType, insertAfter.currentParentElementId, { afterId: insertAfter.element.id })
+			: this.insertElement(newType, null, null)
+	}
+
+	/**
+	 * Add an element at a place in the tree
+	 * @param parentId The group to add it to, or null for the top level
+	 * @param position Where in that group it goes
+	 * @returns The id of the new element
+	 */
+	insertElement(newType: NewElementType, parentId: string | null, position: ElementInsertPosition): string {
+		const targetElementArray = this.#getGroupChildren(parentId)
+		const index = this.#getInsertIndex(targetElementArray, parentId, position)
+		const newElement = this.#createElement(newType)
+
+		targetElementArray.splice(index, 0, newElement)
 
 		this.#host.invalidateElement(newElement.id)
 		this.#host.commitChange(true)
@@ -276,6 +310,71 @@ export class ElementTreeEditor {
 		this.#host.emitElementChanged(id)
 
 		return true
+	}
+
+	/**
+	 * Move an element to a place in the tree
+	 * @param parentId The group to move it into, or null for the top level
+	 * @param position Where in that group it goes
+	 */
+	moveElementTo(id: string, parentId: string | null, position: ElementInsertPosition): void {
+		const location = this.findElement(id)
+		if (!location) throw new UserError('not_found', `Element "${id}" not found`)
+		if (location.element.type === 'canvas') throw new UserError('bad_request', 'The canvas can not be moved')
+
+		const { element } = location
+		if (
+			parentId !== null &&
+			(parentId === id ||
+				(element.type === 'group' && findElementIndexAndParent(element.children, element.id, parentId)))
+		) {
+			throw new UserError('bad_request', 'An element can not be moved into itself')
+		}
+		if (position && ('afterId' in position ? position.afterId : position.beforeId) === id) {
+			throw new UserError('bad_request', 'An element can not be placed next to itself')
+		}
+
+		const targetElementArray = this.#getGroupChildren(parentId)
+		// Check where it goes before changing anything
+		this.#getInsertIndex(targetElementArray, parentId, position)
+
+		location.currentParentElementArray.splice(location.indexOfElement, 1)
+		targetElementArray.splice(this.#getInsertIndex(targetElementArray, parentId, position), 0, element)
+
+		this.#host.commitChange(true)
+		// Moving into or out of a group changes the element's layout
+		this.#host.emitElementChanged(id)
+	}
+
+	/** The elements of a group, or the top level elements */
+	#getGroupChildren(parentId: string | null): SomeButtonGraphicsElement[] {
+		if (parentId === null) return this.#host.elements
+
+		const parent = this.findElement(parentId)
+		if (!parent) throw new UserError('not_found', `Element "${parentId}" not found`)
+		if (parent.element.type !== 'group') throw new UserError('bad_request', `Element "${parentId}" is not a group`)
+		return parent.element.children
+	}
+
+	/** Where in a group an element goes */
+	#getInsertIndex(
+		elements: SomeButtonGraphicsElement[],
+		parentId: string | null,
+		position: ElementInsertPosition
+	): number {
+		let index = elements.length
+		if (position) {
+			const siblingId = 'afterId' in position ? position.afterId : position.beforeId
+			index = elements.findIndex((element) => element.id === siblingId)
+			if (index === -1) throw new UserError('not_found', `Element "${siblingId}" is not in this group`)
+			if ('afterId' in position) index++
+		}
+
+		// The canvas is always at the bottom
+		if (this.#host.hasCanvas && parentId === null && index === 0) {
+			throw new UserError('bad_request', 'Nothing can be placed below the canvas')
+		}
+		return index
 	}
 
 	/**

@@ -7,6 +7,7 @@ import {
 	type EntitySupportedChildGroupDefinition,
 	type SomeEntityModel,
 } from '@companion-app/shared/Model/EntityModel.js'
+import type { EntityDefinition } from '../../Instance/Definitions.js'
 import { UserError } from '../../Resources/UserError.js'
 import { clamp } from '../../Resources/Util.js'
 import { ControlEntityInstance } from './EntityInstance.js'
@@ -198,14 +199,7 @@ export class ControlEntityList {
 	 * @param position The entity of this list to add them after or before, which must be directly in it, or null for the end
 	 */
 	addEntitiesAt(position: EntityInsertPosition, ...entityModels: SomeEntityModel[]): ControlEntityInstance[] {
-		let index = this.#entities.length
-		if (position !== null) {
-			const id = 'afterId' in position ? position.afterId : position.beforeId
-			const found = this.#entities.findIndex((entity) => entity.id === id)
-			if (found === -1) throw new UserError('not_found', `"${id}" is not in this group`)
-
-			index = 'afterId' in position ? found + 1 : found
-		}
+		const index = this.getInsertIndex(position)
 
 		const newEntities = entityModels.map((entityModel) => this.#createEntity(entityModel, false))
 		this.#assertCanAcceptEntities(newEntities)
@@ -213,6 +207,20 @@ export class ControlEntityList {
 		this.#entities.splice(index, 0, ...newEntities)
 
 		return newEntities
+	}
+
+	/**
+	 * The index of a position in this list
+	 * @param position The entity of this list to be after or before, which must be directly in it, or null for the end
+	 */
+	getInsertIndex(position: EntityInsertPosition): number {
+		if (position === null) return this.#entities.length
+
+		const id = 'afterId' in position ? position.afterId : position.beforeId
+		const index = this.#entities.findIndex((entity) => entity.id === id)
+		if (index === -1) throw new UserError('not_found', `"${id}" is not in this group`)
+
+		return 'afterId' in position ? index + 1 : index
 	}
 
 	#createEntity(entityModel: SomeEntityModel, isCloned: boolean): ControlEntityInstance {
@@ -301,17 +309,37 @@ export class ControlEntityList {
 	}
 
 	/**
+	 * Check if this list can take some new entities in place of all it has
+	 */
+	canBeReplacedWith(entityModels: SomeEntityModel[]): boolean {
+		return this.#canHold(
+			entityModels.length,
+			entityModels.map((model) => ({
+				type: model.type,
+				getEntityDefinition: () =>
+					this.#instanceDefinitions.getEntityDefinition(model.type, model.connectionId, model.definitionId),
+			}))
+		)
+	}
+
+	/**
 	 * Check if this list can accept all of some entities, together
 	 */
 	#canAcceptEntities(entities: ControlEntityInstance[]): boolean {
-		// Make sure this won't exceed the maximum number of children
-		if (
-			this.#listDefinition.maximumChildren !== undefined &&
-			this.#entities.length + entities.length > this.#listDefinition.maximumChildren
-		)
-			return false
+		return this.#canHold(this.#entities.length + entities.length, entities)
+	}
 
-		for (const entity of entities) {
+	/**
+	 * Check if this list can hold a number of entities, with some new ones among them
+	 */
+	#canHold(
+		count: number,
+		newEntities: { type: EntityModelType; getEntityDefinition(): EntityDefinition | undefined }[]
+	): boolean {
+		// Make sure this won't exceed the maximum number of children
+		if (this.#listDefinition.maximumChildren !== undefined && count > this.#listDefinition.maximumChildren) return false
+
+		for (const entity of newEntities) {
 			if (this.#listDefinition.type !== entity.type) return false
 
 			// If a feedback list, check that the feedback is of the correct type

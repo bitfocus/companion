@@ -29,7 +29,7 @@ export function createActionSetsTrpcRouter(controlsMap: Map<SomeControlId, SomeC
 				const control = controlsMap.get(input.controlId)
 				if (!control) return false
 
-				return getEditableActionSets(control).actionSetAdd(input.stepId)
+				return getEditableActionSets(control).actionSetAdd(input.stepId, null)
 			}),
 
 		remove: publicProcedure

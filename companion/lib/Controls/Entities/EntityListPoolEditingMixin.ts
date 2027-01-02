@@ -87,6 +87,19 @@ export interface EditableEntityListPool extends ControlEntityListPoolBase {
 	): boolean
 
 	/**
+	 * Move an entity to a position in its list
+	 * @param newOwnerId The entity whose child group to move it to, or null for the top of the list
+	 * @param position The entity of that group to put it after or before, or null for the end of the group
+	 * @throws UserError if any of the entities can't be found, or the group can't take it. Nothing is changed then
+	 */
+	entityMove(
+		listId: SomeSocketEntityLocation,
+		id: string,
+		newOwnerId: EntityOwner | null,
+		position: EntityInsertPosition
+	): void
+
+	/**
 	 * Replace all the entities in a list
 	 * @param listId the list to update
 	 * @param entities entities to populate
@@ -150,6 +163,13 @@ export interface EditableEntityListPool extends ControlEntityListPoolBase {
 		listId: SomeSocketEntityLocation,
 		entityId: string,
 		override: FeedbackEntityStyleOverride
+	): boolean
+
+	/** Set every style override of a feedback, in order */
+	entitySetStyleOverrides(
+		listId: SomeSocketEntityLocation,
+		entityId: string,
+		overrides: FeedbackEntityStyleOverride[]
 	): boolean
 
 	/** Remove a style override from a feedback */
@@ -382,14 +402,69 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 				// If it moved at all, that could invalidate the overrides. Play it safe
 				changedElementIds: movedEntity?.styleOverrideAffectedElementIds,
 			})
+			// Of two variables with one name, the last wins
+			this.tryTriggerLocalVariablesChanged(movedEntity ?? null)
 
 			return true
+		}
+
+		entityMove(
+			listId: SomeSocketEntityLocation,
+			id: string,
+			newOwnerId: EntityOwner | null,
+			position: EntityInsertPosition
+		): void {
+			const entityList = this.getEntityList(listId)
+			if (!entityList) throw new UserError('not_found', 'List not found')
+
+			const oldInfo = entityList.findParentAndIndex(id)
+			if (!oldInfo) throw new UserError('not_found', `Failed to find entity ${id}`)
+
+			let target = entityList
+			if (newOwnerId) {
+				if (newOwnerId.parentId === id || oldInfo.item.findChildById(newOwnerId.parentId)) {
+					throw new UserError('bad_request', 'An entity can not be moved into itself')
+				}
+				// Not a copy held by an entity, such as of a custom action, which is rebuilt without it
+				const newParent = this.findEntityInList(listId, newOwnerId.parentId)
+				if (!newParent) throw new UserError('not_found', `Failed to find parent entity ${newOwnerId.parentId}`)
+				target = newParent.getChildList(newOwnerId.childGroup)
+			}
+			if (position && ('afterId' in position ? position.afterId : position.beforeId) === id) {
+				throw new UserError('bad_request', 'An entity can not be placed next to itself')
+			}
+
+			// Check everything before changing anything
+			target.getInsertIndex(position)
+			if (target !== oldInfo.parent && !target.canAcceptEntity(oldInfo.item)) {
+				throw new UserError('bad_request', 'EntityList cannot accept this type of entity')
+			}
+
+			const index = target.getInsertIndex(position)
+			if (target === oldInfo.parent) {
+				// In place, as taking it out and back in would check it again, and so lose one whose definition is gone
+				target.moveEntity(oldInfo.index, index > oldInfo.index ? index - 1 : index)
+			} else {
+				oldInfo.parent.popEntity(oldInfo.index)
+				target.pushEntity(oldInfo.item, index)
+			}
+
+			this.reportChange({
+				redraw: true,
+				// If it moved at all, that could invalidate the overrides. Play it safe
+				changedElementIds: oldInfo.item.styleOverrideAffectedElementIds,
+			})
+			// Of two variables with one name, the last wins
+			this.tryTriggerLocalVariablesChanged(oldInfo.item)
 		}
 
 		entityReplaceAll(listId: SomeSocketEntityLocation, entities: SomeEntityModel[]): boolean {
 			const entityList = this.getEntityList(listId)
 			if (!entityList) return false
 
+			if (!entityList.canBeReplacedWith(entities)) {
+				throw new UserError('bad_request', 'EntityList cannot accept this type of entity')
+			}
 			entityList.loadStorage(entities, false)
 			entityList.subscribe()
 
@@ -535,18 +610,42 @@ export function WithEntityEditing<TBase extends AbstractConstructor<ControlEntit
 			const entity = entityList.findById(entityId)
 			if (!entity) return false
 
+			const previous = entity.styleOverrides?.find((existing) => existing.overrideId === override.overrideId)
 			const result = entity.replaceStyleOverride(override)
 			if (result) {
-				// Invalidate the specific element if the feedback is enabled
+				// Invalidate the elements it was and is on, if the feedback is enabled
+				const elementIds = new Set([result.elementId])
+				if (previous) elementIds.add(previous.elementId)
 				this.reportChange({
 					redraw: !entity.disabled,
-					changedElementIds: !entity.disabled ? new Set([result.elementId]) : undefined,
+					changedElementIds: !entity.disabled ? elementIds : undefined,
 				})
 
 				return true
 			}
 
 			return false
+		}
+
+		entitySetStyleOverrides(
+			listId: SomeSocketEntityLocation,
+			entityId: string,
+			overrides: FeedbackEntityStyleOverride[]
+		): boolean {
+			const entity = this.getEntityList(listId)?.findById(entityId)
+			if (!entity) return false
+
+			const previous = entity.setStyleOverrides(overrides)
+			if (!previous) return false
+
+			// Invalidate the elements they were and are on, if the feedback is enabled
+			const elementIds = new Set([...previous, ...overrides].map((override) => override.elementId))
+			this.reportChange({
+				redraw: !entity.disabled,
+				changedElementIds: !entity.disabled ? elementIds : undefined,
+			})
+
+			return true
 		}
 
 		entityRemoveStyleOverride(listId: SomeSocketEntityLocation, entityId: string, overrideId: string): boolean {
@@ -608,9 +707,17 @@ export function WithStepEditing<TBase extends AbstractConstructor<ButtonEntityLi
 	Base: TBase
 ): Constructor<InstanceType<TBase> & ControlActionSetAndStepsEditor> {
 	abstract class StepEditingPool extends Base {
-		actionSetAdd(stepId: string): boolean {
+		actionSetAdd(stepId: string, duration: number | null): boolean {
 			const step = this.steps.get(stepId)
 			if (!step) return false
+
+			if (duration !== null) {
+				if (step.sets.has(duration)) return false
+
+				step.sets.set(duration, this.createActionSet(duration, null, false))
+				this.reportChange({ redraw: true })
+				return true
+			}
 
 			const existingKeys = step.sets
 				.keys()

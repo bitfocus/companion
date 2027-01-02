@@ -2,8 +2,10 @@ import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CreateBankControlId } from '@companion-app/shared/ControlId.js'
 import type { SomeButtonGraphicsElement } from '@companion-app/shared/Model/StyleLayersModel.js'
+import type { ElementInsertPosition } from '../../lib/Controls/ControlTypes/Button/ElementTreeEditor.js'
 import { CreateElementOfType } from '../../lib/Controls/ControlTypes/Button/LayerDefaults.js'
 import { LayeredButtonStyleEditor } from '../../lib/Controls/ControlTypes/Button/LayeredButtonStyleEditor.js'
+import type { UserErrorKind } from '../../lib/Resources/UserError.js'
 import { VariableDependencyRegistry } from '../../lib/Variables/DependencyRegistry.js'
 
 // The element conversion is heavy and irrelevant to the editing operations under test
@@ -106,6 +108,96 @@ describe('LayeredButtonStyleEditor pinned properties', () => {
 
 	it('throws when a composite definition is missing', () => {
 		expect(() => editor.tree.addElement('conn1;gone', null)).toThrow('Composite element not found')
+	})
+
+	describe('placing elements', () => {
+		function ids(elements: readonly SomeButtonGraphicsElement[] = editor.drawElements): unknown[] {
+			return elements.map((element) =>
+				element.type === 'group' ? { [element.id]: ids(element.children) } : element.id
+			)
+		}
+
+		it('adds an element in a group, before or after a sibling, or at the top', () => {
+			const top = editor.tree.insertElement({ type: 'box' }, null, null)
+			const first = editor.tree.insertElement({ type: 'text' }, 'group0', { beforeId: 'inner' })
+			const second = editor.tree.insertElement({ type: 'text' }, 'group0', { afterId: first })
+
+			expect(ids()).toEqual(['canvas', 'box0', { group0: [first, second, 'inner'] }, 'text0', top])
+			expect(commitChange).toHaveBeenCalledWith(true)
+		})
+
+		it('adds a composite element', () => {
+			getCompositeElementDefinition.mockReturnValue({ name: 'My Composite', options: [] })
+
+			const id = editor.tree.insertElement({ type: 'composite', connectionId: 'conn1', elementId: 'widget' }, null, {
+				afterId: 'canvas',
+			})
+
+			expect(ids()[1]).toBe(id)
+			expect(elementById(id)).toMatchObject({ type: 'composite', connectionId: 'conn1', elementId: 'widget' })
+		})
+
+		it('refuses a place which is not in the tree, changing nothing', () => {
+			const before = ids()
+			const cases: [string | null, ElementInsertPosition, UserErrorKind, string][] = [
+				['nope', null, 'not_found', 'Element "nope" not found'],
+				['text0', null, 'bad_request', 'Element "text0" is not a group'],
+				['group0', { afterId: 'text0' }, 'not_found', 'Element "text0" is not in this group'],
+				[null, { beforeId: 'canvas' }, 'bad_request', 'Nothing can be placed below the canvas'],
+			]
+			for (const [parentId, position, kind, message] of cases) {
+				expect(() => editor.tree.insertElement({ type: 'box' }, parentId, position)).toThrow(
+					expect.objectContaining({ kind, message })
+				)
+			}
+			expect(() =>
+				editor.tree.insertElement({ type: 'composite', connectionId: 'conn1', elementId: 'gone' }, null, null)
+			).toThrow(expect.objectContaining({ kind: 'unprocessable' }))
+			expect(ids()).toEqual(before)
+			expect(commitChange).not.toHaveBeenCalled()
+		})
+
+		it('moves an element into a group, and back out of it', () => {
+			editor.tree.moveElementTo('text0', 'group0', { beforeId: 'inner' })
+			expect(ids()).toEqual(['canvas', 'box0', { group0: ['text0', 'inner'] }])
+
+			editor.tree.moveElementTo('inner', null, { afterId: 'canvas' })
+			expect(ids()).toEqual(['canvas', 'inner', 'box0', { group0: ['text0'] }])
+
+			editor.tree.moveElementTo('inner', null, null)
+			expect(ids()).toEqual(['canvas', 'box0', { group0: ['text0'] }, 'inner'])
+		})
+
+		it('moves an element past its next sibling', () => {
+			editor.tree.moveElementTo('box0', null, { afterId: 'group0' })
+			expect(ids()).toEqual(['canvas', { group0: ['inner'] }, 'box0', 'text0'])
+		})
+
+		it('refuses a move which would break the tree, changing nothing', () => {
+			const before = ids()
+			const cases: [string, string | null, ElementInsertPosition, string][] = [
+				['nope', null, null, 'Element "nope" not found'],
+				['canvas', null, null, 'The canvas can not be moved'],
+				['group0', 'group0', null, 'An element can not be moved into itself'],
+				['box0', null, { afterId: 'box0' }, 'An element can not be placed next to itself'],
+				['box0', null, { beforeId: 'canvas' }, 'Nothing can be placed below the canvas'],
+				['box0', 'group0', { afterId: 'text0' }, 'Element "text0" is not in this group'],
+			]
+			for (const [id, parentId, position, message] of cases) {
+				expect(() => editor.tree.moveElementTo(id, parentId, position)).toThrow(message)
+			}
+			expect(ids()).toEqual(before)
+			expect(commitChange).not.toHaveBeenCalled()
+		})
+
+		it('refuses to move a group into a group inside it', () => {
+			editor.tree.insertElement({ type: 'group' }, 'group0', null)
+			const innerGroup = (elementById('group0').children as SomeButtonGraphicsElement[])[1].id
+
+			expect(() => editor.tree.moveElementTo('group0', innerGroup, null)).toThrow(
+				'An element can not be moved into itself'
+			)
+		})
 	})
 
 	it('pins a property that was not pinned', () => {

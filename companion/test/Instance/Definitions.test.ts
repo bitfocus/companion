@@ -982,6 +982,58 @@ describe('InstanceDefinitions', () => {
 			expect(result).toMatchObject({ isInverted: { isExpression: false, value: true } })
 		})
 
+		it('names a local variable', () => {
+			const defs = createDefinitions()
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Feedback, connectionId: 'internal', definitionId: 'value', variableName: 'level' },
+				null,
+				null
+			)
+
+			expect(result).toMatchObject({ variableName: 'level' })
+		})
+
+		it('refuses an invalid variable name', () => {
+			const defs = createDefinitions()
+			expect(() =>
+				defs.createEntityItem(
+					{ type: EntityModelType.Feedback, connectionId: 'internal', definitionId: 'value', variableName: 'a b' },
+					null,
+					null
+				)
+			).toThrow(expect.objectContaining({ details: { variableName: 'Invalid name "a b"' } }))
+		})
+
+		it('uses the style overrides given in place of those of the selected elements', () => {
+			const defs = createDefinitions()
+			defs.setFeedbackDefinitions('conn1', {
+				styled: makeFeedbackDefinition({
+					feedbackType: FeedbackEntitySubType.Boolean,
+					feedbackStyle: { bgcolor: 0x00ff00 },
+				}),
+			})
+			const override = {
+				overrideId: 'o1',
+				elementId: 'text-el',
+				elementProperty: 'text',
+				override: { isExpression: false, value: 'ON' },
+			}
+
+			const result = defs.createEntityItem(
+				{ type: EntityModelType.Feedback, connectionId: 'conn1', definitionId: 'styled', styleOverrides: [override] },
+				'bank',
+				{
+					[ButtonGraphicsElementUsage.Automatic]: undefined,
+					[ButtonGraphicsElementUsage.Text]: 'text-el',
+					[ButtonGraphicsElementUsage.Color]: 'color-el',
+					[ButtonGraphicsElementUsage.Image]: undefined,
+					[ButtonGraphicsElementUsage.Leds]: undefined,
+				}
+			)
+
+			expect(result).toMatchObject({ styleOverrides: [override] })
+		})
+
 		it('refuses invalid values, keyed by field', () => {
 			const defs = createDefinitions()
 			let error: unknown
