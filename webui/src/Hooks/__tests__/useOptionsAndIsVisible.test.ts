@@ -71,6 +71,21 @@ describe('useOptionsVisibility', () => {
 
 		expect(result.current.size).toBe(0)
 	})
+
+	it('uses a replaced isVisible expression on the same option object', () => {
+		const isVisibleUi = { type: 'expression' as const, fn: 'false', data: undefined }
+		const options = [dropdown('hint', { isVisibleUi })]
+		const values: ExpressionableOptionsObject = { hint: exprVal('') }
+
+		const { result, rerender } = renderHook(({ itemOptions }) => useOptionsVisibility(itemOptions, values), {
+			initialProps: { itemOptions: options },
+		})
+		expect(result.current.get('hint')).toBe(false)
+
+		isVisibleUi.fn = 'true'
+		rerender({ itemOptions: [...options] })
+		expect(result.current.get('hint')).toBe(true)
+	})
 })
 
 describe('usePlainOptionsVisibility', () => {

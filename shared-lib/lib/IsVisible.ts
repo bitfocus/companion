@@ -14,8 +14,10 @@ export type CompiledIsVisibleExpressionFn = (
 	data: Record<string, any> | undefined
 ) => boolean
 
-// The parsed expression is cached against the definition object, which is stable across parses
-const compiledCache = new WeakMap<IsVisibleUiFn, CompiledIsVisibleExpressionFn>()
+// The parsed expression is cached against the definition object. The web UI patches that
+// object in place when a module republishes its definitions, so the cached entry also
+// stores the expression string and is rebuilt when `fn` changes.
+const compiledCache = new WeakMap<IsVisibleUiFn, { fn: string; compiled: CompiledIsVisibleExpressionFn }>()
 
 /**
  * Compile the `expression` form of an `isVisible` definition into a reusable evaluator.
@@ -29,7 +31,7 @@ export function getCompiledIsVisibleExpressionFn(isVisibleUi: IsVisibleUiFn): Co
 	if (isVisibleUi.type !== 'expression') return null
 
 	const cached = compiledCache.get(isVisibleUi)
-	if (cached) return cached
+	if (cached && cached.fn === isVisibleUi.fn) return cached.compiled
 
 	const expression = ParseExpression(isVisibleUi.fn)
 
@@ -63,6 +65,6 @@ export function getCompiledIsVisibleExpressionFn(isVisibleUi: IsVisibleUiFn): Co
 		}
 	}
 
-	compiledCache.set(isVisibleUi, fn)
+	compiledCache.set(isVisibleUi, { fn: isVisibleUi.fn, compiled: fn })
 	return fn
 }
